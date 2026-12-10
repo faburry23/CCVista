@@ -26,6 +26,8 @@
 - × on a running session's tab hides it until Home opens it again.
 - A replay is a tab in the strip (▶) instead of taking the board over; the live session is
   a click away.
+- Copy resume command on an ended session: the `cd … && claude --resume <id>` line, ready to
+  paste.
 - A local server (token, origin check, optional Tailscale with a login gate) sends the
   session to the board over one WebSocket.
 - The board: a strip with the state, a layout of panes you split, move, close and save

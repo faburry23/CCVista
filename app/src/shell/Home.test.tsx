@@ -48,11 +48,12 @@ function home() {
   useBoard.setState({ live: running });
   useUi.setState({ home: true });
   const sent: ClientFrame[] = [];
+  const copied: string[] = [];
   render(
     <BoardContext.Provider
       value={{
         send: (f) => void sent.push(f),
-        copy: () => {},
+        copy: (text) => void copied.push(text),
         history: async () => [],
       }}
     >
@@ -61,7 +62,7 @@ function home() {
   );
   act(() => useBoard.setState({ sessions: [today, lastMonth] }));
   const subs = () => sent.filter((f) => f.type === "subscribe");
-  return { sent, subs };
+  return { sent, subs, copied };
 }
 
 const block = (name: string) => screen.getByRole("region", { name });
@@ -124,4 +125,13 @@ test("Open on an ended row keeps a tab for it and subscribes", () => {
   });
   expect(subs().pop()).toMatchObject({ session: "today1" });
   expect(useUi.getState().home).toBe(false);
+});
+
+test("Copy resume command on an ended card puts the line in the clipboard (note 35)", () => {
+  const { copied, sent } = home();
+  fireEvent.click(
+    within(block("Ended today")).getByText("Copy resume command"),
+  );
+  expect(copied).toEqual(['cd "/Users/dev/docs" && claude --resume today1']);
+  expect(sent.filter((f) => f.type === "subscribe")).toEqual([]);
 });

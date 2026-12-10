@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { localDay, localTime, money, parseTs } from "../lib/format";
 import { replayLabel, startReplay } from "../lib/replay";
+import { copyResume } from "../lib/resume";
 import { useBoard } from "../store/store";
 import { hasLog, type LiveSession } from "../store/types";
 import { useUi } from "../store/ui";
@@ -101,6 +102,14 @@ function ArchivedCard({ r, open }: { r: SessionRow; open: boolean }) {
         >
           Replay
         </button>
+        {open ? (
+          <button
+            type="button"
+            onClick={() => copyResume(r.project ?? "", r.id, api.copy)}
+          >
+            Copy resume command
+          </button>
+        ) : null}
       </span>
     </div>
   );

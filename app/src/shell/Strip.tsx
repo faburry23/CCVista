@@ -10,6 +10,7 @@ import { notify, useCurrentNotice } from "../lib/notice";
 import { sendPaneKey } from "../lib/paneKeys";
 import { useUi } from "../store/ui";
 import { closeReplayTab, startReplay } from "../lib/replay";
+import { copyResume } from "../lib/resume";
 import { entries } from "../store/slices";
 import { useBoard } from "../store/store";
 import {
@@ -515,6 +516,17 @@ export function SessionRows({ now }: { now: number }) {
             >
               ×
             </button>
+            {over ? (
+              <button
+                type="button"
+                className="strip-close"
+                aria-label={`copy the resume command of ${name}`}
+                title="Copy resume command"
+                onClick={() => copyResume(r.cwd, r.id, api.copy)}
+              >
+                ⧉
+              </button>
+            ) : null}
           </span>
         );
       })}
