@@ -28,6 +28,14 @@ Settings → Quiet hours: from and to, in your local time; the window may cross 
 which always go through. When it ends you get one notification instead: "While you were
 away: 2 turns finished, 1 question". Leave either time empty for none.
 
+## On another device
+
+The surest way to get ccboard's alerts off this Mac is the board itself on another device
+over your tailnet: with Tailscale installed and logged in here, the command inside the app
+serves the board to your own devices ([with only the desktop app](70-command-line.md#with-only-the-desktop-app)),
+and the phone or laptop shows the same strip and states. The webhook below is the other
+way.
+
 ## A webhook
 
 Settings → Webhook URL: ccboard posts the same events to that address as JSON

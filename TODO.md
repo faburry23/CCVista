@@ -71,7 +71,7 @@ everything after is built once, on the versions that ship; one commit each).
   2026-12-10; the owner's debug-log check is left (`make dev` with one `claude` running,
   Help → Open debug log: one `board: first subscribe` line, no "another follower records
   this session").
-- [ ] **Note 31** the webhook (2.3): kept, the owner decided 2026-12-10; the help puts
+- [x] **Note 31** the webhook (2.3): kept, the owner decided 2026-12-10; the help puts
   Tailscale first.
 - [ ] **Note 40** macOS's file-access question (2.4): usage strings in Info.plist, a help line.
 - [ ] **Phase 10's second "Done when"** (2.5): every archived step re-read against the
