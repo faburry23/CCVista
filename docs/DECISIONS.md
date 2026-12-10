@@ -769,3 +769,10 @@ One line per decision the plan did not make: date, step, decision, why.
   as CI-built packages untested by hand; updates stay the Help item that opens the releases
   page (the app never connects; the signed updater is after v1). It is the release given
   to users to test. Order and status: TODO.md "the road to v1", docs/plans/next.md.
+- 2026-12-10 · upgrade · notify 7 → 9 (the core's file watcher) with no code change: the
+  three uses (`recommended_watcher`, `Watcher::watch` with `RecursiveMode::NonRecursive`,
+  the `Event` callback) kept their shape; 8.0 raised the MSRV and fixed Windows alignment,
+  9.0 (2026-11-21) removed `paths_mut`, made `Config` non-`Copy` and `ErrorKind`
+  non-exhaustive, none of which the core touches. Default event kinds exclude access
+  events, as before. The subtree lost `fsevent-sys`, `filetime`, `instant` and gained
+  `objc2-core-services`, `xxhash-rust`; `cargo deny` on the core still passes.

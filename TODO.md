@@ -46,7 +46,8 @@ deleted here (git keeps them); what the owner still has to check is under "Owner
 **Phase 1, the upgrades** (so everything after is built once, on the versions that ship;
 detail: "Major upgrades waiting" below, one commit each, `make lint && make test` and CI
 green on the three systems).
-- [ ] **notify 7 → 9** (next.md §9).
+- [x] **notify 7 → 9** (next.md §9). Done 2026-12-10, no code change; CI on the three
+  systems with the v1 pull request.
 - [ ] **React 18 → 19, react-markdown 10, @types/react 19** (next.md §10). Then the owner
   checks the board by hand: every pane once, the games, a replay, the settings screen.
 - [ ] **eslint-plugin-react-hooks 5 → 7**; work through the new warnings.
@@ -320,8 +321,7 @@ worked on yet):
 `.github/dependabot.yml` skips major versions; this is the list of the ones it offered (PRs
 closed). Security fixes still come as PRs even when they need a major. Each is a step of its
 own: read the changelog, upgrade, `make lint && make test`, check the board by hand.
-- [ ] **notify 7 → 9** (core, the file watcher; 3 files). Worth it: the watcher is central and
-  two majors behind. Medium: check the event kinds and the poll fallback.
+- [x] **notify 7 → 9** (core, the file watcher). Done 2026-12-10 (Decisions log).
 - [ ] **React 18 → 19 with react-markdown 9 → 10 and @types/react** (app). Worth it, not
   urgent: 18 still gets fixes. The largest one: every pane, then a check of the board by hand.
 - [ ] **eslint-plugin-react-hooks 5 → 7** (app). Worth it, low risk (lint only): adds the
