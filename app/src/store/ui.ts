@@ -38,6 +38,8 @@ export interface UiState {
   paused: Set<Path>;
   /** The screen over the board, if any (PLAN 3.6). */
   screen: Screen | null;
+  /** Home (🏠) shows in place of the panes: every session as a card (owner's note 35). */
+  home: boolean;
   /** The help section to show when the help screen opens (a heading's slug). */
   helpAt: string | null;
   /** A search hit opened: select its turn once its replay's session has arrived, which
@@ -78,6 +80,7 @@ export const initialUi = (): UiState => ({
   scale: 1,
   windowVisible: true,
   screen: null,
+  home: false,
   helpAt: null,
   jumpTo: null,
   menu: false,

@@ -1,0 +1,127 @@
+// Home (owner's note 35): every session as a card; a click shows it on the board.
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { reset } from "../test/board";
+import { useBoard } from "../store/store";
+import type { ClientFrame, LiveSession } from "../store/types";
+import { useUi } from "../store/ui";
+import { BoardContext } from "./context";
+import { Home } from "./Home";
+
+afterEach(() => {
+  reset();
+  vi.useRealTimers();
+});
+
+/** A fixed "now": a test never reads the clock. */
+const NOW = Date.UTC(2026, 11, 10, 15, 0, 0);
+const iso = (ms: number) => new Date(ms).toISOString();
+
+const running: LiveSession[] = [
+  {
+    id: "asks",
+    cwd: "/Users/dev/api",
+    state: "needs_approval",
+    since: NOW - 60_000,
+    turns: 3,
+    cost_usd: 1.5,
+    title: "Fix the login",
+  },
+  { id: "works", cwd: "/Users/dev/web", state: "working", since: NOW - 5_000 },
+];
+const row = (id: string, started: number, project: string) => ({
+  id,
+  started: iso(started),
+  last_update: null,
+  project,
+  title: `${id}'s title`,
+  turns: 2,
+  cost: 0.25,
+  size: 1024,
+});
+const today = row("today1", NOW - 3_600_000, "/Users/dev/docs");
+const lastMonth = row("old1", NOW - 30 * 86_400_000, "/Users/dev/old");
+
+function home() {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  useBoard.setState({ live: running });
+  useUi.setState({ home: true });
+  const sent: ClientFrame[] = [];
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Home />
+    </BoardContext.Provider>,
+  );
+  act(() => useBoard.setState({ sessions: [today, lastMonth] }));
+  const subs = () => sent.filter((f) => f.type === "subscribe");
+  return { sent, subs };
+}
+
+const block = (name: string) => screen.getByRole("region", { name });
+
+test("the running sessions as cards: one waiting stands out with its turn and cost", () => {
+  const { sent } = home();
+  expect(sent).toContainEqual({ type: "sessions", query: null });
+  const asks = document.querySelector('.home-card[data-session="asks"]')!;
+  expect(asks.className).toContain("waiting");
+  expect(asks.textContent).toContain("turn 3");
+  expect(asks.textContent).toContain("$1.50");
+  expect(asks.textContent).toContain("Fix the login");
+  const works = document.querySelector('.home-card[data-session="works"]')!;
+  expect(works.className).not.toContain("waiting");
+  expect(works.textContent).not.toContain("turn");
+});
+
+test("ended today lists today's row; older lists the other after a search", () => {
+  const { sent } = home();
+  const ended = within(block("Ended today"));
+  expect(ended.getByText("today1's title")).toBeTruthy();
+  expect(ended.queryByText("old1's title")).toBeNull();
+  expect(within(block("Older")).queryByText("old1's title")).toBeNull();
+  fireEvent.change(screen.getByLabelText("search older sessions"), {
+    target: { value: "old" },
+  });
+  expect(sent).toContainEqual({ type: "sessions", query: "old" });
+  act(() => useBoard.setState({ sessions: [lastMonth] }));
+  const older = within(block("Older"));
+  expect(older.getByText("old1's title")).toBeTruthy();
+  expect(older.queryByText("Open")).toBeNull(); // Replay only
+  expect(older.getByText("Replay")).toBeTruthy();
+  // today's row stays while the search runs
+  expect(within(block("Ended today")).getByText("today1's title")).toBeTruthy();
+});
+
+test("a click on a card shows that session on the board and leaves Home", () => {
+  const { subs } = home();
+  fireEvent.click(document.querySelector('.home-card[data-session="asks"]')!);
+  expect(subs()).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "asks",
+      history: "all",
+    },
+  ]);
+  expect(useUi.getState().home).toBe(false);
+});
+
+test("Open on an ended row keeps a tab for it and subscribes", () => {
+  const { subs } = home();
+  fireEvent.click(within(block("Ended today")).getByText("Open"));
+  expect(useBoard.getState().endedTabs).toContainEqual({
+    id: "today1",
+    cwd: "/Users/dev/docs",
+    state: "not_running",
+    has_log: true,
+  });
+  expect(subs().pop()).toMatchObject({ session: "today1" });
+  expect(useUi.getState().home).toBe(false);
+});

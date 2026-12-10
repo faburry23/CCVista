@@ -66,6 +66,7 @@ pub fn items() -> Vec<(&'static str, String, String)> {
             "Follow newest session".into(),
             "#key/follow_newest".into(),
         ),
+        ("View", "Home".into(), "#key/home".into()),
         (
             "View",
             "Copy board as text".into(),

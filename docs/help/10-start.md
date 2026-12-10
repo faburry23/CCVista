@@ -10,9 +10,14 @@ The line at the top says Claude's state in a word you can read from across the r
 **WORKING**, **YOUR TURN**, **NEEDS APPROVAL**, **NEEDS INPUT** or **NOT RUNNING** (no
 session running), with how long it has been so. Next to it: the project, the turn, and the panes you paused.
 
-While a Claude Code session runs that is not the one on the board, a row below lists each
-running session: its state, how long a working one has worked, and its project. The one on
-the board says so; click another to put it on the board instead (see "Which session the board shows" below).
+A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
+ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
+card: the running ones with their state, turn and cost, the ones that ended today, and a
+search over older ones; a click on a card shows that session on the board. {key:home}
+opens Home (except in a focused files pane, where {key:files_history} is the file's
+versions); press it again, or Escape, to go back. A session's tab shows its state, how long
+a working one has worked, and its project; click it to put that session on the board (see
+"Which session the board shows" below).
 
 ## Panes, tiles and full views
 

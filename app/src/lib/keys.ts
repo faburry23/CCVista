@@ -75,6 +75,7 @@ export const DEFAULT_KEYS: KeyDef[] = [
     what: "follow the newest session (and unpin)",
     scope: "board",
   },
+  { id: "home", key: "h", what: "Home: every session", scope: "board" },
   {
     id: "filter",
     key: "/",

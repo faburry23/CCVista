@@ -11,6 +11,7 @@
     "#key/pane_menu",
     "#key/catch_up",
     "#key/follow_newest",
+    "#key/home",
     "#key/copy_board",
     "#menu/save_layout",
     "#menu/load_layout",

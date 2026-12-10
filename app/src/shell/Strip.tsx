@@ -38,7 +38,7 @@ export function elapsed(since: number | null | undefined, now: number): string {
 }
 
 /** The last part of a folder: the project's name. */
-const projectOf = (cwd: string | null | undefined) =>
+export const projectOf = (cwd: string | null | undefined) =>
   (cwd ?? "").split("/").filter(Boolean).pop() ?? "";
 
 /** What the window does when a session starts or the one on the board ends (FLW-5;
@@ -391,6 +391,7 @@ export function SessionRows({ now }: { now: number }) {
   const endedTabs = useBoard((s) => s.endedTabs);
   const current = useBoard((s) => s.session?.id ?? null);
   const pinned = useBoard((s) => s.pinned);
+  const home = useUi((s) => s.home);
   const api = useBoardApi();
   const known = useBoard((s) => s.liveKnown && s.settingsLoaded);
   const restored = useRef(false);
@@ -435,18 +436,27 @@ export function SessionRows({ now }: { now: number }) {
   }, [known, api]);
   // a running session gets a tab once it has a conversation (owner's note 34)
   const tabs = byStart([...live.filter(hasLog), ...endedTabs]);
-  if (!showsRows(tabs, current)) return null;
   const show = (r: LiveSession) => {
+    useUi.setState({ home: false });
     if (r.id !== current) follow(r.id, api.send, "tab");
   };
+  const toHome = () => useUi.setState({ home: true });
   return (
     <div className="strip-rows" aria-label="running sessions">
+      <button
+        type="button"
+        className={`strip-row home${home ? " current" : ""}`}
+        title="Home: every session"
+        onClick={toHome}
+      >
+        🏠 Home
+      </button>
       {tabs.map((r) => {
         const over = endedTabs.some((t) => t.id === r.id);
         const [icon, word] = over
           ? ["○", "ENDED"]
           : (WORDS[r.state] ?? WORDS.not_running);
-        const here = r.id === current;
+        const here = r.id === current && !home;
         const isPin = r.id === pinned;
         const row = (
           <button
@@ -493,6 +503,15 @@ export function SessionRows({ now }: { now: number }) {
           </span>
         );
       })}
+      <button
+        type="button"
+        className="strip-plus"
+        title="Home"
+        aria-label="Home"
+        onClick={toHome}
+      >
+        +
+      </button>
     </div>
   );
 }
@@ -586,8 +605,9 @@ function PinButton() {
     s.session && !s.replaying ? s.session.id : null,
   );
   const pinnedHere = useBoard((s) => s.pinned != null && s.pinned === shown);
+  const home = useUi((s) => s.home); // Home cannot be pinned (owner's note 35)
   const api = useBoardApi();
-  if (shown == null) return null;
+  if (shown == null || home) return null;
   return (
     <button
       type="button"

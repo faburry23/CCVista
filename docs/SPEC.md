@@ -116,9 +116,12 @@ If a step seems to need one of these, stop and ask the owner.
 - **The strip** (top, full width, large type): a state icon and word in the state's
   colour, how long in that state, what Claude is doing right now (the running
   command, the file being edited, or "thinking"), the project name, the turn number.
-  While a running session is not the one on the board, one row per running session, the
-  oldest on the left, each once it has a conversation (a log: `claude --resume`'s picker never
-  gets one, note 34); clicking a row puts that session on the board. A session that ends
+  Under it, always, a row of tabs: **🏠 Home** first (a view of every session as a card in
+  place of the panes: the running ones with state, turn and cost, those ended today, older
+  ones by search; key `h`, View → Home; owner's note 35), then one tab per running
+  session, the oldest on the left, each once it has a conversation (a log: `claude
+  --resume`'s picker never gets one, note 34), and **+** last, which goes to Home; clicking
+  a tab puts that session on the board. A session that ends
   keeps its row, marked ended, until closed with × (owner's note 24). A restart reopens on
   the session shown last while it runs, subscribed once, by id (note 30). One tab can be pinned (📌 before the project,
   and on its tab): after `follow.return_seconds` (60) on another tab with no click, key or

@@ -180,7 +180,10 @@ what follows; do not restate it again.
   ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
   card: the running ones with their state, turn and cost, the ones that ended today, and a
   search over older ones; a click on a card shows that session on the board. {key:home}
-  opens Home from anywhere." Update "Which session the board shows" where it says the rows
+  opens Home (except in a focused files pane, where {key:files_history} is the file's
+  versions); press it again, or Escape, to go back." (Written so 2026-12-10, the advisor:
+  `h` is also the files pane's `files_history`, and a focused pane's key wins, so "from
+  anywhere" was not so.) Update "Which session the board shows" where it says the rows
   show only while another session runs. `40-screens.md` "The menu bar": add "Home" to the
   View list. SPEC 3.2 "The strip": the same change in its words (the tabs row always, Home
   first, + last). CHANGELOG: "A Home tab: every session as a card (running, ended today,

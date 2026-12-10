@@ -15,6 +15,7 @@ import { copied, notify } from "../lib/notice";
 import { hint } from "../lib/keys";
 import { LeafArgs, LeafContext, PANE_KEY, sendPaneKey } from "../lib/paneKeys";
 import { PANES } from "../panes/registry";
+import { Home } from "../shell/Home";
 import { PaneFrame, modeFor } from "../shell/PaneFrame";
 import { useBoardApi } from "../shell/context";
 import { useBoard, type Selection } from "../store/store";
@@ -84,7 +85,10 @@ function Leaf({
   const size = sizeOverride ?? measured;
   const focused = useUi((s) => s.focused === path);
   const zoomed = useUi((s) => s.zoomed === path);
-  const hidden = useUi((s) => s.zoomed != null && s.zoomed !== path);
+  // under a zoom, or while Home shows: hidden, still mounted (owner's note 35)
+  const hidden = useUi(
+    (s) => (s.zoomed != null && s.zoomed !== path) || s.home,
+  );
   const windowVisible = useUi((s) => s.windowVisible);
   // a session switch starts every pane afresh, as the reference does (additions 6
   // "Session switch"; review PAN-7): no entry stays open by a seq of the old session
@@ -374,9 +378,14 @@ export function Board({
 }) {
   const tree = useUi((s) => s.tree);
   const zoomed = useUi((s) => s.zoomed);
+  const home = useUi((s) => s.home);
   const zoomedNode = zoomed != null ? nodeAt(tree, zoomed) : null;
   return (
-    <div className={`board${zoomedNode ? " zoomed" : ""}`} data-testid="board">
+    <div
+      className={`board${zoomedNode ? " zoomed" : ""}${home ? " home-on" : ""}`}
+      data-testid="board"
+    >
+      {home ? <Home /> : null}
       <Node
         node={tree}
         path=""

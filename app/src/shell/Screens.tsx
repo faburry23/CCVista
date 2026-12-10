@@ -15,6 +15,7 @@ import {
 } from "../lib/keys";
 import { localTime, money, parseTs, size } from "../lib/format";
 import { notify } from "../lib/notice";
+import { startReplay } from "../lib/replay";
 import type { ThemeChoice } from "../lib/theme";
 import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
@@ -753,7 +754,7 @@ function Settings() {
   );
 }
 
-interface SessionRow {
+export interface SessionRow {
   id: string;
   started: string | null;
   last_update: string | null;
@@ -783,15 +784,7 @@ function Sessions() {
   useEffect(() => {
     api.send({ type: "days", since: 366 });
   }, [api]);
-  const open = (id: string) => {
-    api.send({ type: "replay", sub: "main", session: id, speed });
-    // back to live returns to the session shown now (owner, 2026-12-09)
-    useBoard.setState((s) => ({
-      replaying: { session: id, speed },
-      returnTo: s.replaying ? s.returnTo : (s.session?.id ?? null),
-    }));
-    useUi.setState({ screen: null });
-  };
+  const open = (id: string) => startReplay(id, speed, api);
   // a running session is followed live (FLW-4c, note 13: it was replayed); every row
   // can still be replayed
   const live = useBoard((s) => s.live);

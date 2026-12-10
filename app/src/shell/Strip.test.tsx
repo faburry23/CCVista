@@ -44,7 +44,7 @@ function board() {
 const live = (sessions: unknown[]): ServerFrame =>
   ({ type: "live", sessions }) as ServerFrame;
 
-test("one running session: no rows; several: one row each, a click follows it (3.2)", () => {
+test("one running session: its tab alone; several: one tab each, a click follows it (3.2, note 35)", () => {
   vi.useFakeTimers({
     now: NOW,
     toFake: ["Date", "setInterval", "clearInterval"],
@@ -53,7 +53,12 @@ test("one running session: no rows; several: one row each, a click follows it (3
   act(() =>
     t.push(live([{ id: "mixed", cwd: "/Users/dev/demo", state: "your_turn" }])),
   );
-  expect(screen.queryByLabelText("running sessions")).toBeNull();
+  // the row of tabs always shows (owner's note 35): this one tab, on the board
+  expect(
+    Array.from(document.querySelectorAll(".strip-row[data-session]")).map((r) =>
+      r.className.includes("current"),
+    ),
+  ).toEqual([true]);
   act(() =>
     t.push(
       live([
@@ -67,7 +72,9 @@ test("one running session: no rows; several: one row each, a click follows it (3
       ]),
     ),
   );
-  const rows = Array.from(document.querySelectorAll(".strip-row"));
+  const rows = Array.from(
+    document.querySelectorAll(".strip-row[data-session]"),
+  );
   expect(rows.map((r) => r.getAttribute("data-session"))).toEqual([
     "other",
     "mixed",
@@ -105,7 +112,9 @@ test("a row for one running session that is not the one on the board (FLW-4)", (
   act(() =>
     t.push(live([{ id: "other", cwd: "/Users/dev/api", state: "working" }])),
   );
-  const rows = Array.from(document.querySelectorAll(".strip-row"));
+  const rows = Array.from(
+    document.querySelectorAll(".strip-row[data-session]"),
+  );
   expect(rows.map((r) => r.getAttribute("data-session"))).toEqual(["other"]);
 });
 
@@ -250,13 +259,13 @@ const two = live([
 test("a reconnect forgets the running sessions until the server lists them (BRD-12)", () => {
   const { t } = board();
   act(() => t.push(two));
-  expect(document.querySelectorAll(".strip-row").length).toBe(2);
+  expect(document.querySelectorAll(".strip-row[data-session]").length).toBe(2);
   // the server comes back with nothing running: it sends no `live` at all
   // through the transport, as the app reconnects: closed, then open
   act(() => t.close());
   act(() => t.connect());
   expect(useBoard.getState().live).toEqual([]);
-  expect(document.querySelectorAll(".strip-row").length).toBe(0);
+  expect(document.querySelectorAll(".strip-row[data-session]").length).toBe(0);
 });
 
 const archived = {
@@ -689,9 +698,9 @@ test("rows run oldest on the left, a new session added on the right (owner, 2026
       ]),
     ),
   );
-  const order = Array.from(document.querySelectorAll(".strip-row")).map((r) =>
-    r.getAttribute("data-session"),
-  );
+  const order = Array.from(
+    document.querySelectorAll(".strip-row[data-session]"),
+  ).map((r) => r.getAttribute("data-session"));
   expect(order).toEqual(["mixed", "web1", "api1"]);
 });
 
@@ -1123,4 +1132,38 @@ test("the return turned off in the pop-up: no countdown, no return; the pin stay
   act(() => void vi.advanceTimersByTime(120_000));
   expect(subs(sent)).toEqual([]);
   expect(useBoard.getState().pinned).toBe("mixed");
+});
+
+test("the row of tabs: 🏠 Home first and + last, with no session running (note 35)", () => {
+  board();
+  const row = document.querySelector(".strip-rows")!;
+  expect(row.firstElementChild!.className).toContain("strip-row home");
+  expect(row.lastElementChild!.className).toBe("strip-plus");
+  fireEvent.click(row.lastElementChild!);
+  expect(useUi.getState().home).toBe(true);
+  expect(screen.getByTestId("home")).toBeTruthy();
+  expect(row.firstElementChild!.className).toContain("current");
+});
+
+test("h opens Home and again closes it; Escape leaves it; #key/home opens it (note 35)", () => {
+  board();
+  act(() => void fireEvent.keyDown(window, { key: "h" }));
+  expect(useUi.getState().home).toBe(true);
+  act(() => void fireEvent.keyDown(window, { key: "h" }));
+  expect(useUi.getState().home).toBe(false);
+  act(() => void fireEvent.keyDown(window, { key: "h" }));
+  act(() => void fireEvent.keyDown(window, { key: "Escape" }));
+  expect(useUi.getState().home).toBe(false);
+  act(() => {
+    window.location.hash = "key/home";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(useUi.getState().home).toBe(true);
+});
+
+test("in a focused files pane h is the file's versions, not Home (note 35)", () => {
+  board();
+  act(() => useUi.setState({ tree: { view: "files" }, focused: "" }));
+  act(() => void fireEvent.keyDown(window, { key: "h" }));
+  expect(useUi.getState().home).toBe(false);
 });

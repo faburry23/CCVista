@@ -158,6 +158,7 @@ export function boardKey(
       if (ui.pinPop) useUi.setState({ pinPop: false });
       else if (ui.menu) useUi.setState({ menu: false });
       else if (ui.screen != null) useUi.setState({ screen: null });
+      else if (ui.home) useUi.setState({ home: false });
       else if (ui.zoomed != null) useUi.setState({ zoomed: null });
       else useUi.setState({ filters: { ...ui.filters, [ui.focused]: "" } });
       return true;
@@ -189,6 +190,9 @@ export function boardKey(
       return true;
     case "follow_newest":
       followNewest(send);
+      return true;
+    case "home":
+      useUi.setState({ home: !ui.home });
       return true;
     case "copy_board": {
       // phase 9.4d: the board as plain text, for a chat
@@ -346,8 +350,10 @@ export function Shell({
   // system samples only while a pane that shows them is on screen (PLAN 2.2)
   const zoomed = useUi((s) => s.zoomed);
   const windowVisible = useUi((s) => s.windowVisible);
+  const home = useUi((s) => s.home);
   const wantSystem =
     windowVisible &&
+    !home &&
     leaves(tree).some(
       ({ path, leaf }) =>
         (zoomed == null || zoomed === path) &&

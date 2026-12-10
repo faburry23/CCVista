@@ -21,6 +21,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- A Home tab: every session as a card (running, ended today, older by search); a click
+  shows it on the board; + goes there; `h` opens it.
 - A local server (token, origin check, optional Tailscale with a login gate) sends the
   session to the board over one WebSocket.
 - The board: a strip with the state, a layout of panes you split, move, close and save
