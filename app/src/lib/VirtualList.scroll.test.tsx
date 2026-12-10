@@ -26,7 +26,9 @@ test("scrolling up pauses; scrolling back to the bottom follows again", () => {
   const list = screen.getByTestId("vlist");
   Object.defineProperty(list, "scrollHeight", { value: 1000 });
   Object.defineProperty(list, "clientHeight", { value: 200 });
+  // the user's scroll (a wheel first): one the list makes itself pauses nothing (3.11)
   const scrollTo = (top: number) => {
+    fireEvent.wheel(list);
     list.scrollTop = top;
     fireEvent.scroll(list);
   };

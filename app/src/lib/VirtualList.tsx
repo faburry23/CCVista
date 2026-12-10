@@ -1,8 +1,13 @@
 // A long list that renders only the rows on screen (@tanstack/react-virtual) and keeps
 // the scroll at the bottom while following. Scrolling up pauses; reaching the bottom
-// follows again. Rows before `dividerAt` and after are split by "── new ──".
+// follows again: only a scroll the user makes (wheel, touch, a key in the list), never one
+// the list makes itself (a reveal, following), so a reveal never loops back as a pause or
+// a place (owner's note 38). Rows before `dividerAt` and after are split by "── new ──".
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, type ReactNode } from "react";
+
+/** How long after the last wheel, touch or key a scroll is still the user's. */
+const USER_MS = 250;
 
 /** In a browser the list is virtual; the test DOM has no layout (and no ResizeObserver),
  * so there every row is drawn. */
@@ -26,6 +31,9 @@ export interface VirtualListProps<T> {
   flash?: number | null;
   /** Told the index of the first row on screen whenever it changes (a sticky turn head). */
   onTop?: (index: number) => void;
+  /** Told the index of the first row on screen when the user scrolled it there (the
+   * board's place in time, owner's note 38); never for a scroll the list makes. */
+  onUserTop?: (index: number) => void;
   /** Where the revealed row goes: the top (a jump from another pane), or just into view
    * (stepping with the arrows). */
   revealAlign?: "start" | "auto";
@@ -44,10 +52,26 @@ export function VirtualList<T>({
   revealKey,
   flash = null,
   onTop,
+  onUserTop,
   revealAlign = "start",
 }: VirtualListProps<T>) {
   const parent = useRef<HTMLDivElement>(null);
   const last = useRef(0);
+  // a scroll is the user's for USER_MS after a wheel, touch or key in the list
+  const userScroll = useRef(false);
+  const userTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userTop = useRef<number | null>(null);
+  const notUser = () => {
+    userScroll.current = false;
+    if (userTimer.current != null) clearTimeout(userTimer.current);
+    userTimer.current = null;
+  };
+  const byUser = () => {
+    notUser();
+    userScroll.current = true;
+    userTimer.current = setTimeout(notUser, USER_MS);
+  };
+  useEffect(() => notUser, []);
   // eslint-disable-next-line react-hooks/incompatible-library -- @tanstack/react-virtual's virtualizer is a mutable instance by design
   const v = useVirtualizer({
     count: items.length,
@@ -56,19 +80,30 @@ export function VirtualList<T>({
     overscan: 8,
   });
   useEffect(() => {
-    if (atLatest && items.length > 0)
+    if (atLatest && items.length > 0) {
+      notUser();
       v.scrollToIndex(items.length - 1, { align: "end" });
+    }
   }, [atLatest, items.length, v]);
   useEffect(() => {
-    if (reveal != null && reveal >= 0)
+    if (reveal != null && reveal >= 0) {
+      notUser();
       v.scrollToIndex(reveal, { align: revealAlign });
+    }
   }, [reveal, revealKey, revealAlign, v]);
   const onScroll = () => {
     const el = parent.current;
     if (!el) return;
     const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-    if (el.scrollTop < last.current && !atBottom) onScrollUp();
-    else if (atBottom) onBottom();
+    if (userScroll.current) {
+      if (el.scrollTop < last.current && !atBottom) onScrollUp();
+      else if (atBottom) onBottom();
+      const first = v.getVirtualItemForOffset(el.scrollTop)?.index;
+      if (first != null && first !== userTop.current) {
+        userTop.current = first;
+        onUserTop?.(first);
+      }
+    }
     last.current = el.scrollTop;
   };
   // A hidden leaf (zoomed away, display: none) measures 0 high and the virtualizer
@@ -106,7 +141,15 @@ export function VirtualList<T>({
     </div>
   );
   return (
-    <div ref={parent} className="vlist" onScroll={onScroll} data-testid="vlist">
+    <div
+      ref={parent}
+      className="vlist"
+      onScroll={onScroll}
+      onWheel={byUser}
+      onTouchMove={byUser}
+      onKeyDown={byUser}
+      data-testid="vlist"
+    >
       {all ? (
         items.map(row)
       ) : (
