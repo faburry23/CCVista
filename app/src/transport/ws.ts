@@ -28,7 +28,8 @@ export function takeToken(
 export interface WsOptions {
   url: string;
   token: string;
-  subscribe: ClientFrame;
+  /** Sent on every connection, after hello; none in the app's window (note 30). */
+  subscribe: ClientFrame | null;
   /** Frames sent after subscribe on every connection (the app: close stale page webviews). */
   then?: ClientFrame[];
   /** For tests: a WebSocket class and timers. */
@@ -64,7 +65,7 @@ export class WsTransport implements Transport {
           client: "board",
         }),
       );
-      ws.send(JSON.stringify(this.o.subscribe));
+      if (this.o.subscribe) ws.send(JSON.stringify(this.o.subscribe));
       for (const f of this.o.then ?? []) ws.send(JSON.stringify(f));
       this.emitState("open");
       this.schedulePing();

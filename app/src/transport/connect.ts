@@ -3,9 +3,10 @@ import { applyFrame } from "../store/apply";
 import { type BoardState, useBoard } from "../store/store";
 import type { Transport } from "./transport";
 
-/** A new connection subscribes to the live session again (the strip puts the window's
- * saved lock back once its session is listed, FLW-4), and the hub sends the running
- * sessions right after its welcome (none when none runs; review BRD-12). Reset here, as
+/** A new connection subscribes again: a browser tab at once, the app's window once the
+ * strip knows what to follow (note 30; the strip puts the window's saved pin back once its
+ * session is listed, FLW-4); the hub sends the running sessions right after its welcome,
+ * an empty list when none runs (review BRD-12, note 30). Reset here, as
  * the connection opens and before any of its frames: done in Shell's effect, it ran after
  * the hub's first list had arrived and wiped it, so the next list, with a new session in
  * it, became the baseline and nothing asked (owner's note 22). */

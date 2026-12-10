@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { liveSubscribe } from "./live";
+import { liveSubscribe, openingSubscribe } from "./live";
 
 test("a browser tab follows the server's folder; the desktop window the newest session", () => {
   const at = (href: string) => ({ href }) as Location;
@@ -27,4 +27,17 @@ test("a locked window goes back to its session, wherever it follows (FLW-4d)", (
       session: "s1",
       history: "all",
     });
+});
+
+test("a browser tab still subscribes its project at open; the app's window waits (note 30)", () => {
+  const at = (href: string) => ({ href }) as Location;
+  expect(openingSubscribe(at("http://127.0.0.1:5/"))).toEqual({
+    type: "subscribe",
+    sub: "main",
+    project: null,
+    history: "all",
+  });
+  expect(openingSubscribe(at("http://127.0.0.1:5/?follow=any&app=1"))).toBe(
+    null,
+  );
 });

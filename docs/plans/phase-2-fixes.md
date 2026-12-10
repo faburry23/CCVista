@@ -72,13 +72,18 @@ any", so the board cannot tell "none" from "not yet").
      hub's project pick is what it wants). For the app's window (`follow=any`) the eager
      call is removed: nothing is subscribed at open.
   2. In `Strip.tsx`'s restore effect (it already runs once per connection when `liveKnown
-     && settingsLoaded`): compute `target` as today (pin running → last running → else the
-     hub's pick `s.session?.id`, which is now null since nothing was subscribed); when
-     `target` is null and `live.filter(hasLog)` is not empty, take `newestStarted(live)`;
-     when the list is empty, send `liveSubscribe(null)` (the `any` subscribe: the hub then
-     picks the first session that starts, and the board's `none` frame logic stays as
-     today). Every branch calls `trace(api.send, "first subscribe", { how: "pin" | "last" |
-     "newest" | "any", id })`.
+     && settingsLoaded`), **only in the app's window** (`follow=any`; made explicit
+     2026-12-10, the advisor: a browser tab keeps today's code verbatim, its eager project
+     subscribe being what it wants): `target` is the pin running → else the last shown
+     running (the `s.session?.id` term is dropped there: on a reconnect it is the last
+     connection's session, possibly ended, not a hub pick; a running one is the last
+     shown already); when `target` is null and `live.filter(hasLog)` is not empty, take
+     `newestStarted(live)`; when the list is empty, send `liveSubscribe(null)` (the `any`
+     subscribe: the hub then picks the first session that starts, and the board's `none`
+     frame logic stays as today). Every branch calls `trace(api.send, "first subscribe",
+     { how: "pin" | "last" | "newest" | "any", id })`. The gate is `followsAny()` in
+     `live.ts`; `openingSubscribe()` beside it gives `main.tsx` the frame to send at open
+     (`null` in the app's window; `WsOptions.subscribe` takes `null`).
   3. `useFollowPolicy`'s baseline logic is unchanged (the first list is the baseline).
 - **Test:** `app/src/following.test.tsx` (or a new `app/src/first-subscribe.test.tsx` if
   that file is already long), three tests with the fake transport, the address

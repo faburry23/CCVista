@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 
-import type { ServerFrame } from "../store/types";
+import type { ClientFrame, ServerFrame } from "../store/types";
 import { BACKOFF, WsTransport, takeToken } from "./ws";
 
 // the token test changes the address and the session's storage
@@ -34,18 +34,22 @@ class FakeSocket {
   }
 }
 
-function setup() {
+function setup(
+  subscribe: ClientFrame | null = {
+    type: "subscribe",
+    sub: "main",
+    project: null,
+    history: "all",
+  },
+  then: ClientFrame[] = [],
+) {
   FakeSocket.made = [];
   const timers: { fn: () => void; ms: number }[] = [];
   const t = new WsTransport({
     url: "ws://127.0.0.1:1/ws",
     token: "tok",
-    subscribe: {
-      type: "subscribe",
-      sub: "main",
-      project: null,
-      history: "all",
-    },
+    subscribe,
+    then,
     socket: FakeSocket as unknown as typeof WebSocket,
     setTimer: (fn, ms) => timers.push({ fn, ms }),
     clearTimer: () => {},
@@ -73,6 +77,14 @@ test("hello and subscribe go first; frames come through", () => {
   ws.onmessage?.({ data: '{"type": "pong"}' });
   ws.onmessage?.({ data: "not json" });
   expect(got).toEqual([{ type: "pong" }]);
+});
+
+test("with no subscribe at open (the app's window, note 30): hello, then the other frames", () => {
+  const { t } = setup(null, [{ type: "ping" }]);
+  t.connect();
+  const ws = FakeSocket.made[0];
+  ws.open();
+  expect(ws.sent.map((s) => JSON.parse(s).type)).toEqual(["hello", "ping"]);
 });
 
 test("a closed socket reconnects with backoff", () => {

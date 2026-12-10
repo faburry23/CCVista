@@ -34,6 +34,8 @@
 
 ### Desktop app (macOS)
 - The macOS app needs macOS 10.15 or newer.
+- At start the app reads a session's log once, not twice for half a minute; the debug log
+  no longer says another follower records it.
 - Menu bar icon in the state's colour; notifications for approval, a question, the end of
   a turn and a dangerous command or secret (state and pane name only, never the
   session's content); links and saving through the system; launch at login; a webhook.

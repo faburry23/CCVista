@@ -120,7 +120,7 @@ If a step seems to need one of these, stop and ask the owner.
   oldest on the left, each once it has a conversation (a log: `claude --resume`'s picker never
   gets one, note 34); clicking a row puts that session on the board. A session that ends
   keeps its row, marked ended, until closed with × (owner's note 24). A restart reopens on
-  the session shown last while it runs. One tab can be pinned (📌 before the project,
+  the session shown last while it runs, subscribed once, by id (note 30). One tab can be pinned (📌 before the project,
   and on its tab): after `follow.return_seconds` (60) on another tab with no click, key or
   scroll on the board, the window goes back to it (not during a replay or with a screen
   open), the strip counting down ("📌 back to <project> in 45 s"; a click opens a pop-up:

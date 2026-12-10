@@ -17,7 +17,7 @@ import {
   type LiveSession,
   type LiveState,
 } from "../store/types";
-import { liveSubscribe } from "../transport/live";
+import { followsAny, liveSubscribe } from "../transport/live";
 import { useBoardApi } from "./context";
 
 export const WORDS: Record<LiveState, [string, string]> = {
@@ -348,6 +348,32 @@ export function followNewest(send: (f: ClientFrame) => void): void {
   notify("following the newest session");
 }
 
+/** The app's window's first subscribe on a connection (note 30): nothing was subscribed
+ * at open, so one subscribe, by id: the pin while it runs, else the session last shown
+ * while it runs, else the running session started last; the hub's `any` only when none
+ * runs. One follower per session at start, not a second one on the `any` pick. */
+function firstSubscribe(
+  saved: string | null,
+  pin: string | null,
+  live: LiveSession[],
+  send: (f: ClientFrame) => void,
+): void {
+  if (saved != null) {
+    const how = saved === pin ? "pin" : "last";
+    trace(send, "first subscribe", { how, id: saved });
+    follow(saved, send, "restore");
+    return;
+  }
+  const newest = newestStarted(live);
+  if (newest) {
+    trace(send, "first subscribe", { how: "newest", id: newest.id });
+    follow(newest.id, send, "newest");
+    return;
+  }
+  trace(send, "first subscribe", { how: "any", id: null });
+  send(liveSubscribe(null));
+}
+
 /** The rows' order: oldest on the left, a new session added on the right, like tabs
  * (owner, 2026-12-08; the hub lists the newest first). */
 export const byStart = (live: LiveSession[]) =>
@@ -368,9 +394,10 @@ export function SessionRows({ now }: { now: number }) {
   const api = useBoardApi();
   const known = useBoard((s) => s.liveKnown && s.settingsLoaded);
   const restored = useRef(false);
-  // at start and after a reconnect the page follows the hub's pick: back to the session
-  // it last showed while that runs, and its lock with it when it was locked (owner,
-  // 2026-12-09); a saved lock whose session no longer runs is forgotten. Once per
+  // at start and after a reconnect the page goes back to the session it last showed
+  // while that runs, and its lock with it when it was locked (owner, 2026-12-09); a saved
+  // lock whose session no longer runs is forgotten. A browser tab otherwise keeps the
+  // hub's pick; the app's window subscribes here for the first time (note 30). Once per
   // connection, when both the first list and the settings have come
   useEffect(() => {
     if (!known) {
@@ -388,7 +415,6 @@ export function SessionRows({ now }: { now: number }) {
     // 2026-12-09); followed by its id even when the hub picked it already: the owner's
     // board stayed empty on the hub's pick at some starts and showed at once by id
     const saved = [pin, lastOf(s.settings)].find((id) => runs(id)) ?? null;
-    const target = saved ?? s.session?.id ?? null;
     // a pin whose session no longer runs is forgotten at a restart: its ENDED tab does
     // not outlive the app, and coming back to it would land on a session with no tab
     if (pin != null && runs(pin)) {
@@ -398,6 +424,12 @@ export function SessionRows({ now }: { now: number }) {
       trace(api.send, "pin forgotten: not running", { id: pin });
       savePin(null, api.send);
     }
+    if (followsAny()) {
+      firstSubscribe(saved, pin, s.live, api.send);
+      return;
+    }
+    // a browser tab subscribed its project at open: the hub's pick is what it wants
+    const target = saved ?? s.session?.id ?? null;
     if (target == null) return;
     follow(target, api.send, saved ? "restore" : "start");
   }, [known, api]);
