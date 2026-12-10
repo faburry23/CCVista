@@ -219,7 +219,7 @@ export interface FindOptions<T> {
 
 export interface FindState<T> {
   /** On the pane's element: where the rows are looked for. */
-  root: RefObject<HTMLDivElement>;
+  root: RefObject<HTMLDivElement | null>;
   /** The entry stepped to, for the list's reveal (null until a step, and after a
    * selection, a click or an arrow step took over). */
   reveal: number | null;

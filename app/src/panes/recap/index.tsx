@@ -2,7 +2,7 @@
 // (additions 9.1): one card per turn, newest at the bottom: the prompt, start time and
 // duration, commands and failures, files touched with +/−, the last test run, output
 // tokens and cost, questions, and the watchers' flags. A click selects the turn.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 
 import { Marked, useFindCount } from "../../lib/find";
 import { duration, parseTs } from "../../lib/format";
@@ -85,7 +85,7 @@ function Card({
   onSelect?: () => void;
 }) {
   const files = Object.entries(t.files ?? {});
-  const bits: JSX.Element[] = [];
+  const bits: ReactElement[] = [];
   if (t.commands)
     bits.push(
       <span key="c">

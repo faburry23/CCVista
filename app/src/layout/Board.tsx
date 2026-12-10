@@ -45,7 +45,7 @@ export function splitMin(at: Path, axis: "right" | "down"): number {
  * element (a leaf zoomed away, `display: none`) measures 0 × 0: that is not a size, so
  * the last real one is kept and the pane does not fall to its tile and back. */
 export function useSize<T extends HTMLElement>(): [
-  React.RefObject<T>,
+  React.RefObject<T | null>,
   { w: number; h: number },
 ] {
   const ref = useRef<T>(null);

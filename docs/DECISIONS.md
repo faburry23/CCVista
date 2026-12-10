@@ -776,3 +776,10 @@ One line per decision the plan did not make: date, step, decision, why.
   non-exhaustive, none of which the core touches. Default event kinds exclude access
   events, as before. The subtree lost `fsevent-sys`, `filetime`, `instant` and gained
   `objc2-core-services`, `xxhash-rust`; `cargo deny` on the core still passes.
+- 2026-12-10 · upgrade · React 19.3, react-dom 19.3, @types/react 19.3, react-markdown 10.1:
+  the six `JSX.Element` types (the global namespace @types/react 19 removed) became
+  `ReactElement`, and five `RefObject<T>` types became `RefObject<T | null>` (`useRef<T>(null)`
+  now says so); react-markdown 10 only removed the `className` prop, which the board never
+  passed. No behaviour change; 873 tests pass with no React warning; the main chunk grew
+  from 549 kB to 630 kB (React 19 is larger). The board checked by hand by the owner on
+  <date to fill when the owner checks>.

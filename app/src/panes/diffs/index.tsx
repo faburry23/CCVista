@@ -2,7 +2,14 @@
 // change as a unified diff, coloured by line, under a bar per turn; collapsed blocks
 // show the first 24 lines (8 for further files), Enter or a double-click expands;
 // running, not applied, and "you changed this file".
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 
 import {
   Marked,
@@ -112,7 +119,7 @@ function matchRow(
   shown: string[],
   hidden: string[],
   needle: string,
-): JSX.Element | null {
+): ReactElement | null {
   const p = previewWith(shown, hidden, needle);
   return p.swapped ? (
     <div key="match" className="dl match-line">
@@ -131,7 +138,7 @@ export function sideRows(
   d: FileDiff,
   budget: number | null,
   needle = "",
-): [JSX.Element[], number, boolean] {
+): [ReactElement[], number, boolean] {
   const all: SideRow[] =
     d.content != null && d.hunks.length === 0
       ? d.content
@@ -176,8 +183,8 @@ export function fileRows(
   d: FileDiff,
   budget: number | null,
   needle = "",
-): [JSX.Element[], number, boolean] {
-  const rows: JSX.Element[] = [];
+): [ReactElement[], number, boolean] {
+  const rows: ReactElement[] = [];
   const swapLast = (shown: string[], hidden: string[]) => {
     const swap =
       budget != null && needle && hidden.length

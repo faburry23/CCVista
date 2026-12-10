@@ -150,7 +150,7 @@ function useKeptPage(props: PaneProps, url: string): void {
 function useNativePage(
   api: BoardApi,
   id: string,
-  slot: React.RefObject<HTMLDivElement>,
+  slot: React.RefObject<HTMLDivElement | null>,
   url: string,
   visible: boolean,
 ): void {

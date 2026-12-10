@@ -2,7 +2,7 @@
 // index. A hit opens that session as a replay and selects its turn, so every pane lands
 // there (additions.md 1.3); the replay bar's "back to live" returns. With no words and a
 // kind it lists the newest entries of that kind: "prompts" is the prompt library.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 
 import { localDay, parseTs } from "../lib/format";
 import { notify } from "../lib/notice";
@@ -48,7 +48,7 @@ function asRegex(query: string): RegExp | null {
 function marked(line: string, query: string) {
   const rx = asRegex(query);
   if (rx) {
-    const parts: (string | JSX.Element)[] = [];
+    const parts: (string | ReactElement)[] = [];
     let last = 0;
     for (const m of line.matchAll(rx)) {
       if (m[0] === "" || m.index == null) continue;

@@ -160,7 +160,7 @@ export function GameFrame({
  * and the size in CSS px. Nothing is drawn where there is no 2D context (tests). */
 export function useCanvas(
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
-): React.RefObject<HTMLCanvasElement> {
+): React.RefObject<HTMLCanvasElement | null> {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;

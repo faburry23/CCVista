@@ -74,7 +74,7 @@ type Msg = { ccboard?: number; type?: string; [k: string]: unknown };
 export function useBridge(
   info: UserPaneInfo,
   props: PaneProps,
-  frame: React.RefObject<HTMLIFrameElement>,
+  frame: React.RefObject<HTMLIFrameElement | null>,
 ): { failed: boolean; reload(): void; key: number } {
   const api = useBoardApi();
   const { id, slices } = info.manifest;
