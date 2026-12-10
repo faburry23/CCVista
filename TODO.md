@@ -84,7 +84,8 @@ everything after is built once, on the versions that ship; one commit each).
   owner's test (3.7). Built 2026-12-10 (3.2 to 3.6); left: the owner's test (3.7).
 - [ ] **Note 38** the linked board (3.11 to 3.14; SPEC 3.3's rewrite confirmed by the owner
   2026-12-10): VirtualList's user scroll (3.11), a scroll sets the shared turn (3.12), one paused state
-  (3.13), the strip's words, SPEC and help (3.14).
+  (3.13), the strip's words, SPEC and help (3.14). Built 2026-12-10; left: the owner's test
+  (scroll messages: the turns highlight moves, commands and diffs follow; `f`; a filter).
 
 **Phase 4, windows** ([phase-4-windows.md](docs/plans/phase-4-windows.md); expand with the advisor first).
 - [ ] **Note 10** more than one window: File → New Window, a layout and a follow target

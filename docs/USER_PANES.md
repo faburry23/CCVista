@@ -260,7 +260,7 @@ From the board:
 | type | fields | |
 |---|---|---|
 | `init` | `pane`, `props`, `slices`, `events`, `status`, `session` | the answer to `hello`, and again when the board shows another session: start over from it (the SDK does, and calls your listeners) |
-| `props` | `props: {mode, size: {w, h}, visible, focused, zoomed, selection, filter, atLatest}` | when any changes (`size`: the pane's CSS px, title row included; `atLatest`: the pane is not paused, `following` before SDK 0.2.0; `selection.soft`: the board's place, set by a user's scroll in a reading pane rather than a click, since SDK 0.2.1) |
+| `props` | `props: {mode, size: {w, h}, visible, focused, zoomed, selection, filter, atLatest}` | when any changes (`size`: the pane's CSS px, title row included; `atLatest`: the board is not paused (the board's, not the pane's: one place in time, owner's note 38), `following` before SDK 0.2.0; `selection.soft`: the board's place, set by a user's scroll in a reading pane rather than a click, since SDK 0.2.1) |
 | `slice` | `name`, `value` | a slice whenever it changes: a list slice as `{entries: [...], ...its other fields}`, the others as they are |
 | `events` | `events` | new events (when `slices` has `events`) |
 | `status` | `status` | Claude's state (when `slices` has `status`) |

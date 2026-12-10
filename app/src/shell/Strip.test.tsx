@@ -1250,3 +1250,15 @@ test("× on a replay tab closes it; on the current one it goes back to live (not
     },
   ]);
 });
+
+test("paused, the strip says when the board catches up and how, with no count; a click catches up (note 38)", () => {
+  board();
+  // a click on an entry pauses the board
+  fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
+  const words = screen.getByTestId("strip").querySelector(".strip-paused")!;
+  expect(words.textContent).toBe(
+    "⏸ paused · catching up in 20 s · f to catch up",
+  );
+  act(() => void fireEvent.click(words));
+  expect(useUi.getState().boardPaused).toBe(false);
+});

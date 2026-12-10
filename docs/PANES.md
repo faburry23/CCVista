@@ -57,7 +57,9 @@ export interface PaneProps {
   setFound(found: {index: number; total: number; steps?: boolean} | null): void;
                                    // the filter box's counter ("3 of 12"; 9.9b); lib/find's
                                    // useFind steps a list pane, useFindCount counts only
-  following: boolean; pause(): void; follow(): void;
+  atLatest: boolean; pause(): void; follow(): void;
+                                   // the board's one following state (note 38): a pause
+                                   // pauses the board, a tile's never does
   args: Record<string, unknown>;   // the leaf's own settings, saved with the layout
   setArgs(args: Record<string, unknown>): void;
 }
@@ -128,8 +130,10 @@ const manifest = { id: "prompts", title: "Prompts", kind: "passive" as const, sl
 export default definePane({ manifest, Tile, Full });
 ```
 
-Long lists should use `lib/VirtualList.tsx`, follow with the leaf's `following`,
-`pause()` and `follow()`, and place the "── new ──" divider with `useNewDivider`. A
+Long lists should use `lib/VirtualList.tsx`, follow with the board's `atLatest`,
+`pause()` and `follow()` (one place in time for every reading pane), pass `userTop(...)`
+(`lib/jump`) as the list's `onUserTop` so a scroll sets the board's turn, and place the
+"── new ──" divider with `useNewDivider`. A
 pane acts on a key listed for it in `lib/keys.ts` with `usePaneKey("failures_only", fn)`;
 an active pane runs its loop with `useActiveLoop(props, step)`. `panes/commands/` is the
 complete example.

@@ -55,10 +55,14 @@ same with the mouse). A turn the pane has nothing of lands on the last entry bef
 
 ## Catching up
 
-While Claude works each pane stays at the latest entry. Scroll up and the pane pauses; the
-strip says how many are paused. {key:catch_up} catches up everywhere (View → Catch up
-(every pane)), `End` in the focused pane. After a while without a key or a scroll the
-panes catch up by themselves (Settings → Catch up after). "Follow" is the word for the
+The board has one place in time. Scroll up in messages (or any reading pane) and the whole
+board pauses: the other panes go to the turn you are reading and follow your scroll; the
+turns pane's highlight shows where you are. The strip says "⏸ paused · catching up in
+20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`,
+or scrolling the pane you read back to its bottom. After a while without a key or a scroll
+the board catches up by itself (Settings → Catch up after). A filter in a pane pauses
+nothing. Notifications, the strip's state and the menu bar icon stay live while you read.
+"Follow" is the word for the
 session the board shows ([which session](#which-session-the-board-shows)).
 
 ## Which session the board shows

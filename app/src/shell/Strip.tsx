@@ -854,7 +854,9 @@ export function Strip() {
   const meta = useBoard((s) => s.meta);
   const none = useBoard((s) => s.none);
   const notice = useCurrentNotice();
+  // one place in time for the board (owner's note 38): the strip is its one marker
   const paused = useUi((s) => s.boardPaused);
+  const pausedLeft = useUi((s) => s.pausedLeft);
   const keys = useUi((s) => s.keys);
   const lastTurn = useBoard((s) =>
     Math.max(
@@ -925,7 +927,8 @@ export function Strip() {
                 .forEach((leaf) => sendPaneKey(leaf, "catch_up"))
             }
           >
-            ⏸ paused · {hint("catch_up", keys)}
+            ⏸ paused · catching up in {pausedLeft} s · {hint("catch_up", keys)}{" "}
+            to catch up
           </button>
         ) : null}
         <ReturnCountdown />

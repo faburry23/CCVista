@@ -72,7 +72,9 @@ test("the strip says the board is paused, with no count; a click there catches u
   commands();
   fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
   const strip = screen.getByTestId("strip");
-  expect(strip.textContent).toContain("⏸ paused · f");
+  expect(strip.textContent).toContain(
+    "⏸ paused · catching up in 20 s · f to catch up",
+  );
   expect(strip.textContent).not.toContain("pane");
   act(() => void fireEvent.click(strip.querySelector(".strip-paused")!));
   expect(strip.textContent).not.toContain("paused");

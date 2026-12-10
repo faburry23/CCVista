@@ -158,12 +158,17 @@ If a step seems to need one of these, stop and ask the owner.
 ### 3.3 Inside a full view
 These behaviours come from the reference and must be kept the same:
 
-- **Following.** The pane scrolls to the newest entry while Claude works. It pauses
-  when the user scrolls up, clicks, expands an entry, filters, or when a selection
-  arrives from another pane. A "paused" marker appears at the bottom: "⏸ paused ·
-  catching up in 20 s · click or press f". It catches up after 20 s without
-  interaction, on `End` or `f`, on a click on the marker, or when scrolled to the
-  bottom. Entries that arrive while paused start under a thin "── new ──" divider.
+- **Following.** The board has one place in time. While Claude works every reading pane
+  shows its newest entry. Scrolling up in one reading pane pauses the board: the other
+  reading panes go to the turn it shows and stay with it as it scrolls; a click on an entry
+  does the same, exactly (the selection). The strip says "⏸ paused · catching up in 20 s ·
+  f to catch up". The board catches up after 20 s without interaction, on `End` or `f`, on
+  a click on the strip's words, or when the pane being read is scrolled to its bottom; then
+  every reading pane is at its newest entry again. Entries that arrive while paused start
+  under a thin "── new ──" divider in each pane. A filter pauses nothing: the filtered
+  pane shows what matches, nearest the board's place. Tiles and the panes of one current
+  state (cost, to-dos, git…) never pause. (Until 2026-12, panes paused one by one, as the
+  reference did; the owner chose one place in time on 2026-12-09.)
 - **History.** A list pane shows what its slice keeps, the newest 5,000 entries
   (Appendix E.9.2; the board's first page holds the newest 2,000 events, 9.7b). Selecting
   an older turn asks the

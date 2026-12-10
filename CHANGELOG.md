@@ -21,6 +21,10 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- The board has one place in time: scroll up in one pane and every reading pane goes to
+  that turn and pauses with it; the turns pane's highlight follows your scroll; catching up
+  brings them all back together. The strip says '⏸ paused · f to catch up' instead of
+  counting panes.
 - A Home tab: every session as a card (running, ended today, older by search); a click
   shows it on the board; + goes there; `h` opens it.
 - × on a running session's tab hides it until Home opens it again.
