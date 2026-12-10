@@ -784,3 +784,4 @@ One line per decision the plan did not make: date, step, decision, why.
   from 549 kB to 630 kB (React 19 is larger). The board checked by hand by the owner on
   <date to fill when the owner checks>.
 - 2026-12-10 · upgrade · eslint-plugin-react-hooks 7 (flat recommended): react-hooks/refs (59 hits) and set-state-in-effect (26) are off, the React Compiler's contract for a board that does not use it; four others fixed or allowed at their line (purity: a lazy Date.now; immutability; incompatible-library for tanstack-virtual; globals in a test). rules-of-hooks and exhaustive-deps on.
+- 2026-12-10 · upgrade · eslint 10, @eslint/js 10: nothing in the config changed (already flat; no `eslint-env` comment); the three rules eslint 10 adds to recommended (no-unassigned-vars, no-useless-assignment, preserve-caught-error) find nothing.

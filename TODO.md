@@ -52,7 +52,7 @@ everything after is built once, on the versions that ship; one commit each).
   tests, no warning); left: the owner checks the board by hand (every pane once, the
   games, a replay, Settings, Help), then tick.
 - [x] **eslint-plugin-react-hooks 5 → 7** (1.3); work through the new warnings.
-- [ ] **eslint 9 → 10, @eslint/js 10** (1.3b), if typescript-eslint accepts it.
+- [x] **eslint 9 → 10, @eslint/js 10** (1.3b), if typescript-eslint accepts it.
 - [ ] **Vite 6 → 8 with @vitejs/plugin-react 6** (1.4; the build target and the macOS
   minimum made to agree).
 - [ ] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together).
