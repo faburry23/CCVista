@@ -70,8 +70,9 @@ first prompt (so `claude --resume`'s list of sessions leaves nothing behind). Th
 oldest on the left, a new
 session added on the right. When a session ends its row stays, marked **ENDED**, until you
 close it with **×**: a click on it shows its conversation; closing the one on the board
-puts the newest running session there. After a replay, "back to live" returns to the
-session you were on.
+puts the newest running session there. × on a running session's tab hides the tab; Home
+still lists the session and a click there brings it back. After a replay, "back to live"
+returns to the session you were on.
 
 **The pinned tab** is the session you keep watching. **📌** before the project's name pins
 the session on the board (its tab shows 📌 too); click it again to unpin. Look at another

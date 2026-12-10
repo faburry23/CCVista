@@ -89,6 +89,9 @@ export interface BoardState {
   /** The ended sessions the user said "stay" to: their banner does not come back when
    * their tab is shown again (the owner's test, 2026-12-09). Kept until the app quits. */
   stayed: string[];
+  /** Running sessions whose tab was hidden with × (owner's note 35): Home still lists them
+   * and opening one there shows its tab again. Kept until the app quits. */
+  hiddenTabs: string[];
   /** The session shown before a replay opened: "back to live" returns there (owner,
    * 2026-12-09; it went to the hub's pick, even ended). */
   returnTo: string | null;
@@ -190,6 +193,7 @@ export const initialState = (): BoardState => ({
   settingsLoaded: false,
   endedTabs: [],
   stayed: [],
+  hiddenTabs: [],
   session: null,
   meta: {},
   none: null,

@@ -279,6 +279,10 @@ export function applyFrame(
         asking: f.sessions.some((r) => r.id === s.asking) ? s.asking : null,
         ended,
         endedTabs: keptTabs(s, f.sessions, change),
+        // a hidden session that ended is gone: hidden stays hidden (no ENDED tab)
+        hiddenTabs: s.hiddenTabs.filter((id) =>
+          f.sessions.some((r) => r.id === id),
+        ),
       };
     }
     case "webhook_test":
@@ -366,7 +370,14 @@ function keptTabs(
   const goesOn = (r: LiveSession) =>
     r.pid != null && now.some((n) => n.pid === r.pid);
   const left = s.live
-    .filter((r) => !runs(r.id) && r.id !== carried && hasLog(r) && !goesOn(r))
+    .filter(
+      (r) =>
+        !runs(r.id) &&
+        r.id !== carried &&
+        hasLog(r) &&
+        !goesOn(r) &&
+        !s.hiddenTabs.includes(r.id),
+    )
     .map((r) => ({ ...r, state: "not_running" as const }));
   const kept = s.endedTabs.filter(
     (t) => !runs(t.id) && !left.some((r) => r.id === t.id),

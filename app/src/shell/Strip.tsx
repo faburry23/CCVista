@@ -134,7 +134,11 @@ export function follow(
   why: string,
 ): void {
   trace(send, "follow", { id, why });
-  useBoard.setState({ replaying: null });
+  // shown again: a tab hidden with × comes back (owner's note 35)
+  useBoard.setState((s) => ({
+    replaying: null,
+    hiddenTabs: s.hiddenTabs.filter((h) => h !== id),
+  }));
   save(LAST_KEY, id, send);
   send({
     type: "subscribe",
@@ -392,6 +396,7 @@ export function SessionRows({ now }: { now: number }) {
   const current = useBoard((s) => s.session?.id ?? null);
   const pinned = useBoard((s) => s.pinned);
   const home = useUi((s) => s.home);
+  const hiddenTabs = useBoard((s) => s.hiddenTabs);
   const api = useBoardApi();
   const known = useBoard((s) => s.liveKnown && s.settingsLoaded);
   const restored = useRef(false);
@@ -435,7 +440,9 @@ export function SessionRows({ now }: { now: number }) {
     follow(target, api.send, saved ? "restore" : "start");
   }, [known, api]);
   // a running session gets a tab once it has a conversation (owner's note 34)
-  const tabs = byStart([...live.filter(hasLog), ...endedTabs]);
+  const tabs = byStart([...live.filter(hasLog), ...endedTabs]).filter(
+    (r) => !hiddenTabs.includes(r.id),
+  );
   const show = (r: LiveSession) => {
     useUi.setState({ home: false });
     if (r.id !== current) follow(r.id, api.send, "tab");
@@ -486,17 +493,22 @@ export function SessionRows({ now }: { now: number }) {
             ) : null}
           </button>
         );
-        if (!over) return row;
-        // an ended session's tab stays until closed (owner's note 24)
+        const name = projectOf(r.cwd) || r.id.slice(0, 8);
+        // an ended session's tab stays until closed (owner's note 24); a running one's ×
+        // hides it until Home opens it again (owner's note 35)
         return (
           <span className="strip-tab" key={r.id}>
             {row}
             <button
               type="button"
               className="strip-close"
-              aria-label={`close ${projectOf(r.cwd) || r.id.slice(0, 8)}`}
-              title="close this tab"
-              onClick={() => closeTab(r.id, api.send)}
+              aria-label={over ? `close ${name}` : `hide ${name}`}
+              title={
+                over ? "close this tab" : "hide this tab (Home still lists it)"
+              }
+              onClick={() =>
+                over ? closeTab(r.id, api.send) : hideTab(r.id, api.send)
+              }
             >
               ×
             </button>
@@ -526,6 +538,20 @@ export function closeTab(id: string, send: (f: ClientFrame) => void): void {
   if (s.session?.id !== id) return;
   const next = newestStarted(s.live);
   if (next) follow(next.id, send, "tab closed");
+}
+
+/** × on a running session's tab (owner's note 35): the tab goes until Home opens the
+ * session again. The one on the board gives way to the newest other running session, or
+ * to Home when none is left. */
+export function hideTab(id: string, send: (f: ClientFrame) => void): void {
+  const s = useBoard.getState();
+  const hidden = [...s.hiddenTabs, id];
+  trace(send, "hide tab", { id, on_board: s.session?.id === id });
+  useBoard.setState({ hiddenTabs: hidden });
+  if (s.session?.id !== id) return;
+  const next = newestStarted(s.live.filter((r) => !hidden.includes(r.id)));
+  if (next) follow(next.id, send, "tab hidden");
+  else useUi.setState({ home: true });
 }
 
 /** The running session most recently active (its state's start), not `but`. */

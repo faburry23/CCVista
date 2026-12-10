@@ -23,6 +23,7 @@
 ### Server and board
 - A Home tab: every session as a card (running, ended today, older by search); a click
   shows it on the board; + goes there; `h` opens it.
+- × on a running session's tab hides it until Home opens it again.
 - A local server (token, origin check, optional Tailscale with a login gate) sends the
   session to the board over one WebSocket.
 - The board: a strip with the state, a layout of panes you split, move, close and save

@@ -19,6 +19,7 @@ const leaveHome = () => useUi.setState({ home: false });
  * hub follows it; a session waiting for an answer stands out. */
 function RunningCard({ r, now }: { r: LiveSession; now: number }) {
   const api = useBoardApi();
+  const hidden = useBoard((s) => s.hiddenTabs.includes(r.id));
   const [icon, word] = WORDS[r.state] ?? WORDS.not_running;
   const waiting = r.state === "needs_approval" || r.state === "needs_input";
   return (
@@ -41,6 +42,7 @@ function RunningCard({ r, now }: { r: LiveSession; now: number }) {
       {r.turns != null ? <span>turn {r.turns}</span> : null}
       {r.cost_usd != null ? <span>{money(r.cost_usd)}</span> : null}
       {r.title ? <span className="dim">{r.title}</span> : null}
+      {hidden ? <span className="dim">(tab hidden)</span> : null}
     </button>
   );
 }

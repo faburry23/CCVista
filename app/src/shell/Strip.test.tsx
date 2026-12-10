@@ -1167,3 +1167,35 @@ test("in a focused files pane h is the file's versions, not Home (note 35)", () 
   act(() => void fireEvent.keyDown(window, { key: "h" }));
   expect(useUi.getState().home).toBe(false);
 });
+
+const tabIds = () =>
+  Array.from(document.querySelectorAll(".strip-row[data-session]")).map((r) =>
+    r.getAttribute("data-session"),
+  );
+
+test("× on a running tab hides it; the board follows the other; Home brings it back (note 35)", () => {
+  const { t, sent } = board();
+  act(() => t.push(two));
+  expect(tabIds()).toEqual(["other", "mixed"]);
+  fireEvent.click(screen.getByLabelText("hide demo"));
+  expect(tabIds()).toEqual(["other"]);
+  expect(subs(sent).pop()).toMatchObject({ session: "other" });
+  // Home still lists it, and a click there brings the tab back
+  act(() => useUi.setState({ home: true }));
+  const card = document.querySelector('.home-card[data-session="mixed"]')!;
+  expect(card.textContent).toContain("tab hidden");
+  fireEvent.click(card);
+  expect(tabIds()).toEqual(["other", "mixed"]);
+  expect(subs(sent).pop()).toMatchObject({ session: "mixed" });
+});
+
+test("a hidden session that ends leaves no ENDED tab (note 35)", () => {
+  const { t } = board();
+  act(() => t.push(two));
+  fireEvent.click(screen.getByLabelText("hide api"));
+  act(() =>
+    t.push(live([{ id: "mixed", cwd: "/Users/dev/demo", state: "your_turn" }])),
+  );
+  expect(tabIds()).toEqual(["mixed"]);
+  expect(useBoard.getState().hiddenTabs).toEqual([]);
+});
