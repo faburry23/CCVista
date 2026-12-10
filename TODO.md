@@ -75,7 +75,9 @@ everything after is built once, on the versions that ship; one commit each).
   Tailscale first.
 - [x] **Note 40** macOS's file-access question (2.4): usage strings in Info.plist, a help line.
 - [ ] **Phase 10's second "Done when"** (2.5): every archived step re-read against the
-  code; `docs/archive/<date>-reread.md`; mismatches fixed or put to the owner.
+  code; `docs/archive/<date>-reread.md`; mismatches fixed or put to the owner. Done
+  2026-12-10 ([the re-read](docs/archive/2026-12-10-reread.md)); left: the owner's answer on
+  1.10 (tighten the hook's bench to 50 ms, or record 500 as the bench's bound).
 
 **Phase 3, the board's structure** ([phase-3-home-linked-board.md](docs/plans/phase-3-home-linked-board.md)).
 - [ ] **Home** (note 35; 3.1 to 3.7; the design confirmed by the owner 2026-12-10, the
@@ -321,6 +323,3 @@ worked on yet):
 - Phase 5, unverified: `<bash-stderr>` alone and `<local-command-stderr>` were not in the
   owner's logs (LOG_FORMAT §4 says so); sidechain prompts are tested with made-up lines only.
   (`<bash-input>` and `<bash-stdout>` were seen in them on 2026-12-05: owner's note 5.)
-- Phase 10's second "Done when" (every ticked step's text matches the code) was not re-read
-  step by step: every mismatch the review found is fixed, plus those met on the way. The
-  2026-12-05 review did not do it either; the owner decides whether it comes before v1.0.
