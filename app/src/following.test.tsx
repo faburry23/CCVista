@@ -278,3 +278,42 @@ test("the_first_subscribe_is_any_when_nothing_runs", () => {
     data: { how: "any", id: null },
   });
 });
+
+test("a window opened on a session subscribes it first, once (note 10)", () => {
+  useUi.setState({ startSession: "A" });
+  const { t, sent, subs } = appWindow();
+  act(() => t.push(settingsOf({ "follow.pin": "B" })));
+  act(() => t.push(twoRunning));
+  expect(subs()).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "A",
+      history: "all",
+    },
+  ]);
+  expect(sent).toContainEqual({
+    type: "log",
+    what: "first subscribe",
+    data: { how: "window", id: "A" },
+  });
+  expect(useUi.getState().startSession).toBeNull();
+});
+
+test("a window's first session that no longer runs gives way to the pin (note 10)", () => {
+  useUi.setState({ startSession: "gone" });
+  const { t, subs } = appWindow();
+  act(() => t.push(settingsOf({ "follow.pin": "B" })));
+  act(() => t.push(twoRunning));
+  expect(subs()).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "B",
+      history: "all",
+    },
+  ]);
+  expect(useUi.getState().startSession).toBeNull();
+});

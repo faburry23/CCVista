@@ -426,6 +426,9 @@ export function SessionRows({ now }: { now: number }) {
     // 2026-12-09); followed by its id even when the hub picked it already: the owner's
     // board stayed empty on the hub's pick at some starts and showed at once by id
     const saved = [pin, lastOf(s.settings)].find((id) => runs(id)) ?? null;
+    // the session this window was opened on, while it runs (note 10); taken once
+    const start = useUi.getState().startSession;
+    if (start != null) useUi.setState({ startSession: null });
     // a pin whose session no longer runs is forgotten at a restart: its ENDED tab does
     // not outlive the app, and coming back to it would land on a session with no tab
     if (pin != null && runs(pin)) {
@@ -434,6 +437,11 @@ export function SessionRows({ now }: { now: number }) {
     } else if (pin != null) {
       trace(api.send, "pin forgotten: not running", { id: pin });
       savePin(null, api.send);
+    }
+    if (start != null && runs(start)) {
+      trace(api.send, "first subscribe", { how: "window", id: start });
+      follow(start, api.send, "window");
+      return;
     }
     if (followsAny()) {
       firstSubscribe(saved, pin, s.live, api.send);

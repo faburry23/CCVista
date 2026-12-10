@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { liveSubscribe, openingSubscribe } from "./live";
+import { liveSubscribe, openingSubscribe, takeSession } from "./live";
 
 test("a browser tab follows the server's folder; the desktop window the newest session", () => {
   const at = (href: string) => ({ href }) as Location;
@@ -40,4 +40,15 @@ test("a browser tab still subscribes its project at open; the app's window waits
   expect(openingSubscribe(at("http://127.0.0.1:5/?follow=any&app=1"))).toBe(
     null,
   );
+});
+
+test("takeSession reads the window's first session and takes it out of the address (note 10)", () => {
+  window.history.replaceState(null, "", "/?follow=any&window=w2&session=s9");
+  try {
+    expect(takeSession()).toBe("s9");
+    expect(window.location.search).toBe("?follow=any&window=w2");
+    expect(takeSession()).toBeNull();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
 });

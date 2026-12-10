@@ -6,7 +6,7 @@ import { BoardContext, type BoardApi } from "./shell/context";
 import { useUi } from "./store/ui";
 import { attach } from "./transport/connect";
 import { requestHistory } from "./transport/history";
-import { inApp, openingSubscribe } from "./transport/live";
+import { inApp, openingSubscribe, takeSession } from "./transport/live";
 import { WsTransport, takeToken, wsUrl } from "./transport/ws";
 
 const transport = new WsTransport({
@@ -36,8 +36,9 @@ const api: BoardApi = {
   history: (turn) => requestHistory(transport, turn),
 };
 
-// no pane until the saved layout is known (Shell; the owner, 2026-12-03)
-useUi.setState({ layoutWait: true });
+// no pane until the saved layout is known (Shell; the owner, 2026-12-03); a window opened
+// on a session starts there (note 10)
+useUi.setState({ layoutWait: true, startSession: takeSession() });
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

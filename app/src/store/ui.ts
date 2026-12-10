@@ -42,6 +42,9 @@ export interface UiState {
   screen: Screen | null;
   /** Home (🏠) shows in place of the panes: every session as a card (owner's note 35). */
   home: boolean;
+  /** The session this window was opened on (`&session=` in its address, note 10): the
+   * first subscribe goes there while it runs; taken once. */
+  startSession: string | null;
   /** The help section to show when the help screen opens (a heading's slug). */
   helpAt: string | null;
   /** A search hit opened: select its turn once its replay's session has arrived, which
@@ -83,6 +86,7 @@ export const initialUi = (): UiState => ({
   windowVisible: true,
   screen: null,
   home: false,
+  startSession: null,
   helpAt: null,
   jumpTo: null,
   menu: false,
