@@ -30,11 +30,12 @@ impl AppShell {
     }
 }
 
-/// The board window is on screen and in front: the strip and the pane edges already say
-/// it, so no notification (additions.md 2.2).
+/// A board window is on screen and in front: the strip and the pane edges already say
+/// it, so no notification (additions.md 2.2); any of them (owner's note 10).
 fn board_in_front(app: &AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|w| {
-        w.is_visible().unwrap_or(false)
+    app.webview_windows().iter().any(|(label, w)| {
+        crate::windows::is_board(label)
+            && w.is_visible().unwrap_or(false)
             && w.is_focused().unwrap_or(false)
             && !w.is_minimized().unwrap_or(false)
     })
@@ -91,7 +92,7 @@ impl Shell for AppShell {
     fn save_file(&self, name: &str, content: &[u8]) -> std::io::Result<Option<PathBuf>> {
         let content = content.to_vec();
         let mut dialog = self.app.dialog().file().set_file_name(name);
-        if let Some(window) = self.app.get_webview_window("main") {
+        if let Some(window) = crate::windows::focused(&self.app) {
             dialog = dialog.set_parent(&window);
         }
         dialog.save_file(move |path| {
@@ -124,6 +125,16 @@ impl Shell for AppShell {
             if let Some(item) = app.try_state::<LoginItem>() {
                 let _ = item.0.set_checked(now);
             }
+        });
+    }
+
+    /// Another board window, on `session` when given (owner's note 10), on the main thread
+    /// without waiting for it (the hub holds its lock here).
+    fn new_window(&self, session: Option<&str>) {
+        let app = self.app.clone();
+        let session = session.map(String::from);
+        let _ = self.app.run_on_main_thread(move || {
+            crate::windows::open(&app, session.as_deref());
         });
     }
 

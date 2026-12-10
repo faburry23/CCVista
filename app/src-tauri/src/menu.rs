@@ -29,9 +29,12 @@ const SAVE_LOGS: &str = "menu:save-logs";
 const UPDATES: &str = "menu:updates";
 /// Where the releases are.
 pub const RELEASES: &str = "https://github.com/faburry23/ccboard/releases";
-/// Every item the app acts on itself (no hash): those five and the hook's (9.6c).
+/// File → New Window (⌘N, owner's note 10): the app opens it, with no hash.
+const NEW_WINDOW: &str = "menu:new-window";
+/// Every item the app acts on itself (no hash): those six and the hook's (9.6c).
 #[cfg(test)]
-const APP_SIDE: [&str; 6] = [
+const APP_SIDE: [&str; 7] = [
+    NEW_WINDOW,
     DATA_FOLDER,
     DEBUG_LOG,
     DEBUG_FLAG,
@@ -130,10 +133,12 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let ccboard = Submenu::with_items(app, "ccboard", true, &first)?;
 
     let file_items = item(app, "File")?;
+    let new_window = MenuItem::with_id(app, NEW_WINDOW, "New Window", true, Some("CmdOrCtrl+N"))?;
     let close = PredefinedMenuItem::close_window(app, Some("Close Window"))?;
     let mut file_refs = refs(&file_items);
     let sep3 = line()?;
     file_refs.push(&sep3);
+    file_refs.push(&new_window);
     file_refs.push(&close);
     let file = Submenu::with_items(app, "File", true, &file_refs)?;
 
@@ -220,6 +225,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let dir = ccboard_core::paths::app_dir();
     match id {
+        NEW_WINDOW => crate::windows::open(app, None),
         DATA_FOLDER => open(app, &dir),
         DEBUG_LOG => {
             // this run's file (one per run since note 20), else the folder of runs
@@ -284,7 +290,7 @@ fn save_logs<R: Runtime>(app: &AppHandle<R>) {
         name.clone()
     };
     let mut dialog = app.dialog().file().set_file_name(suggested);
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = crate::windows::focused(app) {
         dialog = dialog.set_parent(&window);
     }
     let app = app.clone();

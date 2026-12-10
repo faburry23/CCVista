@@ -75,7 +75,7 @@ browser tab downloads the file.
 
 ## The menu bar (desktop app)
 
-ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, Close Window), Edit, View (Zoom
+ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, New Window (⌘N): another window on the board, with its own layout and pinned session, Close Window), Edit, View (Zoom
 pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
 Keys, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
 Install hook…,

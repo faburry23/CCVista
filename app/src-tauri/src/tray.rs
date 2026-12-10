@@ -123,7 +123,8 @@ pub fn tooltip(state: LiveState) -> &'static str {
 /// Show the board's window, and act on it by its `#fragment` when asked ("sessions", or
 /// the menu bar's grammar: `#screen/help`, `#key/zoom`… PLAN 9.1).
 pub fn show<R: tauri::Runtime>(app: &AppHandle<R>, action: Option<&str>) {
-    let Some(window) = app.get_webview_window("main") else {
+    // the window focused last (owner's note 10)
+    let Some(window) = crate::windows::focused(app) else {
         return;
     };
     let _ = window.show();

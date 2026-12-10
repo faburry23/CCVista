@@ -276,7 +276,7 @@ fixes the review of 2026-11-26 asked for):
   per day, coloured by working time (or cost, turns, test pass rate); a click filters the
   table to that day.
 - **The menu bar** (phase 9, desktop app): ccboard (About, Settings…, Quit), File
-  (Export…, Sessions…, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
+  (Export…, Sessions…, New Window ⌘N, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
   Layouts, Catch up (every pane), Follow newest session, Theme, Density), Window (the system's), Help (ccboard Help, Keys,
   Open data folder, Open debug log, Save debug logs…, Install hook… — step 9.6, optional; Check for
   updates…, which opens the releases page in the browser: ccboard itself asks nothing). Every item does
@@ -685,7 +685,11 @@ What `app/src-tauri` does, and nothing more:
 1. Start the server from `ccboard-serve` in a thread on `127.0.0.1:0`, with a random
    32-byte token. Keep the port and token.
 2. Open the main window on `http://127.0.0.1:<port>/?token=<token>`. The page moves
-   the token to `sessionStorage` and strips it from the URL.
+   the token to `sessionStorage` and strips it from the URL. More windows (owner's note
+   10): File → New Window (⌘N) and the `shell` frame's `new_window` open `w2`, `w3`… (the
+   lowest free label) on the same address with `&window=<label>` and, when given,
+   `&session=<id>`; the menu bar and the tray act on the window focused last; closing the
+   last window on screen hides it to the tray, closing another closes it.
 3. Create the tray icon and menu (section 3.7). Update the icon when the server reports
    a state change (through `Shell::set_tray`).
 4. Implement `Shell`: notifications with `tauri-plugin-notification`, open URL with

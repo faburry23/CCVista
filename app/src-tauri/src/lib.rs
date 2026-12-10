@@ -8,6 +8,7 @@ mod hook_menu;
 mod menu;
 mod shell;
 mod tray;
+mod windows;
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -15,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use ccboard_core::paths::Dirs;
 use ccboard_core::store::settings;
 use ccboard_serve::{Running, ServeConfig};
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 /// The board's address for the window: the server's page with the token, following the
@@ -43,13 +44,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
     })?;
     let url = board_url(running.addr, &running.token);
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
-        .title("ccboard")
-        .inner_size(1280.0, 800.0)
-        .min_inner_size(480.0, 320.0)
-        // no webview zoom hotkeys: on macOS they are a script that needs Tauri IPC, which
-        // the board does not use; the board does Cmd+ / Cmd- itself (ui_scale)
-        .build()?;
+    // more windows open on the same address, each with its label (owner's note 10)
+    app.manage(windows::BoardUrl(url.clone()));
+    app.manage(windows::Focused(Mutex::new(windows::MAIN.into())));
+    windows::build(app, windows::MAIN, &url)?;
     tray::create(app.handle(), running.hub.clone())?;
     menu::create(app.handle())?;
     // the hook is optional: one word at start only when ours points to a moved app (9.6c)
@@ -80,12 +78,18 @@ pub fn run() {
             None,
         ))
         .setup(setup)
-        .on_window_event(|window, event| {
-            // closing the window keeps the app in the tray
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+        .on_window_event(|window, event| match event {
+            WindowEvent::Focused(true) => windows::was_focused(window.app_handle(), window.label()),
+            // closing the last window on screen keeps the app in the tray; another one
+            // closes (owner's note 10; calling close() here would ask again)
+            WindowEvent::CloseRequested { api, .. } => {
+                let others = windows::others_visible(window.app_handle(), window.label());
+                if windows::close_action(others) == windows::Close::Hide {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("the app starts")

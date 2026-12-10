@@ -45,6 +45,8 @@
 
 ### Desktop app (macOS)
 - The macOS app needs macOS 10.15 or newer.
+- More than one window: File → New Window (⌘N), and 'New window' when a session starts;
+  each window keeps its own layout and pinned session.
 - At start the app reads a session's log once, not twice for half a minute; the debug log
   no longer says another follower records it.
 - The help puts the board over Tailscale before the webhook as the way to get alerts on

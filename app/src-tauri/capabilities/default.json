@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": ["main"],
+  "description": "Capability for the board windows (main, w2, w3…; owner's note 10)",
+  "windows": ["main", "w*"],
   "permissions": ["core:default"]
 }
