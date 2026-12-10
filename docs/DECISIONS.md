@@ -788,3 +788,4 @@ One line per decision the plan did not make: date, step, decision, why.
 - 2026-12-10 · upgrade · Vite 8, @vitejs/plugin-react 6: the board's build target is safari15 and the app's minimum macOS 10.15, the pair the owner chose on 2026-12-10 (Tauri 2's own default is 10.13, per tauri-utils and its docs; 10.15's last Safari is 15); they disagreed before: 10.13 and Vite's default.
 - 2026-12-10 · upgrade · similar 3, getrandom 0.4, tokio-tungstenite 0.29: no code changed (the code already called `getrandom::fill`; the similar API the diffs use is unchanged in 3; tokio-tungstenite 0.29 is the one axum 0.8.9 uses).
 - 2026-12-10 · upgrade · Dependabot offers major versions again (the skip of 2026-12-03 is gone); @types/node in the SDK stays on the Node it runs on.
+- 2026-12-10 · upgrade · vitest 5, jsdom 31 (app and SDK): nothing in the tests changed.

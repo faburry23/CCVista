@@ -90,8 +90,10 @@ The stack is final: Rust core, Tauri 2 shell, React board, one WebSocket transpo
 
 ## Environment (checked 2026-11-28 on the owner's Mac)
 - Rust 1.100 stable via rustup; `cargo-deny` installed (`cargo deny check bans`).
-- Node 22, pnpm 9 (via corepack). The Tauri CLI is a project dependency: use
-  `pnpm -C app tauri dev` / `pnpm -C app tauri build`, never a global install.
+- Node 22.24 via nvm (checked 2026-12-10; jsdom 31 needs 22.22 or newer: if
+  `node --version` is older, `nvm install 22`), pnpm 9 (via corepack). The Tauri CLI is
+  a project dependency: use `pnpm -C app tauri dev` / `pnpm -C app tauri build`, never a
+  global install.
 - Xcode command line tools present.
 - `make dev | test | lint | fmt | build | measure` are the only commands you need.
   `make test` prints a line per test binary or file and names what was ignored or failed;
