@@ -854,7 +854,7 @@ export function Strip() {
   const meta = useBoard((s) => s.meta);
   const none = useBoard((s) => s.none);
   const notice = useCurrentNotice();
-  const paused = useUi((s) => s.paused.size);
+  const paused = useUi((s) => s.boardPaused);
   const keys = useUi((s) => s.keys);
   const lastTurn = useBoard((s) =>
     Math.max(
@@ -925,8 +925,7 @@ export function Strip() {
                 .forEach((leaf) => sendPaneKey(leaf, "catch_up"))
             }
           >
-            ⏸ {paused} pane{paused === 1 ? "" : "s"} paused ·{" "}
-            {hint("catch_up", keys)}
+            ⏸ paused · {hint("catch_up", keys)}
           </button>
         ) : null}
         <ReturnCountdown />

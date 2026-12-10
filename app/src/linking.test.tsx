@@ -150,15 +150,12 @@ test("small list panes are their full view: a click on a turn selects it (additi
   expect(useBoard.getState().selection?.turn).toBe(1);
 });
 
-test("a pane that shows one current state keeps following; a tile shows no paused marker", () => {
+test("a click pauses the board; no pane shows a paused marker, the strip does (note 38)", () => {
   two("turns", "cost");
   fireEvent.click(pane("turns").querySelector('.turn-line[data-turn="1"]')!);
-  expect(
-    document.querySelector('.leaf[data-path="s"] .paused-marker'),
-  ).toBeNull();
-  expect(
-    document.querySelector('.leaf[data-path="f"] .paused-marker'),
-  ).toBeTruthy();
+  expect(useUi.getState().boardPaused).toBe(true);
+  expect(document.querySelector(".paused-marker")).toBeNull();
+  expect(screen.getByTestId("strip").textContent).toContain("⏸ paused");
 });
 
 test("a wheel scroll in messages sets the board's turn softly: turns highlights it, nothing is sent; a click still is (note 38)", () => {
@@ -203,4 +200,89 @@ test("a wheel scroll in messages sets the board's turn softly: turns highlights 
   // a click is a selection the server hears of
   fireEvent.click(pane("turns").querySelector('.turn-line[data-turn="2"]')!);
   expect(sent.filter((f) => f.type === "select")).toHaveLength(1);
+});
+
+// One paused state for the board (owner's note 38, step 3.13). The test DOM has no
+// layout: a list's heights are set by hand, and a scroll is the user's after a wheel.
+function userScroll(view: string, top: number) {
+  const list = pane(view).querySelector(".vlist") as HTMLElement;
+  Object.defineProperty(list, "scrollHeight", {
+    value: 2000,
+    configurable: true,
+  });
+  Object.defineProperty(list, "clientHeight", {
+    value: 200,
+    configurable: true,
+  });
+  fireEvent.wheel(list);
+  list.scrollTop = top;
+  fireEvent.scroll(list);
+}
+const scrollUp = (view: string) => {
+  userScroll(view, 1000);
+  userScroll(view, 500);
+};
+/** The turns slice as recorded, with a turn 9 more: a new entry in the turns pane. */
+function oneMoreTurn(): ServerFrame {
+  const snap = JSON.parse(
+    JSON.stringify(
+      (frames as { type: string; slice?: string; snapshot?: unknown }[]).find(
+        (f) => f.type === "state" && f.slice === "turns" && f.snapshot,
+      )!.snapshot,
+    ),
+  );
+  snap.turns["9"] = { ...snap.turns["1"], turn: 9 };
+  return {
+    type: "state",
+    sub: "main",
+    slice: "turns",
+    snapshot: snap,
+  } as ServerFrame;
+}
+const boardPaused = () => useUi.getState().boardPaused;
+
+test("a scroll up in commands pauses the board: turns stops following too; f catches up (note 38)", () => {
+  const t = two("commands", "turns");
+  expect(boardPaused()).toBe(false);
+  scrollUp("commands");
+  expect(boardPaused()).toBe(true);
+  // a new turn arrives: the turns pane, paused with the board, puts it under the divider
+  act(() => t.push(oneMoreTurn()));
+  expect(pane("turns").querySelector(".new-divider")).not.toBeNull();
+  // no pane says it is paused: the strip does
+  expect(document.querySelector(".paused-marker")).toBeNull();
+  act(() => void fireEvent.keyDown(window, { key: "f" }));
+  expect(boardPaused()).toBe(false);
+});
+
+test("a filter typed in diffs pauses nothing; its pane says the filter is on (note 38)", () => {
+  two("commands", "diffs");
+  act(() => useUi.setState({ focused: "s" }));
+  act(() => paneAction("filter", "s"));
+  fireEvent.change(screen.getByLabelText("filter"), {
+    target: { value: "hello" },
+  });
+  expect(boardPaused()).toBe(false);
+  expect(screen.getByText("⏸ paused · filter active, Esc")).toBeTruthy();
+});
+
+test("the pane being read scrolled to its bottom catches up the board (note 38)", () => {
+  two("commands", "turns");
+  scrollUp("commands");
+  expect(boardPaused()).toBe(true);
+  userScroll("commands", 1800); // the bottom
+  expect(boardPaused()).toBe(false);
+});
+
+test("the board catches up by itself after the seconds set (note 38)", () => {
+  vi.useFakeTimers();
+  two("commands", "turns");
+  act(() => useUi.setState({ followAgainSeconds: 5 }));
+  scrollUp("commands");
+  expect(useUi.getState().pausedLeft).toBe(5);
+  act(() => void vi.advanceTimersByTime(4000));
+  expect(useUi.getState().pausedLeft).toBe(1);
+  expect(boardPaused()).toBe(true);
+  act(() => void vi.advanceTimersByTime(1000));
+  expect(boardPaused()).toBe(false);
 });

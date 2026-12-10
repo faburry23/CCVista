@@ -383,6 +383,15 @@ rewritten in 3.14 with the Decisions line there. Start with 3.11.
      none did) calls the board's `follow`: scrolling to the bottom catches up the board.
   6. `catch_up` (`f`, View → Catch up, the strip's click): the board's `follow()` once,
      then every list scrolls to its bottom (today's loop over `.vlist`).
+  7. Settled with the advisor 2026-12-10, where the items above left a choice: the filter
+     box no longer pauses on typing nor follows on Escape (a filter touches the board's
+     state in neither way); tiles and `timeline: false` panes get `atLatest` true and no-op
+     `pause`/`follow`; the driver is a ref behind a board-level context (`drive`, `drives`: a
+     context value may not be written to), set by `place`, cleared
+     when the board follows; the pane's `props.follow` is the driver-gated one, `catch_up`
+     calls the board's directly; the filter marker shows while the filter is set (a span:
+     Escape clears it), not only while paused. The strip's words in 3.13 are interim
+     ("⏸ paused · f"); 3.14 writes them.
 - **Test:** `follow.test.tsx` and `linking.test.tsx`: a wheel scroll up in commands sets
   `boardPaused` true and messages stops following too (a new event does not scroll it);
   `f` sets it false and both are at the bottom; a filter typed in diffs leaves

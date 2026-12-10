@@ -68,11 +68,12 @@ test("a filter keeps the pane paused past the countdown; f leaves it; Escape cle
   expect(screen.queryByText(/paused/)).toBeNull();
 });
 
-test("the strip counts paused panes; a click there follows them", () => {
+test("the strip says the board is paused, with no count; a click there catches up (note 38)", () => {
   commands();
   fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
   const strip = screen.getByTestId("strip");
-  expect(strip.textContent).toContain("⏸ 1 pane paused · f");
+  expect(strip.textContent).toContain("⏸ paused · f");
+  expect(strip.textContent).not.toContain("pane");
   act(() => void fireEvent.click(strip.querySelector(".strip-paused")!));
   expect(strip.textContent).not.toContain("paused");
 });

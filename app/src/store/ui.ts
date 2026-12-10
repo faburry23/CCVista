@@ -34,8 +34,10 @@ export interface UiState {
   /** The board's text size, 1 = 100 % (Cmd+ and Cmd- in the app; saved as ui_scale). */
   scale: number;
   windowVisible: boolean;
-  /** Leaves not following now (the strip counts them). */
-  paused: Set<Path>;
+  /** The board is paused: one place in time for every reading pane (owner's note 38). */
+  boardPaused: boolean;
+  /** Seconds before the board catches up by itself, while paused. */
+  pausedLeft: number;
   /** The screen over the board, if any (PLAN 3.6). */
   screen: Screen | null;
   /** Home (🏠) shows in place of the panes: every session as a card (owner's note 35). */
@@ -89,7 +91,8 @@ export const initialUi = (): UiState => ({
   menuStep: null,
   pendingLayout: null,
   layoutWait: false,
-  paused: new Set(),
+  boardPaused: false,
+  pausedLeft: 0,
 });
 
 export const useUi = create<UiState>(() => initialUi());
