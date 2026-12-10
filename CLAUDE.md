@@ -72,6 +72,13 @@ The stack is final: Rust core, Tauri 2 shell, React board, one WebSocket transpo
   user's permission). Git commands in the code are read-only.
 - **Do not redesign.** If SPEC does not say how, do the simplest thing that meets the
   item's "Done when" list and append one line to `docs/DECISIONS.md`.
+- **The executing session decides nothing (owner, 2026-12-10).** The plan files under
+  `docs/plans/` (next.md §0 and `phase-N-*.md`) say what to do, step by step. Where a step
+  leaves a choice, or the code differs from what the step says in a way that changes its
+  meaning, ask the advisor with the step's text and the exact lines or error pasted in; if
+  the advisor cannot settle it from the plan, ask the owner. Never fill a gap with a guess,
+  never invent a fact about a library (facts marked "verify first" are confirmed before
+  use), never report as done, checked or passing what you did not do, check or see pass.
 - **Stop and ask the owner** when a "Done when" item cannot be met, a test is flaky,
   a real log differs from `docs/LOG_FORMAT.md`, or you need something only the owner
   has. Report the exact command and the exact error.

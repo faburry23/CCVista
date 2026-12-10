@@ -1,0 +1,275 @@
+# Phase 5: the advanced user's features
+
+> **Live plan** (2026-12-10), architecture level. Rules: [next.md](next.md) §0. Status:
+> [TODO.md](../../TODO.md). The owner's notes: [owner-notes.md](owner-notes.md) 7, 11, 15,
+> 16, 1, 36; the steps 9.10 to 9.12 and 4.3 / B.15 are written out in [steps.md](steps.md).
+> **First step of this phase: ask the advisor to expand each part below into steps of the
+> template against the code as it is then**, commit the expansion, then start. *Verify
+> first* marks a fact from memory.
+
+## 5.1 The risk rules in Settings (note 7)
+
+**What exists:** built-in rules compiled in (`crates/core/src/watch/risk.rs` `RULES`, 16
+structural checks, and `RAW_RULES`, regexes), each with a name; the user's own rules in
+`<app dir>/rules.toml` (`watch/rules.rs`, read by `RiskWatch::feed` once per batch through
+`rules::current(path)`, which caches by mtime); findings are `Finding { kind: Danger, level,
+text, detail: "<rule> · $ <command>", call_id }`; the notifier turns a Danger finding into
+"ccboard found something" under the one setting `notify.finding` (`protocol/notify.rs`,
+`Kind::Finding`); the Watchers are built in the follower (`follower.rs`
+`Watchers::with_rules(&dirs.app)`); the hub has the settings in SQLite (`setting_u64`,
+`put_settings`; the `SettingsPut` frame's arm in `handle`).
+
+**Decided (2026-12-10; the owner's wish of 2026-12-05: "do not limit them"):**
+1. **Settings, not the file, for the built-ins:** `rules.enabled` (bool, on),
+   `rules.<name>.level` (`"off" | "caution" | "danger"`, absent = the rule's own),
+   `rules.<name>.notify` (bool, on). The user's own rules stay in `rules.toml` (add only,
+   as today), and gain an optional `notify = false` key per rule.
+2. **How the watcher gets them:** a `RuleOverrides` struct (`watch/risk.rs`: `enabled`,
+   `levels: HashMap<String, Option<FindingLevel>>` where `None` = off, `quiet: HashSet<
+   String>`) kept in `RiskWatch.overrides`; the hub builds it from the settings when a
+   follower is installed (`install`) and on every `SettingsPut` that touches a `rules.`
+   key, and sets it on every live entry's follower (`follower.watchers_mut().risk.
+   set_overrides(o)`: add `watchers_mut` if missing). `classify_with` takes the overrides:
+   a rule at `off` is skipped, a changed level replaces the rule's.
+3. **A quiet finding:** `Finding` gains `quiet: bool` (`#[serde(default, skip_serializing_
+   if = "std::ops::Not::not")]`); the notifier skips quiet findings; the pane shows them as
+   today (the ☠ and the red edge stay: the owner asked for "marks the command without
+   notifying").
+4. **The "finding" switch split:** `notify.danger` and `notify.secret` (both on); `Kind::
+   Finding`'s setting key becomes a function of the finding's kind; `notify.finding`, if
+   present in an imported config, is read as both (migration in `settings::get_all` or
+   where defaults are applied: one line). SPEC 12 table, help 50-notifications.
+5. **The Advanced section of Settings** (`Screens.tsx`, after the notifications): a switch
+   "Risk rules" (the whole set), a table of the built-in rules (name, what it catches = the
+   rule's reason text, a level picker off / caution / danger with the rule's own level
+   marked "(default)", a notify switch); below, "Your own rules: `rules.toml`" with the
+   file's rules listed (name, level) or its error, and a button **Edit rules…**. The rule
+   table's rows come from a new request `rules {}` → `rules { builtin: [{name, reason,
+   level}], user: [{name, level, notify}], error?, path }` (the server lists `RULES` and
+   `RAW_RULES` and parses the file). Only the built-in names are accepted as settings keys
+   (`settings_put` with an unknown `rules.<name>.` key answers `error` `unknown_rule`).
+6. **Edit rules…:** request `rules_init {}`: the server creates `rules.toml` if missing
+   from a template (a constant in `rules.rs`: a comment header listing every built-in rule
+   by name with its level and reason, and the two example rules the module comment has) and
+   answers `rules { … path }`; the board then sends `shell { action: "open_path", args: {
+   path } }`; `Shell::open_path` (new; the app uses the opener plugin's `open_path`, *verify
+   first* the method name; the browser host does nothing and the board shows the path to
+   open by hand). The hub refuses `open_path` for any path outside the app folder.
+7. **The other watchers** (secrets per kind, the claims heuristic, the loop detector): the
+   owner left them open; **ask the owner** when 5.1 is expanded whether to add
+   `secrets.enabled`, `claims.enabled`, `loops.enabled` switches (recommended: yes, three
+   switches, no per-kind table).
+
+**Files:** `watch/risk.rs`, `watch/rules.rs`, `watch/mod.rs`, `follower.rs`, `protocol/
+notify.rs`, `protocol/hub.rs`, `protocol/frames.rs`, `model.rs` (`Finding.quiet`),
+`shell.rs` (`open_path`), `app/src-tauri/src/shell.rs`, `Screens.tsx`, `store.ts`
+(`rules` reply), `apply.ts`, `docs/PROTOCOL.md`, `docs/SPEC.md` 12, `docs/SECURITY.md`
+("What it writes": `rules.toml` created on request; "What it reads" already lists it),
+`docs/help/20-panes.md` (errors), `40-screens.md` (Settings → Advanced),
+`50-notifications.md`, `docs/DECISIONS.md` (a user can now silence a safety warning: the
+owner's call, 2026-12-05 and the expansion's date).
+
+**Tests:** `watchers.rs`: a built-in rule turned off finds nothing; one downgraded gives a
+caution; the whole set off gives no finding; a quiet rule's finding carries `quiet`;
+`notify.rs`: a quiet finding does not notify; a secret notifies under `notify.secret`
+only; `hub.rs`: `rules` lists 16 + the raw rules and the user's; `rules_init` creates the
+file once and never overwrites; `settings_put` with `rules.nonsense.level` is refused;
+`Screens.test.tsx`: the Advanced table saves a level and a notify switch; Edit rules… sends
+`rules_init` then `shell open_path`.
+
+## 5.2 Ctrl+O in diffs: the changes in VS Code (note 11)
+
+**What exists:** Ctrl+O (`open_editor`) on a diffs entry opens the file at its first changed
+line through an editor URL (`lib/editor.ts` `openInEditor`, `editorUrl`, the schemes
+allowed in `EDITOR_SCHEMES`); the review export builds a file's net diff over the session
+(`export/review.rs` `unified`, `state/versions.rs` `versions`, `changes_of`,
+`first_originals_from_log`); the board does not hold file contents.
+
+**Ask the owner first** (recommended answer written here, 2026-12-10: **the `.diff` file**;
+ccboard then runs no program, which keeps SECURITY.md's "runs only read-only git"): "Ctrl+O
+on a change: (A, recommended) ccboard writes the diff to a file in its own data folder and
+opens that file in your editor, coloured by the editor; (B) ccboard runs `code --diff
+before after`, which means starting a program, opt-in in Settings. Which?"
+
+**Decided for A (2026-12-10):**
+1. Request `file_diff { sub, path, scope: "turn" | "session", turn? }` → the server
+   computes the unified diff (`turn`: that turn's change(s) to the file, old → new;
+   `session`: the first original → the last version, as the review export does) and writes
+   it to `<app dir>/diffs/<session>-<path with / as _>.diff` (created with the app folder's
+   permissions; the folder swept with the archive's retention: `clean_archive` removes a
+   session's diffs with its log), answering `file_diff { sub, path, file: <the .diff path>,
+   note }`. The board opens it with `openInEditor(api, file, 1)`.
+2. **The choice on Ctrl+O** in diffs (and in files, for the session's diff): a small menu
+   anchored at the entry with three lines: "Open the file at this line" (today's action),
+   "Diff of this change", "Diff of the session's changes to this file"; `Enter` picks, the
+   digits 1 to 3 pick, Escape closes. The setting `editor_url` must be set; else the menu
+   says so.
+3. **SECURITY.md** gains the `diffs/` folder under "What it writes" and the retention under
+   "What it deletes". `docs/EXPORT.md` names the shared diff code.
+
+**Files:** `protocol/frames.rs`, `hub.rs` (the request, on a worker like `file_change`),
+`export/review.rs` (share `unified`), `store/archive.rs` (`clean_archive` sweeps
+`diffs/`), `app/src/panes/diffs/index.tsx`, `panes/files`, `lib/editor.ts`, `lib/
+jump.ts`, `apply.ts`, `store.ts`, `docs/PROTOCOL.md`, `docs/SECURITY.md`, `docs/help/
+40-screens.md` ("Open in editor"), `30-keys.md` is generated.
+
+**Tests:** `hub.rs` (or `hub_slow_export.rs`): a `file_diff` for a fixture session's file
+writes a `.diff` whose first lines are `--- a/<path>` `+++ b/<path>` and the hunk the
+fixture has; `scope: "session"` over two changes gives the net diff; a path outside the
+session's files is `error` `no_such_file`; `clean_archive` removes the diffs of a removed
+session; `diffs.test.tsx`: Ctrl+O opens the menu, `2` sends `file_diff` with `scope:
+"turn"`, the reply opens the editor URL with the `.diff` path.
+
+## 5.3 Replay controls (note 15)
+
+**What exists:** `Tailer::paced(path, speed)` indexes the archive's lines with their time
+(`PacedLine`), gives them out as due; `set_paused`; `replay_state()` = (paused, done); the
+hub's `replay` entry (`pace: Some(speed)`), `ReplayPause` frame; `ReplayBar` in
+`Screens.tsx` shows speed, paused, done, back to live; the speed is chosen before opening
+(Sessions); a search hit replays at full speed and selects its turn; the follower knows
+turn starts (`turn_start(turn)`, `adapter().meta().turns`).
+
+**Decided (2026-12-10):**
+1. New client frames: `replay_speed { sub, speed }` (any of `SPEEDS`), `replay_seek { sub,
+   to: "end" | { turn: N } }`, `replay_step { sub }` (to the start of the next turn). Server
+   `replay_state` gains `turn` (the adapter's current turn count) and `turns_total`
+   (counted once when the tailer indexes the lines: a line is a turn start when it is a
+   `user` line that is not a tool result; *verify first* in `docs/LOG_FORMAT.md` how the
+   adapter recognises a prompt, and use the same cheap test on the raw bytes as
+   `index_lines` does for `timestamp`).
+2. **Tailer:** `set_speed(f64)` (keeps the time already elapsed consistent: recompute
+   `started` so the next due line stays the same), `release_until(pred)`: gives out lines at
+   once until `pred(line_bytes)` says a turn start was crossed, or `release_all()` for the
+   end. **Follower:** `seek(to)` loops `tailer.release…` and feeds the adapter until
+   `meta().turns >= N` (or the end), then the normal paced flow resumes from there. Large
+   logs: the seek runs where the follower polls (the hub's tick, off the lock as the
+   build does? no: a seek is a `poll` with more lines; it is the same cost as a speed-0
+   replay, which is within budget: the 220 MB replay test).
+3. **ReplayBar:** ⏮ (restart: `replay` again at the same speed), ⏸/▶ (today), ⏭ (step a
+   turn), ⏩ (to the end), a speed `<select>` (changes while playing), "turn N of M" with a
+   number field (Enter seeks). Keys: `replay_pause` exists; add `replay_step` (`.`) and
+   `replay_end` (`>`) to `DEFAULT_KEYS`, scope board, active only while replaying. The
+   search hit's replay uses `replay_seek` to its turn after `speed: 0`? No: it already
+   replays at full speed; unchanged.
+4. **The sessions screen** keeps its speed picker (the starting speed).
+
+**Files:** `follow/tailer.rs`, `follow/follower.rs`, `protocol/frames.rs`, `hub.rs`
+(three arms, `send_replay_state`), `Screens.tsx` (`ReplayBar`), `lib/keys.ts`, `Shell.tsx`
+(`boardKey`), `store.ts` (`replaying.turn`, `.turns_total`), `apply.ts`, `docs/PROTOCOL.md`,
+`docs/help/40-screens.md` ("Sessions and replay"), `docs/SPEC.md` 3.6.
+
+**Tests:** `tailer.rs` tests: `set_speed` keeps the next due line; `release_until` stops
+after the first turn-start line; `follower.rs`: `seek({turn: 3})` on `mixed.jsonl` leaves
+`meta().turns == 3` and the next poll continues paced; `hub.rs`: `replay_seek` to the end
+makes `replay_state.done`; `replay_step` advances `turn` by one; `Screens.test.tsx`: the
+bar's buttons send the three frames, the speed select sends `replay_speed`.
+
+## 5.4 Sessions: delete, keep, a project's default, the database's size (note 16)
+
+**What exists:** the Sessions screen's rows open a replay or Follow; retention
+(`clean_archive`: `archive_days`, `archive_max_mb`; never a held session, never one updated
+in the last 24 h; notes and bookmarks stay; `db::remove_session`, `settings::drop_acks`);
+`archived(dir)` lists `Archived { session_id, updated, size, held }`; `session_size`;
+`<id>.meta.json` next to each archived log (its `cwd`); the `sessions` reply rows.
+
+**Decided (2026-12-10):**
+1. **Keep** is a marker file `<archive>/<id>.keep` (no schema migration; survives
+   `reindex`; `archived()` reports `kept: bool`; `clean_archive` never removes a kept
+   session). **A project's default:** the setting `archive.keep_projects` (a JSON array of
+   folder paths); `clean_archive` gets `keep_projects: &[String]` and reads a candidate's
+   `meta.json` `cwd` before removing it.
+2. **Delete:** request `sessions_delete { ids: string[], notes: bool }` → for each id not
+   running and not held: the log, `meta.json`, `lock`, `keep`, its folder, `db::remove_
+   session`, `drop_acks`, and with `notes: true` the notes and bookmarks rows; the reply is
+   the `sessions` frame again (the table refreshes) plus `error` `session_running` for the
+   ones skipped. After a batch, `VACUUM` on a worker thread (the hub never waits; the
+   `db.rs` connection used by the hub is one writer: *verify first* that a `VACUUM` on a
+   second connection is allowed while the hub's connection is open in WAL mode; if not,
+   `PRAGMA incremental_vacuum` after turning `auto_vacuum = INCREMENTAL` on in a migration,
+   which needs one `VACUUM` at migration time).
+3. **Keep toggles:** `sessions_keep { ids, keep: bool }` → the marker files; `sessions_keep_
+   project { project, keep: bool }` → the setting. Replies: `sessions`.
+4. **The table:** `sessions` rows gain `kept: bool` and `project_kept: bool`; the reply gains
+   `total: { archive_bytes, db_bytes }` shown under the table ("archive 1.2 GB · index 180
+   MB"). Rows get a checkbox column (Shift+click selects a range); a right-click on a row
+   (or a ⋯ button) opens a menu: Keep / Unkeep, Keep this project's sessions / Stop
+   keeping, Delete…; with several selected the menu acts on all. Delete… asks in place:
+   "Delete N sessions · their notes and bookmarks too [ ] · Delete · Cancel". A kept row
+   shows 🔒 (title "kept: retention skips it").
+5. **`ccboard clean`** honours keep (it calls `clean_archive`); `ccboard sessions` shows the
+   marker as a column.
+
+**Files:** `store/archive.rs`, `store/db.rs`, `store/search.rs` (`sessions`), `protocol/
+frames.rs`, `hub.rs`, `crates/cli/src/` (clean, sessions), `Screens.tsx`, `store.ts`,
+`apply.ts`, `docs/PROTOCOL.md`, `docs/SECURITY.md` ("What it deletes": on the user's
+request, one session's files and index rows; "What it writes": `.keep`), `docs/SCHEMA.md`
+(unchanged), `docs/help/40-screens.md`, `docs/SPEC.md` 3.6 and 12.
+
+**Tests:** `store.rs` / `archive` tests: a kept session survives `clean_archive` past its
+age; a project in `keep_projects` survives; `sessions_delete` removes the files and rows and
+leaves notes when asked; a running (held) session is refused; `hub.rs`: the three frames
+answer with `sessions`; `Screens.test.tsx`: the checkbox selection and the menu send the
+frames; the total line renders.
+
+## 5.5 Budget alerts, compaction warning, turn-cost outliers (9.10 to 9.12)
+
+Written out in [steps.md](steps.md), each with Do / Test / Done when / Help. Build them in
+that order, one commit each (9.10 in its three lettered commits). Nothing to decide: they
+were written on 2026-12-02 against the code; where the code moved, search for the names,
+and if a named function no longer exists, ask the advisor with the step's text.
+
+## 5.6 The Web page pane back on (4.3, B.15)
+
+**What exists:** the pane is complete and tested; `PAGE_PANE = false` in
+`app/src/panes/page/index.tsx` hides it from the pane menu and shows a notice in a layout
+that has it; the owner turned it off on 2026-12-08: YouTube no longer plays (B.15d had
+already turned `/embed/<id>` into the watch page), and a site in a small pane is not
+usable.
+
+**Decided (2026-12-10):**
+1. Turn `PAGE_PANE` on in a commit of its own, with the notice gone (`Notes: 4.3a the Web
+   page pane back`), then **ask the owner** to open a YouTube watch address in it with the
+   debug log on and say what the page shows (a player that does not start, "video player
+   configuration error", "browser not supported", a blank page).
+2. **The first thing to try when it fails** (2026-12-10, from memory, *verify first*):
+   YouTube refuses an unknown user agent; Tauri's `WebviewBuilder` has `user_agent(&str)`
+   (*verify first* in `cargo doc -p tauri`): set Safari's current UA string on the page
+   webviews only (`shell.rs` `page_on_main`), not on the board's. If that does not fix it,
+   **ask the advisor** with the owner's description and the debug lines (`page op asked` /
+   `page op done`); the advisor may ask for the webview's console (Tauri devtools in a
+   debug build: `pnpm -C app tauri dev`, right-click → Inspect in the page webview).
+3. **"A site in a small pane is not usable":** the pane's tile (below its threshold) shows
+   the address and an "open ⤢" button that zooms the pane (the zoom exists); the full view
+   is the page. Nothing more.
+4. The owner's checks 4.3 and B.15a–c come back under TODO "Owner checks" (their text is in
+   steps.md 4.3).
+
+**Files:** `panes/page/index.tsx`, `app/src-tauri/src/shell.rs`, `docs/help/20-panes.md`
+(the pane's section), `docs/SPEC.md` 3.5, `CHANGELOG.md` ("The Web page pane is back").
+
+## 5.7 The main JavaScript file over 500 kB (note 1)
+
+**Decided (2026-12-10):** measure, then split by dynamic import, no bundler plugin.
+1. `pnpm -C app build` prints each chunk's size; write them in the commit body (phase 1.4
+   wrote the baseline).
+2. `app/src/panes/registry.ts` imports every pane statically. Make the two games and the
+   plot pane (uplot) lazy: `definePane` (or the registry) accepts `load: () => import("./
+   games/runner")` and the leaf renders a `React.lazy` component inside the existing error
+   boundary with a "loading…" fallback; the manifest stays static (the pane menu needs it).
+   *Verify first* how `definePane.ts` and `PaneFrame.tsx` resolve `module.Full`.
+3. Done when the main chunk is under 500 kB and the games and plot load on first use
+   (`games.test.tsx` and `plot.test.tsx` pass with `await screen.findBy…`).
+4. CHANGELOG: "The board loads faster: the games and the plot load when first shown."
+   DECISIONS: `- <date> · owner's note 1 · The games and the plot pane load on demand
+   (dynamic import), main chunk <size> kB from <size> kB; nothing else is split.`
+
+## 5.8 `serve` and Tailscale from the app (note 36)
+
+**Ask the owner** when phase 5 is expanded (recommended: only "Open in browser" for v1):
+"Help → Open the board in your browser (the app's own address with its token) is a small
+item; 'Share on my tailnet' needs the app to bind a second server on the tailnet address
+with the login gate, which is `ccboard serve --tailscale` from the command inside the app
+(help 70). Add only the first for v1, or both?" Then build what the owner says: "Open in
+browser" is an app-side menu item (`menu.rs`, no hash) that calls the opener with
+`board_url(addr, token)` from the running server (`Server` state in `lib.rs`); the token is
+accepted by any client, so the tab works. Help 40-screens the menu list; CHANGELOG.

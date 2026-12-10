@@ -40,50 +40,53 @@ with two or more windows; the release users are given to test. Linux and Windows
 CI-built packages, untested by hand. The three cost features (9.10 to 9.12) and the Web
 page pane are in. Updates stay as today: Help → Check for updates… opens the releases page
 in the browser and the app itself never connects (the opt-in signed updater, note 32, is
-after v1). How each phase is done: [plans/next.md](docs/plans/next.md). Done lines are
-deleted here (git keeps them); what the owner still has to check is under "Owner checks".
+after v1). How to work and the index: [plans/next.md](docs/plans/next.md); each phase's
+steps: `docs/plans/phase-N-*.md` (linked below). Done lines are deleted here (git keeps
+them); what the owner still has to check is under "Owner checks".
 
-**Phase 1, the upgrades** (so everything after is built once, on the versions that ship;
-detail: "Major upgrades waiting" below, one commit each, `make lint && make test` and CI
-green on the three systems).
-- [x] **notify 7 → 9** (next.md §9). Done 2026-12-10, no code change; CI on the three
+**Phase 1, the upgrades** ([phase-1-upgrades.md](docs/plans/phase-1-upgrades.md); so
+everything after is built once, on the versions that ship; one commit each).
+- [x] **notify 7 → 9** (1.1). Done 2026-12-10, no code change; CI on the three
   systems with the v1 pull request.
-- [ ] **React 18 → 19, react-markdown 10, @types/react 19** (next.md §10). Then the owner
-  checks the board by hand: every pane once, the games, a replay, the settings screen.
-- [ ] **eslint-plugin-react-hooks 5 → 7**; work through the new warnings.
-- [ ] **Vite 6 → 7 with @vitejs/plugin-react 5**.
-- [ ] **vitest 4 → 5 and jsdom 25 → 31** (app and SDK together).
-- [ ] **tokio-tungstenite 0.29, similar 3, getrandom 0.4** (one commit each or together).
-- [ ] **TypeScript 5.9 → 7** once typescript-eslint supports it; if it does not yet, say so
-  and leave the line open.
-- [ ] **`dependabot.yml` offers majors again** (the skip comes off) so the versions stay
-  current from here on.
+- [ ] **React 18 → 19, react-markdown 10, @types/react 19** (1.2). Then the owner checks
+  the board by hand: every pane once, the games, a replay, the settings screen.
+- [ ] **eslint-plugin-react-hooks 5 → 7** (1.3); work through the new warnings.
+- [ ] **Vite 6 → 7 with @vitejs/plugin-react 5** (1.4).
+- [ ] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together).
+- [ ] **tokio-tungstenite 0.29, similar 3, getrandom 0.4** (1.6).
+- [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it; if it does not yet,
+  say so and leave the line open.
+- [ ] **`dependabot.yml` offers majors again** (1.8).
+- [ ] **Ask the owner: a pull request after the upgrades?** (1.9; recommended yes, so
+  Linux and Windows CI see them early; the owner's rule otherwise: next push is v1).
 
-**Phase 2, fixes and decisions that shape what follows.**
+**Phase 2, fixes and decisions that shape what follows** ([phase-2-fixes.md](docs/plans/phase-2-fixes.md)).
 - [ ] **Note 22** a new session neither asks nor switches: fixed 2026-12-08; left: the
   owner's check in the app (start `claude` in another folder: it asks).
-- [ ] **Note 30** the duplicate follower for 30 s after start: ask the advisor which fix
-  (share the follower, or the board subscribes by id from the start), then build it.
-- [ ] **Note 31** the webhook: the owner decides remove, or Tailscale-only with the help's
-  steps (ntfy never arrived; Tailscale worked). Ask first.
-- [ ] **Note 40** macOS's file-access question: usage strings in Info.plist, a help line.
-- [ ] **Phase 10's second "Done when"**: every ticked step's text re-read against the code,
-  step by step; mismatches fixed or recorded.
+- [ ] **Note 30** the duplicate follower for 30 s after start (2.2; decided 2026-12-10: the
+  board subscribes by id from the start, the hub sends `live` on every connect).
+- [ ] **Note 31** the webhook (2.3): the owner decides keep (recommended; the help puts
+  Tailscale first) or remove. Ask first.
+- [ ] **Note 40** macOS's file-access question (2.4): usage strings in Info.plist, a help line.
+- [ ] **Phase 10's second "Done when"** (2.5): every archived step re-read against the
+  code; `docs/archive/<date>-reread.md`; mismatches fixed or put to the owner.
 
-**Phase 3, the board's structure.**
-- [ ] **Home** (note 35): the first tab, cards of every session; + goes there; × hides a
-  running tab; replays as tabs; Copy resume command; the menu-bar dot. Restate the design
-  to the owner and confirm before any code; stop when Home is first visible.
-- [ ] **Note 38** the linked board: one place in time, one paused state for the reading
-  panes, "⏸ paused · f to catch up"; four steps; ask the owner before rewriting SPEC 3.3.
+**Phase 3, the board's structure** ([phase-3-home-linked-board.md](docs/plans/phase-3-home-linked-board.md)).
+- [ ] **Home** (note 35; 3.1 to 3.9): restate to the owner (3.1), the `live` frame's turn
+  and cost (3.2), the tab and cards and `h` (3.3), × hides a tab (3.4), a replay is a tab
+  (3.5), Copy resume command (3.6), the owner's test (3.7), the most urgent dot (3.8), one
+  slice per session (3.9).
+- [ ] **Note 38** the linked board (3.10 to 3.14): ask the owner about SPEC 3.3 (3.10),
+  VirtualList's user scroll (3.11), a scroll sets the shared turn (3.12), one paused state
+  (3.13), the strip's words, SPEC and help (3.14).
 
-**Phase 4, windows.**
+**Phase 4, windows** ([phase-4-windows.md](docs/plans/phase-4-windows.md); expand with the advisor first).
 - [ ] **Note 10** more than one window: File → New Window, a layout and a follow target
   per window, Close Window hides to the tray only for the last one.
 - [ ] **Note 17** a session per window and split views of two sessions (the store kept per
   subscription, each pane bound to one): a phase of its own, after note 10.
 
-**Phase 5, the advanced user's features.**
+**Phase 5, the advanced user's features** ([phase-5-features.md](docs/plans/phase-5-features.md); expand with the advisor first).
 - [ ] **Note 7** the risk rules: an Advanced section in Settings (the set on or off, a
   level and a notify switch per built-in rule), Edit rules… creates `rules.toml` from a
   template; the "finding" switch split into dangerous commands and secrets.
@@ -100,7 +103,7 @@ green on the three systems).
 - [ ] **Note 36** `serve` and Tailscale from the app: a menu item "Open in browser" and
   "Share on my tailnet", if the owner wants it once note 31 is decided.
 
-**Phase 6, release plumbing and the owner's checks.**
+**Phase 6, release plumbing and the owner's checks** ([phase-6-plumbing.md](docs/plans/phase-6-plumbing.md)).
 - [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in
   `tauri.conf.json` and the workspace; a pre-release tag whose `.dmg` opens on a fresh user
   account by the README's steps (4.4's remaining part; no updater).
@@ -109,12 +112,12 @@ green on the three systems).
 - [ ] **Note 26** better notifications: text, colours, sounds; the duplicate "Claude needs
   your approval" after the dangerous-command one.
 
-**Phase 7, last, once the screens are settled.**
+**Phase 7, last, once the screens are settled** ([phase-7-tour-spanish.md](docs/plans/phase-7-tour-spanish.md)).
 - [ ] **Note 27** a tour on first launch, skippable, again from Help → Tour.
 - [ ] **Note 28** Spanish, and everything ready for other languages (board, help, menus,
   notifications).
 
-**Phase 8, the release.**
+**Phase 8, the release** ([phase-8-release.md](docs/plans/phase-8-release.md)).
 - [ ] CHANGELOG's Unreleased cut into 1.0.0; README's status line and install steps for the
   packages; version 1.0.0.
 - [ ] **4.5 the eight-hour run** as acceptance: numbers into docs/MEASURE.md, memory grown
@@ -327,7 +330,7 @@ own: read the changelog, upgrade, `make lint && make test`, check the board by h
 - [ ] **eslint-plugin-react-hooks 5 → 7** (app). Worth it, low risk (lint only): adds the
   React Compiler rules, so expect new warnings to work through. After React 19.
 - [ ] **@vitejs/plugin-react 4 → 5** (app). With a Vite 6 → 7 upgrade, which it expects.
-- [ ] **vitest 4 → 5 and jsdom 25 → 31** (app and SDK together). Test-only; do with or after
+- [ ] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together). Test-only; do with or after
   React 19, whose testing-library needs a newer jsdom anyway.
 - [ ] **TypeScript 5.9 → 7** (app and SDK together; the new native compiler). Wait until
   typescript-eslint supports it.
