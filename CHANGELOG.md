@@ -86,7 +86,7 @@
   each session's log is read).
 - The debug log keeps one file per run, deleting runs older than 7 days and beyond 50 MB
   (Settings → Keep debug logs); `ccboard debug on | off | send` turns it on and gathers it
-  into a zip on the Desktop when the app does not open.
+  into a zip on the Desktop when the app does not open (without macOS's `._` files).
 - The debug log starts with the build (version and commit) and the machine, records a
   crash's backtrace, and says when an earlier run ended without quitting.
 - The debug log says why the window followed a session, asked, or let go, and lists the

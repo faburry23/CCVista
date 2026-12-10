@@ -1,4 +1,4 @@
-# The next phases: note 37 to React 19
+# The next phases: note 39 to React 19
 
 > **Live plan**, written 2026-12-07, order updated 2026-12-09 for the sessions that come
 > next, in the order the owner set. Status lives only in [TODO.md](../../TODO.md) ("Next for
@@ -7,9 +7,8 @@
 
 Done and deleted here: FLW-4, FLW-5, the merge to main, notes 6, 5, 4, 8, 9, 23, 22's fix,
 20, 24, 34, the pin and its countdown, 31's test button, 21, B, 36, 25 (merged in PR #26,
-2026-12-09). The owner's order now (2026-12-09): **note 37** (the zip's `._` files),
-**note 39** (Save debug logs…), **Home** (note 35), **the linked board** (note 38),
-**notify 9**, **React 19**. Note 22 waits on the owner's check only.
+2026-12-09), 37 (2026-12-10). The owner's order now (2026-12-09): **note 39** (Save debug
+logs…), **Home** (note 35), **the linked board** (note 38), **notify 9**, **React 19**. Note 22 waits on the owner's check only.
 Each phase is one or more commits; each commit is green (`make lint && make test`) and
 carries its documents (CLAUDE.md, "Before each commit, the docs checklist").
 
@@ -44,12 +43,6 @@ carries its documents (CLAUDE.md, "Before each commit, the docs checklist").
 8. Do not redesign, do not refactor around a step, do not add dependencies outside
    `docs/SPEC.md` section 4 (a Decisions line if you must). Small, boring code; functions
    under 50 lines; comments say why.
-
-## 37. The zip of `ccboard debug send` holds macOS `._` files
-
-`crates/cli/src/debug.rs`, the `ditto -c -k --keepParent` call: add `--norsrc` (it implies
-`--noextattr` and `--noacl`; `man ditto`). A test if one fits without macOS-only flakiness.
-- Done when: a zip made by `debug send` has no `._` entries (`unzip -l`); TODO ticked.
 
 ## 39. Help → Save debug logs…
 

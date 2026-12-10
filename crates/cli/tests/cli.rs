@@ -143,6 +143,40 @@ fn debug_on_off_and_send_work_without_the_app() {
     assert!(!env.app().join("debug-log.on").exists());
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn debug_send_zips_no_macos_dot_underscore_files() {
+    // owner's note 37: a file with an extended attribute (as the Mac gives downloaded and
+    // quarantined files) came out as `__MACOSX/._<name>` in the zip; `ditto --norsrc`
+    let env = Env::new();
+    stdout(env.cmd().args(["debug", "on"]));
+    stdout(env.cmd().arg("status"));
+    let log = env.app().join("debug-logs/commands.log");
+    assert!(log.is_file());
+    let tagged = std::process::Command::new("xattr")
+        .args(["-w", "com.ccboard.test", "x"])
+        .arg(&log)
+        .status()
+        .unwrap();
+    assert!(tagged.success());
+    std::fs::create_dir_all(env.root.join("Desktop")).unwrap();
+    let (out, code) = stdout(env.cmd().args(["debug", "send"]));
+    assert_eq!(code, 0, "{out}");
+    let zip = std::fs::read_dir(env.root.join("Desktop"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "zip"))
+        .expect("a zip on the Desktop");
+    let listing = std::process::Command::new("unzip")
+        .arg("-l")
+        .arg(&zip)
+        .output()
+        .unwrap();
+    let listing = String::from_utf8_lossy(&listing.stdout);
+    assert!(listing.contains("debug-logs/commands.log"), "{listing}");
+    assert!(!listing.contains("._"), "{listing}");
+}
+
 #[test]
 fn the_debug_log_is_written_only_when_asked() {
     // review.md B.1: PLAN 11's debug log, only with CCBOARD_DEBUG=1; a short command

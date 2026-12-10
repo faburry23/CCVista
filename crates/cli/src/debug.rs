@@ -69,8 +69,9 @@ pub fn gather(app: &Path, into: &Path) -> Result<PathBuf> {
     }
     if cfg!(target_os = "macos") {
         let zip = out.with_extension("zip");
+        // --norsrc (and so --noextattr, --noacl): no `._` file beside each one (note 37)
         let zipped = std::process::Command::new("ditto")
-            .args(["-c", "-k", "--keepParent"])
+            .args(["-c", "-k", "--norsrc", "--keepParent"])
             .arg(&out)
             .arg(&zip)
             .status()

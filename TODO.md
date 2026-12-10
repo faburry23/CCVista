@@ -107,8 +107,8 @@ docs rules; they were not applied. So, at every commit, not only at the end of a
   pick, fine by id); the cause is not confirmed, a `board: shows` line now says what the
   board held. Checked by the owner 2026-12-09 over several restarts: no empty board.
 - Then, in this order (the owner, 2026-12-09; Home, above, comes after these two):
-- [ ] **Note 37** the zip of `ccboard debug send` holds macOS `._` files: `ditto --norsrc`
-  in crates/cli/src/debug.rs.
+- [x] **Note 37** the zip of `ccboard debug send` holds macOS `._` files: `ditto --norsrc`
+  in crates/cli/src/debug.rs. Done 2026-12-10; a test lists the zip (macOS only).
 - [ ] **Note 39** Help → Save debug logs…: `debug send` from the menu, a save dialog for
   where the zip goes.
 - [ ] **Note 38** the linked board: one place in time, one paused state for the reading
@@ -282,8 +282,8 @@ worked on yet):
     written 2026-12-09 (help 70); a menu item is still only an idea.
 37. **The build of PR #26** (owner's test, 2026-12-09): restart, debug log by run,
     heartbeat, pin and countdown, stay, resume, no empty board, Check for updates, Catch
-    up, help all pass. To do: `debug send`'s zip holds macOS `._` files (`ditto
-    --norsrc`); `debug send` in the menu too (to confirm); the webhook to rework. Closed:
+    up, help all pass. Done 2026-12-10: no `._` files in `debug send`'s zip. To do:
+    `debug send` in the menu (note 39); the webhook to rework. Closed:
     the debug-off notification was delivered; times stay UTC; the countdown ignores mouse
     moves; the paused tile is by design. Left for the owner: a new session right after
     start, running `serve`.

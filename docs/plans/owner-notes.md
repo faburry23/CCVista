@@ -544,9 +544,8 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
     Code's logs and the log files' names are UTC too, a tester's zip from another zone
     stays unambiguous, and the gaps between lines are what is read. Local time would be
     `tracing-subscriber`'s `local-time` feature, with its caveat on Unix.
-  - **To do:** the zip from `debug send` holds macOS `._` files: `ditto -c -k
-    --keepParent` keeps resource forks and extended attributes; add `--norsrc` (it implies
-    `--noextattr` and `--noacl`) in `crates/cli/src/debug.rs`.
+  - Done 2026-12-10: the zip from `debug send` held macOS `._` files (`ditto` kept
+    extended attributes); `--norsrc` in `crates/cli/src/debug.rs`, and a test lists the zip.
   - `debug send` wanted in the menu (Help → "Gather debug logs…"), not only the command.
     (The owner said "the export command"; File → Export… already exists, so this reading
     is to confirm.)
