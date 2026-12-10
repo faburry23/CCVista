@@ -529,12 +529,12 @@ fn the_hook_is_silent_and_always_exits_zero() {
     );
 }
 
-/// PLAN 7.8: the hook answers fast (Claude Code waits for it). A wall-clock budget, so
-/// it runs in `make bench` only (--release, `--ignored`), never in `make test`: a loaded
-/// debug machine fails it for reasons that are not the hook's.
+/// SPEC 7.8: the hook finishes in under 50 ms (Claude Code waits for it). A wall-clock
+/// budget, so it runs in `make bench` only (--release, `--ignored`), never in `make test`:
+/// a loaded debug machine fails it for reasons that are not the hook's.
 #[test]
 #[ignore]
-fn the_hook_answers_in_under_500_ms() {
+fn the_hook_answers_in_under_50_ms() {
     let env = Env::new();
     // the first program a test starts costs most of a second on macOS whatever it is:
     // start one first, so the hook is what gets timed
@@ -547,7 +547,7 @@ fn the_hook_answers_in_under_500_ms() {
         let took = start.elapsed();
         assert_eq!(out.status.code(), Some(0));
         println!("hook: {took:?}");
-        assert!(took.as_secs_f64() < budget(0.5), "the hook took {took:?}");
+        assert!(took.as_secs_f64() < budget(0.05), "the hook took {took:?}");
     }
 }
 

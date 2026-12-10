@@ -74,10 +74,8 @@ everything after is built once, on the versions that ship; one commit each).
 - [x] **Note 31** the webhook (2.3): kept, the owner decided 2026-12-10; the help puts
   Tailscale first.
 - [x] **Note 40** macOS's file-access question (2.4): usage strings in Info.plist, a help line.
-- [ ] **Phase 10's second "Done when"** (2.5): every archived step re-read against the
-  code; `docs/archive/<date>-reread.md`; mismatches fixed or put to the owner. Done
-  2026-12-10 ([the re-read](docs/archive/2026-12-10-reread.md)); left: the owner's answer on
-  1.10 (tighten the hook's bench to 50 ms, or record 500 as the bench's bound).
+- [x] **Phase 10's second "Done when"** (2.5): every archived step re-read against the
+  code; [the re-read](docs/archive/2026-12-10-reread.md).
 
 **Phase 3, the board's structure** ([phase-3-home-linked-board.md](docs/plans/phase-3-home-linked-board.md)).
 - [ ] **Home** (note 35; 3.1 to 3.7; the design confirmed by the owner 2026-12-10, the
