@@ -82,6 +82,147 @@ as app-side (no hash); hand check by the owner on two monitors (TODO "Owner chec
 **Open questions for the owner at build time:** none; the decisions above stand unless the
 owner says otherwise when asked to check.
 
+## Part A, the steps (expanded 2026-12-10 by the advisor, against the code of that day)
+
+The decisions above stay as the record. Facts checked before this expansion (2026-12-10,
+from the crates' own sources): a capability's `windows` takes glob patterns (tauri-utils
+2.11.0, `acl/capability.rs`: "Can be a glob pattern"); `tauri-plugin-window-state` 2.5.1
+restores every window by its label when it becomes ready (`on_window_ready`), so windows
+created after `setup` are restored too; Tauri 2.13's `Window::close()` emits
+`CloseRequested` again and `destroy()` force-closes without events, so a non-last window is
+closed by not calling `prevent_close`. Gaps the decisions left are settled in the steps.
+
+### 4.1 The board's keys per window
+
+- **Read first:** `app/src/shell/Shell.tsx` (`layout_get`/`layout_put` `"last"`, and the
+  `layout?.name !== "last"` check), `app/src/shell/Strip.tsx` (`PIN_KEY`, `LAST_KEY`,
+  `pinOf`, `lastOf`, `save`), `app/src/shell/PaneMenu.tsx` (how it hides `last` from the
+  saved layouts: *verify first*; if it filters by the literal name, extend to `last:*`).
+- **Change:** new `app/src/lib/window.ts`: `windowLabel(loc = window.location)` (the
+  `window` param, default `"main"`) and `scoped(key, loc)` (`main` → `key`; else
+  `${key}:${label}`). Call `scoped()` at the use sites (`pinOf`, `lastOf`, `save`, the three
+  `last` places), not at module load: the constants stay, so tests and the settings export
+  keep working.
+- **Test:** `lib/window.test.ts` (both labels, both helpers); `Strip.test.tsx` with
+  `?window=w2` set before render (reset in `afterEach`): a pin puts `follow.pin:w2` and the
+  restore reads it; `App.test.tsx`: `layout_get` and `layout_put` name `last:w2`.
+- **Done when:** green; with no `window` param every existing test passes unchanged.
+- **Docs:** SPEC 12's settings table gains the three suffixed names.
+- **Commit:** `Notes: 10a each window keeps its own layout and follow keys`.
+
+### 4.2 A window opened on a session subscribes it first
+
+- **Read first:** `app/src/transport/ws.ts` `takeToken` (the idiom: read once, strip from
+  the address), `app/src/main.tsx`, `Strip.tsx` `firstSubscribe`, `app/src/store/ui.ts`.
+- **Change (settled):** `live.ts` `takeSession(loc)` mirrors `takeToken`: reads `session`,
+  removes it from the address, returns the id; `main.tsx` puts it in a new
+  `useUi.startSession: string | null`; `firstSubscribe` takes it as the strongest target
+  while that session runs (else pin, last, newest, any as before), traces `how: "window"`,
+  and clears `startSession`. Consumed once: a reconnect after the user moved on follows
+  `last:<label>`, not the address.
+- **Test:** `following.test.tsx`: `startSession` set and running → one subscribe to it,
+  `how: "window"`, `startSession` null after; not running → the pin wins as before.
+  `live.test.ts`: `takeSession` strips the param.
+- **Done when:** green.
+- **Commit:** `Notes: 10b a window opened on a session starts there`.
+
+### 4.3 The shell frame's `new_window`
+
+- **Read first:** `crates/core/src/shell.rs` (the trait; `page` is the no-op precedent),
+  `crates/core/src/protocol/requests.rs` (the `shell` arms), `crates/core/tests/hub.rs`'s
+  recording shell (`Notes`), `docs/PROTOCOL.md` `shell` row.
+- **Change:** `fn new_window(&self, _session: Option<&str>) {}` on the trait; the arm
+  `"new_window" => shell.new_window(args.get("session").and_then(Value::as_str))`.
+- **Test:** `hub.rs` `a_new_window_frame_reaches_the_shell_with_its_session`: with and
+  without `session`.
+- **Done when:** green.
+- **Docs:** PROTOCOL `shell` row: `new_window {session?}`.
+- **Commit:** `Notes: 10c the hub routes new_window to the shell`.
+
+### 4.4 The question's third answer
+
+- **Read first:** `Strip.tsx` `NEW_WINDOW`, `answerNew`, `NewSessionQuestion`; `live.ts`
+  `inApp`.
+- **Change:** `NEW_WINDOW = true`; `"window"`: in the app send `{type: "shell", action:
+  "new_window", args: {session: id}}`; in a browser tab `window.open(<its own address with
+  session=id>)`; then as Stay.
+- **Test:** `Strip.test.tsx`: the button shows; the app (`app=1`) sends the frame and no
+  subscribe; a tab calls a stubbed `window.open` with the id in the address.
+- **Done when:** green.
+- **Docs:** SPEC 3.2 (the question's three answers), help 10-start "Which session the board
+  shows", CHANGELOG (with 4.5's sentence).
+- **Commit:** `Notes: 10d "New window" in the new-session question`.
+
+### 4.5 The app opens windows; ⌘N; the focused window
+
+- **Read first:** `app/src-tauri/src/lib.rs` whole, `shell.rs` whole (its three `"main"`
+  uses: name in the commit what each is and which take the focused label; the notification
+  click stays `main`, decision 11), `tray.rs` `show`, `menu.rs` (`act`, `items()`, the
+  app-side ids, `the_app_side_items_send_no_hash`), `capabilities/default.json`. *Verify
+  first*: the `MenuItem` accelerator form (`"CmdOrCtrl+N"`), and `WindowEvent::Focused(bool)`
+  in Tauri 2.13's `WindowEvent`.
+- **Change:** a managed `Windows { open: Mutex<Vec<String>>, focused: Mutex<String> }` and
+  a managed `BoardUrl(String)` set in `setup` (`AppShell` is built before the server runs,
+  so it reads the address from state). `AppShell::new_window(session)` runs on the main
+  thread (as `page` does): the lowest free label (`w2`, `w3`…; a closed `w2` comes back),
+  `WebviewWindowBuilder` on `board_url + &window=<label>` (+ `&session=<id>`), the same
+  title and sizes as `main`. Capability `windows: ["main", "w*"]`. `on_window_event`:
+  `Focused(true)` → `focused = label`; `CloseRequested` → when this is the last visible
+  window, `prevent_close` and hide (today); else nothing (the close goes through; never
+  call `close()` from inside it); `Destroyed` → the label leaves `open`. `tray::show`,
+  `act`'s hash and `save_logs`'s dialog parent use `focused` (default `main`). File → "New
+  Window", an app-side item (no hash), `CmdOrCtrl+N`, above "Close Window"; its `act` arm
+  calls `new_window(None)`.
+- **Test:** pure functions unit-tested: `next_label(&["main", "w3"]) == "w2"`;
+  `close_action(visible_count)`; `menu.rs`'s app-side test lists the item. No automated
+  window test.
+- **Done when:** green; the owner's check is 4.8.
+- **Docs:** SPEC 10 item 2 ("windows", the focused one), help 40-screens File → New Window,
+  CHANGELOG: "More than one window: File → New Window (⌘N), and 'New window' when a session
+  starts; each window keeps its own layout and pinned session." DECISIONS, verbatim:
+  `- <date> · owner's note 10 · More than one window: labels main, w2, w3… (the lowest free;
+  a closed window's label and keys come back); every window but main keeps its layout and
+  follow keys under suffixed names; the board never opens a window itself (the shell
+  frame's new_window; a browser tab opens its own address); menu items and the tray act on
+  the window focused last; the last visible window hides to the tray, the others close; the
+  windows open at quit come back at start.`
+- **Commit:** `Notes: 10e File → New Window and the app's windows`.
+
+### 4.6 The windows open at quit come back
+
+- **Read first:** `lib.rs` `RunEvent::Exit`, `tray.rs` `toggle_recording`
+  (`hub.put_settings`), `ccboard_core::store::settings` (*verify first*: a reader usable in
+  `setup` beside `recording(&dirs.app)`; if none, ask the advisor).
+- **Change (settled):** at `Exit`, before the server stops, the setting `windows.open` = the
+  visible labels but `main`; at `setup`, after `main`, each saved label is created again
+  (window-state restores each by label when ready: checked). `main` is always created.
+- **Test:** a pure `labels_to_save(windows)` leaves out `main` and hidden ones. The owner's
+  check in 4.8.
+- **Done when:** green.
+- **Docs:** SPEC 12 `windows.open`; SECURITY "What it writes" unchanged (a setting in the
+  database).
+- **Commit:** `Notes: 10f the open windows come back at start`.
+
+### 4.7 Web page webviews per window
+
+- **Read first:** `app/src/panes/page` (how ids are built), `main.tsx`'s `close_all` on
+  connect, `shell.rs` `page`/`page_on_main`. The pane is off (`PAGE_PANE`, phase 5): this is
+  plumbing only.
+- **Change (settled):** the board prefixes `<label>/` on every page id, `all` included;
+  `AppShell::page` splits at the first `/` and attaches to that window; `close_all` closes
+  that window's only.
+- **Test:** a Rust unit test for the split; `page.test.tsx`: the ids carry the label.
+- **Done when:** green.
+- **Commit:** `Notes: 10g page webviews attach to their window`.
+
+### 4.8 Stop: the owner's check
+
+- **Ask the owner** to check, and record each answer in TODO.md "Owner checks": ⌘N opens a
+  second window; a layout change in it survives closing it (⌘W) and ⌘N again; a pin in one
+  window does not move the other; "New window" from the question opens on that session;
+  closing the last visible window hides to the tray; quit with two open, start again, both
+  are back.
+
 ## Part B: a session per window and split views (note 17)
 
 **What the owner wants:** a replay in a window while the live session goes on (Part A gives
