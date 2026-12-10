@@ -89,7 +89,8 @@ everything after is built once, on the versions that ship; one commit each).
 
 **Phase 4, windows** ([phase-4-windows.md](docs/plans/phase-4-windows.md); expand with the advisor first).
 - [ ] **Note 10** more than one window: File → New Window, a layout and a follow target
-  per window, Close Window hides to the tray only for the last one.
+  per window, Close Window hides to the tray only for the last one. Built 2026-12-10 (4.1 to
+  4.7); left: the owner's check (4.8).
 - [ ] **Note 17** a session per window and split views of two sessions (the store kept per
   subscription, each pane bound to one): a phase of its own, after note 10.
 
