@@ -803,3 +803,43 @@ test("a click on a tile never zooms; a double-click on its title row does", () =
   );
   expect(useUi.getState().zoomed).toBe(leaves(useUi.getState().tree)[0].path);
 });
+
+test("a second window reads and saves its own layout, last:w2 (note 10)", () => {
+  vi.useFakeTimers();
+  window.history.replaceState(null, "", "/?window=w2");
+  try {
+    const sent: { type: string; name?: string; tree?: unknown }[] = [];
+    render(
+      <BoardContext.Provider
+        value={{
+          send: (f) => void sent.push(f as { type: string }),
+          copy: () => {},
+          history: async () => [],
+        }}
+      >
+        <Shell />
+      </BoardContext.Provider>,
+    );
+    act(() => useBoard.setState({ connection: "open" }));
+    expect(sent.find((f) => f.type === "layout_get")?.name).toBe("last:w2");
+    const saved = {
+      split: "right",
+      size: 0.5,
+      first: { view: "commands" },
+      second: { view: "cost" },
+    };
+    // the main window's layout is not this one's
+    act(() => useBoard.setState({ layout: { name: "last", tree: saved } }));
+    expect(frameViews()).not.toEqual(["commands", "cost"]);
+    act(() => useBoard.setState({ layout: { name: "last:w2", tree: saved } }));
+    expect(frameViews()).toEqual(["commands", "cost"]);
+    act(() => useUi.setState({ focused: "s" }));
+    act(() => void vi.advanceTimersByTime(600));
+    expect(sent.filter((f) => f.type === "layout_put").pop()?.name).toBe(
+      "last:w2",
+    );
+  } finally {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  }
+});

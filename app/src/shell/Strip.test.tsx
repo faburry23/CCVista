@@ -1262,3 +1262,33 @@ test("paused, the strip says when the board catches up and how, with no count; a
   act(() => void fireEvent.click(words));
   expect(useUi.getState().boardPaused).toBe(false);
 });
+
+test("a second window keeps its own pin and last session, follow.pin:w2 (note 10)", () => {
+  window.history.replaceState(null, "", "/?window=w2");
+  try {
+    const { t, sent } = board();
+    act(() => t.push(two));
+    fireEvent.click(document.querySelector(".strip-lock")!); // pin "mixed" here
+    expect(puts(sent)).toEqual([{ "follow.pin:w2": "mixed" }]);
+    fireEvent.click(
+      document.querySelector('.strip-row[data-session="other"]')!,
+    );
+    expect(puts(sent).pop()).toEqual({ "follow.last:w2": "other" });
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("at start a second window restores its own pin, not main's (note 10)", () => {
+  window.history.replaceState(null, "", "/?window=w2");
+  try {
+    const { t } = board();
+    act(() =>
+      t.push(settings({ "follow.pin": "mixed", "follow.pin:w2": "other" })),
+    );
+    act(() => t.push(two));
+    expect(useBoard.getState().pinned).toBe("other");
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

@@ -11,6 +11,7 @@ import { sendPaneKey } from "../lib/paneKeys";
 import { useUi } from "../store/ui";
 import { closeReplayTab, startReplay } from "../lib/replay";
 import { copyResume } from "../lib/resume";
+import { scoped } from "../lib/window";
 import { entries } from "../store/slices";
 import { useBoard } from "../store/store";
 import {
@@ -105,10 +106,10 @@ const savedOf = (settings: Record<string, unknown>, key: string) =>
   typeof settings[key] === "string" ? (settings[key] as string) : null;
 /** The pinned session, if any. */
 export const pinOf = (settings: Record<string, unknown>) =>
-  savedOf(settings, PIN_KEY);
+  savedOf(settings, scoped(PIN_KEY));
 /** The session last shown, if any. */
 export const lastOf = (settings: Record<string, unknown>) =>
-  savedOf(settings, LAST_KEY);
+  savedOf(settings, scoped(LAST_KEY));
 
 /** Keep `id` (or nothing) under `key`, here at once and in the settings. */
 function save(
@@ -126,7 +127,7 @@ function save(
 }
 
 const savePin = (id: string | null, send: (f: ClientFrame) => void) =>
-  save(PIN_KEY, id, send);
+  save(scoped(PIN_KEY), id, send);
 
 /** Put a session on the board: a tab, Follow, Switch, go to, `F`, a continuation, the
  * restart, the return to the pin. The pin stays where it is (owner, 2026-12-09). */
@@ -141,7 +142,7 @@ export function follow(
     replaying: null,
     hiddenTabs: s.hiddenTabs.filter((h) => h !== id),
   }));
-  save(LAST_KEY, id, send);
+  save(scoped(LAST_KEY), id, send);
   send({
     type: "subscribe",
     sub: "main",

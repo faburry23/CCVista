@@ -727,6 +727,8 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | `follow.on_session_end` | `ask` | `switch`, `ask`, `stay`: the session on the board ends while another runs (FLW-5) |
 | `follow.return` | on | come back to the pinned tab at all (the pin's pop-up, and here) |
 | `follow.return_seconds` | 60 | back to the pinned tab after this long elsewhere with no click, key or scroll |
+| `follow.pin`, `follow.last` | none | the pinned session and the one shown last, the main window's; another window keeps its own as `follow.pin:<label>`, `follow.last:<label>` (`w2`, `w3`…; owner's note 10) |
+| layout `last` | the `default` preset | the layout saved on every change (a saved layout, not a setting); another window's is `last:<label>` (note 10) |
 | `notify.approval`, `notify.question`, `notify.finished`, `notify.finding` | on, on, on, on | |
 | `launch_at_login` | off | desktop only |
 | `recording` | on | the archive and index |

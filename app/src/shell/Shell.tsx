@@ -13,6 +13,7 @@ import {
 import { actionFor, hint, keyName } from "../lib/keys";
 import { notify } from "../lib/notice";
 import { boardText } from "../lib/summary";
+import { scoped } from "../lib/window";
 import { sendPaneKey } from "../lib/paneKeys";
 import { applyFonts, applyTheme } from "../lib/theme";
 import { PANES } from "../panes/registry";
@@ -329,7 +330,7 @@ export function Shell({
     const dev = devPane();
     if (dev)
       useUi.setState({ tree: { view: dev }, focused: "", layoutWait: false });
-    else api.send({ type: "layout_get", name: "last" });
+    else api.send({ type: "layout_get", name: scoped("last") });
     api.send({ type: "settings_get" });
     // the layout read is this connection's answer, not the frame kept from the last
     // save's echo, applied at once (review BRD-13: the focus moved, a change made in
@@ -370,7 +371,7 @@ export function Shell({
     api.send({ type: wantSystem ? "system_on" : "system_off", sub: "main" });
   }, [api, connection, wantSystem]);
   useEffect(() => {
-    if (layoutRead || layout?.name !== "last") return;
+    if (layoutRead || layout?.name !== scoped("last")) return;
     setLayoutRead(true);
     const saved = parse(layout.tree);
     // the board draws now: the saved layout, or the default when there is none
@@ -406,7 +407,7 @@ export function Shell({
   useEffect(() => {
     if (!layoutRead || devPane()) return;
     const t = setTimeout(
-      () => api.send({ type: "layout_put", name: "last", tree }),
+      () => api.send({ type: "layout_put", name: scoped("last"), tree }),
       500,
     );
     return () => clearTimeout(t);
