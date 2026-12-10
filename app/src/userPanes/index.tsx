@@ -81,7 +81,7 @@ export function useBridge(
   const [key, setKey] = useState(0);
   const [failed, setFailed] = useState(false);
   const ready = useRef(false);
-  const lastPong = useRef(Date.now());
+  const lastPong = useRef(0); // set when the ping effect starts
   const sentSeq = useRef(0);
   const post = (m: Record<string, unknown>) =>
     frame.current?.contentWindow?.postMessage({ ccboard: 1, ...m }, "*");

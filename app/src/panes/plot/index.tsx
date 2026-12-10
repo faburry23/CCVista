@@ -159,21 +159,6 @@ function Chart({ data, pick }: { data: [number[], number[]]; pick: Series }) {
   const chart = useRef<uPlot | null>(null);
   const latest = useRef(data);
   latest.current = data;
-  // a new chart when the series changes; new points only update it. uPlot is loaded
-  // when a plot is first shown (it is the board's only chart, and needs a real screen)
-  useEffect(() => {
-    let stop: (() => void) | null = null;
-    let gone = false;
-    void loadUPlot().then((UPlot) => {
-      if (!gone) stop = draw(UPlot);
-    });
-    return () => {
-      gone = true;
-      stop?.();
-    };
-    // draw only reads refs and `pick`
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pick]);
   function draw(UPlot: typeof uPlot): (() => void) | null {
     const el = box.current;
     if (!el) return null;
@@ -228,6 +213,21 @@ function Chart({ data, pick }: { data: [number[], number[]]; pick: Series }) {
       chart.current = null;
     };
   }
+  // a new chart when the series changes; new points only update it. uPlot is loaded
+  // when a plot is first shown (it is the board's only chart, and needs a real screen)
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    void loadUPlot().then((UPlot) => {
+      if (!gone) stop = draw(UPlot);
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+    // draw only reads refs and `pick`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick]);
   useEffect(() => {
     chart.current?.setData(data);
   }, [data, pick]);

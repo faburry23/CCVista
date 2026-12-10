@@ -48,6 +48,7 @@ export function VirtualList<T>({
 }: VirtualListProps<T>) {
   const parent = useRef<HTMLDivElement>(null);
   const last = useRef(0);
+  // eslint-disable-next-line react-hooks/incompatible-library -- @tanstack/react-virtual's virtualizer is a mutable instance by design
   const v = useVirtualizer({
     count: items.length,
     getScrollElement: () => parent.current,

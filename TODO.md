@@ -51,7 +51,7 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **React 18 → 19, react-markdown 10, @types/react 19** (1.2). Built 2026-12-10 (873
   tests, no warning); left: the owner checks the board by hand (every pane once, the
   games, a replay, Settings, Help), then tick.
-- [ ] **eslint-plugin-react-hooks 5 → 7** (1.3); work through the new warnings.
+- [x] **eslint-plugin-react-hooks 5 → 7** (1.3); work through the new warnings.
 - [ ] **eslint 9 → 10, @eslint/js 10** (1.3b), if typescript-eslint accepts it.
 - [ ] **Vite 6 → 8 with @vitejs/plugin-react 6** (1.4; the build target and the macOS
   minimum made to agree).
