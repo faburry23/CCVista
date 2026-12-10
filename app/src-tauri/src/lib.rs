@@ -48,6 +48,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(windows::BoardUrl(url.clone()));
     app.manage(windows::Focused(Mutex::new(windows::MAIN.into())));
     windows::build(app, windows::MAIN, &url)?;
+    // the windows open at the last quit come back; the window-state plugin puts each where
+    // it was, by its label (owner's note 10)
+    for label in settings::windows_open(&dirs.app) {
+        if windows::is_board(&label) && label != windows::MAIN {
+            windows::build(app, &label, &windows::window_url(&url, &label, None))?;
+        }
+    }
     tray::create(app.handle(), running.hub.clone())?;
     menu::create(app.handle())?;
     // the hook is optional: one word at start only when ours points to a moved app (9.6c)
@@ -106,11 +113,20 @@ pub fn run() {
             // thread: never wait long for the server, or the app hangs while quitting
             // (issues.md 1)
             RunEvent::Exit => {
+                // the windows on screen, asked here on the main thread (the window-state
+                // plugin asks them at this same event); kept as `windows.open` (note 10)
+                let open = windows::on_screen(app);
                 if let Some(server) = app.try_state::<Server>()
                     && let Some(running) = server.0.lock().ok().and_then(|mut s| s.take())
                 {
                     let (done, stopped) = std::sync::mpsc::channel();
                     std::thread::spawn(move || {
+                        // the hub's lock may be held: not on the main thread, and under the
+                        // same wait as the stop (not saved if it runs out)
+                        let value = serde_json::Value::from(open);
+                        running
+                            .hub
+                            .put_settings(&[("windows.open".to_string(), value)].into());
                         running.stop();
                         let _ = done.send(());
                     });

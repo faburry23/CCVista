@@ -131,6 +131,28 @@ pub fn was_focused<R: Runtime>(app: &AppHandle<R>, label: &str) {
     }
 }
 
+/// The windows to open again at the next start (`windows.open`): the board windows on
+/// screen, `main` left out (every start opens it). From `(label, visible)` pairs.
+pub fn labels_to_save(windows: &[(String, bool)]) -> Vec<String> {
+    let mut labels: Vec<String> = windows
+        .iter()
+        .filter(|(l, visible)| *visible && l != MAIN && is_board(l))
+        .map(|(l, _)| l.clone())
+        .collect();
+    labels.sort();
+    labels
+}
+
+/// The board windows on screen now, `main` left out: what `windows.open` keeps at quit.
+pub fn on_screen<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    let windows: Vec<(String, bool)> = app
+        .webview_windows()
+        .into_iter()
+        .map(|(l, w)| (l, w.is_visible().unwrap_or(false)))
+        .collect();
+    labels_to_save(&windows)
+}
+
 /// How many board windows other than `label` are on screen.
 pub fn others_visible<R: Runtime>(app: &AppHandle<R>, label: &str) -> usize {
     app.webview_windows()
@@ -171,6 +193,21 @@ mod tests {
     fn the_last_window_on_screen_hides_the_others_close() {
         assert_eq!(close_action(0), Close::Hide);
         assert_eq!(close_action(1), Close::Close);
+    }
+
+    #[test]
+    fn the_windows_kept_at_quit_are_the_visible_ones_but_main() {
+        let w = |l: &str, v: bool| (l.to_string(), v);
+        assert_eq!(
+            labels_to_save(&[
+                w("main", true),
+                w("w3", true),
+                w("w2", true),
+                w("w4", false)
+            ]),
+            ["w2", "w3"]
+        );
+        assert!(labels_to_save(&[w("main", true), w("page-p1", true)]).is_empty());
     }
 
     #[test]

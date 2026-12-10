@@ -196,6 +196,17 @@ closed by not calling `prevent_close`. Gaps the decisions left are settled in th
 - **Change (settled):** at `Exit`, before the server stops, the setting `windows.open` = the
   visible labels but `main`; at `setup`, after `main`, each saved label is created again
   (window-state restores each by label when ready: checked). `main` is always created.
+  Checked 2026-12-10 with the advisor: `RunEvent::Exit` fires on the event loop's
+  `LoopDestroyed` (tauri-runtime-wry 2.13), and `tauri-plugin-window-state` 2.5.1 asks each
+  window `is_visible()`, `is_maximized()`, `is_minimized()` at that same event
+  (`update_state`), in this app already: so the windows can be asked there.
+  `ExitRequested` fires only for `app.exit()`; Cmd+Q and the tray's Quit end at `Exit`
+  without it, so `Exit` is the one point every quit passes. In the `Exit` arm the labels are
+  read on the main thread first; `put_settings` runs on the stop's thread, before the stop
+  and under its 2 s wait (the hub's lock may be held: not on the main thread); when the wait
+  runs out the setting is not saved, the trade the stop already makes. The reader is
+  `store::settings::windows_open(app_dir)`, shaped as `recording()`; what it returns is
+  filtered to board labels but `main` before a window is made.
 - **Test:** a pure `labels_to_save(windows)` leaves out `main` and hidden ones. The owner's
   check in 4.8.
 - **Done when:** green.

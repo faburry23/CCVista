@@ -35,6 +35,22 @@ pub fn recording(app_dir: &std::path::Path) -> bool {
         .unwrap_or(true)
 }
 
+/// The desktop app's windows besides the first that were open at quit (`windows.open`,
+/// owner's note 10): opened again at start. Empty when unset, not a list, or the database
+/// cannot be read.
+pub fn windows_open(app_dir: &std::path::Path) -> Vec<String> {
+    crate::store::db::open(&crate::store::db_path(app_dir))
+        .ok()
+        .and_then(|c| get_all(&c).ok())
+        .and_then(|s| s.get("windows.open").and_then(Value::as_array).cloned())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// What a settings change says about recording: on or off, back to on when the setting
 /// is removed (`null`), nothing when it is not in the change.
 pub fn recording_change(values: &BTreeMap<String, Value>) -> Option<bool> {

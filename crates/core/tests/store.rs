@@ -558,6 +558,28 @@ fn layouts_and_settings() {
 }
 
 #[test]
+fn the_windows_open_at_quit_are_read_back() {
+    // owner's note 10: the app saves the labels at quit and opens them again at start
+    let dir = TempDir::new();
+    assert!(
+        settings::windows_open(&dir.join("")).is_empty(),
+        "no database yet"
+    );
+    let conn = db::open(&ccboard_core::store::db_path(&dir.join(""))).unwrap();
+    settings::put(
+        &conn,
+        &[("windows.open".to_string(), json!(["w2", "w4"]))].into(),
+    )
+    .unwrap();
+    assert_eq!(settings::windows_open(&dir.join("")), ["w2", "w4"]);
+    settings::put(&conn, &[("windows.open".to_string(), json!("w2"))].into()).unwrap();
+    assert!(
+        settings::windows_open(&dir.join("")).is_empty(),
+        "not a list"
+    );
+}
+
+#[test]
 fn approvals_become_allow_rules() {
     let s = store();
     let now = LATER;
