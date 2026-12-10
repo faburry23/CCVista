@@ -221,7 +221,12 @@ closed by not calling `prevent_close`. Gaps the decisions left are settled in th
   plumbing only.
 - **Change (settled):** the board prefixes `<label>/` on every page id, `all` included;
   `AppShell::page` splits at the first `/` and attaches to that window; `close_all` closes
-  that window's only.
+  that window's only. Found 2026-12-10, settled with the advisor: the core's `page_op`
+  (`crates/core/src/protocol/requests.rs`) took only letters, digits, `-` and `_` in an id,
+  so it refused `/`; it now takes `<window>/<page>` (the label `main` or `wN`, one `/`, the
+  page in the old characters, 40 at most), and `Shell::page`'s doc says so. Tauri 2.13
+  allows `/` in a webview label (tauri-runtime `is_label_valid`: alphanumerics, `-`, `/`,
+  `:`, `_`).
 - **Test:** a Rust unit test for the split; `page.test.tsx`: the ids carry the label.
 - **Done when:** green.
 - **Commit:** `Notes: 10g page webviews attach to their window`.
@@ -232,7 +237,8 @@ closed by not calling `prevent_close`. Gaps the decisions left are settled in th
   second window; a layout change in it survives closing it (⌘W) and ⌘N again; a pin in one
   window does not move the other; "New window" from the question opens on that session;
   closing the last visible window hides to the tray; quit with two open, start again, both
-  are back.
+  are back. Not in the list: 4.7's web page webviews per window, since the Web page pane is
+  off until phase 5 (`PAGE_PANE`).
 
 ## Part B: a session per window and split views (note 17)
 

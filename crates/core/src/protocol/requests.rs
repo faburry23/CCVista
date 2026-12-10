@@ -280,13 +280,21 @@ impl Inner {
     }
 }
 
-/// A web page pane's action from its frame's args: `{id, op, url?, x?, y?, w?, h?}`. None
-/// for a bad id, an unknown op, or an address that is not http or https.
+/// A web page pane's action from its frame's args: `{id, op, url?, x?, y?, w?, h?}`, the
+/// id `<window>/<page>`. None for a bad id, an unknown op, or an address that is not http
+/// or https.
 fn page_op(args: &serde_json::Value) -> Option<(String, crate::shell::PageOp)> {
     use crate::shell::PageOp;
     let id = args.get("id")?.as_str()?;
+    // `<window>/<page>` (owner's note 10): the board window's label, `main` or `wN`, then
+    // the page's own id in letters, digits, `-` and `_`
     let good = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-    if id.is_empty() || id.len() > 40 || !id.chars().all(good) {
+    let (window, page) = id.split_once('/')?;
+    let board = window == "main"
+        || window
+            .strip_prefix('w')
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    if !board || page.is_empty() || id.len() > 40 || !page.chars().all(good) {
         return None;
     }
     let n = |k: &str| {

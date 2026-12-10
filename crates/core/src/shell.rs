@@ -66,7 +66,8 @@ pub trait Shell: Send + Sync {
     fn set_tray(&self, info: &TrayInfo);
     /// Ask where to save a file and save it; `None` when the user cancelled.
     fn save_file(&self, suggested_name: &str, content: &[u8]) -> std::io::Result<Option<PathBuf>>;
-    /// A web page pane's webview (`id`: letters, digits, `-` and `_`). Hosts without
+    /// A web page pane's webview (`id`: `<window>/<page>`, the board window's label, `main`
+    /// or `wN`, then letters, digits, `-` and `_`; owner's note 10). Hosts without
     /// webviews do nothing.
     fn page(&self, _id: &str, _op: PageOp) {}
     /// Open another window on the board, on `session` when given (owner's note 10): the

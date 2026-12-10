@@ -15,6 +15,7 @@ import { useBoardApi, type BoardApi } from "../../shell/context";
 import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { inApp } from "../../transport/live";
+import { windowLabel } from "../../lib/window";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneModule, PaneProps } from "../types";
 
@@ -106,6 +107,10 @@ function usePageId(props: PaneProps): string {
   return saved ?? fresh;
 }
 
+/** The webview's id as the app knows it: this board window's label, then the page's id
+ * (`main/p1`, `w2/p1`; owner's note 10), so it goes on the right window. */
+const shellId = (id: string) => `${windowLabel()}/${id}`;
+
 /** Webviews whose close is waiting one tick: a tile or a full view that mounts for the
  * same id in between keeps the page loaded (review B.15c: zoom in and out switches the
  * pane between tile and full, and a new webview loads the whole page again). */
@@ -134,7 +139,7 @@ function useKeptPage(props: PaneProps, url: string): void {
   const id = usePageId(props);
   const app = inApp() && url !== "";
   const send = (op: string) =>
-    api.send({ type: "shell", action: "page", args: { id, op } });
+    api.send({ type: "shell", action: "page", args: { id: shellId(id), op } });
   const sendRef = useRef(send);
   sendRef.current = send;
   useEffect(() => {
@@ -158,7 +163,11 @@ function useNativePage(
   // the transport closes every page webview on each new connection: show it again then
   const connection = useBoard((s) => s.connection);
   const send = (args: Record<string, unknown>) =>
-    api.send({ type: "shell", action: "page", args: { id, ...args } });
+    api.send({
+      type: "shell",
+      action: "page",
+      args: { id: shellId(id), ...args },
+    });
   const sendRef = useRef(send);
   sendRef.current = send;
   useEffect(() => keep(id), [id]);
@@ -240,7 +249,11 @@ function Full(props: PaneProps) {
   };
   const back = () => {
     if (app) {
-      api.send({ type: "shell", action: "page", args: { id, op: "back" } });
+      api.send({
+        type: "shell",
+        action: "page",
+        args: { id: shellId(id), op: "back" },
+      });
       return;
     }
     const prev = earlier[earlier.length - 1];
@@ -260,7 +273,11 @@ function Full(props: PaneProps) {
   };
   const reload = () => {
     if (app)
-      api.send({ type: "shell", action: "page", args: { id, op: "reload" } });
+      api.send({
+        type: "shell",
+        action: "page",
+        args: { id: shellId(id), op: "reload" },
+      });
     else setReloads((n) => n + 1);
   };
   return (

@@ -234,3 +234,17 @@ test("turned off: a saved leaf shows the notice, loads no page and asks for no w
     register(pagePane);
   }
 });
+
+for (const [address, label] of [
+  ["/?app=1", "main"],
+  ["/?app=1&window=w2", "w2"],
+] as const)
+  test(`a page's webview names its window: ${label}/ (note 10)`, () => {
+    window.history.replaceState(null, "", address);
+    const sent = board(FULL, { url: "https://example.com/" });
+    const ids = sent
+      .filter((f) => f.type === "shell" && f.action === "page")
+      .map((f) => (f.args as { id: string }).id);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(id).toMatch(new RegExp(`^${label}/p`));
+  });

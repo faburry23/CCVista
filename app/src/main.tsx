@@ -6,6 +6,7 @@ import { BoardContext, type BoardApi } from "./shell/context";
 import { useUi } from "./store/ui";
 import { attach } from "./transport/connect";
 import { requestHistory } from "./transport/history";
+import { windowLabel } from "./lib/window";
 import { inApp, openingSubscribe, takeSession } from "./transport/live";
 import { WsTransport, takeToken, wsUrl } from "./transport/ws";
 
@@ -22,7 +23,8 @@ const transport = new WsTransport({
         {
           type: "shell",
           action: "page",
-          args: { id: "all", op: "close_all" },
+          // this window's page webviews only (owner's note 10)
+          args: { id: `${windowLabel()}/all`, op: "close_all" },
         },
       ]
     : [],

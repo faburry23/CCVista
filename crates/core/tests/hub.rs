@@ -1227,15 +1227,30 @@ fn page_actions_reach_the_shell_and_bad_ones_are_refused() {
         );
         drain(&rx)
     };
-    let show = json!({"id": "p1", "op": "show", "url": "https://www.youtube.com/embed/x",
+    // an id names its window and its page (owner's note 10): main/p1, w2/p1
+    let show = json!({"id": "main/p1", "op": "show", "url": "https://www.youtube.com/embed/x",
         "x": 10, "y": 20, "w": 300, "h": 200});
     assert_eq!(send(show)[0]["type"], "pong");
-    assert_eq!(send(json!({"id": "p1", "op": "back"}))[0]["type"], "pong");
+    assert_eq!(
+        send(json!({"id": "main/p1", "op": "back"}))[0]["type"],
+        "pong"
+    );
+    assert_eq!(
+        send(json!({"id": "w2/p1", "op": "hide"}))[0]["type"],
+        "pong"
+    );
     for bad in [
-        json!({"id": "p1", "op": "show", "url": "file:///etc/passwd", "x": 0, "y": 0, "w": 1, "h": 1}),
+        json!({"id": "main/p1", "op": "show", "url": "file:///etc/passwd", "x": 0, "y": 0, "w": 1, "h": 1}),
         json!({"id": "../x", "op": "close"}),
-        json!({"id": "p1", "op": "eval"}),
-        json!({"id": "p1", "op": "show", "url": "https://a.b"}),
+        json!({"id": "main/p1", "op": "eval"}),
+        json!({"id": "main/p1", "op": "show", "url": "https://a.b"}),
+        // the window's label and one page id, nothing else
+        json!({"id": "p1", "op": "close"}),
+        json!({"id": "/p1", "op": "close"}),
+        json!({"id": "w2/", "op": "close"}),
+        json!({"id": "w2/p1/x", "op": "close"}),
+        json!({"id": "page-x/p1", "op": "close"}),
+        json!({"id": "../p1", "op": "close"}),
     ] {
         assert_eq!(send(bad)[0]["code"], "bad_shell");
     }
@@ -1253,7 +1268,7 @@ fn page_actions_reach_the_shell_and_bad_ones_are_refused() {
         got,
         [
             (
-                "p1".to_string(),
+                "main/p1".to_string(),
                 PageOp::Show {
                     url: "https://www.youtube.com/embed/x".into(),
                     x: 10.0,
@@ -1262,7 +1277,8 @@ fn page_actions_reach_the_shell_and_bad_ones_are_refused() {
                     h: 200.0
                 }
             ),
-            ("p1".to_string(), PageOp::Back)
+            ("main/p1".to_string(), PageOp::Back),
+            ("w2/p1".to_string(), PageOp::Hide)
         ]
     );
 }
