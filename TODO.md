@@ -81,7 +81,7 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **Home** (note 35; 3.1 to 3.7; the design confirmed by the owner 2026-12-10, the
   menu-bar dot dropped): the `live` frame's turn and cost (3.2), the tab and cards and `h`
   (3.3), × hides a tab (3.4), a replay is a tab (3.5), Copy resume command (3.6), the
-  owner's test (3.7).
+  owner's test (3.7). Built 2026-12-10 (3.2 to 3.6); left: the owner's test (3.7).
 - [ ] **Note 38** the linked board (3.11 to 3.14; SPEC 3.3's rewrite confirmed by the owner
   2026-12-10): VirtualList's user scroll (3.11), a scroll sets the shared turn (3.12), one paused state
   (3.13), the strip's words, SPEC and help (3.14).
