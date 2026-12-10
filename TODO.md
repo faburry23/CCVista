@@ -51,7 +51,9 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **React 18 → 19, react-markdown 10, @types/react 19** (1.2). Then the owner checks
   the board by hand: every pane once, the games, a replay, the settings screen.
 - [ ] **eslint-plugin-react-hooks 5 → 7** (1.3); work through the new warnings.
-- [ ] **Vite 6 → 7 with @vitejs/plugin-react 5** (1.4).
+- [ ] **eslint 9 → 10, @eslint/js 10** (1.3b), if typescript-eslint accepts it.
+- [ ] **Vite 6 → 8 with @vitejs/plugin-react 6** (1.4; the build target and the macOS
+  minimum made to agree).
 - [ ] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together).
 - [ ] **tokio-tungstenite 0.29, similar 3, getrandom 0.4** (1.6).
 - [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it; if it does not yet,
@@ -318,26 +320,3 @@ worked on yet):
 - Phase 10's second "Done when" (every ticked step's text matches the code) was not re-read
   step by step: every mismatch the review found is fixed, plus those met on the way. The
   2026-12-05 review did not do it either; the owner decides whether it comes before v1.0.
-
-## Major upgrades waiting (from Dependabot's first run, 2026-12-03)
-
-`.github/dependabot.yml` skips major versions; this is the list of the ones it offered (PRs
-closed). Security fixes still come as PRs even when they need a major. Each is a step of its
-own: read the changelog, upgrade, `make lint && make test`, check the board by hand.
-- [x] **notify 7 → 9** (core, the file watcher). Done 2026-12-10 (Decisions log).
-- [ ] **React 18 → 19 with react-markdown 9 → 10 and @types/react** (app). Worth it, not
-  urgent: 18 still gets fixes. The largest one: every pane, then a check of the board by hand.
-- [ ] **eslint-plugin-react-hooks 5 → 7** (app). Worth it, low risk (lint only): adds the
-  React Compiler rules, so expect new warnings to work through. After React 19.
-- [ ] **@vitejs/plugin-react 4 → 5** (app). With a Vite 6 → 7 upgrade, which it expects.
-- [ ] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together). Test-only; do with or after
-  React 19, whose testing-library needs a newer jsdom anyway.
-- [ ] **TypeScript 5.9 → 7** (app and SDK together; the new native compiler). Wait until
-  typescript-eslint supports it.
-- [ ] **tokio-tungstenite 0.27 → 0.29** (serve, the WebSocket; 2 files). Low priority; keep it
-  on the tungstenite version axum uses.
-- [ ] **similar 2 → 3** (core, diffs; 2 files). Low value unless a fix in it matters.
-- [ ] **getrandom 0.3 → 0.4** (serve, the token; 1 call). Trivial; any time.
-- Not wanted: **@types/node 22 → 26** in the SDK: the types follow the Node it runs on (22).
-- In PR #4 (merged with the actions): **tauri-action 0 → 1** in `release.yml`. Check its
-  inputs against v1 before the next release tag; that workflow runs only on a tag.

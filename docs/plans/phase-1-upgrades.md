@@ -1,8 +1,26 @@
 # Phase 1: the upgrades
 
 > **Live plan** (2026-12-10). Rules and the step template: [next.md](next.md) §0. Status:
-> [TODO.md](../../TODO.md). Every step here is one commit, subject `Deps: <what>`. The
-> notes Dependabot gave are in TODO.md "Major upgrades waiting".
+> [TODO.md](../../TODO.md). Every step here is one commit, subject `Deps: <what>`.
+
+**Dependabot's notes (its first run, 2026-12-03; the PRs were closed, `.github/dependabot.yml`
+skips majors until 1.8):** React 18 → 19 with react-markdown 9 → 10 and @types/react: the
+largest one, every pane, then a check of the board by hand. eslint-plugin-react-hooks 5 → 7:
+lint only, adds the React Compiler rules. @vitejs/plugin-react 4 → 5 with Vite 6 → 7 (by
+2026-12-10 the latest are plugin-react 6 and Vite 8: take the latest). vitest 4 → 5 and
+jsdom 25 → 31: test only. TypeScript 5.9 → 7 (the native compiler): wait for
+typescript-eslint. tokio-tungstenite 0.27 → 0.29: keep it on the tungstenite axum uses.
+similar 2 → 3, getrandom 0.3 → 0.4: small. Not wanted: @types/node 22 → 26 in the SDK (the
+types follow the Node it runs on). tauri-action 0 → 1 was merged in PR #4; its inputs are
+checked in phase 6. Found on 2026-12-10 besides: eslint 9 → 10 with @eslint/js 9 → 10
+(step 1.3b).
+
+**Versions seen on 2026-12-10** (`pnpm -C app outdated`, `pnpm view <pkg> version`): react
+19.3.1, @types/react 19.3.3, @types/react-dom 19.3.0, eslint-plugin-react-hooks 7.1.1,
+eslint 10.16.0, @eslint/js 10.0.1, @vitejs/plugin-react 6.3.1, vite 8.4.2, vitest 5.1.2,
+jsdom 31.1.0, typescript 7.0.2, typescript-eslint 8.75.0. The build before any upgrade:
+`index-*.js` 549.44 kB (gzip 177.66), `uPlot.esm-*.js` 52.35 kB, `index-*.css` 34.05 kB,
+and Vite's warning that a chunk is over 500 kB (note 1, phase 5.7).
 
 **Why first:** every later phase changes panes, the store and the shell. Built on React 19
 and the new tooling, that work is written once and checked once by the owner.
@@ -95,28 +113,56 @@ request; phase 1's last step asks the owner about that pull request.
   (<rule names>), none turned off globally.`
 - **Commit:** `Deps: eslint-plugin-react-hooks 7, the React Compiler rules`.
 
-## 1.4 Vite 6 → 7 with @vitejs/plugin-react 4 → 5
+## 1.3b eslint 9 → 10 with @eslint/js 10
+
+- **Read first:** `app/eslint.config.js` (flat config already: `tseslint.config(...)`,
+  `js.configs.recommended`, the hooks plugin), eslint 10's migration guide
+  (`https://eslint.org/docs/latest/use/migrate-to-10.0.0`, *verify first* the address) and
+  typescript-eslint's peer range for eslint (`app/node_modules/typescript-eslint/package.json`
+  `peerDependencies`): **if typescript-eslint 8.75 does not accept eslint 10, this step
+  waits** (write that in the TODO line with the date) and the rest of phase 1 goes on.
+- **Change:** `pnpm -C app up eslint@10 @eslint/js@10`; fix the config as the guide says
+  (eslint 10 removes the eslintrc format and some core rules: the guide lists them). Run
+  `pnpm -C app lint`.
+- **Test:** `make lint` is the test; `make test` stays green.
+- **Done when:** green; TODO ticked.
+- **Docs:** Decisions line: `- <date> · upgrade · eslint 10, @eslint/js 10: <what changed in
+  the config, or "nothing">.`
+- **Commit:** `Deps: eslint 10`.
+
+## 1.4 Vite 6 → 8 with @vitejs/plugin-react 4 → 6
 
 - **Read first:** `app/vite.config.ts` (the `woff2Only` plugin, `server.fs.allow`, the
-  `test` block), `app/package.json`, `app/tsconfig*.json`. Vite 7 raised Node's minimum to
-  20.19 or 22.12 (verify first in Vite's migration guide,
-  `https://vite.dev/guide/migration`); the owner has Node 22 and CI uses 22 (`ci.yml`,
-  `release.yml`: check the exact minor pinned there, `node-version: 22` takes the latest).
-  Vite 7's default browser target changed to "baseline-widely-available" (verify first):
-  the app's WebKit (macOS 10.13 minimum in `tauri.conf.json`!) is older than that. **Ask the
-  advisor** before changing anything whether `build.target` must be set explicitly (e.g.
-  `safari13`) for the Tauri webview on the minimum macOS, and what value; put the answer in
-  the config as a comment and in the Decisions line.
-- **Change:** `pnpm -C app up vite@7 @vitejs/plugin-react@5`; `/// <reference
-  types="vitest/config" />` stays until 1.5; fix the config as the migration guide says.
-- **Test:** `make test`; `pnpm -C app build`; `make dev` starts (the Tauri dev command uses
-  Vite's dev server on port 1420: run `pnpm -C app dev` for ten seconds and see it listen).
+  `test` block), `app/package.json`, `app/tsconfig*.json`, `app/src-tauri/tauri.conf.json`
+  (`bundle.macOS.minimumSystemVersion`, 10.13 today). Vite's migration guides for 7 and 8
+  (`https://vite.dev/guide/migration`, and the one for 7 linked from it); plugin-react's
+  releases for 5 and 6 (`https://github.com/vitejs/vite-plugin-react/releases`). Node: Vite
+  7 and 8 need Node 20.19+ or 22.12+ (*verify first* in the guide); the owner has Node 22;
+  CI pins `node-version: 22` (the latest 22), fine.
+- **The browser target, decided (2026-12-10, the advisor):** the board runs in the app's
+  WebKit, whose version is the system's Safari. `minimumSystemVersion` 10.13 and Vite 6's
+  default target (about Safari 14) already disagree; Vite 7+ widens the gap ("baseline-
+  widely-available"). Rule: Tauri 2 itself needs macOS 10.15 at least (*verify first* in the
+  Tauri docs, "Prerequisites" or the `minimumSystemVersion` reference; if Tauri's minimum is
+  higher, use that). Set `bundle.macOS.minimumSystemVersion` to that version (10.15 expected)
+  and `build.target` in `vite.config.ts` to the Safari that system ships (`"safari15"` for
+  10.15: Catalina's last Safari is 15; write the pair as a comment in the config). No
+  question to ask; the Decisions line records the pair.
+- **Change:** `pnpm -C app up vite@8 @vitejs/plugin-react@6`; `/// <reference
+  types="vitest/config" />` stays until 1.5; `build: { target: "safari15" }` (or the version
+  the rule gives); the config fixed as the guides say; `minimumSystemVersion` as the rule
+  gives, in `tauri.conf.json` **and** `tauri.sidecar.json` if it repeats the key.
+- **Test:** `make test`; `pnpm -C app build`; `pnpm -C app dev` listens on 1420 within ten
+  seconds (then stop it).
 - **Done when:** `make lint && make test` green; `pnpm -C app build` warns of nothing new
-  and the output's main chunk size is noted in the commit body (phase 5's bundle step
-  compares against it).
-- **Docs:** Decisions line: `- <date> · upgrade · Vite 7, @vitejs/plugin-react 5: build
-  target <value, or "default kept"> (<why>); nothing else changed.`
-- **Commit:** `Deps: Vite 7, @vitejs/plugin-react 5`.
+  (the 500 kB warning is known) and the chunk sizes are in the commit body.
+- **Docs:** Decisions line: `- <date> · upgrade · Vite 8, @vitejs/plugin-react 6: the board's
+  build target is <safariNN> and the app's minimum macOS <version>, the pair Tauri 2 and
+  that system's WebKit give (they disagreed before: 10.13 and Vite's default).` README
+  "Opening a downloaded build" gains "macOS <version> or newer." CHANGELOG: "The macOS app
+  needs macOS <version> or newer."
+- **Commit:** `Deps: Vite 8, @vitejs/plugin-react 6; the build target and the macOS minimum
+  agree`.
 
 ## 1.5 vitest 4 → 5 and jsdom 25 → 31 (app and SDK together)
 
@@ -143,8 +189,8 @@ request; phase 1's last step asks the owner about that pull request.
 - **Read first:** `crates/serve/Cargo.toml` (tokio-tungstenite, getrandom), `crates/core/
   Cargo.toml` (similar), the two files that use each (`grep -rn "tungstenite\|getrandom::\|
   similar::" crates`). `cargo tree -p ccboard-serve -i tungstenite` shows which tungstenite
-  axum pulls: **tokio-tungstenite must stay on the tungstenite version axum uses** (TODO's
-  note); if 0.29 does not match axum's, leave tokio-tungstenite where it is and say so in
+  axum pulls: **tokio-tungstenite must stay on the tungstenite version axum uses**
+  (Dependabot's note above); if 0.29 does not match axum's, leave tokio-tungstenite where it is and say so in
   the commit body: no change is the right outcome then.
 - **Change:** one `Cargo.toml` line each; `cargo update -p <crate>`; fix compile errors by
   the crate's changelog (`getrandom` 0.4 renamed `getrandom::getrandom` to
@@ -181,15 +227,14 @@ request; phase 1's last step asks the owner about that pull request.
   `version-update:semver-major`; keep the groups and the monthly schedule; change the
   header comment to: "Monthly; minor and patch updates come as one PR per ecosystem and
   folder; majors come as their own PRs (since v1 the project stays on current majors)."
-  Keep the `@types/node` exception if one is expressible: TODO says "Not wanted: @types/node
-  22 → 26 in the SDK: the types follow the Node it runs on". Add, in the SDK block:
+  Keep the `@types/node` exception (Dependabot's note above: the types follow the Node it
+  runs on). Add, in the SDK block:
   `ignore: [{dependency-name: "@types/node", update-types: ["version-update:semver-major"]}]`.
 - **Test:** none runs; `make lint` passes (YAML is not linted; check it parses with
   `python3 -c "import yaml,sys; yaml.safe_load(open('.github/dependabot.yml'))"` if PyYAML
   is present, else by eye, indentation two spaces).
 - **Done when:** the file has the one `ignore` (SDK's `@types/node`) and no other.
-- **Docs:** TODO.md: the "Major upgrades waiting" section is deleted (its lines are done or
-  moved); Decisions line: `- <date> · upgrade · Dependabot offers major versions again (the
+- **Docs:** Decisions line: `- <date> · upgrade · Dependabot offers major versions again (the
   skip of 2026-12-03 is gone); @types/node in the SDK stays on the Node it runs on.`
 - **Commit:** `Deps: Dependabot offers majors again`.
 
@@ -197,11 +242,11 @@ request; phase 1's last step asks the owner about that pull request.
 
 - **Ask the owner**, in your reply, this exact question and nothing else of this step:
   "Phase 1 is done on `dev`. Linux and Windows cannot be tested here; a pull request now
-  would run CI on the three systems with notify 9, React 19 and Vite 7 before the later
+  would run CI on the three systems with notify 9, React 19 and Vite 8 before the later
   phases build on them. Your rule is that the next push and CI is v1. Push and open the
   pull request now (recommended), or wait?" If yes: `git push origin dev` and
   `gh pr create --base main --head dev --title "Deps: the v1 upgrades (notify 9, React 19,
-  Vite 7, vitest 5, …)" --body "<the list of the steps with their Decisions lines>"`; then
+  Vite 8, vitest 5, …)" --body "<the list of the steps with their Decisions lines>"`; then
   `gh pr checks <n> --watch`; a red check is reported with its log's failing lines, and
   fixed as its own step (`Deps: fix <what> on <system>`). **Merge only when the owner says
   so.** If no: go on to phase 2.

@@ -144,11 +144,17 @@ advisor first.
      `open(id)` does at the speed 0 = at once; move that function to a shared place,
      `lib/replay.ts`, exported as `startReplay(id, speed, api)`; 3.5 changes it), **Copy
      resume command** (3.6)); **Older** (a search box, `sessions` with `query`, the same
-     rows with Open and Replay). An empty block says "none" in the dim class.
+     rows with **Replay only**: `follow(id)` resolves an id through `~/.claude/projects`
+     (`locator.rs` `explicit`), not the archive, so an old session whose source log Claude
+     Code has deleted would open on nothing; a session of today still has its log). An empty
+     block says "none" in the dim class.
   3. `Board.tsx` (or the component that owns the board area): when `useUi.home` is true,
-     render `<Home />` instead of the layout; the layout's leaves stay mounted? **No:**
-     unmount them (simplest; the panes re-mount on return, as after a zoom). Screens still
-     draw over Home as over the board.
+     render `<Home />` over the layout and give every leaf `hidden` (the path a zoom uses
+     for the other panes: `hidden = zoomed != null && zoomed !== path`; add `|| home`). The
+     leaves **stay mounted**: their scroll and expanded entries survive, and a user pane's
+     bridge handshake does not run again. Screens still draw over Home as over the board.
+     `Shell.tsx`'s `wantSystem` (system samples only while a system pane is on screen) adds
+     `&& !home`, so no samples flow while Home shows.
   4. `Strip.tsx` `SessionRows`: the first tab is 🏠 (`button.strip-row.home`, `current`
      when `useUi.home`), a click sets `home: true`. The row is always rendered (remove the
      `showsRows` early return; keep the function for its test or delete the test). The last
@@ -189,7 +195,9 @@ advisor first.
   older by search); a click shows it on the board; + goes there; `h` opens it."
   DECISIONS: `- <date> · owner's note 35 · Home is a board-level view (\`useUi.home\`), not
   a screen: it is a tab, lives under the strip like the sessions, and Escape or any tab
-  leaves it; the leaves unmount while Home shows (the simplest; a zoom does the same).`
+  leaves it; the leaves stay mounted and hidden while Home shows, as the other panes do
+  under a zoom. Home's "Older" rows offer Replay only: an id is resolved through Claude
+  Code's own log folder, which may no longer hold an old session's log.`
 - **Commit:** `Notes: 35b Home: the tab, the cards, h and View → Home`.
 - **Ask:** none in this step beyond the keys check in Read first.
 
@@ -400,7 +408,8 @@ this part with a Decisions line saying you chose it. Confirm, and I start." Then
      The selection effect that pauses on a selection from elsewhere ignores none: a soft
      selection pauses too (the board, in 3.13; the leaf until then).
   3. Each reading pane: `onUserTop={(i) => props.place(rows[i].turn)}` with its rows'
-     turn field (the pane's data knows it: `turn` on calls, events, diffs…). Panes reveal
+     turn field (the pane's data knows it: `turn` on calls, events, diffs…); a row without a
+     turn (the "── new ──" divider, a header row) is skipped: nothing is placed. Panes reveal
      a soft selection as they reveal a click's (`revealKey`), tiles and `timeline: false`
      panes ignore it (they do today: no reveal there).
   4. The turns pane highlights the selected turn already: nothing more.

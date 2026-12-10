@@ -72,7 +72,7 @@ stay a Help item that opens the releases page (the app never connects); the sign
 ## The phases, in order
 
 1. **[Phase 1, the upgrades](phase-1-upgrades.md).** notify 9 (done), React 19 with
-   react-markdown 10, eslint-plugin-react-hooks 7, Vite 7, vitest 5 with jsdom 31, the
+   react-markdown 10, eslint-plugin-react-hooks 7, eslint 10, Vite 8, vitest 5 with jsdom 31, the
    small Rust ones, TypeScript 7 if possible, Dependabot offers majors again. Built first
    so every later phase is written once, on the versions that ship.
 2. **[Phase 2, fixes and decisions](phase-2-fixes.md).** Note 22 (owner's check), note 30
