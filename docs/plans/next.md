@@ -1,16 +1,32 @@
-# The next phases: Home to React 19
+# The road to v1: the upgrades to the release
 
-> **Live plan**, written 2026-12-07, order updated 2026-12-09 for the sessions that come
-> next, in the order the owner set. Status lives only in [TODO.md](../../TODO.md) ("Next for
-> Claude"); this file says how. When a phase is done, delete its section here and tick its
-> line there, in the same commit.
+> **Live plan**, written 2026-12-07, rewritten 2026-12-10 when the owner defined v1. Status
+> lives only in [TODO.md](../../TODO.md) ("Next for Claude, in order: the road to v1");
+> this file says how. When a phase is done, delete its section here and its lines there, in
+> the same commit.
 
-Done and deleted here: FLW-4, FLW-5, the merge to main, notes 6, 5, 4, 8, 9, 23, 22's fix,
-20, 24, 34, the pin and its countdown, 31's test button, 21, B, 36, 25 (merged in PR #26,
-2026-12-09), 37 and 39 (2026-12-10). The owner's order now (2026-12-09): **Home** (note
-35), **the linked board** (note 38), **notify 9**, **React 19**. Note 22 waits on the owner's check only.
+**v1 (owner, 2026-12-10)** is the whole backlog on the latest crates and packages, with two
+or more windows: the release users are given to test. Linux and Windows ship as CI-built,
+untested packages. The cost features 9.10 to 9.12 and the Web page pane are in. Updates
+stay a Help item that opens the releases page (the app never connects); the signed updater
+(note 32) is after v1. The order, in eight phases (TODO.md has the lines):
+
+1. **The upgrades** (§9, §10, §11 below): built first so every later phase is written once,
+   on the versions that ship.
+2. **Fixes and decisions** that shape what follows: notes 22 (owner's check), 30, 31, 40,
+   and Phase 10's re-read (§12).
+3. **The board's structure:** Home (§35), the linked board (§38).
+4. **Windows:** note 10, then note 17 (§13).
+5. **The advanced user's features:** notes 7, 11, 15, 16; steps 9.10 to 9.12; the Web page
+   pane back on; notes 1 and 36 (§14).
+6. **Release plumbing and the owner's checks** (§15).
+7. **The tour and Spanish**, once the screens are settled (notes 27, 28).
+8. **The release:** CHANGELOG, README, 1.0.0, the eight-hour run, the tag (§16).
+
 Each phase is one or more commits; each commit is green (`make lint && make test`) and
-carries its documents (CLAUDE.md, "Before each commit, the docs checklist").
+carries its documents (CLAUDE.md, "Before each commit, the docs checklist"). A phase's
+"how" below is written in detail when its turn comes, from the owner's note; the later
+sections are pointers until then.
 
 ## 0. How to work this plan (read first, every session)
 
@@ -43,20 +59,6 @@ carries its documents (CLAUDE.md, "Before each commit, the docs checklist").
 8. Do not redesign, do not refactor around a step, do not add dependencies outside
    `docs/SPEC.md` section 4 (a Decisions line if you must). Small, boring code; functions
    under 50 lines; comments say why.
-
-## 35. Home
-
-Detail: [owner-notes.md](owner-notes.md) 35 (decided 2026-12-09). **Before any code,
-restate the decided design to the owner in one paragraph and wait for the yes.** Then
-build it in steps, one commit each, and **stop when Home is first visible** for the
-owner's test. Use the advisor before the first step.
-
-## 38. The linked board
-
-Detail and steps: [owner-notes.md](owner-notes.md) 38 (decided 2026-12-09, "soon"). The
-open questions listed there are the owner's at build time: ask them first. Ask the owner
-before rewriting SPEC 3.3 (it says the per-pane behaviour is kept); the Decisions line
-goes in that commit.
 
 ## 9. notify 7 → 9 (the file watcher)
 
@@ -108,9 +110,69 @@ already supports 19). The SDK (`sdk/pane-sdk`) has no React.
   part of the TODO line's Done-when and only the owner can do it. Tick the line when the
   owner says so.
 
-## After this plan
+## 11. The other upgrades
 
-The remaining backlog (TODO.md "Backlog"; open questions for the owner: the webhook
-reworked as Tailscale (31), macOS file access (40), note 30's fix, ask the advisor which),
-the other upgrades and the owner's own checks are in TODO.md. The owner picks what comes
-next.
+After React 19, one commit each (TODO.md "Major upgrades waiting" has the notes from
+Dependabot's run): eslint-plugin-react-hooks 7 (work through the React Compiler warnings,
+no rule turned off without a Decisions line); Vite 7 with @vitejs/plugin-react 5; vitest 5
+with jsdom 31 in `app` and `sdk/pane-sdk` together; tokio-tungstenite 0.29 (on the
+tungstenite axum uses), similar 3, getrandom 0.4; TypeScript 7 only if typescript-eslint
+supports it that day (else report and leave the line open). Last, `.github/dependabot.yml`
+stops skipping majors. Done when: `make lint && make test` green, CI green on the three
+systems, a Decisions line per upgrade that changed behaviour.
+
+## 12. Fixes and decisions (phase 2)
+
+- **Note 30:** ask the advisor which fix (A, one shared follower; B, the board subscribes by
+  id from the start), then build it with a hub test that the log is read once at start.
+- **Note 31:** ask the owner: remove the webhook, or keep it Tailscale-only with the help's
+  steps. Then do that, with SECURITY.md and the help.
+- **Note 40:** `NSDesktopFolderUsageDescription`, Documents and Downloads in the app's
+  Info.plist (Tauri's `bundle.macOS.infoPlist`), a help line in 90-troubleshooting.
+- **Phase 10's re-read:** every ticked step in `docs/archive/phases.md` against the code,
+  one commit per mismatch found, or one line here saying none was.
+
+## 35. Home
+
+Detail: [owner-notes.md](owner-notes.md) 35 (decided 2026-12-09). **Before any code,
+restate the decided design to the owner in one paragraph and wait for the yes.** Then
+build it in steps, one commit each, and **stop when Home is first visible** for the
+owner's test. Use the advisor before the first step.
+
+## 38. The linked board
+
+Detail and steps: [owner-notes.md](owner-notes.md) 38 (decided 2026-12-09, "soon"). The
+open questions listed there are the owner's at build time: ask them first. Ask the owner
+before rewriting SPEC 3.3 (it says the per-pane behaviour is kept); the Decisions line
+goes in that commit.
+
+## 13. Windows (phase 4)
+
+Detail: [owner-notes.md](owner-notes.md) 10 and 17. Note 10 first: windows `main`,
+`main-2`, … from the same board address with the window's name in it, a layout and a
+follow target per window, the tray shows the last focused one; a board test that two
+windows' layouts stay apart, and the owner's check on two monitors. Note 17 after it: the
+store kept per subscription (`sub`, always `"main"` today) and each pane bound to one;
+a phase of its own. Both after Home and the linked board: a window holds tabs and one
+paused state.
+
+## 14. The advanced user's features (phase 5)
+
+Detail: [owner-notes.md](owner-notes.md) 7, 11, 15, 16, 1, 36 and [steps.md](steps.md)
+9.10 to 9.12, 4.3 and B.15. Note 11 and the Web page pane each start with a question to the
+owner (the `.diff` file or `code --diff`; why YouTube no longer plays embedded, and what
+to do if it cannot).
+
+## 15. Release plumbing and the owner's checks (phase 6)
+
+`release.yml`'s `tauri-action` v1 inputs checked against its README; version 0.2.0; a
+pre-release tag; the `.dmg` opened on a fresh user account by the README's steps. Then the
+owner's checks in TODO.md ("Waiting on the owner", "Owner checks"), each ticked or moved
+to after v1 by the owner. Note 26 last.
+
+## 16. The release (phase 8)
+
+CHANGELOG's Unreleased becomes 1.0.0 with the date; README's status line and the install
+steps for the packages; version 1.0.0 in `tauri.conf.json` and the workspace; the
+eight-hour run (4.5) with its numbers in docs/MEASURE.md; tag `v1.0.0`. After v1: the
+signed updater (note 32) and whatever the owner adds.

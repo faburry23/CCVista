@@ -763,3 +763,9 @@ One line per decision the plan did not make: date, step, decision, why.
   app's own under the temporary folder (never beside the chosen file, where a folder of
   the user's of that name would be filled, then deleted); a folder off macOS, as the
   command, the dialog suggesting a name without `.zip` there (no zip tool assumed).
+- 2026-12-10 · owner · v1 defined: the whole backlog on the latest crates and packages (the
+  upgrades first, so later work is built once on the versions that ship), two or more
+  windows, the cost features 9.10 to 9.12 and the Web page pane back in; Linux and Windows
+  as CI-built packages untested by hand; updates stay the Help item that opens the releases
+  page (the app never connects; the signed updater is after v1). It is the release given
+  to users to test. Order and status: TODO.md "the road to v1", docs/plans/next.md.

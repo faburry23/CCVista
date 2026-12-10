@@ -22,8 +22,16 @@
   **Do:** on yes, the web pane is a child webview shown and hidden with its leaf. On
   no, an always-on-top window the pane opens and closes; Decisions-log line. URL
   field, back, reload, open in system browser.
-  **Turned off by the owner 2026-12-08** (TODO, "Deferred by the owner"): open again only
-  if `PAGE_PANE` is turned back on.
+  **Turned off by the owner 2026-12-08**, back in for v1 (owner, 2026-12-10; TODO, phase
+  5): `PAGE_PANE` in `app/src/panes/page/index.tsx` turns it back on, and these checks
+  come back for the owner.
+  **B.15a–c (the web page pane), the owner's checks:** zoom and un-zoom it with the ⤢ / ⤡
+  button in its bar; ✕ closes the page, the address field is there while zoomed, a new
+  address can be typed; with `CCBOARD_DEBUG=1`, play a video, zoom in and out three times
+  and drag a divider: nothing freezes for more than a frame or two. If something does, the
+  debug log has a "page op asked" / "page op done" line per op with `waited_ms` and
+  `took_ms`: send the lines around the freeze, with Activity Monitor's memory pressure and
+  the page process's memory at that moment.
   **Done when:** a YouTube page plays (an embed address opens as its watch page, review B.15d); hiding the pane frees its memory (check in
   Activity Monitor and note the numbers).
 - **4.4 Release build and updater** (M)
@@ -83,11 +91,10 @@
   code.
 ### Phase 9 — the owner's features (added 2026-11-30)
 
-**Deferred by the owner (2026-11-30; cost is not a constraint on the owner's plan):**
+**Deferred by the owner on 2026-11-30, in v1 since 2026-12-10** (TODO.md, phase 5):
 budget alerts (a daily and weekly USD limit with one notification), a compaction warning
 at 85 % of the context, and turn-cost outliers in the turns and recap panes. Written up as
-steps 9.10 to 9.12 on 2026-12-02 at the owner's request; **still deferred**: build them
-only when the owner schedules them (TODO.md), in any order, each on its own.
+steps 9.10 to 9.12 on 2026-12-02; each on its own, in any order.
 
 - **9.10 Budget alerts** (S; one commit per lettered part; written 2026-12-02,
   deferred) Claude Code's cost is per session; nothing adds up a day or a week. Two

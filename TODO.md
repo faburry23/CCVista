@@ -33,90 +33,93 @@ docs rules; they were not applied. So, at every commit, not only at the end of a
    `git diff --stat origin/dev` and look at each plan file once: is anything in it no
    longer true?
 
-## Next for Claude, in order
+## Next for Claude, in order: the road to v1
 
-- [x] **FLW-4 The window's lock** (owner's notes 12 and 13): [archive/follow.md](docs/archive/follow.md),
-  FLW-4. Done 2026-12-07 in four commits (3fff016, e65759d, 3a15bd1, and FLW-4d); the lock
-  is a setting, not localStorage (Decisions log).
-- [x] **FLW-5 The two settings: a new session starts, the session on the board ends** (notes
-  12, 14, 18, 19): [archive/follow.md](docs/archive/follow.md), FLW-5. Done 2026-12-07 in four
-  commits (e3e4c61, 17f88e7, b4bfbe8, FLW-5d); both default to `ask`; "New window" waits for
-  note 10.
-- Then, in this order (the owner's, 2026-12-07; how: [plans/next.md](docs/plans/next.md)):
-- [x] **Merge `dev` into `main`** (next.md §3): merged by the owner 2026-12-08 (`0bc7920`),
-  CI green on the three systems; `dev` fast-forwarded to it. The owner merges; no new pull
-  request until the owner asks.
-- [x] **Note 6** a dangerous command behind a prompt is announced before the approval (§4).
-  Closed by the owner's check 2026-12-08 in the app after #23: "Claude needs your approval ·
-  Needs approval · a dangerous command (commands pane)" came first, then a plain "Claude
-  needs your approval" (a duplicate the owner does not mind: backlog note 26). No code
-  change was needed; the hub test from 469ac94 guards it.
-- [x] **Note 5** `server_tool_use` and `advisor_tool_result` blocks known to the adapter (§5).
-  Done 2026-12-08; the real-logs survey is green again (79 logs, 0 with problems).
-- [x] **Note 4** a background agent launched without `run_in_background` shows running (§6).
-  Done 2026-12-08: known by `toolUseResult.isAsync` or its launch text. Checked by the
-  owner in the app the same day (a background agent showed running, then done).
-- [x] **Note 8** `secret-assignment` no longer reports code declarations (§7). Done
-  2026-12-08: the name is matched in upper case only (Decisions log). Checked by the owner
-  in the app: `tokens: bool,`, `password: String,`, `API_TOKEN=abc123` gave one finding.
-- [x] **Note 9** Install hook… from outside /Applications: owner decides refuse or ask (§8).
-  Done 2026-12-08: the owner chose ask; "Install anyway" or "Cancel", macOS only.
-- Then, before the upgrades (the owner's order, 2026-12-08: fix what breaks following first):
-- [x] **Note 23** (bug) a session followed before its log exists never shows anything: the
-  locator looks for the log again until it appears. Done 2026-12-08; the owner checks it
-  in the app: a new `claude`, followed before its first prompt, fills the panes once it
-  starts. `claude --resume` not working that day: to retry with this fix.
-- [ ] **Note 22** a new session neither asks nor switches. Cause found and fixed 2026-12-08:
-  the board wiped the hub's first list of running sessions, so a new session became the
-  baseline. Left: the owner checks it in the app (start `claude` in another folder: it
-  asks). Rows oldest on the left. (The lock it mentioned then is gone: the pin replaced
-  it, and the settings apply pinned or not.) Left: the owner's check in the app; if it
-  still does not ask, the debug log's `board:` lines say why.
-- [x] **Following decided on the board** (2026-12-09, from the owner's debug log): `F`, back
-  to live and the restart pick the session themselves, not the hub's `any`. (The 🔓/🔒
-  toggle of then became the pin.) `F` and the restart checked by the owner 2026-12-09.
-- [x] **Note 20, the following decisions** in the debug log (the owner moved it first,
-  2026-12-08: "not even able to know if F is working"): the board's `log` frame and the
-  hub's list of running sessions. Done 2026-12-08.
-- [x] **Note 24** rows as tabs: an ended session's tab stays, marked ended, until closed
-  with × (owner-notes.md 24). Done 2026-12-09. Left: what **+** would do (the owner's
-  answer); the owner's check in the app.
-- [x] **Note 20, steps 1 and 2** the debug log: a crash handler with the backtrace and an
-  "ended without quitting" mark; a header at every start (build and commit, machine,
-  setup) (owner-notes.md 20). Done 2026-12-09. Left of note 20: one file per start with
-  the last 10 kept, `ccboard debug on/send`, and the heartbeat.
-- Accepted by the owner (2026-12-09), to start **only when the owner asks**, in this order:
-- [x] **A pinned tab instead of the lock** (owner, 2026-12-09; note 33, done): the window
-  returns to it after 60 s without activity on the board; `F` unpins. Built 2026-12-09;
-  the owner tests it (with the three bug fixes) before Home is built. Checked by the owner
-  2026-12-09 in the build of PR #26 (note 37).
-- [x] **The pin's countdown and pop-up** (note 33, done). Done 2026-12-09, in the same
-  build as the pin for the owner's test; measured: ~0.03 ms a tick, no memory growth.
+**What v1 is (owner, 2026-12-10):** the whole backlog, on the latest crates and packages,
+with two or more windows; the release users are given to test. Linux and Windows ship as
+CI-built packages, untested by hand. The three cost features (9.10 to 9.12) and the Web
+page pane are in. Updates stay as today: Help → Check for updates… opens the releases page
+in the browser and the app itself never connects (the opt-in signed updater, note 32, is
+after v1). How each phase is done: [plans/next.md](docs/plans/next.md). Done lines are
+deleted here (git keeps them); what the owner still has to check is under "Owner checks".
+
+**Phase 1, the upgrades** (so everything after is built once, on the versions that ship;
+detail: "Major upgrades waiting" below, one commit each, `make lint && make test` and CI
+green on the three systems).
+- [ ] **notify 7 → 9** (next.md §9).
+- [ ] **React 18 → 19, react-markdown 10, @types/react 19** (next.md §10). Then the owner
+  checks the board by hand: every pane once, the games, a replay, the settings screen.
+- [ ] **eslint-plugin-react-hooks 5 → 7**; work through the new warnings.
+- [ ] **Vite 6 → 7 with @vitejs/plugin-react 5**.
+- [ ] **vitest 4 → 5 and jsdom 25 → 31** (app and SDK together).
+- [ ] **tokio-tungstenite 0.29, similar 3, getrandom 0.4** (one commit each or together).
+- [ ] **TypeScript 5.9 → 7** once typescript-eslint supports it; if it does not yet, say so
+  and leave the line open.
+- [ ] **`dependabot.yml` offers majors again** (the skip comes off) so the versions stay
+  current from here on.
+
+**Phase 2, fixes and decisions that shape what follows.**
+- [ ] **Note 22** a new session neither asks nor switches: fixed 2026-12-08; left: the
+  owner's check in the app (start `claude` in another folder: it asks).
+- [ ] **Note 30** the duplicate follower for 30 s after start: ask the advisor which fix
+  (share the follower, or the board subscribes by id from the start), then build it.
+- [ ] **Note 31** the webhook: the owner decides remove, or Tailscale-only with the help's
+  steps (ntfy never arrived; Tailscale worked). Ask first.
+- [ ] **Note 40** macOS's file-access question: usage strings in Info.plist, a help line.
+- [ ] **Phase 10's second "Done when"**: every ticked step's text re-read against the code,
+  step by step; mismatches fixed or recorded.
+
+**Phase 3, the board's structure.**
 - [ ] **Home** (note 35): the first tab, cards of every session; + goes there; × hides a
-  running tab; replays as tabs; Copy resume command; the menu-bar dot. The owner tested
-  the pin (2026-12-09): Home is next after the two small steps below. Restate the design
+  running tab; replays as tabs; Copy resume command; the menu-bar dot. Restate the design
   to the owner and confirm before any code; stop when Home is first visible.
-- [x] **Bug:** "stay" on an ended tab is asked again on return (note 33, done). Fixed
-  2026-12-09: the board remembers the sessions answered "stay". Checked by the owner
-  2026-12-09.
-- [x] **Note 34:** no tab for a session that never had a log; continuations for any tab.
-  Done 2026-12-09 (`has_log` in the `live` frame). Checked by the owner 2026-12-09: the
-  picker leaves no tab, a resume with a prompt reconnects with its history.
-- [x] **Bug:** an empty board at some starts (note 33, done). Worked around 2026-12-09:
-  the board follows its session by id at every start (the owner's log: empty on the hub's
-  pick, fine by id); the cause is not confirmed, a `board: shows` line now says what the
-  board held. Checked by the owner 2026-12-09 over several restarts: no empty board.
-- Then, in this order (the owner, 2026-12-09; Home, above, comes after these two):
-- [x] **Note 37** the zip of `ccboard debug send` holds macOS `._` files: `ditto --norsrc`
-  in crates/cli/src/debug.rs. Done 2026-12-10; a test lists the zip (macOS only).
-- [x] **Note 39** Help → Save debug logs…: `debug send` from the menu, a save dialog for
-  where the zip goes. Done 2026-12-10. Left: the owner's check in the app (the zip lands
-  where chosen; unzipped, the logs and run marks).
 - [ ] **Note 38** the linked board: one place in time, one paused state for the reading
   panes, "⏸ paused · f to catch up"; four steps; ask the owner before rewriting SPEC 3.3.
-- [ ] **notify 7 → 9** (§9; the line under "Major upgrades" below is the same item).
-- [ ] **React 18 → 19, react-markdown 10** (§10; same as below). Owner checks the board after.
-- After these, ask the owner which backlog item comes next.
+
+**Phase 4, windows.**
+- [ ] **Note 10** more than one window: File → New Window, a layout and a follow target
+  per window, Close Window hides to the tray only for the last one.
+- [ ] **Note 17** a session per window and split views of two sessions (the store kept per
+  subscription, each pane bound to one): a phase of its own, after note 10.
+
+**Phase 5, the advanced user's features.**
+- [ ] **Note 7** the risk rules: an Advanced section in Settings (the set on or off, a
+  level and a notify switch per built-in rule), Edit rules… creates `rules.toml` from a
+  template; the "finding" switch split into dangerous commands and secrets.
+- [ ] **Note 11** Ctrl+O in diffs: this turn's or the session's changes to the file in VS
+  Code (the owner picks the `.diff` file or `code --diff`; ask first).
+- [ ] **Note 15** replay controls: go to the end, go to a turn, step, change the speed.
+- [ ] **Note 16** Sessions: delete one, keep one, a project's default; the database's size.
+- [ ] **9.10 Budget alerts**, **9.11 Compaction warning**, **9.12 Turn-cost outliers**
+  (steps.md; one each).
+- [ ] **The Web page pane back on** (`PAGE_PANE`, 4.3 and B.15a–c in steps.md): find why
+  YouTube no longer plays embedded (an embed address opens as its watch page); then the
+  owner's checks of 4.3 and B.15 come back under "Owner checks".
+- [ ] **Note 1** the main JS file over 500 kB: measure the bundle, load the games separately.
+- [ ] **Note 36** `serve` and Tailscale from the app: a menu item "Open in browser" and
+  "Share on my tailnet", if the owner wants it once note 31 is decided.
+
+**Phase 6, release plumbing and the owner's checks.**
+- [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in
+  `tauri.conf.json` and the workspace; a pre-release tag whose `.dmg` opens on a fresh user
+  account by the README's steps (4.4's remaining part; no updater).
+- [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
+  each ticked, or moved to after v1 by the owner.
+- [ ] **Note 26** better notifications: text, colours, sounds; the duplicate "Claude needs
+  your approval" after the dangerous-command one.
+
+**Phase 7, last, once the screens are settled.**
+- [ ] **Note 27** a tour on first launch, skippable, again from Help → Tour.
+- [ ] **Note 28** Spanish, and everything ready for other languages (board, help, menus,
+  notifications).
+
+**Phase 8, the release.**
+- [ ] CHANGELOG's Unreleased cut into 1.0.0; README's status line and install steps for the
+  packages; version 1.0.0.
+- [ ] **4.5 the eight-hour run** as acceptance: numbers into docs/MEASURE.md, memory grown
+  less than 20 %.
+- [ ] Tag `v1.0.0`; the release page lists the four packages and how to open them.
+- After v1: the opt-in signed updater (note 32), and whatever the owner adds.
 
 ## Waiting on the owner (built; only the owner can finish these)
 
@@ -191,6 +194,8 @@ Steps of the old PLAN section 14; each one's full text is in
   session: the board stays and the strip says "This session ended · go to … · stay"; Sessions
   → Follow on a running session follows it live; replay another, "back to live" comes back to
   the locked one; quit and reopen while it runs: the app opens on it; `F` lets go.
+- [ ] **Note 39** Help → Save debug logs…: the zip lands where chosen; unzipped, the logs
+  and run marks are there.
 - [ ] **FLW-5** the two settings, with nothing changed in Settings: start Claude Code in
   another folder: the strip asks "New session in … · Switch · Stay", and Stay keeps the
   board; `/exit` the session on the board while another runs: "This session ended · go to …
@@ -211,7 +216,8 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Backlog: the owner's notes of 2026-12-05
 
-Not planned yet unless said. Each note's detail (where, what was seen, what is wanted) is in
+Every open note is in a phase of "Next for Claude" above (owner, 2026-12-10: all of it is
+v1). Each note's detail (where, what was seen, what is wanted) is in
 [docs/plans/owner-notes.md](docs/plans/owner-notes.md).
 1. The main JS file over 500 kB: load the games separately (measure the bundle first).
 2. Done 2026-12-05: `make build` builds the board once, and its two cargo runs no longer
@@ -296,26 +302,6 @@ worked on yet):
     such as messages moves the turns pane's highlight with it (owner, 2026-12-09). Decided,
     not built ("soon"): the linked board, one place in time and one paused state for all
     panes; the strip says "⏸ paused · f to catch up", no count.
-
-## Deferred by the owner
-
-- [ ] **The Web page pane** (4.3, B.15a–c): turned off by the owner 2026-12-08 (YouTube no
-  longer plays in an embedded webview; a site in a small pane is not usable; checked in the
-  app: the pane menu no longer offers it). The code and
-  its tests stay; `PAGE_PANE` in `app/src/panes/page/index.tsx` turns it back on, and then
-  these two checks come back:
-  - **4.3 Web panes.** Built (the child webview, B.15a–d). Done when, for the owner: a
-    YouTube page plays (an embed address opens as its watch page); hiding the pane frees its
-    memory (Activity Monitor numbers noted).
-  - **B.15a–c** (the web page pane): zoom and un-zoom it with the ⤢ / ⤡ button in its bar;
-    ✕ closes the page, the address field is there while zoomed, a new address can be typed;
-    with `CCBOARD_DEBUG=1`, play a video, zoom in and out three times and drag a divider:
-    nothing freezes for more than a frame or two. If something does, `debug.log` has a
-    "page op asked" / "page op done" line per op with `waited_ms` and `took_ms`: send the
-    lines around the freeze, with Activity Monitor's memory pressure and the page process's
-    memory at that moment.
-- [ ] **9.10, 9.11, 9.12** budget alerts, compaction warning, turn-cost outliers: written up,
-  deferred by the owner (2026-12-02); build only when scheduled.
 
 ## Left open by the reviews' fix plans (docs/archive/, 2026-12-02 and 2026-12-05), by id
 
