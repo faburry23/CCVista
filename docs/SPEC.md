@@ -265,7 +265,7 @@ fixes the review of 2026-11-26 asked for):
 - **The menu bar** (phase 9, desktop app): ccboard (About, Settings…, Quit), File
   (Export…, Sessions…, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
   Layouts, Catch up (every pane), Follow newest session, Theme, Density), Window (the system's), Help (ccboard Help, Keys,
-  Open data folder, Open debug log, Install hook… — step 9.6, optional; Check for
+  Open data folder, Open debug log, Save debug logs…, Install hook… — step 9.6, optional; Check for
   updates…, which opens the releases page in the browser: ccboard itself asks nothing). Every item does
   what the key does.
 

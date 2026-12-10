@@ -758,3 +758,8 @@ One line per decision the plan did not make: date, step, decision, why.
 - 2026-12-09 · owner's note 21 · Restart now is Tauri's `request_restart`: the normal quit
   (server stopped, run marked clean, single-instance lock released), then `open -n` of the
   bundle; turning the log off only notifies (nothing to start).
+- 2026-12-10 · owner's note 39 · Help → Save debug logs… saves what `debug send` gathers
+  (the gathering moved to `ccboard_core::diag`): a zip on macOS, made in a folder of the
+  app's own under the temporary folder (never beside the chosen file, where a folder of
+  the user's of that name would be filled, then deleted); a folder off macOS, as the
+  command, the dialog suggesting a name without `.zip` there (no zip tool assumed).

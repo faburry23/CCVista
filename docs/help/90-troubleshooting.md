@@ -32,7 +32,9 @@ the next start. From a terminal, `CCBOARD_DEBUG=1` in the environment does the s
 run. The logs are in `debug-logs` in the data folder (on macOS `~/Library/Application
 Support/ccboard/debug-logs`): one file per run of the app or `ccboard serve`, and
 `commands.log` for the other commands. They hold ids, paths, counts and errors, never your
-session's content, so they are safe to send with a problem report.
+session's content, so they are safe to send with a problem report. **Help → Save debug
+logs…** asks where to put them and saves them there as one zip (a folder on Linux and
+Windows): that is the file to send.
 
 **What is kept:** at each start, runs older than **7 days** are deleted, and then the oldest
 until the folder is under **50 MB**; the run that is starting is never deleted.

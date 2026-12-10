@@ -109,8 +109,9 @@ docs rules; they were not applied. So, at every commit, not only at the end of a
 - Then, in this order (the owner, 2026-12-09; Home, above, comes after these two):
 - [x] **Note 37** the zip of `ccboard debug send` holds macOS `._` files: `ditto --norsrc`
   in crates/cli/src/debug.rs. Done 2026-12-10; a test lists the zip (macOS only).
-- [ ] **Note 39** Help → Save debug logs…: `debug send` from the menu, a save dialog for
-  where the zip goes.
+- [x] **Note 39** Help → Save debug logs…: `debug send` from the menu, a save dialog for
+  where the zip goes. Done 2026-12-10. Left: the owner's check in the app (the zip lands
+  where chosen; unzipped, the logs and run marks).
 - [ ] **Note 38** the linked board: one place in time, one paused state for the reading
   panes, "⏸ paused · f to catch up"; four steps; ask the owner before rewriting SPEC 3.3.
 - [ ] **notify 7 → 9** (§9; the line under "Major upgrades" below is the same item).
@@ -282,13 +283,13 @@ worked on yet):
     written 2026-12-09 (help 70); a menu item is still only an idea.
 37. **The build of PR #26** (owner's test, 2026-12-09): restart, debug log by run,
     heartbeat, pin and countdown, stay, resume, no empty board, Check for updates, Catch
-    up, help all pass. Done 2026-12-10: no `._` files in `debug send`'s zip. To do:
-    `debug send` in the menu (note 39); the webhook to rework. Closed:
+    up, help all pass. Done 2026-12-10: no `._` files in `debug send`'s zip, and Help →
+    Save debug logs… (note 39). To do: the webhook to rework. Closed:
     the debug-off notification was delivered; times stay UTC; the countdown ignores mouse
     moves; the paused tile is by design. Left for the owner: a new session right after
     start, running `serve`.
-39. Help → "Save debug logs…" (owner, 2026-12-09): `debug send` from the menu, with a save
-    dialog to pick where the zip goes (not always the Desktop).
+39. Done 2026-12-10: Help → "Save debug logs…", `debug send` from the menu with a save
+    dialog. The owner's check in the app is left.
 40. macOS asks for access to the user's files at each new install (owner, 2026-12-09): a
     usage text in Info.plist, a help line; Linux and Windows do not ask. Not decided.
 38. Catching up selects the last turn (the turns pane highlights it); scrolling a pane

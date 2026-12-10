@@ -22,17 +22,20 @@ use crate::tray;
 const DATA_FOLDER: &str = "menu:data-folder";
 const DEBUG_LOG: &str = "menu:debug-log";
 const DEBUG_FLAG: &str = "menu:debug-flag";
+/// Save debug logs…: what `ccboard debug send` gathers, where the user says (note 39).
+const SAVE_LOGS: &str = "menu:save-logs";
 /// Check for updates…: the releases page in the system browser, so ccboard itself asks
 /// nothing (DECISIONS 2026-12-09; an updater is backlog note 32).
 const UPDATES: &str = "menu:updates";
 /// Where the releases are.
 pub const RELEASES: &str = "https://github.com/faburry23/ccboard/releases";
-/// Every item the app acts on itself (no hash): those four and the hook's (9.6c).
+/// Every item the app acts on itself (no hash): those five and the hook's (9.6c).
 #[cfg(test)]
-const APP_SIDE: [&str; 5] = [
+const APP_SIDE: [&str; 6] = [
     DATA_FOLDER,
     DEBUG_LOG,
     DEBUG_FLAG,
+    SAVE_LOGS,
     UPDATES,
     crate::hook_menu::ID,
 ];
@@ -188,6 +191,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         None::<&str>,
     )?;
     app.manage(FlagItem(flag.clone()));
+    let save = MenuItem::with_id(app, SAVE_LOGS, "Save debug logs…", true, None::<&str>)?;
     // Install / Update / Remove hook… (9.6c): optional, labelled for what is registered
     let hook = crate::hook_menu::item(app)?;
     let mut help_refs = refs(&help_items);
@@ -196,6 +200,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     help_refs.push(&data);
     help_refs.push(&log);
     help_refs.push(&flag);
+    help_refs.push(&save);
     help_refs.push(&hook);
     let sep5 = line()?;
     let updates = MenuItem::with_id(app, UPDATES, "Check for updates…", true, None::<&str>)?;
@@ -256,6 +261,7 @@ fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
                 }
             }
         }
+        SAVE_LOGS => save_logs(app),
         crate::hook_menu::ID => crate::hook_menu::act(app),
         UPDATES => {
             if let Err(e) = app.opener().open_url(RELEASES, None::<&str>) {
@@ -265,6 +271,60 @@ fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
         hash if hash.starts_with('#') => tray::show(app, Some(hash)),
         _ => {} // the tray's own items and the system's
     }
+}
+
+/// Help → Save debug logs… (owner's note 39): asks where, then saves there what `ccboard
+/// debug send` puts on the Desktop: a zip on macOS, a folder elsewhere, as the command.
+fn save_logs<R: Runtime>(app: &AppHandle<R>) {
+    let name = ccboard_core::diag::bundle_name(ccboard_core::paths::now_secs());
+    let suggested = if cfg!(target_os = "macos") {
+        format!("{name}.zip")
+    } else {
+        name.clone()
+    };
+    let mut dialog = app.dialog().file().set_file_name(suggested);
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    let app = app.clone();
+    dialog.save_file(move |path| {
+        let Some(to) = path.and_then(|p| p.into_path().ok()) else {
+            return;
+        };
+        // the copying and zipping, off the main thread (as `save_file` does)
+        std::thread::spawn(move || {
+            let dir = ccboard_core::paths::app_dir();
+            match save_logs_to(&dir, &name, &to) {
+                Ok(()) => notify(&app, &format!("debug logs saved · {}", to.display())),
+                Err(e) => {
+                    tracing::warn!(error = %e, "menu: the debug logs were not saved");
+                    notify(&app, &format!("the debug logs could not be saved ({e})"));
+                }
+            }
+        });
+    });
+}
+
+/// Gather the debug logs as `name` and put them at `to`. On macOS they are gathered in a
+/// folder of the app's own under the temporary folder, zipped to `to`, and that folder
+/// removed: never beside `to`, where a folder of the user's of the same name would be
+/// filled and then deleted. Elsewhere the folder is `to`, only added to.
+pub fn save_logs_to(app: &Path, name: &str, to: &Path) -> std::io::Result<()> {
+    if !cfg!(target_os = "macos") {
+        return ccboard_core::diag::gather(app, to);
+    }
+    let stage = std::env::temp_dir().join(format!("ccboard-save-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&stage);
+    let folder = stage.join(name);
+    let done = ccboard_core::diag::gather(app, &folder).and_then(|()| {
+        if ccboard_core::diag::zip(&folder, to) {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("ditto could not write the zip"))
+        }
+    });
+    let _ = std::fs::remove_dir_all(&stage);
+    done
 }
 
 /// The debug log was just turned on: restart now, or keep it for the next start. A
@@ -378,6 +438,41 @@ mod tests {
                 "{hash} is not in the menu"
             );
         }
+    }
+
+    #[test]
+    fn saving_the_debug_logs_leaves_a_folder_of_the_same_name_alone() {
+        // owner's note 39 (advisor): the zip is made away from where it goes
+        let root = std::env::temp_dir().join(format!("ccboard-menu-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (app, out) = (root.join("app"), root.join("out"));
+        std::fs::create_dir_all(app.join(ccboard_core::diag::LOGS)).unwrap();
+        std::fs::write(app.join(ccboard_core::diag::LOGS).join("run.log"), "a run").unwrap();
+        std::fs::create_dir_all(out.join("logs")).unwrap();
+        std::fs::write(out.join("logs/keep.txt"), "the user's").unwrap();
+        let to = out.join(if cfg!(target_os = "macos") {
+            "logs.zip"
+        } else {
+            "saved"
+        });
+        save_logs_to(&app, "ccboard-debug-x", &to).unwrap();
+        assert!(out.join("logs/keep.txt").is_file());
+        if cfg!(target_os = "macos") {
+            let listing = std::process::Command::new("unzip")
+                .arg("-l")
+                .arg(&to)
+                .output()
+                .unwrap();
+            let listing = String::from_utf8_lossy(&listing.stdout);
+            assert!(
+                listing.contains("ccboard-debug-x/debug-logs/run.log"),
+                "{listing}"
+            );
+            assert!(!listing.contains("._"), "{listing}");
+        } else {
+            assert!(to.join("debug-logs/run.log").is_file());
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -112,7 +112,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "`<app dir>/debug-logs/`",
         "",
-        "while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits; `ccboard debug send` copies them",
+        "while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits; `ccboard debug send` and Help → Save debug logs… copy them",
     ),
     row(
         Read,
@@ -236,8 +236,8 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
-        "`~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS)",
-        "only `ccboard debug send`",
+        "`~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS), or where you choose",
+        "only `ccboard debug send` (the Desktop) or the app's Help → Save debug logs… (the place chosen in its dialog; on macOS made first in the system's temporary folder, removed once zipped)",
         "a copy of the debug logs and the run marks, to send with a report; never the archive nor anything under `~/.claude`",
     ),
     row(

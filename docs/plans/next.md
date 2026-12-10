@@ -1,4 +1,4 @@
-# The next phases: note 39 to React 19
+# The next phases: Home to React 19
 
 > **Live plan**, written 2026-12-07, order updated 2026-12-09 for the sessions that come
 > next, in the order the owner set. Status lives only in [TODO.md](../../TODO.md) ("Next for
@@ -7,8 +7,8 @@
 
 Done and deleted here: FLW-4, FLW-5, the merge to main, notes 6, 5, 4, 8, 9, 23, 22's fix,
 20, 24, 34, the pin and its countdown, 31's test button, 21, B, 36, 25 (merged in PR #26,
-2026-12-09), 37 (2026-12-10). The owner's order now (2026-12-09): **note 39** (Save debug
-logs…), **Home** (note 35), **the linked board** (note 38), **notify 9**, **React 19**. Note 22 waits on the owner's check only.
+2026-12-09), 37 and 39 (2026-12-10). The owner's order now (2026-12-09): **Home** (note
+35), **the linked board** (note 38), **notify 9**, **React 19**. Note 22 waits on the owner's check only.
 Each phase is one or more commits; each commit is green (`make lint && make test`) and
 carries its documents (CLAUDE.md, "Before each commit, the docs checklist").
 
@@ -43,14 +43,6 @@ carries its documents (CLAUDE.md, "Before each commit, the docs checklist").
 8. Do not redesign, do not refactor around a step, do not add dependencies outside
    `docs/SPEC.md` section 4 (a Decisions line if you must). Small, boring code; functions
    under 50 lines; comments say why.
-
-## 39. Help → Save debug logs…
-
-Detail: [owner-notes.md](owner-notes.md) 39. The app gathers what `debug send` gathers and
-saves the zip through the save dialog (the Shell's `save_file`), so the gathering moves
-where both the command and the app reach it. SECURITY.md's zip row, help 90, CHANGELOG.
-- Done when: the item asks where, the zip lands there with the logs and run marks and no
-  `._` files; `debug send` still puts it on the Desktop; TODO ticked.
 
 ## 35. Home
 
