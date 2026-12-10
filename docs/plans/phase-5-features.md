@@ -85,13 +85,11 @@ allowed in `EDITOR_SCHEMES`); the review export builds a file's net diff over th
 (`export/review.rs` `unified`, `state/versions.rs` `versions`, `changes_of`,
 `first_originals_from_log`); the board does not hold file contents.
 
-**Ask the owner first** (recommended answer written here, 2026-12-10: **the `.diff` file**;
-ccboard then runs no program, which keeps SECURITY.md's "runs only read-only git"): "Ctrl+O
-on a change: (A, recommended) ccboard writes the diff to a file in its own data folder and
-opens that file in your editor, coloured by the editor; (B) ccboard runs `code --diff
-before after`, which means starting a program, opt-in in Settings. Which?"
+**Decided by the owner, 2026-12-10: A, the `.diff` file.** ccboard writes the diff to a
+file in its own data folder and opens that file in the editor; it runs no program (SECURITY
+keeps "runs only read-only git"). Nothing to ask.
 
-**Decided for A (2026-12-10):**
+**The design:**
 1. Request `file_diff { sub, path, scope: "turn" | "session", turn? }` → the server
    computes the unified diff (`turn`: that turn's change(s) to the file, old → new;
    `session`: the first original → the last version, as the review export does) and writes
@@ -265,11 +263,8 @@ usable.
 
 ## 5.8 `serve` and Tailscale from the app (note 36)
 
-**Ask the owner** when phase 5 is expanded (recommended: only "Open in browser" for v1):
-"Help → Open the board in your browser (the app's own address with its token) is a small
-item; 'Share on my tailnet' needs the app to bind a second server on the tailnet address
-with the login gate, which is `ccboard serve --tailscale` from the command inside the app
-(help 70). Add only the first for v1, or both?" Then build what the owner says: "Open in
-browser" is an app-side menu item (`menu.rs`, no hash) that calls the opener with
+**Decided by the owner, 2026-12-10: only "Open in browser" for v1.** "Share on my tailnet"
+stays the command inside the app (`ccboard serve --tailscale`, help 70); nothing to ask.
+"Open in browser" is an app-side menu item (`menu.rs`, no hash) that calls the opener with
 `board_url(addr, token)` from the running server (`Server` state in `lib.rs`); the token is
 accepted by any client, so the tab works. Help 40-screens the menu list; CHANGELOG.

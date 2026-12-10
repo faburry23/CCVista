@@ -108,9 +108,12 @@ request; phase 1's last step asks the owner about that pull request.
   next-line <rule> -- <why>` comment. The advisor's answer goes in the commit body.
 - **Test:** `make lint` is the test; `make test` must stay green after each code fix.
 - **Done when:** `make lint` exits 0 with no warning left unexplained; TODO.md ticked.
-- **Docs:** Decisions line: `- <date> · upgrade · eslint-plugin-react-hooks 7 (the React
-  Compiler rules): <N> warnings fixed in the code, <M> allowed in place with a reason
-  (<rule names>), none turned off globally.`
+- **Docs:** Decisions line (the advisor's answer of 2026-12-10, so the question is not asked
+  again): `- <date> · upgrade · eslint-plugin-react-hooks 7 (flat recommended): react-hooks/
+  refs (59 hits) and set-state-in-effect (26) are off, the React Compiler's contract for a
+  board that does not use it; four others fixed or allowed at their line (purity: a lazy
+  Date.now; immutability; incompatible-library for tanstack-virtual; globals in a test).
+  rules-of-hooks and exhaustive-deps on.`
 - **Commit:** `Deps: eslint-plugin-react-hooks 7, the React Compiler rules`.
 
 ## 1.3b eslint 9 → 10 with @eslint/js 10
@@ -238,15 +241,13 @@ request; phase 1's last step asks the owner about that pull request.
   skip of 2026-12-03 is gone); @types/node in the SDK stays on the Node it runs on.`
 - **Commit:** `Deps: Dependabot offers majors again`.
 
-## 1.9 Ask the owner: a pull request after the upgrades?
+## 1.9 The pull request after the upgrades (the owner said yes, 2026-12-10)
 
-- **Ask the owner**, in your reply, this exact question and nothing else of this step:
-  "Phase 1 is done on `dev`. Linux and Windows cannot be tested here; a pull request now
-  would run CI on the three systems with notify 9, React 19 and Vite 8 before the later
-  phases build on them. Your rule is that the next push and CI is v1. Push and open the
-  pull request now (recommended), or wait?" If yes: `git push origin dev` and
+- **Decided by the owner, 2026-12-10: yes.** When every other line of phase 1 is ticked or
+  marked waiting (1.2's hand check and 1.7 may still be open), do this without asking:
+  `git push origin dev` and
   `gh pr create --base main --head dev --title "Deps: the v1 upgrades (notify 9, React 19,
   Vite 8, vitest 5, …)" --body "<the list of the steps with their Decisions lines>"`; then
   `gh pr checks <n> --watch`; a red check is reported with its log's failing lines, and
   fixed as its own step (`Deps: fix <what> on <system>`). **Merge only when the owner says
-  so.** If no: go on to phase 2.
+  so.** Then go on to phase 2 while CI runs; report the checks' result when it comes.

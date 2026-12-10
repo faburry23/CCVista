@@ -47,9 +47,9 @@ stay a Help item that opens the releases page (the app never connects); the sign
 8. **Commit after each green step; push only when the owner says so**, and then push and
    open the pull request from `dev` to `main` together (CLAUDE.md). Never push to `main`;
    merge only when the owner says so (a merge commit, never a squash). The owner's wish
-   (2026-12-10): the next push and CI is v1. One exception is proposed to the owner in
-   phase 1 (a pull request after the upgrades, so Linux and Windows CI see them early);
-   it happens only if the owner says yes.
+   (2026-12-10): the next push and CI is v1, with one exception the owner agreed to the
+   same day: a pull request after phase 1 (step 1.9), so Linux and Windows CI see the
+   upgrades early.
 9. **Stop and write to the owner** (in your reply, not in a file) when: a Done-when item
    cannot be met after a real try; a test fails sometimes; a real log differs from
    `docs/LOG_FORMAT.md`; a step says "Ask the owner"; you would need to read anything under

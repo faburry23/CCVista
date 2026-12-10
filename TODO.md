@@ -60,16 +60,16 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it; if it does not yet,
   say so and leave the line open.
 - [ ] **`dependabot.yml` offers majors again** (1.8).
-- [ ] **Ask the owner: a pull request after the upgrades?** (1.9; recommended yes, so
-  Linux and Windows CI see them early; the owner's rule otherwise: next push is v1).
+- [ ] **The pull request after the upgrades** (1.9; the owner said yes 2026-12-10: push
+  `dev` and open it when phase 1 is done, no question).
 
 **Phase 2, fixes and decisions that shape what follows** ([phase-2-fixes.md](docs/plans/phase-2-fixes.md)).
 - [ ] **Note 22** a new session neither asks nor switches: fixed 2026-12-08; left: the
   owner's check in the app (start `claude` in another folder: it asks).
 - [ ] **Note 30** the duplicate follower for 30 s after start (2.2; decided 2026-12-10: the
   board subscribes by id from the start, the hub sends `live` on every connect).
-- [ ] **Note 31** the webhook (2.3): the owner decides keep (recommended; the help puts
-  Tailscale first) or remove. Ask first.
+- [ ] **Note 31** the webhook (2.3): kept, the owner decided 2026-12-10; the help puts
+  Tailscale first.
 - [ ] **Note 40** macOS's file-access question (2.4): usage strings in Info.plist, a help line.
 - [ ] **Phase 10's second "Done when"** (2.5): every archived step re-read against the
   code; `docs/archive/<date>-reread.md`; mismatches fixed or put to the owner.
@@ -94,7 +94,7 @@ everything after is built once, on the versions that ship; one commit each).
   level and a notify switch per built-in rule), Edit rules… creates `rules.toml` from a
   template; the "finding" switch split into dangerous commands and secrets.
 - [ ] **Note 11** Ctrl+O in diffs: this turn's or the session's changes to the file in VS
-  Code (the owner picks the `.diff` file or `code --diff`; ask first).
+  Code as a `.diff` file written in ccboard's folder (the owner decided 2026-12-10).
 - [ ] **Note 15** replay controls: go to the end, go to a turn, step, change the speed.
 - [ ] **Note 16** Sessions: delete one, keep one, a project's default; the database's size.
 - [ ] **9.10 Budget alerts**, **9.11 Compaction warning**, **9.12 Turn-cost outliers**
@@ -103,8 +103,8 @@ everything after is built once, on the versions that ship; one commit each).
   YouTube no longer plays embedded (an embed address opens as its watch page); then the
   owner's checks of 4.3 and B.15 come back under "Owner checks".
 - [ ] **Note 1** the main JS file over 500 kB: measure the bundle, load the games separately.
-- [ ] **Note 36** `serve` and Tailscale from the app: a menu item "Open in browser" and
-  "Share on my tailnet", if the owner wants it once note 31 is decided.
+- [ ] **Note 36** a Help item "Open the board in your browser" only (the owner decided
+  2026-12-10; tailnet sharing stays the command inside the app).
 
 **Phase 6, release plumbing and the owner's checks** ([phase-6-plumbing.md](docs/plans/phase-6-plumbing.md)).
 - [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in

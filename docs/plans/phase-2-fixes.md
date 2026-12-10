@@ -98,14 +98,10 @@ any", so the board cannot tell "none" from "not yet").
 
 ## 2.3 Note 31: the webhook, the owner's choice
 
-- **Ask the owner** before anything: "The webhook (Settings → Webhook URL, with Send a test
-  since 2026-12-09) never delivered to you through ntfy; Tailscale worked. Two ways: (A,
-  recommended) keep it as built, and the help's notifications page puts Tailscale first
-  (`ccboard serve --tailscale`, the board on the phone) and the webhook second, as the
-  alternative for people whose ntfy works; (B) take it out: the setting, the Send a test
-  button, `crates/serve/src/webhook.rs`, the `webhook_test` frames, the help and SECURITY
-  rows. Which?" Do nothing until answered.
-- **If A:** `docs/help/50-notifications.md`: move the Tailscale paragraph (see
+- **Decided by the owner, 2026-12-10: A.** The webhook stays as built; the help puts
+  Tailscale first. Nothing to ask. (B below is kept only as the record of what was offered;
+  do not do it.)
+- **A:** `docs/help/50-notifications.md`: move the Tailscale paragraph (see
   `70-command-line.md` "With only the desktop app" for the command inside the app) above
   the webhook section, with the sentence "The surest way to get ccboard's alerts off this
   Mac is the board itself on another device over your tailnet." Keep the ntfy steps.
@@ -114,7 +110,7 @@ any", so the board cannot tell "none" from "not yet").
   Decisions line: `- <date> · owner's note 31 · The webhook stays as built (Send a test,
   the ntfy steps); the help recommends the board over Tailscale first, which worked for the
   owner where ntfy did not.`
-- **If B:** read first every file `grep -rln "webhook" crates app docs` lists; remove the
+- **B, not chosen (for the record only):** read first every file `grep -rln "webhook" crates app docs` lists; remove the
   setting `webhook_url` (SPEC 12's table, `Screens.tsx`), the `webhook_test` frames
   (`frames.rs`, PROTOCOL.md), `Shell::alert` and `Shell::webhook_test` (`crates/core/src/
   shell.rs`) and their implementations (`crates/serve/src/webhook.rs`, `lib.rs`), the hub's
