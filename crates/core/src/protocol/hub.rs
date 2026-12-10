@@ -1446,7 +1446,10 @@ impl Inner {
             return;
         }
         self.next_live = Some(now + LOCATE_EVERY);
-        let live = crate::follow::live_sessions(&self.cfg.dirs);
+        let mut live = crate::follow::live_sessions(&self.cfg.dirs);
+        for s in &mut live {
+            self.fill_followed(s);
+        }
         if live == self.live {
             return;
         }
@@ -1463,6 +1466,24 @@ impl Inner {
         for id in ids {
             self.send(id, &frame);
         }
+    }
+
+    /// The turn, cost and title of a running session this hub follows live, not replayed
+    /// (Home's cards, note 35); a session nobody follows keeps none of them.
+    fn fill_followed(&self, s: &mut crate::follow::LiveSession) {
+        let Some(f) = self
+            .entries
+            .values()
+            .filter(|e| e.pace.is_none())
+            .filter_map(|e| e.follower.as_ref())
+            .find(|f| f.session().session_id == s.id)
+        else {
+            return;
+        };
+        let meta = f.adapter().meta();
+        s.turns = Some(meta.turns);
+        s.cost_usd = Some(f.state().cost.total_usd);
+        s.title = meta.title.clone();
     }
 
     /// Remove archived sessions past the retention settings. Only while recording (with

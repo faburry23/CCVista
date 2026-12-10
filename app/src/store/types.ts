@@ -184,6 +184,10 @@ export interface LiveSession {
   /** Its log exists (a first prompt was typed); false for `claude --resume`'s picker, which
    * never has one (owner's note 34). Absent from an older server: taken as true. */
   has_log?: boolean;
+  /** For a session the hub follows (Home's cards, note 35): its turns, cost and title. */
+  turns?: number | null;
+  cost_usd?: number | null;
+  title?: string | null;
 }
 
 /** A running session that has a conversation: one without a log is not asked about, gets

@@ -126,7 +126,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `export` | `session`, `format`, `name`, `content` | reply to `export` |
 | `error` | `code`, `message`, `sub?` | non-fatal |
 | `pong` | | |
-| `live` | `sessions[{id, cwd, state, since?, started?, pid?, has_log}]` | every Claude Code session running now, newest first (3.2): a live process and no ended mark from the hook newer than its start; `pid` is the process (a `/clear` keeps it, with a new `id`); `has_log`: its log exists (none until a first prompt; never for `claude --resume`'s picker, note 34); on change, and always right after `welcome` (an empty list when none runs, so the board can tell none from not yet; computed on the spot when the hub has not looked yet; note 30); the strip shows a tab per session that has a log |
+| `live` | `sessions[{id, cwd, state, since?, started?, pid?, has_log, turns?, cost_usd?, title?}]` | every Claude Code session running now, newest first (3.2): a live process and no ended mark from the hook newer than its start; `pid` is the process (a `/clear` keeps it, with a new `id`); `has_log`: its log exists (none until a first prompt; never for `claude --resume`'s picker, note 34); on change, and always right after `welcome` (an empty list when none runs, so the board can tell none from not yet; computed on the spot when the hub has not looked yet; note 30); `turns?`, `cost_usd?`, `title?` for a session the hub follows (Home's cards, note 35); the strip shows a tab per session that has a log |
 | `webhook_test` | `ok`, `message` | the answer to `webhook_test`, to that client only: `ok` when the address answered 2xx; `message` "sent (STATUS)", or the error with only the address's scheme and host |
 
 ## HTTP

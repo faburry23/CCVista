@@ -319,6 +319,15 @@ pub struct LiveSession {
     /// runs under a temporary id that never has one (owner's note 34). The board asks
     /// about a session, and gives it a tab, only once it has a log.
     pub has_log: bool,
+    /// Its turns so far, when the hub follows it (Home's cards, note 35).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<u32>,
+    /// Its cost so far in US dollars, when the hub follows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+    /// Its title, when the hub follows it and the log has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// Every Claude Code session running now (`<claude dir>/sessions/<pid>.json` with a live
@@ -384,6 +393,9 @@ pub fn live_sessions(dirs: &Dirs) -> Vec<LiveSession> {
             started,
             pid: live.pid,
             has_log: has_log(dirs, id, d.get("cwd").and_then(Value::as_str)),
+            turns: None,
+            cost_usd: None,
+            title: None,
         };
         match out.iter_mut().find(|(_, s)| s.id == session.id) {
             Some(seen) if updated(&d) > seen.0 => *seen = (updated(&d), session),

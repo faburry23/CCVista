@@ -354,6 +354,9 @@ fn every_server_frame() -> Vec<ServerFrame> {
                 started: Some(0),
                 pid: Some(42),
                 has_log: true,
+                turns: Some(3),
+                cost_usd: Some(1.5),
+                title: Some("t".into()),
             }],
         },
         ServerFrame::WebhookTest {
