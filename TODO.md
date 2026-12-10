@@ -62,8 +62,8 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it. Waits (2026-12-10):
   typescript-eslint 8.75.0 supports TypeScript `>=4.8.4 <6.1.0`.
 - [x] **`dependabot.yml` offers majors again** (1.8).
-- [ ] **The pull request after the upgrades** (1.9; the owner said yes 2026-12-10: push
-  `dev` and open it when phase 1 is done, no question).
+- [ ] **The pull request after the upgrades** (1.9): push `dev` and open it when the owner
+  says so (owner, 2026-12-10: not before; this replaces the earlier "no question").
 
 **Phase 2, fixes and decisions that shape what follows** ([phase-2-fixes.md](docs/plans/phase-2-fixes.md)).
 - [ ] **Note 22** a new session neither asks nor switches: fixed 2026-12-08; left: the

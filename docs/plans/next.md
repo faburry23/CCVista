@@ -49,7 +49,7 @@ stay a Help item that opens the releases page (the app never connects); the sign
    merge only when the owner says so (a merge commit, never a squash). The owner's wish
    (2026-12-10): the next push and CI is v1, with one exception the owner agreed to the
    same day: a pull request after phase 1 (step 1.9), so Linux and Windows CI see the
-   upgrades early.
+   upgrades early, pushed only when the owner says so (owner, 2026-12-10).
 9. **Stop and write to the owner** (in your reply, not in a file) when: a Done-when item
    cannot be met after a real try; a test fails sometimes; a real log differs from
    `docs/LOG_FORMAT.md`; a step says "Ask the owner"; you would need to read anything under

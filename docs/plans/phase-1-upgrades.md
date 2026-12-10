@@ -241,10 +241,12 @@ request; phase 1's last step asks the owner about that pull request.
   skip of 2026-12-03 is gone); @types/node in the SDK stays on the Node it runs on.`
 - **Commit:** `Deps: Dependabot offers majors again`.
 
-## 1.9 The pull request after the upgrades (the owner said yes, 2026-12-10)
+## 1.9 The pull request after the upgrades (when the owner says so)
 
-- **Decided by the owner, 2026-12-10: yes.** When every other line of phase 1 is ticked or
-  marked waiting (1.2's hand check and 1.7 may still be open), do this without asking:
+- **The owner, 2026-12-10 (later the same day): no push until the owner says so.** The
+  earlier "do it without asking" is withdrawn. When every other line of phase 1 is ticked or
+  marked waiting (1.2's hand check and 1.7 may still be open), say so and wait; when the
+  owner says push, do this:
   `git push origin dev` and
   `gh pr create --base main --head dev --title "Deps: the v1 upgrades (notify 9, React 19,
   Vite 8, vitest 5, …)" --body "<the list of the steps with their Decisions lines>"`; then
