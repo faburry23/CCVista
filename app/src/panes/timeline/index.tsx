@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 
 import { duration } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
-import { useJump } from "../../lib/jump";
+import { useJump, userTop } from "../../lib/jump";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
 import { definePane } from "../definePane";
@@ -112,6 +112,7 @@ function Full(props: PaneProps) {
         atLatest={props.atLatest}
         dividerAt={divider}
         onTop={setTop}
+        onUserTop={userTop(timing, props.selection, mine, props.place)}
         reveal={reveal}
         revealKey={props.selection}
         flash={flash}

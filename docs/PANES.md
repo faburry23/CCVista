@@ -48,6 +48,9 @@ export interface PaneProps {
   toggleZoom(): void;              // zoom it, or back (a double-click on the title row)
   selection: Selection | null;
   select(sel: Omit<Selection, "origin">): void;
+  place(turn: number): void;       // a user's scroll reached this turn: the board's place,
+                                   // a soft selection never sent (note 38); a reading pane
+                                   // passes lib/jump's userTop(...) as its list's onUserTop
   copy(text: string): void;
   requestHistory(turn: number): Promise<BoardEvent[]>;
   filter: string;                  // current filter text for this pane ("" when none)

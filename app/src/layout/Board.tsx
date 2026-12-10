@@ -163,6 +163,15 @@ function Leaf({
     },
     [api, me, view],
   );
+  const place = useCallback(
+    (turn: number) => {
+      if (useBoard.getState().selection?.turn === turn) return;
+      useBoard.setState({
+        selection: { turn, soft: true, src: view, origin: me },
+      });
+    },
+    [me, view],
+  );
   const setFilter = (text: string) =>
     useUi.setState((s) => ({ filters: { ...s.filters, [path]: text } }));
   const { edge, unread } = useEdge(PANES[view], focused || zoomed);
@@ -195,6 +204,7 @@ function Leaf({
                 toggleZoom: () => toggleZoom(path),
                 selection,
                 select,
+                place,
                 copy: (text: string) => {
                   api.copy(text);
                   notify(copied(text));

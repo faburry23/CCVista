@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactElement } from "react";
 import { Marked, useFindCount } from "../../lib/find";
 import { duration, parseTs } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
-import { useJump } from "../../lib/jump";
+import { useJump, userTop } from "../../lib/jump";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
 import { useBoard } from "../../store/store";
@@ -233,6 +233,7 @@ function Full(props: PaneProps) {
         atLatest={props.atLatest}
         dividerAt={divider}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         reveal={reveal}
         revealKey={props.selection}
         flash={flash}

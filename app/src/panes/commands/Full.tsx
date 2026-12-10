@@ -22,7 +22,7 @@ import { useBoardApi } from "../../shell/context";
 import { entries } from "../../store/slices";
 import { useBoard } from "../../store/store";
 import type { DiffEntry } from "../diffs";
-import { currentOf, useJump } from "../../lib/jump";
+import { currentOf, useJump, userTop } from "../../lib/jump";
 import { OlderNote, useDropped, useTooOld } from "../../lib/older";
 import { TurnBar, TurnHead, usePreview } from "../../lib/TurnBar";
 import { VirtualList } from "../../lib/VirtualList";
@@ -295,6 +295,7 @@ export function Full(props: PaneProps) {
         onScrollUp={props.pause}
         onBottom={props.follow}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         render={(c, i) => (
           <>
             {i === 0 || shown[i - 1].turn !== c.turn ? (

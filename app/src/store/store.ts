@@ -29,6 +29,9 @@ export interface Selection {
   src?: string | null;
   /** Who made it: "here", a leaf ("leaf:<path>") or another client's id. */
   origin: string;
+  /** Set by a user's scroll, not a click (the board's place in time, owner's note 38): kept
+   * on the board, never sent as a `select` frame. */
+  soft?: boolean;
 }
 
 /** "refused": the server closed with 4403 (a token from before it restarted). */

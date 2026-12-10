@@ -8,9 +8,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import frames from "../../tests/fixtures/frames/mixed.json";
 import web from "../../tests/fixtures/frames/web.json";
 import "./panes";
+import { BoardContext } from "./shell/context";
 import { Shell, paneAction } from "./shell/Shell";
 import { useBoard } from "./store/store";
-import type { ServerFrame } from "./store/types";
+import type { ClientFrame, ServerFrame } from "./store/types";
 import { useUi } from "./store/ui";
 import { reset } from "./test/board";
 import { attach } from "./transport/connect";
@@ -158,4 +159,48 @@ test("a pane that shows one current state keeps following; a tile shows no pause
   expect(
     document.querySelector('.leaf[data-path="f"] .paused-marker'),
   ).toBeTruthy();
+});
+
+test("a wheel scroll in messages sets the board's turn softly: turns highlights it, nothing is sent; a click still is (note 38)", () => {
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "messages" },
+      second: { view: "turns" },
+    },
+    focused: "f",
+  });
+  const sent: ClientFrame[] = [];
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ f: FULL, s: FULL }} />
+    </BoardContext.Provider>,
+  );
+  const list = pane("messages").querySelector(".vlist")!;
+  // the user scrolls messages to its last rows, turn 3's
+  fireEvent.wheel(list);
+  list.scrollTop = 100_000;
+  fireEvent.scroll(list);
+  expect(useBoard.getState().selection).toMatchObject({
+    turn: 3,
+    soft: true,
+    src: "messages",
+  });
+  expect(
+    pane("turns").querySelector('.turn-line[data-turn="3"]')!.className,
+  ).toContain("selected");
+  expect(sent.filter((f) => f.type === "select")).toEqual([]);
+  // a click is a selection the server hears of
+  fireEvent.click(pane("turns").querySelector('.turn-line[data-turn="2"]')!);
+  expect(sent.filter((f) => f.type === "select")).toHaveLength(1);
 });

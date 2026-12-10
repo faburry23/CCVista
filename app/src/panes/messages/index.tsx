@@ -22,7 +22,7 @@ import { useNewDivider } from "../../lib/follow";
 import { hint } from "../../lib/keys";
 import { usePaneKey } from "../../lib/paneKeys";
 import { TurnHead, usePreview } from "../../lib/TurnBar";
-import { landing, useJump } from "../../lib/jump";
+import { landing, useJump, userTop } from "../../lib/jump";
 import { linkProps, webLink } from "../../lib/links";
 import { VirtualList } from "../../lib/VirtualList";
 import { EVENTS_MAX, useBoard } from "../../store/store";
@@ -428,6 +428,7 @@ function Full(props: PaneProps) {
         onScrollUp={props.pause}
         onBottom={props.follow}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         estimate={80}
         render={(r) => (
           <Message

@@ -38,6 +38,9 @@ export interface PaneProps {
   toggleZoom(): void;
   selection: Selection | null;
   select(sel: Omit<Selection, "origin">): void;
+  /** The user scrolled this pane to `turn`: the board's place in time goes there, a soft
+   * selection the server never hears of (owner's note 38). */
+  place(turn: number): void;
   copy(text: string): void;
   requestHistory(turn: number): Promise<BoardEvent[]>;
   /** The pane's filter text ("" when none). */

@@ -29,6 +29,9 @@ export interface Selection {
   seq?: number | null;
   src?: string | null;
   origin?: string;
+  /** Set by a user's scroll in a reading pane, not a click: the board's place in time
+   * (SDK 0.2.1). */
+  soft?: boolean;
 }
 
 /** The board's PaneProps as data (PLAN 9.2). */

@@ -8,7 +8,7 @@ import { Marked, useFindCount } from "../../lib/find";
 import { duration } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
 import { usePaneKey } from "../../lib/paneKeys";
-import { currentOf, useJump } from "../../lib/jump";
+import { currentOf, useJump, userTop } from "../../lib/jump";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
 import { definePane } from "../definePane";
@@ -292,6 +292,7 @@ function Full(props: PaneProps) {
         atLatest={props.atLatest}
         dividerAt={divider}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         reveal={reveal}
         flash={flash}
         onScrollUp={props.pause}

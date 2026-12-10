@@ -24,7 +24,7 @@ import { useNewDivider } from "../../lib/follow";
 import { firstChanged, openInEditor } from "../../lib/editor";
 import { LeafArgs, usePaneKey } from "../../lib/paneKeys";
 import { sideBySide, type Side, type SideRow } from "./side";
-import { currentOf, isSelected, useJump } from "../../lib/jump";
+import { currentOf, isSelected, useJump, userTop } from "../../lib/jump";
 import { TurnBar, TurnHead, usePreview } from "../../lib/TurnBar";
 import { notify } from "../../lib/notice";
 import { OlderNote, olderThanKept, tooOld, useDropped } from "../../lib/older";
@@ -563,6 +563,7 @@ function Full(props: PaneProps) {
         onScrollUp={props.pause}
         onBottom={props.follow}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         estimate={160}
         render={(d, i) => (
           <>
