@@ -33,6 +33,7 @@
 - Settings, layouts, notes and bookmarks are kept with recording off too.
 
 ### Desktop app (macOS)
+- The macOS app needs macOS 10.15 or newer.
 - Menu bar icon in the state's colour; notifications for approval, a question, the end of
   a turn and a dangerous command or secret (state and pane name only, never the
   session's content); links and saving through the system; launch at login; a webhook.

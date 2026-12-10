@@ -43,9 +43,9 @@ zooms the focused pane, `,` opens the settings (keys included), `s` the archived
 
 The release builds are not signed yet, so each system objects once:
 
-- **macOS**: drag `ccboard.app` to `/Applications`, right-click it, **Open**, then **Open**
-  in the dialog. If macOS only offers "Move to Trash": **System Settings → Privacy &
-  Security**, scroll down, **Open Anyway**, then open the app again. If the app later says
+- **macOS** 10.15 or newer: drag `ccboard.app` to `/Applications`, right-click it,
+  **Open**, then **Open** in the dialog. If macOS only offers "Move to Trash": **System
+  Settings → Privacy & Security**, scroll down, **Open Anyway**, then open the app again. If the app later says
   the command inside it "cannot be opened because the developer cannot be verified":
   `xattr -dr com.apple.quarantine /Applications/ccboard.app`, once.
 - **Linux**: `chmod +x ccboard_*.AppImage` and run it, or `sudo apt install ./ccboard_*.deb`.

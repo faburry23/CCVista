@@ -18,7 +18,7 @@
     "active": true,
     "targets": "all",
     "macOS": {
-      "minimumSystemVersion": "10.13"
+      "minimumSystemVersion": "10.15"
     },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" }
