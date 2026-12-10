@@ -38,6 +38,8 @@
   no longer says another follower records it.
 - The help puts the board over Tailscale before the webhook as the way to get alerts on
   another device.
+- When macOS asks whether ccboard may read your Desktop, Documents or Downloads, the
+  question now says why (the project's files and git); the help explains it.
 - Menu bar icon in the state's colour; notifications for approval, a question, the end of
   a turn and a dangerous command or secret (state and pane name only, never the
   session's content); links and saving through the system; launch at login; a webhook.

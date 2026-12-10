@@ -59,6 +59,15 @@ did what it did: the running sessions it saw, whether a new one counted as a con
 (same process, same folder: yes or no, never the folder), whether it asked, switched or
 stayed, the pin put back or let go (`F`).
 
+## macOS asks about your Desktop, Documents or Downloads
+
+macOS guards those folders per app. ccboard reads the project folder Claude Code works in
+(the files pane, git), so it asks once for each folder your projects are under. Until
+ccboard is signed with an Apple developer identity, every new build is a new app to macOS
+and it asks again after an install. Allow it, or change it later in System Settings →
+Privacy & Security → Files and Folders. ccboard never reads outside the project folders
+and its own data folder (see Privacy).
+
 ## Testing ccboard for someone else
 
 `make tester` builds a zip with the app, a TESTER.md that says how to open an unsigned
