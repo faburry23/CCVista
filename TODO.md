@@ -55,7 +55,9 @@ everything after is built once, on the versions that ship; one commit each).
 - [x] **eslint 9 → 10, @eslint/js 10** (1.3b), if typescript-eslint accepts it.
 - [x] **Vite 6 → 8 with @vitejs/plugin-react 6** (1.4; the build target and the macOS
   minimum made to agree).
-- [ ] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together).
+- [ ] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together). Waits (2026-12-10):
+  jsdom 30+ needs Node `^22.22.2 || ^24.15.0 || >=26.0.0` and the owner's Mac has 22.19.0;
+  asked the owner to upgrade Node.
 - [ ] **tokio-tungstenite 0.29, similar 3, getrandom 0.4** (1.6).
 - [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it; if it does not yet,
   say so and leave the line open.
