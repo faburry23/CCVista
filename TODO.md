@@ -59,8 +59,8 @@ everything after is built once, on the versions that ship; one commit each).
   jsdom 30+ needs Node `^22.22.2 || ^24.15.0 || >=26.0.0` and the owner's Mac has 22.19.0;
   asked the owner to upgrade Node.
 - [x] **tokio-tungstenite 0.29, similar 3, getrandom 0.4** (1.6).
-- [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it; if it does not yet,
-  say so and leave the line open.
+- [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it. Waits (2026-12-10):
+  typescript-eslint 8.75.0 supports TypeScript `>=4.8.4 <6.1.0`.
 - [ ] **`dependabot.yml` offers majors again** (1.8).
 - [ ] **The pull request after the upgrades** (1.9; the owner said yes 2026-12-10: push
   `dev` and open it when phase 1 is done, no question).
