@@ -49,35 +49,27 @@
 
 ## Part A: Home (note 35)
 
-### 3.1 Restate the design to the owner and wait for the yes
+### 3.1 The design, confirmed by the owner on 2026-12-10 (nothing to ask)
 
-**Ask the owner**, with this paragraph verbatim (edit nothing but the greeting), and build
-nothing until the answer:
+The owner read this restatement and said yes, with one change: **the menu-bar dot is not
+part of Home** (no "most urgent session" rule, no slices; the tray stays as it is). Build
+what follows; do not restate it again.
 
-> Home, as decided on 2026-12-09, restated before I build it. **Home (🏠)** is the first
-> tab in the strip's row of tabs, always there; so the row of tabs is always visible from
-> now on (today it shows only while another session runs). Home is not a session: with it
-> selected the board area shows cards instead of the panes. The cards: every running
-> session (project, state in its colour with how long, the turn and the cost when ccboard
-> follows that session, a session waiting for you highlighted); below them the sessions
-> that ended today (Open, Replay, Copy resume command); below that a search box that lists
-> older sessions (Open, Replay). **+** at the right end of the tab row goes to Home. A
-> running session still gets its tab by itself; **× on a running tab hides it** until opened
-> again from Home. **A replay is a tab** (▶ project · date) instead of taking the board
-> over; one limit until split views (note 17): coming back to a replay tab after leaving it
-> starts the replay over at full speed, because the server restarts a replay on each
-> request and the board holds one session at a time. **Copy resume command** on an ENDED
-> tab and on Home's ended cards puts `cd "<folder>" && claude --resume <id>` in the
-> clipboard; ccboard never runs it. **The menu-bar dot** shows the most urgent running
-> session (needs approval or input, then your turn, then working), and Settings gets "Menu
-> bar icon: one slice per session" (up to three; more: the most urgent colour and a number).
-> The key for Home is `h` (View → Home in the menu). Home cannot be pinned. I stop when
-> Home is first visible, for your test, before the dot and the slices. Yes to all, or what
-> changes?
-
-If the owner changes something, write the change into this file (the step it touches) in a
-docs commit before building; a change that touches the architecture above goes to the
-advisor first.
+> **Home (🏠)** is the first tab in the strip's row of tabs, always there; so the row of
+> tabs is always visible from now on (today it shows only while another session runs). Home
+> is not a session: with it selected the board area shows cards instead of the panes. The
+> cards: every running session (project, state in its colour with how long, the turn and
+> the cost when ccboard follows that session, a session waiting for you highlighted); below
+> them the sessions that ended today (Open, Replay, Copy resume command); below that a
+> search box that lists older sessions (Replay only). **+** at the right end of the tab row
+> goes to Home. A running session still gets its tab by itself; **× on a running tab hides
+> it** until opened again from Home. **A replay is a tab** (▶ project · date) instead of
+> taking the board over; one limit until split views (note 17): coming back to a replay tab
+> after leaving it starts the replay over at full speed, because the server restarts a
+> replay on each request and the board holds one session at a time. **Copy resume command**
+> on an ENDED tab and on Home's ended cards puts `cd "<folder>" && claude --resume <id>` in
+> the clipboard; ccboard never runs it. The key for Home is `h` (View → Home in the menu).
+> Home cannot be pinned. Stop when Home is first visible, for the owner's test.
 
 ### 3.2 The `live` frame carries the turn, the cost and the title of a followed session
 
@@ -285,63 +277,8 @@ advisor first.
 
 **Ask the owner** to test Home (`make dev` or a build): Home's cards, a click, +, × on a
 running tab, a replay tab, Copy resume command. List in your reply what to look at. Record
-each result in TODO.md "Owner checks" the day it comes. Then 3.8.
-
-### 3.8 The menu-bar dot shows the most urgent session
-
-- **Read first:** `hub.rs` `tray_owner`, `send_status` (where `set_tray` is called),
-  `crates/core/src/follow/` `LiveState` (its variants), `crates/core/tests/hub.rs` (a test
-  with two sessions and a fake shell recording `set_tray` calls: `common/`).
-- **Change:** `tray_owner()` picks by urgency first, then by the newest log: urgency order
-  `NeedsApproval` = `NeedsInput` (3) > `YourTurn` (2) > `Working` (1) > `NotRunning` (0),
-  read from each entry's follower `live().state`; among equals the newest mtime as today.
-  A replay (`pace.is_some()`) never.
-- **Test:** `hub.rs` `the_tray_shows_the_most_urgent_session`: two followed sessions, one
-  working with the newer log, one needing approval: `set_tray` was last called with
-  `NeedsApproval`; when the approval is answered, the working one.
-- **Done when:** green.
-- **Docs:** SPEC 3.7 first bullet: "The tray icon shows the state of the most urgent
-  running session (needs approval or input, then your turn, then working; the newest among
-  equals)". Help 40-screens "The menu bar icon": the same. CHANGELOG: "With several
-  sessions, the menu bar icon shows the most urgent one." DECISIONS: `- <date> · owner's
-  note 35 · The tray follows the most urgent running session, not the most recently
-  modified log; the glance lines follow it too.`
-- **Commit:** `Notes: 35f the menu-bar dot shows the most urgent session`.
-
-### 3.9 Option: one slice per session in the menu-bar icon
-
-- **Verify first:** `tauri::image::Image::new_owned(rgba: Vec<u8>, width, height)` exists
-  in the Tauri version in `app/src-tauri/Cargo.lock` (expected; `cargo doc -p tauri` →
-  `image::Image`). The tray icon size used today: `tray::icon` asserts width 44 (the PNGs
-  under `app/src-tauri/icons/tray`, drawn by `scripts/tray-icons.py`: read it for the exact
-  colours per state and the circle's geometry).
-- **Read first:** `tray.rs` (`icon`, `set_tray` in `shell.rs` `AppShell::set_tray`),
-  `crates/core/src/shell.rs` `TrayInfo`, `hub.rs` `send_status` (the call), `Screens.tsx`
-  Settings (a checkbox row), SPEC 12 settings table.
-- **Change:**
-  1. Setting `tray.slices` (bool, off; SPEC 12 table; Settings → "Menu bar icon: one slice
-     per session").
-  2. `TrayInfo` gains `others: Vec<LiveState>` (the states of the other running followed
-     sessions, most urgent first); the hub fills it in `send_status` when the setting is on
-     (`setting_bool`, like `setting_u64`).
-  3. `tray.rs` `icon_slices(states: &[LiveState]) -> Image<'static>`: a 44×44 RGBA buffer
-     (transparent background), a filled circle of the same radius as the PNGs, split into
-     `n = min(states.len(), 3)` equal pie slices from the top clockwise, each in its state's
-     colour; with more than 3 sessions: one circle in the most urgent colour and the count
-     drawn in white in a 3×5 pixel font scaled ×3 (digits 0 to 9 as `[u16; 10]` bitmaps; two
-     digits side by side for 10 to 99). Pure pixel math, no new crate. `set_tray` uses it
-     when `others` is not empty, else `icon(state)` as today.
-- **Test:** `tray.rs` tests: `icon_slices` for one state equals the PNG's size and has the
-  state's colour at the centre; for three states the pixel at the top-centre, bottom-left
-  and bottom-right have the three colours in order; for five sessions the digit 5's pixels
-  are white where the font says.
-- **Done when:** green; the owner sees the slices with two `claude` sessions when the
-  setting is on.
-- **Docs:** help 40-screens "The menu bar icon": "Settings → Menu bar icon: one slice per
-  session draws one slice per running session (up to three; more: the most urgent colour and
-  their number)." SPEC 12 row; CHANGELOG: "Settings: the menu bar icon can show one slice per
-  running session."
-- **Commit:** `Notes: 35g one slice per session in the menu-bar icon`.
+each result in TODO.md "Owner checks" the day it comes. Part A ends here (the menu-bar dot
+of note 35 was dropped by the owner on 2026-12-10). Then Part B.
 
 ---
 
@@ -370,12 +307,10 @@ up brings every pane back together. The strip says "⏸ paused · f to catch up"
 - SDK: `props.atLatest` is the board's; `props.selection` may carry `soft: true`. Additive:
   `@ccboard/pane-sdk` 0.2.1.
 
-### 3.10 Ask the owner before SPEC 3.3 is rewritten
+### 3.10 SPEC 3.3's rewrite, confirmed by the owner on 2026-12-10 (nothing to ask)
 
-**Ask the owner**, verbatim: "The linked board is next, as decided on 2026-12-09. SPEC 3.3
-says the per-pane following 'must be kept the same' as the reference; the linked board
-changes it to one paused state for the board. I will rewrite SPEC 3.3 in the last commit of
-this part with a Decisions line saying you chose it. Confirm, and I start." Then 3.11.
+The owner confirmed that SPEC 3.3's "must be kept the same" gives way to the linked board,
+rewritten in 3.14 with the Decisions line there. Start with 3.11.
 
 ### 3.11 VirtualList reports its top row on user scroll only
 

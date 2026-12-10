@@ -505,8 +505,9 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
     runs `claude`.
   - **The pin (built 2026-12-09):** with nothing pinned, the window stays where it is; Home cannot
     be pinned.
-  - **The menu-bar dot with several sessions** (today it shows one, the most recently
-    active followed): by default **the most urgent**, in the owner's order: orange (needs
+  - **The menu-bar dot with several sessions** (dropped by the owner on 2026-12-10: not
+    part of Home, the tray stays as it is; kept here for the record; today it shows one,
+    the most recently active followed): by default **the most urgent**, in the owner's order: orange (needs
     approval or input) > green (your turn: one finished) > blue (working) > grey; as an
     option in Settings, **one slice per session** (up to 3; more: the most urgent colour
     and a number), the icon drawn by the app instead of its five PNGs.
