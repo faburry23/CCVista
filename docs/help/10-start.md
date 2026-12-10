@@ -8,7 +8,7 @@ anything back to Claude.
 
 The line at the top says Claude's state in a word you can read from across the room:
 **WORKING**, **YOUR TURN**, **NEEDS APPROVAL**, **NEEDS INPUT** or **NOT RUNNING** (no
-session running), with how long it has been so. Next to it: the project, the turn, and the panes you paused.
+session running), with how long it has been so. Next to it: the project, the turn, and whether the board is paused ([catching up](#catching-up)).
 
 A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
 ones you kept), and **+** at the end, which goes to Home. Home shows every session as a

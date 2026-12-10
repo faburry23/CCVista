@@ -74,8 +74,8 @@ If a step seems to need one of these, stop and ask the owner.
 | **Layout** | The tree of splits and leaves. Saved by name. |
 | **Strip** | The bar across the top of the board that shows the session's state. |
 | **Selection** | The turn (or tool call, or file) the user clicked. Every pane highlights it. |
-| **Following** | A pane that scrolls to the newest entry by itself. |
-| **Paused** | A pane that stopped following because the user is looking at something. |
+| **Following** | The reading panes scroll to the newest entry by themselves. |
+| **Paused** | The board stopped following because the user is reading back: one place in time for every reading pane (owner's note 38). |
 | **Passive pane** | A pane that only redraws when new data arrives. |
 | **Active pane** | A pane that has its own loop (a game, an animated chart, a web page). |
 | **Finding** | Something a watcher noticed: a dangerous command, a secret in an output, an unverified claim. |
@@ -156,7 +156,8 @@ If a step seems to need one of these, stop and ask the owner.
   timer. The strip says "YOUR TURN" or "NOT RUNNING" and stays still.
 
 ### 3.3 Inside a full view
-These behaviours come from the reference and must be kept the same:
+These behaviours come from the reference and must be kept the same, except following, which
+the owner changed to one place in time for the board on 2026-12-09 (note 38, below):
 
 - **Following.** The board has one place in time. While Claude works every reading pane
   shows its newest entry. Scrolling up in one reading pane pauses the board: the other
@@ -196,7 +197,7 @@ and every hint in the interface shows the current key. Defaults:
 | `zoom` | `z` | zoom the focused pane / back | board |
 | `back` | `Escape` | leave zoom, clear filter, close dialogs | board (fixed, not changeable) |
 | `prev_turn` / `next_turn` | `[` / `]` | move the selection one turn | board |
-| `catch_up` | `f` | catch up: every paused pane back to the latest | board |
+| `catch_up` | `f` | catch up: the board back to the latest | board |
 | `follow_newest` | `F` | follow the newest session, and unpin (owner, 2026-12-09) | board |
 | `filter` | `/` | filter box in the focused pane | board |
 | `copy` / `copy_more` | `y` / `Y` | copy the entry / its output or diff | board |
@@ -629,7 +630,8 @@ export interface PaneProps {
   copy(text: string): void;
   requestHistory(turn: number): Promise<Event[]>;
   filter: string;                  // current filter text for this pane ("" when none)
-  following: boolean; pause(): void; follow(): void;
+  atLatest: boolean; pause(): void; follow(): void; // the board's (note 38)
+  place(turn: number): void;       // a user's scroll set the board's turn (soft)
 }
 ```
 Rules for a pane:
@@ -997,7 +999,7 @@ The reference's `src` (which pane it was clicked in) decides the finer jumps; ca
 `origin` (already in the frame).
 
 How a selection is made (reference `Linked.on_click`, `TurnRule`, `app.jump_from`):
-- **single click** on an entry: pause that pane, focus the entry, flash it for 1.5 s, then
+- **single click** on an entry: pause the board (note 38), focus the entry, flash it for 1.5 s, then
   select `{turn, seq, call?, file?, origin: this pane}`;
 - **`g`** on the focused entry: the same, from the keyboard;
 - **double-click or Enter**: expand or collapse the entry (not a selection);
@@ -1021,7 +1023,7 @@ General rule (`EventPane.goto`): show the **last entry of that turn at or before
 that the pane accepts, scrolled into view and flashed for 1.5 s; with no `seq`, or when the
 selection came from the turns pane, the **start of the turn** (its turn bar). If nothing of
 that turn is on screen and the pane is a timeline pane, load the turn's history
-(section 3) and try again. The pane pauses (section 4). The pane that made the selection
+(section 3) and try again. The board pauses (3.3, note 38). The pane that made the selection
 does not move.
 
 | pane | on a selection from another pane |
@@ -1146,7 +1148,10 @@ Open in TODO.md as "not yet built". The reference's exact behaviour:
 
 ### E.4 Following and pausing, the exact rules (reference `EventPane`, NOTES "Following")
 
-PLAN 3.3 has the list; these are the details the reference settled:
+PLAN 3.3 has the list; these are the details the reference settled. Since 2026-12-10 the
+paused state is the board's, not each pane's (3.3 "Following", owner's note 38): a pane's
+pause pauses the board, a filter pauses nothing, and the strip is the one marker; the rules
+below are kept as the reference's:
 - Following is an explicit state per pane, not read from the scroll position.
 - **Pause** on: scrolling up (wheel, PageUp, Home, arrow up), clicking or focusing an
   entry, expanding, a selection arriving from another pane, a filter being set, `[`/`]`.
@@ -1246,7 +1251,8 @@ PLAN 3.3 has the list; these are the details the reference settled:
   reserves arrows with any modifier, and dividers are dragged. Open for the owner.
 - **Click on the header while paused** follows every pane again (reference). The strip's
   paused indicator should do the same: show "⏸ N panes paused · f" in the strip while any
-  pane is paused; a click there is `f`.
+  pane is paused; a click there is `f`. (Since 2026-12-10, note 38: "⏸ paused · catching up
+  in N s · f to catch up", no count.)
 - **Reserved keys** in the reference also include arrows without modifiers and `Tab`;
   PLAN 3.4 rule 5 covers them.
 
