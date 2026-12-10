@@ -1107,7 +1107,7 @@ fn a_change_from_an_archived_session_is_rebuilt_for_the_history_pane() {
 }
 
 /// A shell that keeps the notifications it was asked to show, the page actions, the
-/// webhook alerts and the tray states.
+/// webhook alerts, the tray states and the windows it was asked to open.
 #[derive(Default)]
 struct Notes(
     Mutex<Vec<(String, String, String)>>,
@@ -1116,6 +1116,7 @@ struct Notes(
     Mutex<Vec<ccboard_core::shell::TrayInfo>>,
     Mutex<Vec<String>>,
     Mutex<Vec<bool>>,
+    Mutex<Vec<Option<String>>>,
 );
 
 impl Shell for Notes {
@@ -1143,6 +1144,35 @@ impl Shell for Notes {
     fn launch_at_login(&self, on: bool) {
         self.5.lock().unwrap().push(on);
     }
+    fn new_window(&self, session: Option<&str>) {
+        self.6.lock().unwrap().push(session.map(String::from));
+    }
+}
+
+#[test]
+fn a_new_window_frame_reaches_the_shell_with_its_session() {
+    // owner's note 10: the board never opens a window itself; the host does
+    let s = setup();
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    let shell = |args: Value| {
+        hub.receive(
+            id,
+            &json!({"type": "shell", "action": "new_window", "args": args}).to_string(),
+        );
+        drain(&rx)
+    };
+    assert!(!types(&shell(json!({"session": "s9"}))).contains(&"error".to_string()));
+    assert!(!types(&shell(json!({}))).contains(&"error".to_string()));
+    assert_eq!(*notes.6.lock().unwrap(), [Some("s9".to_string()), None]);
 }
 
 #[test]

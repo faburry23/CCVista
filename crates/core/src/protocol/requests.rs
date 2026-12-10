@@ -259,6 +259,10 @@ impl Inner {
                     tracing::warn!(error = %e, "shell: saving a file failed");
                 }
             }
+            "new_window" => self
+                .cfg
+                .shell
+                .new_window(args.get("session").and_then(|v| v.as_str())),
             "page" => match page_op(args) {
                 Some((id, op)) => self.cfg.shell.page(&id, op),
                 None => return error("bad_shell", "refused page action", None),

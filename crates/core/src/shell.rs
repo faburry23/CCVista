@@ -69,6 +69,10 @@ pub trait Shell: Send + Sync {
     /// A web page pane's webview (`id`: letters, digits, `-` and `_`). Hosts without
     /// webviews do nothing.
     fn page(&self, _id: &str, _op: PageOp) {}
+    /// Open another window on the board, on `session` when given (owner's note 10): the
+    /// board never opens one itself. Hosts without windows do nothing (a browser tab opens
+    /// its own address instead).
+    fn new_window(&self, _session: Option<&str>) {}
     /// A notification event while the `webhook_url` setting is set. Hosts without network
     /// code do nothing.
     fn alert(&self, _alert: &Alert) {}
