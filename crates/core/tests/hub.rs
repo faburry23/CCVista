@@ -126,16 +126,16 @@ fn a_new_client_gets_welcome_then_session_snapshot_slices_and_status() {
     hub.tick();
     let frames = drain(&rx);
     let t = types(&frames);
-    assert_eq!(&t[..3], ["welcome", "session", "snapshot"]);
-    assert_eq!(frames[1]["sub"], "main");
-    assert_eq!(frames[1]["session"]["id"], "s1");
+    assert_eq!(&t[..4], ["welcome", "live", "session", "snapshot"]);
+    assert_eq!(frames[2]["sub"], "main");
+    assert_eq!(frames[2]["session"]["id"], "s1");
     assert!(
         t.iter().filter(|x| *x == "state").count() >= 15,
         "every slice"
     );
     assert!(t.contains(&"status".to_string()));
-    let events = frames[2]["events"].as_array().unwrap();
-    assert!(!events.is_empty() && frames[2]["more"] == false);
+    let events = frames[3]["events"].as_array().unwrap();
+    assert!(!events.is_empty() && frames[3]["more"] == false);
     hub.receive(id, r#"{"type": "ping"}"#);
     assert_eq!(types(&drain(&rx)), ["pong"]);
 }
@@ -292,9 +292,9 @@ fn a_project_without_a_session_gets_none_then_the_session_when_it_appears() {
     let (id, rx) = hub.connect();
     subscribe(&hub, id, "main");
     let frames = drain(&rx);
-    assert_eq!(types(&frames), ["welcome", "none"]);
+    assert_eq!(types(&frames), ["welcome", "live", "none"]);
     assert_eq!(
-        frames[1]["project"],
+        frames[2]["project"],
         json!(ccboard_core::paths::canonical(&s.project).unwrap())
     );
     s.log("tasks.jsonl", "late");
@@ -2029,6 +2029,7 @@ fn every_running_session_is_reported_for_the_strip() {
     let s = setup();
     let hub = s.hub(false);
     let (_id, rx) = hub.connect();
+    assert_eq!(types(&drain(&rx)), ["welcome", "live"]);
     hub.tick();
     assert!(
         !types(&drain(&rx)).contains(&"live".to_string()),
@@ -2098,6 +2099,43 @@ fn every_running_session_is_reported_for_the_strip() {
             .expect("a live frame");
         assert_eq!(empty["sessions"], json!([]));
     }
+}
+
+#[test]
+fn a_client_gets_the_running_sessions_on_connecting_even_when_none_run() {
+    // note 30: an empty list right after welcome, so the board can tell none from not yet
+    let s = setup();
+    let hub = s.hub(false);
+    hub.tick();
+    let (_, rx) = hub.connect();
+    let frames = drain(&rx);
+    assert_eq!(types(&frames), ["welcome", "live"]);
+    assert_eq!(frames[1]["sessions"], json!([]));
+}
+
+#[test]
+fn a_client_of_a_hub_that_has_not_looked_yet_gets_the_sessions_that_run() {
+    // note 30: the first tick comes up to a second after the hub starts; a board that
+    // connects before it gets the real list, not the empty one the hub starts with
+    let s = setup();
+    std::fs::write(
+        s.dirs.claude.join("sessions/1.json"),
+        json!({"pid": std::process::id(), "sessionId": "s1", "cwd": "/work/api",
+               "status": "busy", "startedAt": 1_000})
+        .to_string(),
+    )
+    .unwrap();
+    let hub = s.hub(false);
+    let (_, rx) = hub.connect();
+    let frames = drain(&rx);
+    assert_eq!(types(&frames), ["welcome", "live"]);
+    let ids: Vec<&str> = frames[1]["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["s1"]);
 }
 
 #[test]

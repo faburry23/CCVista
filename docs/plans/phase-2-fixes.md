@@ -32,21 +32,30 @@ any", so the board cannot tell "none" from "not yet").
 
 ### 2.2a The hub sends `live` on every connect
 
-- **Read first:** `crates/core/src/protocol/hub.rs`: `connect`, `handle` (the `Hello`
-  arm: where `Welcome` is sent and, after it, `Live` when `!self.live.is_empty()`:
-  `grep -n "ServerFrame::Live" crates/core/src/protocol/hub.rs`), `live_sessions`;
+- **Read first:** `crates/core/src/protocol/hub.rs`: `connect` (where `Welcome` is sent
+  and, after it, `Live` when `!inner.live.is_empty()`: `grep -n "ServerFrame::Live"
+  crates/core/src/protocol/hub.rs`), `live_sessions`;
   `docs/PROTOCOL.md` the `live` row; `crates/core/tests/hub.rs` (how a test client
   connects and reads frames: `common/`).
-- **Change:** in the `Hello` arm, send `ServerFrame::Live { sessions: self.live.clone() }`
-  unconditionally after `Welcome`. Nothing else.
+- **Change (rewritten 2026-12-10, the advisor: the hub's list is empty until its first tick,
+  up to a second after it starts, so an unconditional send alone would tell a board that
+  connects then "none run" while sessions do):** in `connect`, (1) when the hub has never
+  looked (`next_live` is none), call `live_sessions` first, before the client is added, so
+  the change goes only to the others; (2) add the client and send `Welcome`; (3) send
+  `ServerFrame::Live` unconditionally. `ccboard dump-frames` leaves `live` out of the board's
+  frame fixtures (the scratch folder's list is always empty; the board's tests send their
+  own).
 - **Test:** `crates/core/tests/hub.rs`, new test `a_client_gets_the_running_sessions_on_
   connecting_even_when_none_run`: a hub with no live session; a client says hello; the
-  frames it receives are `welcome` then `live` with `sessions: []`. Write it first; it fails
-  (no `live` frame); make it pass.
+  frames it receives are `welcome` then `live` with `sessions: []`. And
+  `a_client_of_a_hub_that_has_not_looked_yet_gets_the_sessions_that_run`: a session running,
+  no tick, a client connects: `welcome` then `live` with it. Write them first; they fail
+  (no `live` frame); make them pass.
 - **Done when:** the test passes; `make test` green.
 - **Docs:** `docs/PROTOCOL.md`, the `live` row: replace "on change, and on connecting when
   there are any" with "on change, and always right after `welcome` (an empty list when none
-  runs, so the board can tell none from not yet; note 30)".
+  runs, so the board can tell none from not yet; computed on the spot when the hub has not
+  looked yet; note 30)".
 - **Commit:** `Notes: 30a the hub sends the running sessions on every connect`.
 
 ### 2.2b The board's first subscribe waits for the list and the settings
@@ -87,7 +96,8 @@ any", so the board cannot tell "none" from "not yet").
 - **Docs:** `docs/DECISIONS.md`: `- <date> · owner's note 30 · The app's window subscribes
   nothing until the hub's first list of running sessions and the settings have arrived, then
   once, by id (the pin, else the last shown, else the newest started), and \`any\` only when
-  nothing runs; the hub sends \`live\` on every connect for that (an empty list included). So
+  nothing runs; the hub sends \`live\` on every connect for that (an empty list included,
+  computed on the spot when the hub has not looked yet). So
   one follower per session at start, and the archive's "another follower" line is gone. The
   other fix (one follower shared by two entries) was not taken: it changed the hub for a
   case the board no longer causes.` `CHANGELOG.md`: "At start the app reads a session's log

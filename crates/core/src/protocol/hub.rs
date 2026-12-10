@@ -312,10 +312,16 @@ impl Hub {
     }
 
     /// A new client: its id and the queue of frames (JSON text) to send it. `welcome`
-    /// is already queued.
+    /// and `live` are already queued.
     pub fn connect(&self) -> (u64, Receiver<String>) {
         let (tx, rx) = sync_channel(QUEUE_MAX);
         let mut inner = self.lock();
+        // the board reads this first list as "none run" when it is empty (note 30): a hub
+        // that has not looked yet (its first tick is up to a second away) looks now.
+        // Before the client is added, so the change goes only to the others.
+        if inner.next_live.is_none() {
+            inner.live_sessions(Instant::now());
+        }
         let id = inner.next_id;
         inner.next_id += 1;
         let client = Client {
@@ -331,12 +337,10 @@ impl Hub {
             started: inner.started.clone(),
         };
         inner.send(id, &ServerFrame::Welcome { v: VERSION, server });
-        if !inner.live.is_empty() {
-            let frame = ServerFrame::Live {
-                sessions: inner.live.clone(),
-            };
-            inner.send(id, &frame);
-        }
+        let frame = ServerFrame::Live {
+            sessions: inner.live.clone(),
+        };
+        inner.send(id, &frame);
         (id, rx)
     }
 

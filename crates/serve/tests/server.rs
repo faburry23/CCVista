@@ -198,6 +198,10 @@ fn the_right_token_gets_welcome_and_a_subscription() {
         let first: serde_json::Value =
             serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
         assert_eq!(first["type"], "welcome");
+        // the running sessions, right after welcome (note 30)
+        let live: serde_json::Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(live["type"], "live");
         ws.send(Message::text(
             r#"{"type": "subscribe", "sub": "main", "project": null, "history": "all"}"#,
         ))

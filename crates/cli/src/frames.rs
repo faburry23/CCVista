@@ -1,7 +1,9 @@
 //! `ccboard dump-frames <log>`: the frames a board gets when it subscribes to a log, as
 //! one JSON array. The board's tests replay this (`tests/fixtures/frames/`); what
 //! differs from run to run (the server's pid and start, the log's folder, the status's
-//! `since`, which comes from the log file's time) is fixed.
+//! `since`, which comes from the log file's time) is fixed. The running sessions (`live`)
+//! are left out: here they are the scratch folder's, always none, and the board's tests
+//! send their own.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -40,7 +42,10 @@ pub fn frames_of(log: &Path) -> anyhow::Result<Vec<Value>> {
     }
     let mut out = Vec::new();
     while let Ok(text) = rx.try_recv() {
-        out.push(normalize(serde_json::from_str(&text)?, &path));
+        let frame: Value = serde_json::from_str(&text)?;
+        if frame["type"] != "live" {
+            out.push(normalize(frame, &path));
+        }
     }
     let _ = std::fs::remove_dir_all(&scratch);
     Ok(out)
