@@ -9,6 +9,7 @@ import { hint } from "../lib/keys";
 import { notify, useCurrentNotice } from "../lib/notice";
 import { sendPaneKey } from "../lib/paneKeys";
 import { useUi } from "../store/ui";
+import { closeReplayTab, startReplay } from "../lib/replay";
 import { entries } from "../store/slices";
 import { useBoard } from "../store/store";
 import {
@@ -397,6 +398,8 @@ export function SessionRows({ now }: { now: number }) {
   const pinned = useBoard((s) => s.pinned);
   const home = useUi((s) => s.home);
   const hiddenTabs = useBoard((s) => s.hiddenTabs);
+  const replayTabs = useBoard((s) => s.replayTabs);
+  const replaying = useBoard((s) => s.replaying?.session ?? null);
   const api = useBoardApi();
   const known = useBoard((s) => s.liveKnown && s.settingsLoaded);
   const restored = useRef(false);
@@ -509,6 +512,38 @@ export function SessionRows({ now }: { now: number }) {
               onClick={() =>
                 over ? closeTab(r.id, api.send) : hideTab(r.id, api.send)
               }
+            >
+              ×
+            </button>
+          </span>
+        );
+      })}
+      {replayTabs.map((r) => {
+        const here = replaying === r.session && !home;
+        return (
+          <span className="strip-tab" key={`replay:${r.session}`}>
+            <button
+              type="button"
+              className={`strip-row replay${here ? " current" : ""}`}
+              data-replay={r.session}
+              title={
+                here
+                  ? "this replay is on the board"
+                  : "replay this session again, from the start at once"
+              }
+              onClick={() => {
+                if (!here) startReplay(r.session, 0, api.send, r.label);
+                else useUi.setState({ home: false });
+              }}
+            >
+              ▶ {r.label}
+            </button>
+            <button
+              type="button"
+              className="strip-close"
+              aria-label={`close the replay of ${r.label.split(" · ")[0]}`}
+              title="close this replay"
+              onClick={() => closeReplayTab(r.session, api.send)}
             >
               ×
             </button>

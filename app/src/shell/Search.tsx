@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 
 import { localDay, parseTs } from "../lib/format";
 import { notify } from "../lib/notice";
+import { replayLabel, startReplay } from "../lib/replay";
 import { useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
 import { useUi } from "../store/ui";
@@ -83,15 +84,15 @@ const folder = (p: string | null) =>
  * once the replay's own session frame has arrived, which clears the selection: when the
  * board already shows that session, waiting for the session alone selected too early). */
 export function openHit(hit: Hit, send: (f: ClientFrame) => void): void {
-  send({ type: "replay", sub: "main", session: hit.session_id, speed: 0 });
   // back to live returns to the session shown now (owner, 2026-12-09); its session
   // ending does not end this replay (review BRD-28)
-  useBoard.setState((s) => ({
-    replaying: { session: hit.session_id, speed: 0 },
-    returnTo: s.replaying ? s.returnTo : (s.session?.id ?? null),
-  }));
+  startReplay(
+    hit.session_id,
+    0,
+    send,
+    replayLabel(hit.session_id, hit.project, hit.started),
+  );
   useUi.setState({
-    screen: null,
     jumpTo: {
       session: hit.session_id,
       turn: hit.turn,

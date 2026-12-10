@@ -15,7 +15,7 @@ import {
 } from "../lib/keys";
 import { localTime, money, parseTs, size } from "../lib/format";
 import { notify } from "../lib/notice";
-import { startReplay } from "../lib/replay";
+import { backToLive, replayLabel, startReplay } from "../lib/replay";
 import type { ThemeChoice } from "../lib/theme";
 import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
@@ -32,8 +32,6 @@ import {
   RETURN_KEY,
   RETURN_ON_KEY,
   follow,
-  followNewest,
-  trace,
 } from "./Strip";
 import { DayView, type DayRow } from "./DayView";
 
@@ -784,7 +782,8 @@ function Sessions() {
   useEffect(() => {
     api.send({ type: "days", since: 366 });
   }, [api]);
-  const open = (id: string) => startReplay(id, speed, api);
+  const open = (r: SessionRow) =>
+    startReplay(r.id, speed, api.send, replayLabel(r.id, r.project, r.started));
   // a running session is followed live (FLW-4c, note 13: it was replayed); every row
   // can still be replayed
   const live = useBoard((s) => s.live);
@@ -846,7 +845,7 @@ function Sessions() {
               key={r.id}
               data-session={r.id}
               className={runs(r.id) ? "running" : undefined}
-              onClick={() => (runs(r.id) ? followRow(r.id) : open(r.id))}
+              onClick={() => (runs(r.id) ? followRow(r.id) : open(r))}
             >
               <td>{r.started ? localTime(parseTs(r.started) ?? 0) : ""}</td>
               <td>{(r.project ?? "").split("/").filter(Boolean).pop()}</td>
@@ -856,7 +855,7 @@ function Sessions() {
               <td>{size(r.size)}</td>
               <td className="sessions-actions">
                 {runs(r.id) ? button("Follow", () => followRow(r.id)) : null}
-                {button("Replay", () => open(r.id))}
+                {button("Replay", () => open(r))}
               </td>
             </tr>
           ))}
@@ -1082,18 +1081,7 @@ export function ReplayBar() {
       {replaying.done
         ? ""
         : ` · ${hint("replay_pause", keys)} ${replaying.paused ? "resumes" : "pauses"}`}{" "}
-      <button
-        type="button"
-        onClick={() => {
-          // to the session shown before the replay, even ended; else the newest (owner,
-          // 2026-12-09: it went to the hub's pick, which stays where it started)
-          const back = useBoard.getState().returnTo;
-          trace(api.send, "back to live", { to: back });
-          useBoard.setState({ replaying: null, returnTo: null });
-          if (back) follow(back, api.send, "back to live");
-          else followNewest(api.send);
-        }}
-      >
+      <button type="button" onClick={() => backToLive(api.send)}>
         back to live
       </button>
     </div>

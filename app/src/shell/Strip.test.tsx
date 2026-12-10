@@ -1199,3 +1199,54 @@ test("a hidden session that ends leaves no ENDED tab (note 35)", () => {
   expect(tabIds()).toEqual(["mixed"]);
   expect(useBoard.getState().hiddenTabs).toEqual([]);
 });
+
+const replays = (sent: ClientFrame[]) =>
+  sent.filter((f) => f.type === "replay");
+const replayTab = () =>
+  document.querySelector('.strip-row.replay[data-replay="archived1"]');
+
+function replayFromSessions() {
+  const b = board();
+  act(() => b.t.push(two));
+  act(() => void fireEvent.keyDown(window, { key: "s" }));
+  act(() => b.t.push({ type: "sessions", rows: [archived] } as ServerFrame));
+  fireEvent.click(document.querySelector('[data-session="archived1"]')!);
+  return b;
+}
+
+test("a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab brings it back at once (note 35)", () => {
+  const { sent } = replayFromSessions();
+  expect(replayTab()!.textContent).toMatch(/^▶ old · /);
+  expect(replayTab()!.className).toContain("current");
+  fireEvent.click(document.querySelector('.strip-row[data-session="other"]')!);
+  expect(useBoard.getState().replaying).toBeNull();
+  expect(replayTab()!.className).not.toContain("current");
+  fireEvent.click(replayTab()!);
+  expect(replays(sent).pop()).toEqual({
+    type: "replay",
+    sub: "main",
+    session: "archived1",
+    speed: 0,
+  });
+  expect(useBoard.getState().replaying).toMatchObject({
+    session: "archived1",
+  });
+});
+
+test("× on a replay tab closes it; on the current one it goes back to live (note 35)", () => {
+  const { sent } = replayFromSessions();
+  const before = subs(sent).length;
+  fireEvent.click(screen.getByLabelText("close the replay of old"));
+  expect(replayTab()).toBeNull();
+  expect(useBoard.getState().replaying).toBeNull();
+  // back to live: the session shown when the replay began
+  expect(subs(sent).slice(before)).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "mixed",
+      history: "all",
+    },
+  ]);
+});

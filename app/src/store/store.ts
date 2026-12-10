@@ -92,6 +92,8 @@ export interface BoardState {
   /** Running sessions whose tab was hidden with × (owner's note 35): Home still lists them
    * and opening one there shows its tab again. Kept until the app quits. */
   hiddenTabs: string[];
+  /** The replays opened, one tab each (▶, owner's note 35); kept until closed with ×. */
+  replayTabs: { session: string; label: string; speed: number }[];
   /** The session shown before a replay opened: "back to live" returns there (owner,
    * 2026-12-09; it went to the hub's pick, even ended). */
   returnTo: string | null;
@@ -194,6 +196,7 @@ export const initialState = (): BoardState => ({
   endedTabs: [],
   stayed: [],
   hiddenTabs: [],
+  replayTabs: [],
   session: null,
   meta: {},
   none: null,

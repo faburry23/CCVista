@@ -254,7 +254,9 @@ fixes the review of 2026-11-26 asked for):
   size) with a search box. Opening one shows it on the board, read-only, replayed at
   a chosen speed. A "back to live" button returns to the live session. A session still
   running is marked and opens live instead (**Follow**, which puts it on the board);
-  **Replay** is there for every row.
+  **Replay** is there for every row. A replay opens as a tab (▶) in the strip's row; your
+  live session's tab is a click away and back; coming back to the replay starts it over at
+  once; × closes it (owner's note 35).
 - **Export** (`e`): format (Markdown, HTML, JSON, review), redact secrets (on), full
   outputs (off). Saves through the system dialog. In a browser tab it downloads. Phase 9:
   "only turn N" when a turn is selected.

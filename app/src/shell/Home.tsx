@@ -5,7 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { localDay, localTime, money, parseTs } from "../lib/format";
-import { startReplay } from "../lib/replay";
+import { replayLabel, startReplay } from "../lib/replay";
 import { useBoard } from "../store/store";
 import { hasLog, type LiveSession } from "../store/types";
 import { useUi } from "../store/ui";
@@ -88,7 +88,17 @@ function ArchivedCard({ r, open }: { r: SessionRow; open: boolean }) {
             Open
           </button>
         ) : null}
-        <button type="button" onClick={() => startReplay(r.id, 0, api)}>
+        <button
+          type="button"
+          onClick={() =>
+            startReplay(
+              r.id,
+              0,
+              api.send,
+              replayLabel(r.id, r.project, r.started),
+            )
+          }
+        >
           Replay
         </button>
       </span>

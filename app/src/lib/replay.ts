@@ -1,16 +1,61 @@
-// Starting a replay of an archived session (PLAN 3.6): from Sessions, Home and a search
-// hit. "Back to live" returns to the session shown when the first replay began (owner,
-// 2026-12-09).
-import type { BoardApi } from "../shell/context";
+// Replays of archived sessions (PLAN 3.6): started from Sessions, Home and a search hit,
+// each one a tab in the strip (▶, owner's note 35). "Back to live" returns to the session
+// shown when the first replay began (owner, 2026-12-09).
+import { follow, followNewest, trace } from "../shell/Strip";
 import { useBoard } from "../store/store";
+import type { ClientFrame } from "../store/types";
 import { useUi } from "../store/ui";
+import { localDay, parseTs } from "./format";
 
-/** Replay session `id` at `speed` (0 = at once) on the board, over any screen or Home. */
-export function startReplay(id: string, speed: number, api: BoardApi): void {
-  api.send({ type: "replay", sub: "main", session: id, speed });
+type Send = (f: ClientFrame) => void;
+
+/** A replay tab's words: the project's folder name · the session's local day. */
+export function replayLabel(
+  id: string,
+  project: string | null,
+  started: string | null,
+): string {
+  const name = (project ?? "").split(/[\\/]/).filter(Boolean).pop();
+  const t = parseTs(started);
+  return `${name || id.slice(0, 8)}${t == null ? "" : ` · ${localDay(t)}`}`;
+}
+
+/** Replay session `id` at `speed` (0 = at once) on the board, over any screen or Home; its
+ * tab goes to the end of the strip's row. The hub starts a replay over on each request:
+ * coming back to a replay tab starts it again (owner's note 35). */
+export function startReplay(
+  id: string,
+  speed: number,
+  send: Send,
+  label: string,
+): void {
+  send({ type: "replay", sub: "main", session: id, speed });
   useBoard.setState((s) => ({
     replaying: { session: id, speed },
     returnTo: s.replaying ? s.returnTo : (s.session?.id ?? null),
+    replayTabs: [
+      ...s.replayTabs.filter((r) => r.session !== id),
+      { session: id, label, speed },
+    ],
   }));
   useUi.setState({ screen: null, home: false });
+}
+
+/** Leave the replay for the session shown before it, even ended; else the newest (owner,
+ * 2026-12-09: it went to the hub's pick, which stays where it started). The tab stays. */
+export function backToLive(send: Send): void {
+  const back = useBoard.getState().returnTo;
+  trace(send, "back to live", { to: back });
+  useBoard.setState({ replaying: null, returnTo: null });
+  if (back) follow(back, send, "back to live");
+  else followNewest(send);
+}
+
+/** × on a replay tab: it goes; the one on the board goes back to live. */
+export function closeReplayTab(id: string, send: Send): void {
+  const s = useBoard.getState();
+  useBoard.setState({
+    replayTabs: s.replayTabs.filter((r) => r.session !== id),
+  });
+  if (s.replaying?.session === id) backToLive(send);
 }
