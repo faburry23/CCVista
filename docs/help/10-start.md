@@ -98,7 +98,8 @@ Two settings say what the window does by itself (Settings, each **switch**, **as
 **stay**; both **ask** unless you change them):
 
 - **When a new session starts** (in another folder, while the window shows one): *ask* puts
-  "New session in <project> · Switch · Stay" in the strip, and Switch shows it;
+  "New session in <project> · Switch · Stay · New window" in the strip: Switch shows it,
+  New window opens it in a window of its own and leaves this one where it is;
   *switch* moves the window there; *stay* leaves only its row.
 - **When the session on the board ends** while another runs: *ask* says "This session
   ended · go to <project> · stay" (the running session most recently active); *switch* moves there and the strip says "<old> ended, now <new>" for a moment;

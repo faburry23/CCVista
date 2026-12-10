@@ -20,7 +20,7 @@ import {
   type LiveSession,
   type LiveState,
 } from "../store/types";
-import { followsAny, liveSubscribe } from "../transport/live";
+import { followsAny, inApp, liveSubscribe } from "../transport/live";
 import { useBoardApi } from "./context";
 
 export const WORDS: Record<LiveState, [string, string]> = {
@@ -189,9 +189,9 @@ function carryOn(
   follow(to, send, "continuation");
 }
 
-/** The question's third answer, "New window", waits for more than one window (owner's
- * notes 10 and 18): the code path is here, the button is not shown until then. */
-export const NEW_WINDOW = false;
+/** The question's third answer, "New window" (owner's notes 10 and 18): a window of its
+ * own on the new session. */
+export const NEW_WINDOW = true;
 
 export type NewAnswer = "switch" | "stay" | "window";
 
@@ -204,7 +204,17 @@ export function answerNew(
   trace(send, "answer", { id, answer });
   useBoard.setState({ asking: null });
   if (answer === "switch") follow(id, send, "answer: switch");
-  // "window": a window of its own (note 10); until then the board stays, as on Stay
+  // a window of its own on that session (note 10); this one stays, as on Stay. The app
+  // opens it (the board never does); a browser tab opens its own address on it
+  if (answer === "window") {
+    if (inApp())
+      send({ type: "shell", action: "new_window", args: { session: id } });
+    else {
+      const url = new URL(window.location.href);
+      url.searchParams.set("session", id);
+      window.open(url.toString());
+    }
+  }
 }
 
 /** A session started that does not carry on this window's (FLW-5c): `on_new_session`

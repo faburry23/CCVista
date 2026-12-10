@@ -616,9 +616,10 @@ function started(values: Record<string, unknown>) {
 
 test("ask, the default: one question, Switch follows it (FLW-5c; no lock since 2026-12-09)", () => {
   const { sent } = started({});
-  expect(question()?.textContent).toBe("New session in api · Switch · Stay");
-  // "New window" waits for note 10
-  expect(screen.queryByText("New window")).toBeNull();
+  // the third answer since note 10
+  expect(question()?.textContent).toBe(
+    "New session in api · Switch · Stay · New window",
+  );
   expect(subs(sent)).toEqual([]);
   fireEvent.click(screen.getByText("Switch"));
   expect(subs(sent)).toEqual([
@@ -809,7 +810,9 @@ test("the running sessions sent with the welcome are kept, so a session started 
   });
   expect(useBoard.getState().live.map((r) => r.id)).toEqual(["mixed"]);
   act(() => t.push(live([demo, api1])));
-  expect(question()?.textContent).toBe("New session in api · Switch · Stay");
+  expect(question()?.textContent).toBe(
+    "New session in api · Switch · Stay · New window",
+  );
 });
 
 // ---- note 20: the following decisions in the debug log ------------------------------
@@ -1290,5 +1293,37 @@ test("at start a second window restores its own pin, not main's (note 10)", () =
     expect(useBoard.getState().pinned).toBe("other");
   } finally {
     window.history.replaceState(null, "", "/");
+  }
+});
+
+test("New window, in the app: the server is asked for a window on that session; this one stays (note 10)", () => {
+  window.history.replaceState(null, "", "/?app=1");
+  try {
+    const { sent } = started({});
+    fireEvent.click(screen.getByText("New window"));
+    expect(sent).toContainEqual({
+      type: "shell",
+      action: "new_window",
+      args: { session: "api1" },
+    });
+    expect(subs(sent)).toEqual([]);
+    expect(question()).toBeNull();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("New window, in a browser tab: a tab on the board's own address, on that session (note 10)", () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  try {
+    const { sent } = started({});
+    fireEvent.click(screen.getByText("New window"));
+    expect(open).toHaveBeenCalledTimes(1);
+    const url = new URL(String(open.mock.calls[0][0]));
+    expect(url.searchParams.get("session")).toBe("api1");
+    expect(sent.filter((f) => f.type === "shell")).toEqual([]);
+    expect(subs(sent)).toEqual([]);
+  } finally {
+    open.mockRestore();
   }
 });

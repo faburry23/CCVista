@@ -134,7 +134,8 @@ If a step seems to need one of these, stop and ask the owner.
   the session on the board ends, the strip says "This session ended · go to <project> ·
   stay" (the running session most recently active), or "This session ended" alone. What the
   window does by itself on a new session or an end is two settings (section 12, FLW-5): a
-  new session asks "New session in <project> · Switch · Stay" by default; a `/clear` or
+  new session asks "New session in <project> · Switch · Stay · New window" by default (New
+  window: a window of its own on that session, this one stays; owner's note 10); a `/clear` or
   `claude` again in the same folder is followed at once.
 - **The panes** fill the rest in a fixed layout of splits. Each pane has a frame: a
   3 px coloured edge on the left and a title row with the pane's name and its own
