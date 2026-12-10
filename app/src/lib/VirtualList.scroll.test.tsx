@@ -1,0 +1,43 @@
+// Following pauses when the user scrolls up and follows again at the bottom (step 3.3's
+// test, found missing by the re-read of 2026-12-10). The test DOM has no layout, so the
+// list's heights are set by hand.
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { VirtualList } from "./VirtualList";
+
+afterEach(cleanup);
+
+test("scrolling up pauses; scrolling back to the bottom follows again", () => {
+  const onScrollUp = vi.fn();
+  const onBottom = vi.fn();
+  const items = Array.from({ length: 50 }, (_, i) => `row ${i}`);
+  render(
+    <VirtualList
+      items={items}
+      keyOf={(it) => it}
+      render={(it) => <div>{it}</div>}
+      atLatest={false}
+      dividerAt={null}
+      onScrollUp={onScrollUp}
+      onBottom={onBottom}
+    />,
+  );
+  const list = screen.getByTestId("vlist");
+  Object.defineProperty(list, "scrollHeight", { value: 1000 });
+  Object.defineProperty(list, "clientHeight", { value: 200 });
+  const scrollTo = (top: number) => {
+    list.scrollTop = top;
+    fireEvent.scroll(list);
+  };
+  scrollTo(800); // the bottom
+  expect(onBottom).toHaveBeenCalledTimes(1);
+  expect(onScrollUp).not.toHaveBeenCalled();
+  scrollTo(500); // up
+  expect(onScrollUp).toHaveBeenCalledTimes(1);
+  scrollTo(600); // down, not at the bottom: nothing
+  expect(onScrollUp).toHaveBeenCalledTimes(1);
+  expect(onBottom).toHaveBeenCalledTimes(1);
+  scrollTo(800); // the bottom again
+  expect(onBottom).toHaveBeenCalledTimes(2);
+});
