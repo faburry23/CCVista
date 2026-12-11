@@ -166,9 +166,22 @@ it). Decision 7 is asked of the owner before 5.1a; a yes adds step 5.1f.
   stop it notifying; your own rules in rules.toml get a notify switch." DECISIONS: a user
   can now silence a safety warning, the owner's call of 2026-12-05.
 - **Commit:** `Notes: 7e Settings → Advanced: the risk rules`.
-- **Ask the owner** at the end of 5.1: turn `rm-recursive` down to caution, run an `rm -rf`
-  under a project in a test session, see the ⚠ and no notification; Edit rules… opens the
-  file.
+#### 5.1f The other watchers' switches (the owner said yes, 2026-12-11)
+
+- **Read first:** `watch/mod.rs` `Watchers::feed`, the hub's overrides from 5.1b, Settings →
+  Advanced from 5.1e.
+- **Change:** the settings `secrets.enabled`, `claims.enabled`, `loops.enabled` (bool, on;
+  decision 7, no per-kind table); they reach the followers' watchers the way 5.1b's
+  overrides do (`Watchers` gains the three flags, `feed` skips a watcher that is off); three
+  switches in Settings → Advanced under the risk rules.
+- **Test:** `watchers.rs`: each switch off, its watcher finds nothing and the others still
+  do; `Screens.test.tsx`: a switch saves its setting.
+- **Docs:** SPEC 12 (the three keys), help 40-screens.
+- **Commit:** `Notes: 7f switches for the secrets, claims and loops watchers`.
+
+- **Ask the owner** at the end of 5.1 (after 5.1f): turn `rm-recursive` down to caution, run
+  an `rm -rf` under a project in a test session, see the ⚠ and no notification; Edit
+  rules… opens the file; the claims switch off, no claim marks.
 
 ## 5.2 Ctrl+O in diffs: the changes in VS Code (note 11)
 
