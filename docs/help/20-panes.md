@@ -144,7 +144,8 @@ back, reload, open in your browser, ⤢ to zoom it and ⤡ back, ✕ to close th
 page is unloaded while the pane is hidden and never sees your session. In the desktop app
 it is a real browser view placed over the pane, so sites that refuse to be framed still
 load; in a browser tab it is a framed page (some sites refuse that). A YouTube embed
-address opens as its watch page.
+address opens as its watch page. A pane too small for the page shows its address and
+**open ⤢**, which zooms the pane to show it.
 
 ## Runner (`runner`)
 

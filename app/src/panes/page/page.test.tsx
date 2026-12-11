@@ -110,6 +110,26 @@ test("a small pane shows the address and loads nothing", () => {
   expect(document.querySelector("iframe")).toBeNull();
 });
 
+test("a small pane offers to open the page: open ⤢ zooms this leaf (4.3b)", () => {
+  board(TILE, { url: "https://example.com/" });
+  act(() => useUi.setState({ focused: "elsewhere" }));
+  const open = screen.getByRole("button", { name: "open ⤢" });
+  act(() => {
+    fireEvent.mouseDown(open);
+    fireEvent.click(open);
+  });
+  expect(useUi.getState().zoomed).toBe("");
+  expect(useUi.getState().focused).toBe("");
+});
+
+test("a small pane with no address has nothing to open (4.3b)", () => {
+  board(TILE);
+  expect(screen.queryByRole("button", { name: "open ⤢" })).toBeNull();
+  expect(document.querySelector(".page-tile")?.textContent).toContain(
+    "No page",
+  );
+});
+
 test("desktop app: the app's webview is shown over the pane, hidden under the menu, closed when hidden", () => {
   window.history.replaceState(null, "", "/?app=1");
   const sent = board(FULL, { url: "https://example.com/" });

@@ -2,7 +2,8 @@
 // documentation or a video. An active pane: the page is unloaded while the pane is hidden
 // and never receives session data. In the desktop app the page is a child webview the app
 // places over the pane (the `shell` frame's `page` action), so sites that refuse to be
-// framed still load; in a browser tab it is a sandboxed iframe. Tile: the address.
+// framed still load; in a browser tab it is a sandboxed iframe. Tile: the address, and
+// "open ⤢" zooms the pane to show the page (phase 5.6).
 // Full: an address field, back, reload, open in the system browser, and the page.
 //
 // Turned off by the owner on 2026-12-08 (YouTube did not play; a whole site in a small
@@ -79,7 +80,12 @@ function Tile(props: PaneProps) {
       {url ? (
         <>
           <div>{hostOf(url)}</div>
-          <div className="dim">not loaded at this size · z to show it</div>
+          <div className="dim">
+            not loaded at this size ·{" "}
+            <button type="button" onClick={props.toggleZoom}>
+              open ⤢
+            </button>
+          </div>
         </>
       ) : (
         <div className="dim">
