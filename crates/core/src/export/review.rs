@@ -106,6 +106,11 @@ pub fn reasons(events: &[Event], changes: &[(u32, u64)]) -> Vec<String> {
 
 /// difflib's `unified_diff` with file headers and `-a,b +c,d` hunk ranges.
 pub fn unified(old: &str, new: &str, name: &str) -> Vec<String> {
+    unified_named(old, new, name, name)
+}
+
+/// [`unified`] with a name for each side (`a/<path>`, `b/<path>`; owner's note 11).
+pub fn unified_named(old: &str, new: &str, old_name: &str, new_name: &str) -> Vec<String> {
     let old: Vec<&str> = old.lines().collect();
     let new: Vec<&str> = new.lines().collect();
     let diff = similar::TextDiff::from_slices(&old, &new);
@@ -123,8 +128,8 @@ pub fn unified(old: &str, new: &str, name: &str) -> Vec<String> {
             continue;
         };
         if out.is_empty() {
-            out.push(format!("--- {name}"));
-            out.push(format!("+++ {name}"));
+            out.push(format!("--- {old_name}"));
+            out.push(format!("+++ {new_name}"));
         }
         let old_r = first.old_range().start..last.old_range().end;
         let new_r = first.new_range().start..last.new_range().end;
@@ -141,6 +146,55 @@ pub fn unified(old: &str, new: &str, name: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Which changes [`file_diff`] spans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffScope {
+    /// That turn's changes to the file.
+    Turn(u32),
+    /// The whole session's, from before the first to after the last.
+    Session,
+}
+
+/// Why [`file_diff`] has no diff.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoDiff {
+    /// The scope has no change to the file.
+    NoSuchFile,
+    /// The content before or after could not be rebuilt from the log.
+    CannotRebuild,
+    /// The changes leave the file as it was.
+    NoDifference,
+}
+
+/// The unified diff of `path` over `scope` (owner's note 11), with `a/<name>` and
+/// `b/<name>` as headers; `originals` as for [`versions`].
+pub fn file_diff(
+    events: &[Event],
+    path: &str,
+    scope: DiffScope,
+    originals: &std::collections::HashMap<String, Option<String>>,
+    name: &str,
+) -> Result<Vec<String>, NoDiff> {
+    let vs: Vec<_> = versions(events, path, originals)
+        .into_iter()
+        .filter(|v| match scope {
+            DiffScope::Turn(turn) => v.turn == turn,
+            DiffScope::Session => true,
+        })
+        .collect();
+    let (Some(first), Some(last)) = (vs.first(), vs.last()) else {
+        return Err(NoDiff::NoSuchFile);
+    };
+    let (Some(before), Some(after)) = (&first.before, &last.after) else {
+        return Err(NoDiff::CannotRebuild);
+    };
+    let diff = unified_named(before, after, &format!("a/{name}"), &format!("b/{name}"));
+    if diff.is_empty() {
+        return Err(NoDiff::NoDifference);
+    }
+    Ok(diff)
 }
 
 fn file_section(
