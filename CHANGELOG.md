@@ -21,6 +21,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- "New window" (on a new session) and Settings → Advanced → Edit rules… work in the app again:
+  the server's shell wrapper did not pass the two on to the app.
 - Help → Open the board in your browser: the same board as a browser tab on this Mac.
 - The help screen loads when first opened, as a file of its own.
 - The Web page pane is back in the pane menu.

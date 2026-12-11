@@ -147,10 +147,9 @@ everything after is built once, on the versions that ship; one commit each).
 
 ## Waiting on the owner (built; only the owner can finish these)
 
-- [ ] **Triage [docs/plans/changes.md](docs/plans/changes.md)** (the whole-codebase read of
-  2026-12-11 with [docs/FEATURES.md](docs/FEATURES.md)): the six items under "A. Blocks v1"
-  first (A1 makes "New window" and "Edit rules…" dead in the app); each item picked becomes a
-  step in steps.md or a note in owner-notes.md, each dropped one is deleted there.
+- [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
+  owner's triage). One commit per item, the item deleted from
+  [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1. Left: A2 to A6, B1 to B18.
 
 Steps of the old PLAN section 14; each one's full text is in
 [docs/plans/steps.md](docs/plans/steps.md).

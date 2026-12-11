@@ -1,4 +1,4 @@
-# The features map
+ # The features map
 
 > **Reference, written 2026-12-11 from the code as it is.** One entry per feature: what it
 > promises (a pointer into SPEC, DECISIONS or the owner's notes, not a restatement), the code

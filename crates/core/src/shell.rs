@@ -55,7 +55,9 @@ pub struct Alert {
     pub url: String,
 }
 
-/// What the host can do that a web page cannot.
+/// What the host can do that a web page cannot. The methods with a default body are
+/// optional for a host; a wrapper around a host (`ccboard_serve::webhook::WebhookShell`)
+/// must forward every one of them, or the host's never runs (changes.md A1, 2026-12-11).
 pub trait Shell: Send + Sync {
     /// Show a system notification; clicking it opens the board on that session and turn.
     fn notify(&self, title: &str, body: &str, session: &str, turn: u32);

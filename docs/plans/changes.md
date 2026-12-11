@@ -14,21 +14,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## A. Blocks v1
 
-### A1. "New window" and "Edit rules…" do nothing in the app: the serve shell wrapper does not forward two methods
-- **What:** `crates/serve/src/webhook.rs` `impl Shell for WebhookShell` forwards nine methods
-  (`:71-107`) but not `new_window` nor `open_path`; the trait's empty defaults run instead
-  (`crates/core/src/shell.rs:76`, `:80`). Every host shell is wrapped (`crates/serve/src/lib.rs:145`),
-  so `AppShell::new_window` and `AppShell::open_path` are never called from the hub
-  (`crates/core/src/protocol/requests.rs:389-395`), while the board sends both in the app
-  (`app/src/shell/Strip.tsx` `answerNew("window")`, `app/src/shell/Screens.tsx` Edit rules…).
-- **Why the tests pass:** the hub tests use a test shell directly
-  (`crates/core/tests/hub.rs::a_new_window_frame_reaches_the_shell_with_its_session`,
-  `::open_path_opens_only_a_file_in_the_app_folder`); the wrapper's own test
-  `crates/serve/tests/webhook.rs::every_shell_method_reaches_the_host` lists eight names.
-- **Fix:** two one-line forwards; extend that test's `Recording` shell and expected list with
-  both names; a comment on the trait that wrappers must forward every default method. Features
-  F-34, F-26, F-09. Effort: small.
-
 ### A2. `ccboard clean --archive-days 0` or `--archive-max-mb 0` deletes the archive
 - **What:** `crates/cli/src/queries.rs:450-458` passes `Some(0.0)` to `clean_archive`, which
   reads it as "older than 0 days" / "over 0 MB" (`crates/core/src/store/archive.rs:647-666`):
