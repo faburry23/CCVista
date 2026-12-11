@@ -31,10 +31,13 @@ const UPDATES: &str = "menu:updates";
 pub const RELEASES: &str = "https://github.com/faburry23/ccboard/releases";
 /// File → New Window (⌘N, owner's note 10): the app opens it, with no hash.
 const NEW_WINDOW: &str = "menu:new-window";
-/// Every item the app acts on itself (no hash): those six and the hook's (9.6c).
+/// Help → Open the board in your browser (owner's note 36): the app opens it.
+const OPEN_BROWSER: &str = "menu:open-browser";
+/// Every item the app acts on itself (no hash): those seven and the hook's (9.6c).
 #[cfg(test)]
-const APP_SIDE: [&str; 7] = [
+const APP_SIDE: [&str; 8] = [
     NEW_WINDOW,
+    OPEN_BROWSER,
     DATA_FOLDER,
     DEBUG_LOG,
     DEBUG_FLAG,
@@ -182,6 +185,13 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     )?;
 
     let help_items = item(app, "Help")?;
+    let browser = MenuItem::with_id(
+        app,
+        OPEN_BROWSER,
+        "Open the board in your browser",
+        true,
+        None::<&str>,
+    )?;
     let data = MenuItem::with_id(app, DATA_FOLDER, "Open data folder", true, None::<&str>)?;
     let log = MenuItem::with_id(app, DEBUG_LOG, "Open debug log", true, None::<&str>)?;
     // 9.13: ticked while the flag file is there; the log starts at the next start
@@ -202,6 +212,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let hook = crate::hook_menu::item(app)?;
     let mut help_refs = refs(&help_items);
     let sep4 = line()?;
+    help_refs.push(&browser);
     help_refs.push(&sep4);
     help_refs.push(&data);
     help_refs.push(&log);
@@ -226,6 +237,15 @@ fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let dir = ccboard_core::paths::app_dir();
     match id {
         NEW_WINDOW => crate::windows::open(app, None),
+        OPEN_BROWSER => {
+            let url = app.try_state::<crate::BrowserUrl>().map(|u| u.0.clone());
+            if let Some(url) = url
+                && let Err(e) = app.opener().open_url(url, None::<&str>)
+            {
+                tracing::warn!(error = %e, "menu: the board did not open in the browser");
+                notify(app, &format!("the browser did not open ({e})"));
+            }
+        }
         DATA_FOLDER => open(app, &dir),
         DEBUG_LOG => {
             // this run's file (one per run since note 20), else the folder of runs
@@ -490,6 +510,7 @@ mod tests {
             assert!(items.iter().all(|(_, _, h)| h != id), "{id}");
         }
         assert!(APP_SIDE.contains(&"menu:hook"));
+        assert!(APP_SIDE.contains(&OPEN_BROWSER), "owner's note 36");
     }
 
     #[test]

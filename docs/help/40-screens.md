@@ -111,11 +111,14 @@ browser tab downloads the file.
 
 ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, New Window (⌘N): another window on the board, with its own layout and pinned session, Close Window), Edit, View (Zoom
 pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
-Keys, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
+Keys, Open the board in your browser, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
 Install hook…,
 Check for updates…). Every item does what its key does. Check for updates… opens the
 releases page in your browser, where the newest version is; ccboard itself never asks
-the internet.
+the internet. Open the board in your browser opens this board as a tab of your browser,
+on this Mac only (its address carries this run's key, so keep it to yourself; it changes
+at the next start). To see the board on your other devices, see
+[with only the desktop app](70-command-line.md#with-only-the-desktop-app).
 
 ## The menu bar icon (desktop app)
 

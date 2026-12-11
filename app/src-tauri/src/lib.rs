@@ -27,6 +27,15 @@ pub fn board_url(addr: SocketAddr, token: &str) -> String {
     format!("http://{addr}/?token={token}&follow=any&app=1")
 }
 
+/// The same board for the system browser (owner's note 36): no `app=1`, so the tab opens
+/// links and saves files as any browser tab does; the token lets it in.
+pub fn browser_url(addr: SocketAddr, token: &str) -> String {
+    format!("http://{addr}/?token={token}&follow=any")
+}
+
+/// The board's address for the system browser, kept for the Help menu (note 36).
+pub struct BrowserUrl(pub String);
+
 /// The server, kept for as long as the app runs.
 struct Server(Mutex<Option<Running>>);
 
@@ -46,6 +55,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let url = board_url(running.addr, &running.token);
     // more windows open on the same address, each with its label (owner's note 10)
     app.manage(windows::BoardUrl(url.clone()));
+    app.manage(BrowserUrl(browser_url(running.addr, &running.token)));
     app.manage(windows::Focused(Mutex::new(windows::MAIN.into())));
     windows::build(app, windows::MAIN, &url)?;
     // the windows open at the last quit come back; the window-state plugin puts each where
@@ -155,6 +165,14 @@ mod tests {
             url,
             format!("http://127.0.0.1:51234/?token={token}&follow=any&app=1")
         );
+    }
+
+    #[test]
+    fn the_browser_opens_the_same_board_as_a_tab_not_the_app() {
+        // owner's note 36: Help → Open the board in your browser. Without `app=1`, links,
+        // saved files and the Web page pane work as in any browser tab
+        let url = browser_url("127.0.0.1:51234".parse().unwrap(), "abc");
+        assert_eq!(url, "http://127.0.0.1:51234/?token=abc&follow=any");
     }
 
     #[test]

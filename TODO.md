@@ -119,7 +119,9 @@ everything after is built once, on the versions that ship; one commit each).
 - [x] **Note 1** the main JS file over 500 kB: measured; the help screen loads on demand;
   the warning stays (owner, 2026-12-11).
 - [ ] **Note 36** a Help item "Open the board in your browser" only (the owner decided
-  2026-12-10; tailnet sharing stays the command inside the app).
+  2026-12-10; tailnet sharing stays the command inside the app). Built 2026-12-11; left:
+  the owner's check (in the app, Help → Open the board in your browser opens a tab that
+  shows the same board, and a link in it opens in that browser).
 
 **Phase 6, release plumbing and the owner's checks** ([phase-6-plumbing.md](docs/plans/phase-6-plumbing.md)).
 - [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in
