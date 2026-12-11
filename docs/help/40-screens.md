@@ -49,7 +49,8 @@ the file at the changed line; **2** the diff of this turn's changes to the file;
 diff of the whole session's changes to it, from before the first to after the last. Enter
 picks the highlighted line, Escape closes. A diff is written to a `.diff` file in
 ccboard's data folder (`diffs/`) and opened in the editor; it goes when the archive's
-retention removes the session. With no editor set, the menu says so.
+retention removes the session. With no editor set, the menu says so. In the files pane
+the menu has two lines: **1** the file, **2** the session's diff of it.
 
 ## Sessions and replay
 

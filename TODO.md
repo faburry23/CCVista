@@ -102,7 +102,8 @@ everything after is built once, on the versions that ship; one commit each).
   claims and loops watchers each on or off. Built 2026-12-11 (5.1a to 5.1f); left: the
   owner's check (phase-5-features.md, end of 5.1).
 - [ ] **Note 11** Ctrl+O in diffs: this turn's or the session's changes to the file in VS
-  Code as a `.diff` file written in ccboard's folder (the owner decided 2026-12-10).
+  Code as a `.diff` file written in ccboard's folder (the owner decided 2026-12-10). Built
+  2026-12-11 (5.2a to 5.2d); left: the owner's check (phase-5-features.md, end of 5.2).
 - [ ] **Note 15** replay controls: go to the end, go to a turn, step, change the speed.
 - [ ] **Note 16** Sessions: delete one, keep one, a project's default; the database's size.
 - [ ] **9.10 Budget alerts**, **9.11 Compaction warning**, **9.12 Turn-cost outliers**

@@ -115,7 +115,7 @@ Bookmarks are listed here too.
 The project's files, marked with what Claude read and changed. Select one to read it.
 {key:files_touched} shows touched files only, {key:files_view} switches between the file
 and its changes, {key:files_history} lists its versions in this session. {key:open_editor}
-opens the file in your editor ([open in editor](40-screens.md#open-in-editor)).
+opens the file in your editor, or the session's diff of it ([open in editor](40-screens.md#open-in-editor)).
 
 ## History (`history`)
 

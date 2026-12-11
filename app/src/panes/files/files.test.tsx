@@ -1,5 +1,5 @@
-import { act, fireEvent, render } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../../tests/fixtures/frames/mixed.json";
 import { BoardContext } from "../../shell/context";
@@ -172,4 +172,48 @@ test("g on the file the pane is on shows its last change, as a click does (PAN-2
     file: `${D}/hello.py`,
     call: "toolu_sed",
   });
+});
+
+test("Ctrl+O offers the file or the session's diff of it (note 11)", () => {
+  const { t, sent } = board();
+  act(() =>
+    useBoard.setState({
+      settings: { editor_url: "vscode://file/{path}:{line}" },
+    }),
+  );
+  act(() => t.push(project));
+  const row = document.querySelector(`[data-path="${D}/hello.py"]`)!;
+  act(() => void fireEvent.click(row));
+  act(() => void fireEvent.keyDown(window, { key: "o", ctrlKey: true }));
+  const menu = screen.getByRole("menu", { name: "open in editor" });
+  expect(row.contains(menu)).toBe(true);
+  expect(
+    Array.from(menu.querySelectorAll("[role=menuitem]")).map(
+      (e) => e.textContent,
+    ),
+  ).toEqual([
+    "1 Open the file",
+    "2 Diff of the session's changes to this file",
+  ]);
+  act(() => void fireEvent.keyDown(menu, { key: "2" }));
+  expect(sent.filter((f) => f.type === "file_diff")).toEqual([
+    { type: "file_diff", sub: "main", path: `${D}/hello.py`, scope: "session" },
+  ]);
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  try {
+    act(() =>
+      t.push({
+        type: "file_diff",
+        sub: "main",
+        path: `${D}/hello.py`,
+        file: "/app/diffs/s1-_Users_dev_demo_hello.py.diff",
+        note: "",
+      }),
+    );
+    expect(open).toHaveBeenCalledWith(
+      "vscode://file/app/diffs/s1-_Users_dev_demo_hello.py.diff:1",
+    );
+  } finally {
+    open.mockRestore();
+  }
 });

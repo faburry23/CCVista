@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Marked, useFindCount } from "../../lib/find";
 import { hint } from "../../lib/keys";
 import { openInEditor } from "../../lib/editor";
+import { OpenMenu, useFileDiff } from "../../lib/OpenMenu";
 import { usePaneKey } from "../../lib/paneKeys";
 import { VirtualList } from "../../lib/VirtualList";
 import { useBoardApi } from "../../shell/context";
@@ -306,12 +307,28 @@ function Full(props: PaneProps) {
     props.pause();
   };
   usePaneKey("sync", () => current && showChange(current));
-  // phase 9.4b: the file at its first line
+  // phase 9.4b, note 11: the file at its first line, or the session's diff of it, picked
+  // in a menu at the file
   const api = useBoardApi();
-  usePaneKey(
-    "open_editor",
-    () => current && openInEditor(api, current, 1, sub),
-  );
+  const askDiff = useFileDiff();
+  const [choosing, setChoosing] = useState<string | null>(null);
+  usePaneKey("open_editor", () => current && setChoosing(current));
+  const menuFor = (path: string) =>
+    choosing === path ? (
+      <OpenMenu
+        onClose={() => setChoosing(null)}
+        choices={[
+          {
+            label: "Open the file",
+            run: () => openInEditor(api, path, 1, sub),
+          },
+          {
+            label: "Diff of the session's changes to this file",
+            run: () => askDiff(path, "session"),
+          },
+        ]}
+      />
+    ) : null;
   usePaneKey("copy", () => {
     if (!current) return;
     props.copy(`@${rel(current, root)}`);
@@ -374,6 +391,7 @@ function Full(props: PaneProps) {
                   {r.touch ? (
                     <span className="c-edit"> {marks(r.touch)}</span>
                   ) : null}
+                  {menuFor(r.path)}
                 </div>
               )
             }
