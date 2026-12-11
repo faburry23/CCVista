@@ -3127,6 +3127,48 @@ fn a_rule_turned_off_in_the_settings_finds_nothing_in_the_followed_log() {
 }
 
 #[test]
+fn the_claims_watcher_switched_off_in_the_settings_finds_nothing() {
+    // owner's note 7: `claims.enabled` reaches the watchers of a follower the hub builds
+    let s = setup();
+    let hub = s.hub(false);
+    let (id, _rx) = hub.connect();
+    let claims = |session: &str| {
+        let (c, rx) = hub.connect();
+        s.log("claims.jsonl", session);
+        hub.receive(
+            c,
+            &json!({"type": "subscribe", "sub": "main", "project": null, "session": session,
+                    "history": "all"})
+            .to_string(),
+        );
+        let mut frames = Vec::new();
+        common::wait_until(
+            || {
+                hub.tick();
+                frames.extend(drain(&rx));
+                frames
+                    .iter()
+                    .any(|f| f["type"] == "snapshot" && f["more"] == false)
+            },
+            Duration::from_secs(10),
+            "the snapshot",
+        );
+        frames
+            .iter()
+            .filter(|f| f["type"] == "snapshot" || f["type"] == "events")
+            .flat_map(|f| f["events"].as_array().cloned().unwrap_or_default())
+            .filter(|e| e["finding_kind"] == "Claim")
+            .count()
+    };
+    assert!(claims("s1") > 0, "on by default");
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"claims.enabled": false}}).to_string(),
+    );
+    assert_eq!(claims("s2"), 0, "the claims watcher is off");
+}
+
+#[test]
 fn the_rules_request_lists_the_built_in_and_the_users_rules() {
     // owner's note 7: Settings → Advanced shows every rule
     use ccboard_core::watch::risk::{RAW_RULES, RULES};

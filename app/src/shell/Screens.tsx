@@ -752,6 +752,7 @@ function Settings() {
         with it, unless it was started with <code>--no-record</code>.
       </p>
       <RiskRules values={values} set={set} />
+      <WatcherSwitches values={values} set={set} />
       <ConfigFile />
       <KeysEditor />
     </div>
@@ -877,6 +878,45 @@ function RiskRules({
           <span className="dim"> open {rules.path} in an editor</span>
         ) : null}
       </div>
+    </section>
+  );
+}
+
+/** The other watchers, each on or off (owner's note 7). */
+const WATCHERS: [string, string][] = [
+  ["secrets.enabled", "Secrets (marks a secret in the log)"],
+  [
+    "claims.enabled",
+    "Claims (marks a claim of success with nothing to show for it)",
+  ],
+  ["loops.enabled", "Loops (marks Claude going round in circles)"],
+];
+
+/** Settings → Advanced, under the risk rules: the secrets, claims and loops watchers on
+ * or off (owner's note 7). */
+function WatcherSwitches({
+  values,
+  set,
+}: {
+  values: Record<string, unknown>;
+  set(key: string, value: unknown): void;
+}) {
+  return (
+    <section aria-label="watchers">
+      <h3>Advanced: the other watchers</h3>
+      {WATCHERS.map(([k, text]) => (
+        <div key={k}>
+          <label>
+            <input
+              type="checkbox"
+              aria-label={k}
+              checked={values[k] !== false}
+              onChange={(e) => set(k, e.target.checked)}
+            />{" "}
+            {text}
+          </label>
+        </div>
+      ))}
     </section>
   );
 }

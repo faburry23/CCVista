@@ -753,6 +753,7 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | `rules.enabled` | on | the risk rules at all (owner's note 7); off, no command is marked |
 | `rules.<name>.level` | the rule's own | a built-in rule's level: `off`, `caution` or `danger` (`<name>` must be a built-in rule's; another is refused) |
 | `rules.<name>.notify` | on | off: the rule's findings are marked, never notified |
+| `secrets.enabled`, `claims.enabled`, `loops.enabled` | on, on, on | that watcher at all (owner's note 7); off, it finds nothing in the events read from then on |
 | `launch_at_login` | off | desktop only |
 | `recording` | on | the archive and index |
 | `archive_days`, `archive_max_mb` | 90, 2000 | retention |

@@ -18,6 +18,9 @@ pops up). Under the table, your own rules in `rules.toml` and **Edit rules…**,
 creates the file (every built-in rule named in its comments, and two examples) if it is
 not there and opens it; in a browser tab it shows where the file is.
 
+**Advanced: the other watchers.** Secrets, claims and loops, each on or off (all on by
+default). One that is off marks nothing in what is read from then on.
+
 ### Settings and layouts as a file
 
 Settings → Export… saves your settings and saved layouts as one file

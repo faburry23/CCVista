@@ -690,3 +690,40 @@ fn a_rule_whose_notify_is_off_marks_the_command_quietly() {
         .collect();
     assert!(!big.is_empty() && big.iter().all(|(_, x)| x.quiet));
 }
+
+#[test]
+fn each_watcher_switched_off_finds_nothing_and_the_others_still_do() {
+    // owner's note 7, decision 7: secrets, claims and loops each have a switch
+    use ccboard_core::watch::WatchConfig;
+    let s = setup();
+    for (fixture, kind, key) in [
+        ("secrets.jsonl", FindingKind::Secret, "secrets.enabled"),
+        ("claims.jsonl", FindingKind::Claim, "claims.enabled"),
+        ("loops.jsonl", FindingKind::Loop, "loops.enabled"),
+    ] {
+        let mut on = follower(&s, fixture);
+        assert!(
+            !findings(&drain(&mut on), kind).is_empty(),
+            "{key} on: found"
+        );
+        let mut off = follower(&s, fixture);
+        off.watchers_mut().configure(&WatchConfig::from_settings(
+            &[(key.to_string(), json!(false))].into(),
+        ));
+        assert!(
+            findings(&drain(&mut off), kind).is_empty(),
+            "{key} off: none"
+        );
+    }
+    // the risky commands are still found with the three off
+    let mut f = follower(&s, "risky.jsonl");
+    f.watchers_mut().configure(&WatchConfig::from_settings(
+        &[
+            ("secrets.enabled".to_string(), json!(false)),
+            ("claims.enabled".to_string(), json!(false)),
+            ("loops.enabled".to_string(), json!(false)),
+        ]
+        .into(),
+    ));
+    assert!(!findings(&drain(&mut f), FindingKind::Danger).is_empty());
+}

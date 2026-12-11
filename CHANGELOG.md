@@ -22,7 +22,8 @@
 
 ### Server and board
 - Settings → Advanced: turn a risk rule off or down, or stop it notifying; your own rules in
-  rules.toml get a notify switch.
+  rules.toml get a notify switch. The secrets, claims and loops watchers can each be turned
+  off there too.
 - Two sessions side by side: Show another session here… in a pane's menu puts a running or
   archived session in that pane; the strip and the tabs stay the main one's.
 - The board has one place in time: scroll up in one pane and every reading pane goes to

@@ -810,6 +810,21 @@ test("settings → Advanced: the risk rules come from the server; a level and a 
   expect(screen.getByLabelText("your rules").textContent).toContain("tf");
 });
 
+test("settings → Advanced: the secrets, claims and loops watchers each have a switch (note 7)", () => {
+  const { sent } = board();
+  key(",");
+  const puts = () => sent.filter((f) => f.type === "settings_put");
+  for (const k of ["secrets.enabled", "claims.enabled", "loops.enabled"]) {
+    const box = screen.getByLabelText(k) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(puts().pop()).toEqual({
+      type: "settings_put",
+      values: { [k]: false },
+    });
+  }
+});
+
 test("settings → Advanced: Edit rules… creates the file, then opens it (note 7)", () => {
   window.history.replaceState(null, "", "/?app=1");
   try {
