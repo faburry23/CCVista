@@ -418,9 +418,10 @@ Settled by the advisor (DECISIONS lines in 5.3d):
 - **Docs:** help 40-screens ("Sessions and replay"), SPEC 3.6, CHANGELOG, DECISIONS.
 - **Commit:** `Notes: 15d the replay bar's controls`.
 
-- **Ask the owner** at the end of 5.3: open an archived session at 1×, press `.` three
-  times and see "turn 3 of M" with turn 3's prompt; 10× mid-play continues from where it
-  was; `>` ends it; ⏮ starts it again.
+- **Ask the owner** at the end of 5.3: open an archived session at 1×: the bar opens at
+  "turn 1 of M" (the first prompt is read at once); each `.` adds one turn, with that
+  turn's prompt on the board; 10× mid-play continues from where it was, and so does 1×
+  after full speed; `>` ends it; ⏮ starts it again.
 
 ## 5.4 Sessions: delete, keep, a project's default, the database's size (note 16)
 

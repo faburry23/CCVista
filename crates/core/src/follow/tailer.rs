@@ -282,9 +282,11 @@ impl Pace {
         }
     }
 
-    /// The clock set again from the log time reached, at the new speed.
+    /// The clock set again from the log time reached, at the new speed; at full speed the
+    /// clock stands still while the lines go out, so the last line given is the time
+    /// reached then.
     fn set_speed(&mut self, speed: f64, now: Instant) {
-        self.from_ms = self.elapsed(now);
+        self.from_ms = self.elapsed(now).max(self.last_ms as f64);
         self.started = self.paused_at.unwrap_or(now);
         self.speed = speed;
     }
@@ -469,6 +471,20 @@ mod pace_tests {
         p.set_paused(false, t0 + ms(7462));
         assert_eq!(take(&mut p, t0 + ms(8461)), 0);
         assert_eq!(take(&mut p, t0 + ms(8463)), 1);
+    }
+
+    #[test]
+    fn from_full_speed_a_speed_goes_on_from_the_last_line_given() {
+        // at speed 0 the clock stands still while every line goes out: 1x after it goes on
+        // from the last line, not from where full speed began
+        let t0 = Instant::now();
+        let mut p = pace(&[0, 100, 200, 60_000], 0.0, t0);
+        let mut offset = 0;
+        p.due(t0, &mut offset, 3);
+        assert_eq!(offset, 3);
+        p.set_speed(1.0, t0);
+        assert_eq!(take(&mut p, t0 + ms(59_799)), 0);
+        assert_eq!(take(&mut p, t0 + ms(59_801)), 1);
     }
 
     #[test]
