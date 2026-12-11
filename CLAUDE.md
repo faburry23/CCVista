@@ -16,6 +16,8 @@ One question, one place. If you are about to write the same fact in two files, l
 | `docs/plans/*.md` | The detail of open work: `next.md` (the current order of work, how each phase is done), `steps.md` (open steps), `owner-notes.md` (backlog), `issues.md` | When the plan changes; delete a section when its work is done |
 | `docs/archive/*.md` | History: steps done (`phases.md`), finished reviews, `PARITY.md` | **Never.** Read for history and for a done step's "Done when"; never edit it |
 | `docs/help/` | The in-app help screen (bundled into the board) | A commit that changes what the user sees or presses (SPEC 13, rule 13) |
+| `docs/FEATURES.md` | The features map: per feature, its promise (a pointer), the code, the tests that prove it, what it shares with other features, what the tests do not reach. Read its entry before changing a feature. | A commit that adds or changes a feature, or its tests |
+| `docs/plans/changes.md` | Suggested changes from the whole-codebase read of 2026-12-11, for the owner to triage (never a status: numbered, not ticked) | The owner, when picking or dropping an item |
 | `docs/*.md` (others) | Reference for strangers: LOG_FORMAT, SCHEMA, PROTOCOL, SECURITY, EXPORT, MEASURE, PANES, USER_PANES | When the thing they describe changes |
 | `README.md`, `CHANGELOG.md` | For users: what it is, how to install; what changed | CHANGELOG with every user-visible change |
 
