@@ -112,7 +112,11 @@ it). Decision 7 is asked of the owner before 5.1a; a yes adds step 5.1f.
   from: `Check`'s return); `watch/rules.rs` `UserRule`, `parse`; `watch/mod.rs`; the
   follower's `watchers`; `hub.rs` `install` and the `SettingsPut` arm. Read whether a
   follower built on a worker (`building: true`) exists when overrides arrive; if not, apply
-  them when the build lands, and write that line here.
+  them when the build lands, and write that line here. **Found 2026-12-11:** the worker's
+  `Build::run` reads the log to its end (`catch_up`, which runs the watchers) before
+  `install`, so applying them at `install` was too late (the test found the finding): the
+  overrides travel in the `Build` (read from the settings in `find`) and are set before the
+  catch-up, and set again at `install` in case the settings changed meanwhile.
 - **Change:** `RuleOverrides` as decision 2; `classify_with(command, project, user,
   &overrides)` (a rule at off is skipped, a changed level replaces its own);
   `RiskWatch.overrides` and `set_overrides`; `Follower::watchers_mut`; the hub builds the

@@ -56,6 +56,8 @@ pub struct UserRule {
     pub reason: String,
     /// What it matches.
     pub matcher: Matcher,
+    /// Its findings notify (`notify = false`: marked only; owner's note 7).
+    pub notify: bool,
 }
 
 impl UserRule {
@@ -100,6 +102,8 @@ struct RawRule {
     command: Option<String>,
     #[serde(default)]
     flags: Vec<String>,
+    #[serde(default)]
+    notify: Option<bool>,
 }
 
 /// The rules in a file's text.
@@ -148,6 +152,7 @@ pub fn parse(text: &str) -> UserRules {
             level,
             reason,
             matcher,
+            notify: r.notify.unwrap_or(true),
         });
     }
     UserRules { rules, error: None }

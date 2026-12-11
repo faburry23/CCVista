@@ -158,6 +158,10 @@ impl Inner {
                 if let Some(on) = settings::launch_at_login_change(&values) {
                     self.cfg.shell.launch_at_login(on);
                 }
+                // the risk rules' settings reach every followed log's watcher (note 7)
+                if values.keys().any(|k| k.starts_with("rules.")) {
+                    self.set_rule_overrides();
+                }
                 ServerFrame::Settings {
                     values: settings::get_all(self.db.as_ref()?).logged()?,
                 }

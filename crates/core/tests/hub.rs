@@ -3013,3 +3013,65 @@ fn a_host_without_network_says_so() {
     assert_eq!(got[0]["ok"], false);
     assert!(got[0]["message"].as_str().unwrap().contains("no webhook"));
 }
+
+#[test]
+fn a_rule_turned_off_in_the_settings_finds_nothing_in_the_followed_log() {
+    // owner's note 7: the settings reach the watcher of a follower the hub builds
+    let s = setup();
+    s.log("risky.jsonl", "s1");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    let found = |frames: &[Value]| {
+        frames
+            .iter()
+            .filter(|f| f["type"] == "snapshot" || f["type"] == "events")
+            .flat_map(|f| f["events"].as_array().cloned().unwrap_or_default())
+            .any(|e| {
+                e["detail"]
+                    .as_str()
+                    .is_some_and(|d| d.starts_with("git-push-force"))
+            })
+    };
+    // with the rule on, the force push is found
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames
+                .iter()
+                .any(|f| f["type"] == "snapshot" && f["more"] == false)
+        },
+        Duration::from_secs(10),
+        "the snapshot",
+    );
+    assert!(found(&frames), "on by default");
+    // off: a board that follows the log afresh finds nothing
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"rules.git-push-force.level": "off"}})
+            .to_string(),
+    );
+    let (third, trx) = hub.connect();
+    s.log("risky.jsonl", "s2");
+    hub.receive(
+        third,
+        &json!({"type": "subscribe", "sub": "main", "project": null, "session": "s2",
+                "history": "all"})
+        .to_string(),
+    );
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&trx));
+            frames
+                .iter()
+                .any(|f| f["type"] == "snapshot" && f["more"] == false)
+        },
+        Duration::from_secs(10),
+        "the second snapshot",
+    );
+    assert!(!found(&frames), "the rule is off");
+}

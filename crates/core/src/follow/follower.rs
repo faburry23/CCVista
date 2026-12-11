@@ -538,6 +538,11 @@ impl Follower {
         self.tailer.replay_state()
     }
 
+    /// The watchers, to change what they look for (the risk rules' settings, note 7).
+    pub fn watchers_mut(&mut self) -> &mut crate::watch::Watchers {
+        &mut self.watchers
+    }
+
     /// The derived state.
     pub fn state(&self) -> &State {
         &self.state

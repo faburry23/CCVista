@@ -576,6 +576,13 @@ impl Hub {
 }
 
 /// The entry key for a subscription target.
+/// The settings' changes to the risk rules (owner's note 7); none without a database.
+fn rule_overrides(db: Option<&rusqlite::Connection>) -> crate::watch::risk::RuleOverrides {
+    db.and_then(|c| crate::store::settings::get_all(c).ok())
+        .map(|values| crate::watch::risk::RuleOverrides::from_settings(&values))
+        .unwrap_or_default()
+}
+
 fn key_of(target: &Target) -> String {
     match target {
         Target::Project(p) => format!("project:{}", p.display()),
@@ -612,6 +619,9 @@ struct Build {
     dirs: Dirs,
     pace: Option<f64>,
     record: bool,
+    /// The settings' changes to the risk rules, set before the log is read (owner's
+    /// note 7): the catch-up runs the watchers.
+    overrides: crate::watch::risk::RuleOverrides,
 }
 
 /// A follower caught up with its log, its watcher, and its recorder holding the archive.
@@ -632,6 +642,7 @@ impl Build {
             dirs,
             pace,
             record,
+            overrides,
         } = self;
         let log_dir = session.path.parent().map(PathBuf::from).unwrap_or_default();
         let sessions_dir = dirs.claude.join("sessions");
@@ -661,6 +672,7 @@ impl Build {
             }),
             None => Follower::new(session, &dirs, Options::default()),
         };
+        follower.watchers_mut().risk.set_overrides(overrides);
         follower.catch_up(); // before anyone is greeted, keeping no batch (9.7)
         Built {
             key,
@@ -672,6 +684,17 @@ impl Build {
 }
 
 impl Inner {
+    /// The settings' changes to the risk rules, on every followed log's watcher now (owner's
+    /// note 7): a `settings_put` touched a `rules.` key.
+    pub(super) fn set_rule_overrides(&mut self) {
+        let overrides = rule_overrides(self.db.as_ref());
+        for entry in self.entries.values_mut() {
+            if let Some(f) = entry.follower.as_mut() {
+                f.watchers_mut().risk.set_overrides(overrides.clone());
+            }
+        }
+    }
+
     /// Recording on or off for every session followed now and later (the tray, and the
     /// board's settings since 3.6). Replays are never recorded.
     pub(super) fn set_record(&mut self, on: bool) {
@@ -1170,6 +1193,7 @@ impl Inner {
     /// entry counts as building until [`Inner::install`].
     fn find(&mut self, key: &str, now: Instant) -> Option<Build> {
         let (dirs, record) = (self.cfg.dirs.clone(), self.cfg.record);
+        let overrides = rule_overrides(self.db.as_ref());
         let entry = self.entries.get_mut(key)?;
         entry.next_locate = Some(now + LOCATE_EVERY);
         if entry.building {
@@ -1190,6 +1214,7 @@ impl Inner {
             dirs,
             pace: entry.pace,
             record: record && entry.pace.is_none(),
+            overrides,
         })
     }
 
@@ -1227,10 +1252,17 @@ impl Inner {
             "following a session"
         );
         entry._watcher = built.watcher;
+        // the settings' changes to the risk rules (owner's note 7), as they are now: they may
+        // have changed while the worker read
+        let mut follower = built.follower;
+        follower
+            .watchers_mut()
+            .risk
+            .set_overrides(rule_overrides(self.db.as_ref()));
         // recording may have been turned off while the worker read
         entry.recorder = built.recorder.filter(|_| self.cfg.record);
         entry.recorder_job = None;
-        entry.follower = Some(built.follower);
+        entry.follower = Some(follower);
         entry.git_job = None;
         entry.last_status = None;
         entry.skipped_sent = 0;
