@@ -134,6 +134,14 @@ impl Inner {
                 values: settings::get_all(self.db.as_ref()?).logged()?,
             },
             ClientFrame::SettingsPut { values } => {
+                // a rule's setting names a built-in rule (owner's note 7)
+                if let Some(k) = values.keys().find(|k| unknown_rule(k)) {
+                    return Some(error(
+                        "unknown_rule",
+                        &format!("{k}: no built-in rule has that name"),
+                        None,
+                    ));
+                }
                 // a user pane's settings are one value under `pane:<id>`, 64 KB at most
                 let big = values.iter().find(|(k, v)| {
                     k.starts_with(PANE_SETTINGS) && v.to_string().len() > PANE_SETTINGS_MAX
@@ -198,6 +206,19 @@ impl Inner {
                     path,
                     rows: value(&rows),
                 }
+            }
+            ClientFrame::Rules => self.rules()?,
+            ClientFrame::RulesInit => {
+                let path = self.cfg.dirs.app.join(crate::watch::rules::FILE);
+                if !path.exists()
+                    && let Err(e) = crate::store::archive::write_atomic(
+                        &path,
+                        crate::watch::rules::template().as_bytes(),
+                    )
+                {
+                    tracing::warn!(error = %e, "the rules file was not written");
+                }
+                self.rules()?
             }
             ClientFrame::Approvals { sub, days } => {
                 let found = settings::suggest(
@@ -522,4 +543,46 @@ pub const OPEN_SCHEMES: [&str; 7] = [
 fn openable(url: &str) -> bool {
     url.split_once("://")
         .is_some_and(|(scheme, rest)| !rest.is_empty() && OPEN_SCHEMES.contains(&scheme))
+}
+
+/// A `rules.<name>.…` setting whose name is no built-in rule (owner's note 7).
+fn unknown_rule(key: &str) -> bool {
+    let Some(rest) = key.strip_prefix("rules.") else {
+        return false;
+    };
+    let Some((name, _)) = rest.rsplit_once('.') else {
+        return rest != "enabled";
+    };
+    let builtin = crate::watch::risk::RULES.iter().any(|(n, _, _)| *n == name)
+        || crate::watch::risk::RAW_RULES
+            .iter()
+            .any(|(n, ..)| *n == name);
+    !builtin
+}
+
+impl Inner {
+    /// The `rules` reply: the built-in rules, the user's file and its path (owner's note 7).
+    fn rules(&self) -> Option<ServerFrame> {
+        use crate::watch::{risk, rules};
+        let path = self.cfg.dirs.app.join(rules::FILE);
+        let mut builtin: Vec<serde_json::Value> = risk::RULES
+            .iter()
+            .map(|(name, reason, _)| serde_json::json!({"name": name, "reason": reason, "level": null}))
+            .collect();
+        builtin.extend(risk::RAW_RULES.iter().map(|(name, level, reason, _)| {
+            serde_json::json!({"name": name, "reason": reason, "level": rules::level_name(*level)})
+        }));
+        let file = rules::load(&path);
+        let user: Vec<serde_json::Value> = file
+            .rules
+            .iter()
+            .map(|r| serde_json::json!({"name": r.name, "level": rules::level_name(r.level), "notify": r.notify}))
+            .collect();
+        Some(ServerFrame::Rules {
+            builtin: serde_json::Value::Array(builtin),
+            user: serde_json::Value::Array(user),
+            error: file.error,
+            path: path.to_string_lossy().into_owned(),
+        })
+    }
 }

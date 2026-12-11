@@ -67,7 +67,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `notes_set` | `sub`, `session`, `text?` | `session` is the one the notes were typed for: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
 | `marks_get` / `marks_set` | `sub`; `marks_set` also `session`, `turns: number[]`, `marks?: [{turn, line?, label?}]` (replaces every bookmark when given) | bookmarks; `session` is the one the bookmarks were made in: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
 | `layouts_list` / `layout_get` / `layout_put` / `layout_delete` | `name?`, `tree?` | `layout_put` without `tree` saves none (`null`) |
-| `settings_get` / `settings_put` | `values?` | includes changed keys |
+| `settings_get` / `settings_put` | `values?` | includes changed keys; a `rules.<name>.…` key whose name is no built-in rule is refused with `error` `unknown_rule` (owner's note 7) |
 | `sessions` | `query?`, `day?` | archived sessions |
 | `search` | `query`, `kind?`, `limit` | full-text search; `kind`: `prompts`, `commands`, `files`, `answers` or `notes`; an empty `query` with a `kind` lists that kind's newest entries |
 | `days` | `since?` (366) | the day view: per local day, sessions, turns, cost, working and waiting time, test turns (phase 9.3c) |
@@ -88,6 +88,8 @@ in [the event model](SPEC.md#appendix-a--events).
 | `ping` | | every 20 s |
 | `log` | `what`, `data?` (ids, counts, yes/no) | a line for the debug log from the board (why it followed, asked, let go; owner's note 20); kept short and plain by the hub, no reply |
 | `webhook_test` | `url` | Settings → Send a test (owner's note 31): the server posts `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to `url` (5 s at most) and answers `webhook_test`; a host without network code answers that it has none |
+| `rules` | | the risk rules for Settings → Advanced (owner's note 7); the answer is `rules` |
+| `rules_init` | | create `<app dir>/rules.toml` from a template (every built-in rule named, as comments; two examples, commented out) when there is none, never over one; the answer is `rules` |
 
 ## Server to client
 
@@ -128,6 +130,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `pong` | | |
 | `live` | `sessions[{id, cwd, state, since?, started?, pid?, has_log, turns?, cost_usd?, title?}]` | every Claude Code session running now, newest first (3.2): a live process and no ended mark from the hook newer than its start; `pid` is the process (a `/clear` keeps it, with a new `id`); `has_log`: its log exists (none until a first prompt; never for `claude --resume`'s picker, note 34); on change, and always right after `welcome` (an empty list when none runs, so the board can tell none from not yet; computed on the spot when the hub has not looked yet; note 30); `turns?`, `cost_usd?`, `title?` for a session the hub follows (Home's cards, note 35); the strip shows a tab per session that has a log |
 | `webhook_test` | `ok`, `message` | the answer to `webhook_test`, to that client only: `ok` when the address answered 2xx; `message` "sent (STATUS)", or the error with only the address's scheme and host |
+| `rules` | `builtin: [{name, reason, level}]`, `user: [{name, level, notify}]`, `error?`, `path` | reply to `rules` and `rules_init`: a built-in rule's `level` is null when its check decides it per command; `user` is the rules file's (`notify` false: marked, never notified); `error` what is wrong with the file; `path` the file's |
 
 ## HTTP
 

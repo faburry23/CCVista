@@ -149,6 +149,8 @@ fn every_client_frame() -> Vec<ClientFrame> {
         ClientFrame::WebhookTest {
             url: "https://ntfy.sh/x".into(),
         },
+        ClientFrame::Rules,
+        ClientFrame::RulesInit,
     ]
 }
 
@@ -363,6 +365,12 @@ fn every_server_frame() -> Vec<ServerFrame> {
             ok: true,
             message: "sent (200)".into(),
         },
+        ServerFrame::Rules {
+            builtin: json!([{"name": "rm-recursive", "reason": "x", "level": null}]),
+            user: json!([]),
+            error: Some("rules.toml: x".into()),
+            path: "/app/rules.toml".into(),
+        },
     ]
 }
 
@@ -424,6 +432,7 @@ fn place(frame: &ServerFrame) -> Option<usize> {
         ServerFrame::Pong => 32,
         ServerFrame::Live { .. } => 33,
         ServerFrame::WebhookTest { .. } => 34,
+        ServerFrame::Rules { .. } => 35,
         ServerFrame::Unknown => return None,
     })
 }

@@ -3075,3 +3075,69 @@ fn a_rule_turned_off_in_the_settings_finds_nothing_in_the_followed_log() {
     );
     assert!(!found(&frames), "the rule is off");
 }
+
+#[test]
+fn the_rules_request_lists_the_built_in_and_the_users_rules() {
+    // owner's note 7: Settings → Advanced shows every rule
+    use ccboard_core::watch::risk::{RAW_RULES, RULES};
+    let s = setup();
+    std::fs::write(
+        s.dirs.app.join("rules.toml"),
+        "[[rule]]\nname = \"tf\"\npattern = 'terraform destroy'\nnotify = false\n",
+    )
+    .unwrap();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    hub.receive(id, r#"{"type": "rules"}"#);
+    let reply = drain(&rx)
+        .into_iter()
+        .find(|f| f["type"] == "rules")
+        .unwrap();
+    assert_eq!(
+        reply["builtin"].as_array().unwrap().len(),
+        RULES.len() + RAW_RULES.len()
+    );
+    assert_eq!(
+        reply["user"],
+        json!([{"name": "tf", "level": "danger", "notify": false}])
+    );
+    assert!(reply["path"].as_str().unwrap().ends_with("rules.toml"));
+}
+
+#[test]
+fn rules_init_writes_the_file_once_and_never_over_the_users() {
+    let s = setup();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    let path = s.dirs.app.join("rules.toml");
+    assert!(!path.exists());
+    hub.receive(id, r#"{"type": "rules_init"}"#);
+    assert!(drain(&rx).iter().any(|f| f["type"] == "rules"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("rm-recursive"), "the built-in rules named");
+    std::fs::write(&path, "# mine\n").unwrap();
+    hub.receive(id, r#"{"type": "rules_init"}"#);
+    drain(&rx);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "# mine\n");
+}
+
+#[test]
+fn a_setting_for_a_rule_that_does_not_exist_is_refused() {
+    let s = setup();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"rules.nonsense.level": "off"}}).to_string(),
+    );
+    let frames = drain(&rx);
+    assert_eq!(frames[0]["code"], "unknown_rule");
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"rules.rm-recursive.level": "off"}}).to_string(),
+    );
+    assert_eq!(drain(&rx)[0]["type"], "settings");
+}

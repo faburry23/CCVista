@@ -338,6 +338,11 @@ pub enum ClientFrame {
         /// The address to try (the one typed, saved or not).
         url: String,
     },
+    /// The risk rules, built-in and the user's (owner's note 7); the answer is `rules`.
+    Rules,
+    /// Create the user's rules file from a template when it is missing, never over one;
+    /// the answer is `rules`.
+    RulesInit,
     /// A frame type this server does not know (ignored).
     #[serde(other)]
     Unknown,
@@ -714,6 +719,19 @@ pub enum ServerFrame {
         /// What to show: "sent (200)", or the error.
         message: String,
     },
+    /// Reply to `rules` and `rules_init` (owner's note 7).
+    Rules {
+        /// The built-in rules: `[{name, reason, level}]`, `level` null when the rule's
+        /// check decides it per command.
+        builtin: Value,
+        /// The user's rules from the file: `[{name, level, notify}]`.
+        user: Value,
+        /// What is wrong with the file, when it cannot be used.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+        /// The file's path.
+        path: String,
+    },
     /// A frame type this client does not know (ignored).
     #[serde(other)]
     Unknown,
@@ -751,7 +769,7 @@ fn main_sub() -> String {
 }
 
 /// The `type` names of every client frame.
-pub const CLIENT_TYPES: [&str; 37] = [
+pub const CLIENT_TYPES: [&str; 39] = [
     "hello",
     "subscribe",
     "unsubscribe",
@@ -789,10 +807,12 @@ pub const CLIENT_TYPES: [&str; 37] = [
     "ping",
     "log",
     "webhook_test",
+    "rules",
+    "rules_init",
 ];
 
 /// The `type` names of every server frame.
-pub const SERVER_TYPES: [&str; 35] = [
+pub const SERVER_TYPES: [&str; 36] = [
     "welcome",
     "session",
     "none",
@@ -828,4 +848,5 @@ pub const SERVER_TYPES: [&str; 35] = [
     "pong",
     "live",
     "webhook_test",
+    "rules",
 ];
