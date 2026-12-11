@@ -1050,3 +1050,43 @@ test("sessions: rows are picked, kept and deleted from their menu; the sizes und
     "not deleted: b: it is running or on a board",
   );
 });
+
+test("settings: the daily and weekly budgets save; today's and this week's spend; off without recording (9.10c)", () => {
+  const { t, sent } = board();
+  key(",");
+  expect(sent).toContainEqual({ type: "spend" });
+  act(() => t.push({ type: "spend", day: 4.2, week: 18.9 }));
+  expect(screen.getByLabelText("spend").textContent).toBe(
+    "today ≈ $4.20 · this week ≈ $18.90",
+  );
+  const puts = () => sent.filter((f) => f.type === "settings_put");
+  const day = screen.getByLabelText("budget.day_usd") as HTMLInputElement;
+  fireEvent.change(day, { target: { value: "10.5" } });
+  fireEvent.blur(day);
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "budget.day_usd": 10.5 },
+  });
+  const week = screen.getByLabelText("budget.week_usd") as HTMLInputElement;
+  fireEvent.change(week, { target: { value: "50" } });
+  fireEvent.blur(week);
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "budget.week_usd": 50 },
+  });
+  fireEvent.click(screen.getByLabelText("notify.budget"));
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "notify.budget": false },
+  });
+  // recording off: nothing is indexed, so no spend to add up
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, recording: false },
+    })),
+  );
+  expect(
+    (screen.getByLabelText("budget.day_usd") as HTMLInputElement).disabled,
+  ).toBe(true);
+  expect(screen.getByLabelText("spend").textContent).toBe("needs Recording on");
+});

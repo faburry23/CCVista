@@ -109,6 +109,8 @@ export function applyFrame(
           [`${f.pane}:${f.req}`]: { result: f.result, error: f.error },
         },
       };
+    case "spend":
+      return { ...touched, spend: { day: f.day, week: f.week } };
     case "sessions":
       return { ...touched, sessions: f.rows, sessionsTotal: f.total ?? null };
     case "search":

@@ -4,10 +4,14 @@
 // added and removed), the per-model table, the gauge, tokens per turn as a sparkline,
 // and the newest turns' tokens. Both show their blocks by priority, as many as fit
 // (9.8c): total; context; models; tokens per turn; API and wall time; lines; turns.
+import { useEffect } from "react";
+
 import { duration, money } from "../../lib/format";
 import { Gauge, Sparkline } from "../../lib/instruments";
 import { fit, present, ShowsMore } from "../../lib/fit";
 import { useEntries, useWhole } from "../../lib/slice";
+import { useBoardApi } from "../../shell/context";
+import { useBoard } from "../../store/store";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -99,11 +103,25 @@ function Context({ c }: { c: Cost }) {
 
 function Counters() {
   const c = useCost();
+  // phase 9.10c: today's share of the daily budget, when one is set
+  const limit = useBoard((s) => Number(s.settings["budget.day_usd"] ?? 0));
+  const spent = useBoard((s) => s.spend);
+  const api = useBoardApi();
+  const usd = c?.total_usd;
+  useEffect(() => {
+    // asked again as this session's cost moves
+    if (limit > 0) api.send({ type: "spend" });
+  }, [api, limit, usd]);
   if (!c || (!c.saved && !c.context)) return null;
+  const share =
+    limit > 0 && spent
+      ? ` · ${Math.round((spent.day / limit) * 100)} % of today`
+      : "";
   return (
     <span>
       {total(c)}
       {c.context ? ` · ${Math.round(c.context_share * 100)} %` : ""}
+      {share}
     </span>
   );
 }

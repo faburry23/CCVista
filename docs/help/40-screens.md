@@ -9,7 +9,8 @@ catching up, what the window does when a new session starts or the one on the bo
 ends (switch, ask, stay: [which session](10-start.md)), which notifications you get ([notifications](50-notifications.md)), a
 webhook, launch at login (off unless you turn it on; desktop app only; it acts at once and the tray's item follows), recording (it acts at once, the tray's Recording follows, and
 `ccboard serve` starts with it), how long the archive is kept (days and MB, 0 for no
-limit), and the keys.
+limit), a daily and a weekly budget with today's and this week's spend under them
+([budget](50-notifications.md#budget)), and the keys.
 
 **Advanced: risk rules.** The switch turns every risk rule off or on. Below it, each
 built-in rule with what it catches: its level (its own by default; off, caution or danger)

@@ -184,6 +184,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
             query: None,
             day: None,
         },
+        ClientFrame::Spend,
     ]
 }
 
@@ -415,6 +416,10 @@ fn every_server_frame() -> Vec<ServerFrame> {
             file: Some("/app/diffs/s1-_p_a.py.diff".into()),
             note: String::new(),
         },
+        ServerFrame::Spend {
+            day: 4.2,
+            week: 18.9,
+        },
     ]
 }
 
@@ -478,6 +483,7 @@ fn place(frame: &ServerFrame) -> Option<usize> {
         ServerFrame::WebhookTest { .. } => 34,
         ServerFrame::Rules { .. } => 35,
         ServerFrame::FileDiff { .. } => 36,
+        ServerFrame::Spend { .. } => 37,
         ServerFrame::Unknown => return None,
     })
 }

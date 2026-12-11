@@ -130,3 +130,18 @@ test("by priority, as many blocks as fit; '…' when one is left out (9.8c)", ()
     more: true,
   });
 });
+
+test("the title row shows today's share of the daily budget, only with one set (9.10c)", async () => {
+  const { useBoard } = await import("../../store/store");
+  showPane("cost", FULL, [live]);
+  const counters = () =>
+    document.querySelector(".pane-counters")?.textContent ?? "";
+  act(() => useBoard.setState({ spend: { day: 1.5, week: 3 } }));
+  expect(counters()).not.toContain("of today");
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, "budget.day_usd": 6 },
+    })),
+  );
+  expect(counters()).toContain("25 % of today");
+});

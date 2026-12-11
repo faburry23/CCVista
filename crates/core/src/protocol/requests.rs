@@ -176,6 +176,17 @@ impl Inner {
                 }
             }
             ClientFrame::Sessions { query, day } => self.sessions_reply(query, day)?,
+            ClientFrame::Spend => {
+                // the whole local day and week, as the budget alerts add them (9.10b)
+                use crate::store::search::{local_day_start, local_week_start, spend};
+                let (at, offset) = (now_secs(), local_offset());
+                let (day, week) = (local_day_start(at, offset), local_week_start(at, offset));
+                let db = self.db.as_ref()?;
+                ServerFrame::Spend {
+                    day: spend(db, day, day + 86_400.0).logged()?,
+                    week: spend(db, week, week + 7.0 * 86_400.0).logged()?,
+                }
+            }
             ClientFrame::SessionsDelete {
                 ids,
                 notes,

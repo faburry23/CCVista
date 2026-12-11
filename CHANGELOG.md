@@ -21,6 +21,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Budget alerts: a daily and a weekly limit in US dollars, with one notification when
+  passed; today's and this week's spend in Settings, and today's share in the cost pane.
 - Sessions: keep a session (or a whole project's) from the archive's retention, delete
   sessions you no longer want (their notes too if you say so), pick several with the
   checkboxes; the archive's and the index's sizes under the table.

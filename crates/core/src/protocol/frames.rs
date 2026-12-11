@@ -424,6 +424,8 @@ pub enum ClientFrame {
         #[serde(default)]
         day: Option<String>,
     },
+    /// The local day's and week's spend (phase 9.10c); the answer is `spend`.
+    Spend,
     /// Keep a folder's archived sessions from the retention, or no longer (owner's note 16).
     SessionsKeepProject {
         /// The folder.
@@ -833,6 +835,14 @@ pub enum ServerFrame {
         /// The file's path.
         path: String,
     },
+    /// Reply to `spend`: the local day's and week's spend in US dollars, from the index
+    /// (phase 9.10c).
+    Spend {
+        /// Today's.
+        day: f64,
+        /// This week's, from Monday.
+        week: f64,
+    },
     /// Reply to `file_diff`: the `.diff` file written, or none and why.
     FileDiff {
         /// The subscription.
@@ -881,7 +891,7 @@ fn main_sub() -> String {
 }
 
 /// The `type` names of every client frame.
-pub const CLIENT_TYPES: [&str; 46] = [
+pub const CLIENT_TYPES: [&str; 47] = [
     "hello",
     "subscribe",
     "unsubscribe",
@@ -928,10 +938,11 @@ pub const CLIENT_TYPES: [&str; 46] = [
     "sessions_delete",
     "sessions_keep",
     "sessions_keep_project",
+    "spend",
 ];
 
 /// The `type` names of every server frame.
-pub const SERVER_TYPES: [&str; 37] = [
+pub const SERVER_TYPES: [&str; 38] = [
     "welcome",
     "session",
     "none",
@@ -969,4 +980,5 @@ pub const SERVER_TYPES: [&str; 37] = [
     "webhook_test",
     "rules",
     "file_diff",
+    "spend",
 ];

@@ -1354,6 +1354,17 @@ fn a_day_over_its_budget_notifies_once() {
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert!(shown[0].0.starts_with("Today ≈ $"), "{shown:?}");
     assert!(shown[0].0.ends_with("of your $0.01 limit"), "{shown:?}");
+    // the settings screen's spend (9.10c): at least one of the two turns is today's
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    hub.receive(id, r#"{"type": "spend"}"#);
+    let got = drain(&rx);
+    assert_eq!(got[0]["type"], "spend");
+    let (day, week) = (
+        got[0]["day"].as_f64().unwrap(),
+        got[0]["week"].as_f64().unwrap(),
+    );
+    assert!(day >= 1.0 && week >= day, "{got:?}");
 }
 
 #[test]

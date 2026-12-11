@@ -171,6 +171,8 @@ export interface BoardState {
   layouts: string[];
   /** The archived sessions (reply to `sessions`). */
   sessions: unknown[];
+  /** Today's and this week's spend in USD, from the index (reply to `spend`, 9.10c). */
+  spend: { day: number; week: number } | null;
   /** The archive's and the database's sizes, with the sessions (owner's note 16). */
   sessionsTotal: { archive_bytes: number; db_bytes: number } | null;
   /** The newest reply to `search` (the search screen, phase 9.3a). */
@@ -267,6 +269,7 @@ export const initialState = (): BoardState => ({
   paneReloads: {},
   sessions: [],
   sessionsTotal: null,
+  spend: null,
   searchHits: [],
   exported: null,
   layout: null,

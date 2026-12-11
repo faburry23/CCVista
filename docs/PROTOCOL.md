@@ -69,6 +69,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `layouts_list` / `layout_get` / `layout_put` / `layout_delete` | `name?`, `tree?` | `layout_put` without `tree` saves none (`null`) |
 | `settings_get` / `settings_put` | `values?` | includes changed keys; a `rules.<name>.…` key whose name is no built-in rule is refused with `error` `unknown_rule` (owner's note 7) |
 | `sessions` | `query?`, `day?` | archived sessions |
+| `spend` | | the local day's and week's (from Monday) spend in US dollars, summed from the index's turns (phase 9.10c); the answer is `spend` |
 | `sessions_delete` | `ids: string[]`, `notes: bool`, `query?`, `day?` | delete archived sessions (owner's note 16): each one's log, meta, lock, keep marker, folder, diffs and index rows, and with `notes` its notes and bookmarks; an `error` per id refused (`bad_frame` not a session id, `session_running` followed by a board, running or being recorded, `delete_failed` its index rows could not be removed), then `sessions` for `query` and `day` |
 | `sessions_keep` | `ids: string[]`, `keep: bool`, `query?`, `day?` | keep archived sessions from the retention (the `<id>.keep` marker), or no longer; the answer is `sessions` for `query` and `day` |
 | `sessions_keep_project` | `project`, `keep: bool`, `query?`, `day?` | keep a folder's archived sessions from the retention (the setting `archive.keep_projects`), or no longer; the answer is `sessions` for `query` and `day` |
@@ -118,6 +119,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `layouts` | `names: string[]` | reply to `layouts_list` |
 | `layout` | `name`, `tree` (null when none) | reply to `layout_get` and `layout_put` |
 | `settings` | `values` | reply to `settings_get` and `settings_put` |
+| `spend` | `day`, `week` | reply to `spend`: today's and this week's spend (an estimate: Claude Code's saved costs per turn) |
 | `sessions` | `rows[]`, `total` | reply to `sessions` and the three requests that change sessions: each row's `kept` (its keep marker) and `project_kept` (its folder kept); `total` is `{archive_bytes, db_bytes}` |
 | `search` | `hits[]` | reply to `search` |
 | `days` | `rows: [{day, sessions, turns, cost_usd, working_s, waiting_s, tests_passed, tests_failed}]` | reply to `days`, oldest day first; `day` is the local `YYYY-MM-DD` |

@@ -108,6 +108,7 @@ export type ServerFrame =
   | { type: "layouts"; names: string[] }
   | { type: "layout"; name: string; tree: unknown }
   | { type: "settings"; values: Record<string, unknown> }
+  | { type: "spend"; day: number; week: number }
   | {
       type: "sessions";
       rows: unknown[];

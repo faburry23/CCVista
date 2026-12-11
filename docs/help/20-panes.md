@@ -75,6 +75,8 @@ failing tests.
 
 What `/cost` shows, live: total cost, tokens per model, the context's use with a forecast,
 API and wall time, lines added and removed.
+With a daily budget set (Settings), the title row also shows today's share of it ("62 %
+of today").
 
 ## Web (`web`)
 

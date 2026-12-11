@@ -55,6 +55,9 @@ export const DEFAULTS: Record<string, unknown> = {
   "notify.secret": true,
   "notify.idle_minutes": 0,
   "notify.task": true,
+  "notify.budget": true,
+  "budget.day_usd": 0,
+  "budget.week_usd": 0,
   "notify.quiet_from": "",
   "notify.quiet_to": "",
   editor_url: "",
@@ -462,11 +465,16 @@ function NumberField({
   value,
   min,
   onSave,
+  cents = false,
+  disabled = false,
 }: {
   name: string;
   value: number;
   min: number;
   onSave(n: number): void;
+  /** Money: two decimals allowed (9.10c). */
+  cents?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <input
@@ -474,12 +482,14 @@ function NumberField({
       type="number"
       aria-label={name}
       min={min}
-      step={1}
+      step={cents ? 0.01 : 1}
+      disabled={disabled}
       defaultValue={value}
       onBlur={(e) => {
         const text = e.target.value.trim();
         const n = Number(text);
-        if (text !== "" && Number.isInteger(n) && n >= min) {
+        const whole = cents ? Number.isFinite(n) : Number.isInteger(n);
+        if (text !== "" && whole && n >= min) {
           if (n !== value) onSave(n);
         } else e.target.value = String(value);
       }}
@@ -535,6 +545,23 @@ function Settings() {
       name={key}
       value={Number(setting(values, key))}
       min={min}
+      onSave={(n) => set(key, n)}
+    />
+  );
+  // phase 9.10c: the budgets, and the spend they are checked against (from the index,
+  // so nothing while recording is off)
+  const recording = setting(values, "recording") !== false;
+  const spent = useBoard((s) => s.spend);
+  useEffect(() => {
+    api.send({ type: "spend" });
+  }, [api]);
+  const money = (key: string) => (
+    <NumberField
+      name={key}
+      value={Number(setting(values, key) ?? 0)}
+      min={0}
+      cents
+      disabled={!recording}
       onSave={(n) => set(key, n)}
     />
   );
@@ -647,6 +674,10 @@ function Settings() {
             <td>{toggle("notify.task")}</td>
           </tr>
           <tr>
+            <th>Notify: a budget passed</th>
+            <td>{toggle("notify.budget")}</td>
+          </tr>
+          <tr>
             <th>Quiet hours (local; findings still notify)</th>
             <td>
               {time("notify.quiet_from")} to {time("notify.quiet_to")}
@@ -655,6 +686,24 @@ function Settings() {
           <tr>
             <th>Remind me after Claude waited (min, 0: never)</th>
             <td>{number("notify.idle_minutes")}</td>
+          </tr>
+          <tr>
+            <th>Daily budget (USD, 0: none)</th>
+            <td>{money("budget.day_usd")}</td>
+          </tr>
+          <tr>
+            <th>Weekly budget (USD, 0: none)</th>
+            <td>{money("budget.week_usd")}</td>
+          </tr>
+          <tr>
+            <th></th>
+            <td className="dim" aria-label="spend">
+              {!recording
+                ? "needs Recording on"
+                : spent
+                  ? `today ≈ $${spent.day.toFixed(2)} · this week ≈ $${spent.week.toFixed(2)}`
+                  : "…"}
+            </td>
           </tr>
           <tr>
             <th>Open in editor ({hint("open_editor", keys)})</th>
