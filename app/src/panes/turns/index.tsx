@@ -7,6 +7,7 @@ import { Marked, useFind } from "../../lib/find";
 import { duration, parseTs } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
 import { useJump, userTop } from "../../lib/jump";
+import { costlyTitle, useCostly } from "../../lib/outliers";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
@@ -27,6 +28,7 @@ export interface Turn {
   tools: number;
   errors: number;
   running: number;
+  cost_usd?: number | null;
 }
 
 const manifest: PaneManifest = {
@@ -64,11 +66,14 @@ function Line({
   t,
   marked,
   selected,
+  costly,
   onSelect,
 }: {
   t: Turn;
   marked: boolean;
   selected: boolean;
+  /** How many times the usual turn it cost, when it is an outlier (9.12). */
+  costly?: number;
   onSelect?: () => void;
 }) {
   return (
@@ -91,12 +96,21 @@ function Line({
       <em>
         <Marked text={t.preview} />
       </em>
+      {costly != null && t.cost_usd != null ? (
+        <>
+          {" "}
+          <span className="costly status-input" title={costlyTitle(costly)}>
+            ${t.cost_usd.toFixed(2)} ⬆
+          </span>
+        </>
+      ) : null}
     </div>
   );
 }
 
 function Full(props: PaneProps) {
   const turns = useTurns();
+  const costly = useCostly();
   const marks = useSub((s) => s.marks);
   const filter = props.filter.toLowerCase();
   const shown = useMemo(
@@ -157,6 +171,7 @@ function Full(props: PaneProps) {
             t={t}
             marked={marks.includes(t.turn)}
             selected={props.selection?.turn === t.turn}
+            costly={costly.get(t.turn)}
             onSelect={() => {
               const sel = { turn: t.turn };
               mine(sel);

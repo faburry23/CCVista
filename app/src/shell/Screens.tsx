@@ -58,6 +58,7 @@ export const DEFAULTS: Record<string, unknown> = {
   "notify.budget": true,
   "notify.compaction": true,
   "notify.compaction_share": 0.85,
+  outliers: true,
   "budget.day_usd": 0,
   "budget.week_usd": 0,
   "notify.quiet_from": "",
@@ -586,6 +587,10 @@ function Settings() {
           <tr>
             <th>Density</th>
             <td>{choice("density", ["comfortable", "compact"])}</td>
+          </tr>
+          <tr>
+            <th>Mark costly turns (⬆ in turns, recap and cost)</th>
+            <td>{toggle("outliers")}</td>
           </tr>
           <tr>
             <th>Text size</th>

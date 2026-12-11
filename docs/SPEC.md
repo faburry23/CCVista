@@ -774,6 +774,7 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | `notify.task` | on | phase 9: a background task finished or failed |
 | `budget.day_usd`, `budget.week_usd` | 0, 0 (off) | phase 9.10: a limit in US dollars on the local day's and week's (from Monday) spend, summed from the index's turns; one "Budget passed" notification per limit per day or week; needs recording on |
 | `notify.budget` | on | phase 9.10: the budget notification (the webhook's event `budget`) |
+| `outliers` | on | phase 9.12: mark a turn that cost at least 3× the session's median turn and at least $0.25 (5 costed turns at least) with ⬆ in the turns, recap and cost panes |
 | `notify.compaction_share`, `notify.compaction` | 0.85, on | phase 9.11: one "Context nearly full" notification when a session's context first passes that share of the window (0: never), again only after it fell 0.1 under it (a compaction or `/clear`); the cost pane's context bar has a tick there and its forecast turns amber past it (the webhook's event `compaction`) |
 | `notify.quiet_from`, `notify.quiet_to` | empty (off) | phase 9: local `HH:MM`; notifications held between them, one summary after |
 | `editor_url` | empty (off) | phase 9: `vscode://file/{path}:{line}` and the like; only the schemes listed in step 9.4 |

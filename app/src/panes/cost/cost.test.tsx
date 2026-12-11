@@ -174,3 +174,25 @@ test("the context bar marks the warning's threshold; the forecast turns amber pa
   expect(gauge()).toBe("0.92");
   expect(forecast().className).toBe("dim");
 });
+
+test("the per-turn table marks a costly turn (9.12)", async () => {
+  const { costlyTurns } = await import("../../test/costly");
+  const perTurn = Object.fromEntries(
+    Array.from({ length: 6 }, (_, i) => [
+      String(11 + i),
+      { input: 1, output: 100, cache_read: 0, cache_create: 10, calls: 1 },
+    ]),
+  );
+  const withTurns = structuredClone(live) as typeof live & {
+    delta: { value: { per_turn: unknown } };
+  };
+  withTurns.delta.value.per_turn = perTurn;
+  showPane("cost", FULL, [withTurns, ...costlyTurns]);
+  const row = (n: number) =>
+    Array.from(document.querySelectorAll(".cost-turns tbody tr")).find((r) =>
+      r.querySelector("td")?.textContent?.startsWith(String(n)),
+    )!;
+  expect(row(16).className).toBe("costly");
+  expect(row(16).querySelector("td")?.textContent).toBe("16 ⬆");
+  expect(row(15).className).toBe("");
+});

@@ -21,6 +21,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Costly turns: a turn that cost far more than the session's usual one is marked ⬆ in the
+  turns, recap and cost panes (Settings → Mark costly turns).
 - A "Context nearly full" notification when a session's context passes 85 % of the window,
   once until it falls back; the cost pane's context bar marks the point.
 - Budget alerts: a daily and a weekly limit in US dollars, with one notification when

@@ -10,6 +10,7 @@ import { duration, money } from "../../lib/format";
 import { Gauge, Sparkline } from "../../lib/instruments";
 import { fit, present, ShowsMore } from "../../lib/fit";
 import { useEntries, useWhole } from "../../lib/slice";
+import { useCostly } from "../../lib/outliers";
 import { useBoardApi } from "../../shell/context";
 import { useBoard } from "../../store/store";
 import { definePane } from "../definePane";
@@ -177,6 +178,7 @@ function Tile(props: PaneProps) {
 function Full(props: PaneProps) {
   const c = useCost();
   const turns = useEntries<{ turn: number; preview: string }>("turns");
+  const costly = useCostly();
   if (!c || (!c.saved && !c.context))
     return (
       <div className="dim">
@@ -309,8 +311,11 @@ function Full(props: PaneProps) {
           </thead>
           <tbody>
             {recent.map(([t, u]) => (
-              <tr key={t}>
-                <td>{t}</td>
+              <tr key={t} className={costly.has(Number(t)) ? "costly" : ""}>
+                <td>
+                  {t}
+                  {costly.has(Number(t)) ? " ⬆" : ""}
+                </td>
                 <td>{u.calls}</td>
                 <td>{tokens(u.output)}</td>
                 <td>{tokens(u.cache_create + u.input)}</td>

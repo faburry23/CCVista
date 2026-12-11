@@ -64,3 +64,21 @@ test("the counter counts the marks: the preview, not the whole prompt (PAN-6)", 
   expect(c.box).toBe("1 match");
   expect(c.box).toBe(c.marks);
 });
+
+test("a costly turn ends with its cost and ⬆; none with the setting off (9.12)", async () => {
+  const { costlyTurns } = await import("../../test/costly");
+  showPane("turns", FULL, costlyTurns);
+  const mark = (n: number) =>
+    document.querySelector(`.turn-line[data-turn="${n}"] .costly`);
+  expect(mark(16)?.textContent).toBe("$1.84 ⬆");
+  expect(mark(16)?.getAttribute("title")).toBe(
+    "about 9× this session's usual turn",
+  );
+  expect(mark(15)).toBeNull();
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, outliers: false },
+    })),
+  );
+  expect(mark(16)).toBeNull();
+});

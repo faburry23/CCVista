@@ -34,6 +34,8 @@ the layout, and its title says "side by side".
 
 One line per turn: the prompt, the time, how many commands and files. Bookmarked turns
 have a star. A click selects the turn everywhere.
+A turn that cost far more than the session's usual one (3× its median turn and at least
+$0.25) is marked ⬆ with its cost; Settings → Mark costly turns turns the mark off.
 
 ## To-dos (`todos`)
 
@@ -43,6 +45,8 @@ Claude's to-do list as it keeps it. {key:toggle_done} shows finished items,
 ## Recap (`recap`)
 
 One card per turn: time, commands, files changed, tests, cost and anything flagged.
+A turn that cost far more than the session's usual one (3× its median turn and at least
+$0.25) is marked ⬆ with its cost; Settings → Mark costly turns turns the mark off.
 
 ## Errors (`errors`)
 
@@ -76,7 +80,8 @@ failing tests.
 What `/cost` shows, live: total cost, tokens per model, the context's use with a forecast,
 API and wall time, lines added and removed.
 With a daily budget set (Settings), the title row also shows today's share of it ("62 %
-of today"). The context bar has two ticks: where ccboard warns you (85 %) and where Claude
+of today"). A costly turn's row in the turns table is marked ⬆. The context bar has two
+ticks: where ccboard warns you (85 %) and where Claude
 Code compacts (92 %); past the first, the "≈ N turns to auto-compact" line turns amber.
 
 ## Web (`web`)

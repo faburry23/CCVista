@@ -72,3 +72,20 @@ test("the counter counts the marks: the preview and the files listed (PAN-6)", (
   expect(c.box).toBe("5 matches");
   expect(c.box).toBe(c.marks);
 });
+
+test("a costly turn's cost bit is amber with ⬆; none with the setting off (9.12)", async () => {
+  const { costlyTurns } = await import("../../test/costly");
+  showPane("recap", FULL, costlyTurns);
+  const card = (n: number) =>
+    Array.from(document.querySelectorAll(".recap-card")).find((c) =>
+      c.textContent?.includes(`turn ${n}`),
+    )!;
+  expect(card(16).querySelector(".costly")?.textContent).toContain("≈$1.84 ⬆");
+  expect(card(15).querySelector(".costly")).toBeNull();
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, outliers: false },
+    })),
+  );
+  expect(card(16).querySelector(".costly")).toBeNull();
+});
