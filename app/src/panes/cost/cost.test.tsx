@@ -145,3 +145,32 @@ test("the title row shows today's share of the daily budget, only with one set (
   );
   expect(counters()).toContain("25 % of today");
 });
+
+test("the context bar marks the warning's threshold; the forecast turns amber past it (9.11)", async () => {
+  const { useBoard } = await import("../../store/store");
+  showPane("cost", FULL, [live]);
+  const gauge = () =>
+    document.querySelector(".context-now .gauge")!.getAttribute("data-marks");
+  const forecast = () =>
+    Array.from(document.querySelectorAll(".context-now div")).find((d) =>
+      d.textContent?.includes("to auto-compact"),
+    )!;
+  // the default threshold, 85 %; the context is at 62 %
+  expect(gauge()).toBe("0.85 0.92");
+  expect(forecast().className).toBe("dim");
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, "notify.compaction_share": 0.6 },
+    })),
+  );
+  expect(gauge()).toBe("0.6 0.92");
+  expect(forecast().className).toBe("status-input");
+  // 0: no warning, no tick
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, "notify.compaction_share": 0 },
+    })),
+  );
+  expect(gauge()).toBe("0.92");
+  expect(forecast().className).toBe("dim");
+});

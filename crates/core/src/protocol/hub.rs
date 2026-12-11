@@ -602,6 +602,20 @@ impl Hub {
     }
 }
 
+/// The context warning's threshold (`notify.compaction_share`, phase 9.11): a share of the
+/// window, 0.85 when unset, 0 for off.
+fn compaction_share(db: Option<&rusqlite::Connection>) -> f64 {
+    db.and_then(|c| crate::store::settings::get_all(c).ok())
+        .and_then(|s| s.get(COMPACTION_SHARE).and_then(Value::as_f64))
+        .unwrap_or(COMPACTION_DEFAULT)
+        .max(0.0)
+}
+
+/// The setting of the context warning's threshold.
+pub const COMPACTION_SHARE: &str = "notify.compaction_share";
+/// Its default.
+pub const COMPACTION_DEFAULT: f64 = 0.85;
+
 /// An archived log's turns, from its meta.json next to it (owner's note 15).
 fn archived_turns(log: &Path) -> Option<u32> {
     let meta = log.with_extension("meta.json");
@@ -1659,8 +1673,29 @@ impl Inner {
         }
         // one entry per session counts approvals and notifies (review PRO-10)
         let approved = Self::approved(entry, &batch.events).filter(|_| first);
-        let notices = notifier(&mut self.notifiers, entry, first)
+        let cost = batch
+            .deltas
+            .iter()
+            .any(|d| d.slice == "cost")
+            .then_some(entry.follower.as_ref())
+            .flatten()
+            .map(|f| {
+                let c = &f.state().cost;
+                (
+                    c.context_share,
+                    c.turns_to_compact,
+                    f.adapter().meta().turns,
+                )
+            });
+        let mut notices = notifier(&mut self.notifiers, entry, first)
             .map_or_else(Vec::new, |n| n.events(&batch.events));
+        // the context warning when the cost slice moved (phase 9.11)
+        if let Some((share, left, turn)) = cost
+            && let Some(n) = notifier(&mut self.notifiers, entry, first)
+        {
+            let threshold = compaction_share(self.db.as_ref());
+            notices.extend(n.context(share, left, threshold, turn));
+        }
         self.send_batch(key, batch.events, batch.replay, batch.deltas);
         self.notify(key, notices);
         if let (Some((project, command)), true, Some(db)) =
@@ -2103,6 +2138,7 @@ impl Inner {
                         // no session's: the day's or the week's spend
                         super::notify::Kind::Budget => "budget".into(),
                         super::notify::Kind::Finding
+                        | super::notify::Kind::Compaction
                         | super::notify::Kind::Idle
                         | super::notify::Kind::Task
                         | super::notify::Kind::Away => {

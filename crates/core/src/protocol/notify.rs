@@ -28,6 +28,8 @@ pub enum Kind {
     Away,
     /// A day's or a week's spend passed its limit (phase 9.10b).
     Budget,
+    /// The context passed a share of the window (phase 9.11).
+    Compaction,
 }
 
 impl Kind {
@@ -42,6 +44,7 @@ impl Kind {
             Kind::Task => "task",
             Kind::Away => "away",
             Kind::Budget => "budget",
+            Kind::Compaction => "compaction",
         }
     }
 
@@ -59,6 +62,7 @@ impl Kind {
             // never a bool: the summary goes whenever something was held
             Kind::Away => QUIET_FROM,
             Kind::Budget => "notify.budget",
+            Kind::Compaction => "notify.compaction",
         }
     }
 }
@@ -147,6 +151,7 @@ fn away(held: &[Notice]) -> Notice {
         (Kind::Task, "background task", "background tasks"),
         (Kind::Idle, "reminder", "reminders"),
         (Kind::Budget, "budget alert", "budget alerts"),
+        (Kind::Compaction, "context warning", "context warnings"),
     ]
     .into_iter()
     .filter_map(|(k, one, many)| match count(k) {
@@ -181,6 +186,8 @@ pub struct Notifier {
     held: Vec<(String, u32)>,
     /// Notices held during quiet hours (phase 9.2d).
     away: Vec<Notice>,
+    /// The context warning was given and the share has not fallen back since (9.11).
+    context_warned: bool,
     /// The newest calls that have their result, at most [`FINISHED_MAX`].
     finished: VecDeque<String>,
 }
@@ -278,6 +285,35 @@ impl Notifier {
     /// Whether notices are held for after quiet hours.
     pub fn holding(&self) -> bool {
         !self.away.is_empty()
+    }
+
+    /// The context warning (phase 9.11): once when the share first passes `threshold`,
+    /// then not again until it falls under `threshold - 0.1` (a compaction or `/clear`),
+    /// so a share that hovers at the threshold never repeats. Numbers only; never with a
+    /// threshold of 0.
+    pub fn context(
+        &mut self,
+        share: f64,
+        turns_left: Option<u64>,
+        threshold: f64,
+        turn: u32,
+    ) -> Option<Notice> {
+        if threshold <= 0.0 {
+            return None;
+        }
+        if share < threshold - 0.1 {
+            self.context_warned = false;
+        }
+        if share < threshold || self.context_warned {
+            return None;
+        }
+        self.context_warned = true;
+        let mut body = format!("{} % of the context", (share * 100.0).round());
+        if let Some(n) = turns_left {
+            let s = if n == 1 { "" } else { "s" };
+            body.push_str(&format!(" · ≈ {n} turn{s} to auto-compact"));
+        }
+        Some(notice(Kind::Compaction, "Context nearly full", &body, turn))
     }
 
     /// Budget alerts (phase 9.10b): the day's and the week's spend against their limits
@@ -853,5 +889,42 @@ mod tests {
         assert!(quiet.quiet(held, hours, 23 * 60).is_empty());
         let after = quiet.quiet(Vec::new(), hours, 8 * 60);
         assert_eq!(after[0].body, "1 budget alert");
+    }
+
+    #[test]
+    fn a_context_nearly_full_notifies_once_per_crossing() {
+        // phase 9.11: numbers only; armed again only below the threshold minus 0.1
+        let mut n = Notifier::default();
+        assert!(n.context(0.80, Some(9), 0.85, 4).is_none());
+        let full = n.context(0.86, Some(3), 0.85, 5).unwrap();
+        assert_eq!(
+            (full.kind, full.title.as_str(), full.body.as_str()),
+            (
+                Kind::Compaction,
+                "Context nearly full",
+                "86 % of the context · ≈ 3 turns to auto-compact"
+            )
+        );
+        assert!(n.context(0.88, Some(2), 0.85, 6).is_none(), "once");
+        assert!(
+            n.context(0.80, Some(4), 0.85, 7).is_none(),
+            "not under 0.75 yet"
+        );
+        assert!(
+            n.context(0.86, Some(3), 0.85, 8).is_none(),
+            "still not armed"
+        );
+        assert!(
+            n.context(0.70, None, 0.85, 9).is_none(),
+            "a compaction: armed"
+        );
+        let again = n.context(0.86, None, 0.85, 10).unwrap();
+        assert_eq!(again.body, "86 % of the context");
+        // a threshold of 0 is off
+        let mut off = Notifier::default();
+        assert!(off.context(0.99, Some(1), 0.0, 1).is_none());
+        // another session's notifier is its own
+        let mut other = Notifier::default();
+        assert!(other.context(0.90, Some(2), 0.85, 1).is_some());
     }
 }

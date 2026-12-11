@@ -1368,6 +1368,74 @@ fn a_day_over_its_budget_notifies_once() {
 }
 
 #[test]
+fn a_context_nearly_full_notifies_once() {
+    // phase 9.11: the cost slice's context share past notify.compaction_share (0.85 by
+    // default), once; never for what the first read of the log found
+    let s = setup();
+    let usage = |id: &str, cache: u64| {
+        json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z",
+               "message": {"id": id, "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                           "usage": {"input_tokens": 10, "output_tokens": 20,
+                                     "cache_read_input_tokens": cache, "cache_creation_input_tokens": 0},
+                           "content": [{"type": "text", "text": "ok"}]}})
+        .to_string()
+            + "\n"
+    };
+    let prompt = json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z",
+                        "message": {"content": "go"}})
+    .to_string()
+        + "\n";
+    let log = s.logs().join("s1.jsonl");
+    std::fs::write(&log, format!("{prompt}{}", usage("m1", 50_000))).unwrap();
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    drain(&rx);
+    let full = || {
+        notes
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(title, ..)| title == "Context nearly full")
+            .map(|(_, body, _)| body.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(full().is_empty(), "25 %");
+    append(&log, usage("m2", 180_000).as_bytes());
+    wait_until(
+        || {
+            hub.tick();
+            !full().is_empty()
+        },
+        Duration::from_secs(10),
+        "the notice",
+    );
+    assert!(full()[0].starts_with("90 % of the context"), "{:?}", full());
+    drain(&rx);
+    append(&log, usage("m3", 185_000).as_bytes());
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "state" && f["slice"] == "cost")
+        },
+        Duration::from_secs(10),
+        "the next usage read",
+    );
+    assert_eq!(full().len(), 1, "once");
+}
+
+#[test]
 fn open_path_opens_only_a_file_in_the_app_folder() {
     // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder
     let s = setup();

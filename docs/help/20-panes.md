@@ -76,7 +76,8 @@ failing tests.
 What `/cost` shows, live: total cost, tokens per model, the context's use with a forecast,
 API and wall time, lines added and removed.
 With a daily budget set (Settings), the title row also shows today's share of it ("62 %
-of today").
+of today"). The context bar has two ticks: where ccboard warns you (85 %) and where Claude
+Code compacts (92 %); past the first, the "≈ N turns to auto-compact" line turns amber.
 
 ## Web (`web`)
 

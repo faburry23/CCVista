@@ -21,6 +21,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- A "Context nearly full" notification when a session's context passes 85 % of the window,
+  once until it falls back; the cost pane's context bar marks the point.
 - Budget alerts: a daily and a weekly limit in US dollars, with one notification when
   passed; today's and this week's spend in Settings, and today's share in the cost pane.
 - Sessions: keep a session (or a whole project's) from the archive's retention, delete

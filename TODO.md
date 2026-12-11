@@ -111,8 +111,8 @@ everything after is built once, on the versions that ship; one commit each).
   Built 2026-12-11 (5.4a to 5.4d); left: the owner's check (phase-5-features.md, end of
   5.4).
 - [ ] **9.10 Budget alerts**, **9.11 Compaction warning**, **9.12 Turn-cost outliers**
-  (9.10 built 2026-12-11; left: 9.11, 9.12 and the owner's checks)
-  (steps.md; one each).
+  (steps.md; one each). 9.10 and 9.11 built 2026-12-11; left: 9.12 and the owner's
+  checks.
 - [ ] **The Web page pane back on** (`PAGE_PANE`, 4.3 and B.15a–c in steps.md): find why
   YouTube no longer plays embedded (an embed address opens as its watch page); then the
   owner's checks of 4.3 and B.15 come back under "Owner checks".

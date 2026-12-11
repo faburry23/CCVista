@@ -71,19 +71,33 @@ function total(c: Cost): string {
     : money(c.total_usd);
 }
 
+/** The context warning's threshold (`notify.compaction_share`, phase 9.11); 0 is off. */
+function useWarnAt(): number {
+  return useBoard((s) =>
+    Number(s.settings["notify.compaction_share"] ?? COMPACTION_SHARE),
+  );
+}
+
+/** The context warning's default threshold (crates/core hub.rs COMPACTION_DEFAULT). */
+export const COMPACTION_SHARE = 0.85;
+
 function Forecast({ c }: { c: Cost }) {
+  const warnAt = useWarnAt();
   if (c.turns_to_compact == null) return null;
   if (c.turns_to_compact === 0)
     return <div className="status-input">compaction is close</div>;
   const n = c.turns_to_compact;
+  // amber once the context is past the warning's threshold
+  const past = warnAt > 0 && c.context_share >= warnAt;
   return (
-    <div className="dim">
+    <div className={past ? "status-input" : "dim"}>
       ≈ {n} turn{n === 1 ? "" : "s"} to auto-compact at this rate
     </div>
   );
 }
 
 function Context({ c }: { c: Cost }) {
+  const warnAt = useWarnAt();
   if (!c.context) return null;
   return (
     <div className="context-now">
@@ -95,7 +109,10 @@ function Context({ c }: { c: Cost }) {
           {c.window > 200_000 ? " · assuming a 1M window" : ""}
         </span>
       </div>
-      <Gauge share={c.context_share} mark={AUTOCOMPACT_SHARE} />
+      <Gauge
+        share={c.context_share}
+        marks={warnAt > 0 ? [warnAt, AUTOCOMPACT_SHARE] : [AUTOCOMPACT_SHARE]}
+      />
       <Forecast c={c} />
     </div>
   );

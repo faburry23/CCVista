@@ -10,6 +10,9 @@ The desktop app tells you, with a system notification, when:
   background ended; the tasks pane has it;
 - **Claude is waiting for you**, once, when it has been your turn (or waiting for an
   approval or an answer) for longer than you chose (off by default);
+- **Context nearly full**, once, when a session's context passes 85 % of the window
+  ("85 % of the context · ≈ 3 turns to auto-compact"), before Claude Code compacts it on
+  its own at about 92 %; again only after the context fell back (a compaction or `/clear`);
 - **Budget passed**, once a day or a week, when today's or this week's spend passes the
   limit you set ([budget](#budget)).
 
@@ -20,7 +23,9 @@ forward.
 ## Turn them on or off
 
 Settings ({key:settings}) → Notify: needs approval, a question, finished, a dangerous
-command, a secret in the log, a background task ended, a budget passed. All on by default. "Remind me after Claude waited" sets the minutes for the reminder; 0 (the
+command, a secret in the log, a background task ended, a budget passed, context nearly
+full. The context warning's share is the setting `notify.compaction_share` (0.85; 0 for
+never), in the settings file ([as a file](40-screens.md#settings-and-layouts-as-a-file)). All on by default. "Remind me after Claude waited" sets the minutes for the reminder; 0 (the
 default) means never. macOS asks once whether ccboard may notify.
 
 ## Budget

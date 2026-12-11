@@ -56,6 +56,8 @@ export const DEFAULTS: Record<string, unknown> = {
   "notify.idle_minutes": 0,
   "notify.task": true,
   "notify.budget": true,
+  "notify.compaction": true,
+  "notify.compaction_share": 0.85,
   "budget.day_usd": 0,
   "budget.week_usd": 0,
   "notify.quiet_from": "",
@@ -676,6 +678,10 @@ function Settings() {
           <tr>
             <th>Notify: a budget passed</th>
             <td>{toggle("notify.budget")}</td>
+          </tr>
+          <tr>
+            <th>Notify: context nearly full</th>
+            <td>{toggle("notify.compaction")}</td>
           </tr>
           <tr>
             <th>Quiet hours (local; findings still notify)</th>
