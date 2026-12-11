@@ -1332,3 +1332,53 @@ fn an_atomic_write_never_follows_a_link_put_at_its_temp_name() {
             .is_symlink()
     );
 }
+
+#[test]
+fn the_spend_of_a_local_day_and_week() {
+    // phase 9.10a: turns' costs summed by their start, at the day view's offset
+    use ccboard_core::store::search::{local_day_start, local_week_start, spend};
+    let s = store();
+    let secs = |ts: &str| parse_ms(ts).unwrap() as f64 / 1000.0;
+    // at +02:00: Sunday 23:30, Monday 00:10, Tuesday 12:00 (twice: one without a cost)
+    for (session, turn, started, cost) in [
+        ("sun", 1, "2026-12-06T21:30:00.000Z", Some(1.0)),
+        ("mon", 1, "2026-12-06T22:10:00Z", Some(2.0)),
+        ("tue", 1, "2026-12-08T10:00:00.000Z", Some(4.0)),
+        ("tue", 2, "2026-12-08T10:30:00.000Z", None),
+    ] {
+        s.conn
+            .execute(
+                "INSERT INTO turns(session_id, turn, started, cost) VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![session, turn, started, cost],
+            )
+            .unwrap();
+    }
+    let plus2 = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+    let now = secs("2026-12-08T11:00:00Z"); // Tuesday 13:00 local
+    let today = local_day_start(now, plus2);
+    let week = local_week_start(now, plus2);
+    assert_eq!(today, secs("2026-12-07T22:00:00Z"), "Tuesday 00:00 local");
+    assert_eq!(week, secs("2026-12-06T22:00:00Z"), "Monday 00:00 local");
+    assert_eq!(spend(&s.conn, week, today).unwrap(), 2.0, "Monday only");
+    assert_eq!(
+        spend(&s.conn, today, now).unwrap(),
+        4.0,
+        "a turn with no cost adds 0"
+    );
+    assert_eq!(spend(&s.conn, week, now).unwrap(), 6.0, "the week's two");
+    // at -05:00 the week starts on Monday too, from any day of it
+    let minus5 = chrono::FixedOffset::west_opt(5 * 3600).unwrap();
+    let monday = secs("2026-12-07T05:00:00Z");
+    for now in [
+        "2026-12-07T05:30:00Z", // Monday 00:30
+        "2026-12-08T18:00:00Z", // Tuesday 13:00
+        "2026-12-14T04:00:00Z", // Sunday 23:00
+    ] {
+        assert_eq!(local_week_start(secs(now), minus5), monday, "{now}");
+    }
+    assert_eq!(
+        local_week_start(secs("2026-12-14T05:00:00Z"), minus5),
+        secs("2026-12-14T05:00:00Z"),
+        "the next Monday"
+    );
+}
