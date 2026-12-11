@@ -23,6 +23,7 @@ import { inApp } from "../transport/live";
 import { useBoardApi } from "./context";
 import { Help } from "./Help";
 import { EDITORS } from "../lib/editor";
+import { ChoiceMenu } from "../lib/OpenMenu";
 import { Search } from "./Search";
 import {
   FOLLOW_CHOICES,
@@ -930,7 +931,13 @@ export interface SessionRow {
   turns: number;
   cost: number | null;
   size: number;
+  /** Kept from the retention, the session or its folder (owner's note 16). */
+  kept?: boolean;
+  project_kept?: boolean;
 }
+
+/** The error codes a `sessions_delete` answers for a session it refused. */
+const DELETE_ERRORS = ["session_running", "bad_frame", "delete_failed"];
 
 export const SPEEDS = [1, 2, 10, 60, 0];
 
@@ -961,9 +968,10 @@ function Sessions() {
     follow(id, api.send, "sessions");
     useUi.setState({ screen: null });
   };
-  const button = (label: string, act: () => void) => (
+  const button = (label: string, act: () => void, name?: string) => (
     <button
       type="button"
+      aria-label={name}
       onClick={(e) => {
         e.stopPropagation(); // the row's own click would act too
         act();
@@ -972,6 +980,112 @@ function Sessions() {
       {label}
     </button>
   );
+  // owner's note 16: rows picked (Shift+click a range), a row's menu, and Delete… asked
+  // in place; the answers keep the table's filter
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [lastPick, setLastPick] = useState<string | null>(null);
+  const [menuOn, setMenuOn] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string[] | null>(null);
+  const [withNotes, setWithNotes] = useState(false);
+  const total = useBoard((s) => s.sessionsTotal);
+  const filter = () => ({ query: query || null, ...(day ? { day } : {}) });
+  const pick = (id: string, range: boolean) => {
+    const next = new Set(picked);
+    const on = !picked.has(id);
+    const ids = rows.map((r) => r.id);
+    const from = lastPick != null && range ? ids.indexOf(lastPick) : -1;
+    const span =
+      from < 0
+        ? [id]
+        : ids.slice(
+            Math.min(from, ids.indexOf(id)),
+            Math.max(from, ids.indexOf(id)) + 1,
+          );
+    for (const s of span) {
+      if (on) next.add(s);
+      else next.delete(s);
+    }
+    setPicked(next);
+    setLastPick(id);
+  };
+  // the rows a menu acts on: every picked one when the row is picked, else the row
+  const targets = (r: SessionRow) =>
+    picked.has(r.id) ? rows.filter((x) => picked.has(x.id)) : [r];
+  const errors = useBoard((s) => s.errors);
+  const newestBefore = useRef<(typeof errors)[number] | null>(null);
+  const [askedDelete, setAskedDelete] = useState(false);
+  useEffect(() => {
+    // errors come with no request id: only a delete's own codes, after the ask, count
+    if (!askedDelete) return;
+    const refused = errors
+      .slice(errors.indexOf(newestBefore.current!) + 1)
+      .filter((e) => DELETE_ERRORS.includes(e.code));
+    if (refused.length) {
+      setAskedDelete(false);
+      notify(`not deleted: ${refused.map((e) => e.message).join("; ")}`);
+    }
+  }, [askedDelete, errors]);
+  const remove = () => {
+    if (!deleting) return;
+    newestBefore.current = errors[errors.length - 1] ?? null;
+    setAskedDelete(true);
+    api.send({
+      type: "sessions_delete",
+      ids: deleting,
+      notes: withNotes,
+      ...filter(),
+    });
+    setDeleting(null);
+    setPicked(new Set());
+  };
+  const menuFor = (r: SessionRow) => {
+    const on = targets(r);
+    const ids = on.map((x) => x.id);
+    const n = on.length > 1 ? ` ${on.length} sessions` : "";
+    const allKept = on.every((x) => x.kept);
+    const choices = [
+      {
+        label: `${allKept ? "Unkeep" : "Keep"}${n}`,
+        run: () =>
+          api.send({
+            type: "sessions_keep",
+            ids,
+            keep: !allKept,
+            ...filter(),
+          }),
+      },
+      ...(r.project
+        ? [
+            {
+              label: r.project_kept
+                ? "Stop keeping this project's sessions"
+                : "Keep this project's sessions",
+              run: () =>
+                api.send({
+                  type: "sessions_keep_project",
+                  project: r.project,
+                  keep: !r.project_kept,
+                  ...filter(),
+                }),
+            },
+          ]
+        : []),
+      {
+        label: `Delete${n}…`,
+        run: () => {
+          setWithNotes(false);
+          setDeleting(ids);
+        },
+      },
+    ];
+    return (
+      <ChoiceMenu
+        label="session menu"
+        choices={choices}
+        onClose={() => setMenuOn(null)}
+      />
+    );
+  };
   return (
     <div className="screen-body sessions">
       <div className="sessions-bar">
@@ -996,9 +1110,30 @@ function Sessions() {
         </select>
       </div>
       {days ? <DayView rows={days} picked={day} onPick={setDay} /> : null}
+      {deleting ? (
+        <div
+          className="sessions-confirm"
+          role="alertdialog"
+          aria-label="delete sessions"
+        >
+          Delete {deleting.length} session{deleting.length === 1 ? "" : "s"} ·{" "}
+          <label>
+            <input
+              type="checkbox"
+              aria-label="their notes and bookmarks too"
+              checked={withNotes}
+              onChange={(e) => setWithNotes(e.target.checked)}
+            />{" "}
+            their notes and bookmarks too
+          </label>{" "}
+          · <button onClick={remove}>Delete</button>{" "}
+          <button onClick={() => setDeleting(null)}>Cancel</button>
+        </div>
+      ) : null}
       <table className="sessions-table">
         <thead>
           <tr>
+            <th></th>
             <th>date</th>
             <th>project</th>
             <th>title</th>
@@ -1015,16 +1150,47 @@ function Sessions() {
               data-session={r.id}
               className={runs(r.id) ? "running" : undefined}
               onClick={() => (runs(r.id) ? followRow(r.id) : open(r))}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenuOn(r.id);
+              }}
             >
-              <td>{r.started ? localTime(parseTs(r.started) ?? 0) : ""}</td>
+              <td onClick={(e) => e.stopPropagation()}>
+                <input
+                  type="checkbox"
+                  aria-label={`pick ${r.id}`}
+                  checked={picked.has(r.id)}
+                  onChange={(e) =>
+                    pick(r.id, (e.nativeEvent as MouseEvent).shiftKey)
+                  }
+                />
+              </td>
+              <td className="sessions-date">
+                {r.started ? localTime(parseTs(r.started) ?? 0) : ""}
+              </td>
               <td>{(r.project ?? "").split("/").filter(Boolean).pop()}</td>
-              <td>{r.title ?? ""}</td>
+              <td>
+                {r.kept || r.project_kept ? (
+                  <span
+                    title={
+                      r.kept
+                        ? "kept: retention skips it"
+                        : "its project is kept: retention skips it"
+                    }
+                  >
+                    🔒{" "}
+                  </span>
+                ) : null}
+                {r.title ?? ""}
+              </td>
               <td>{r.turns}</td>
               <td>{money(r.cost)}</td>
               <td>{size(r.size)}</td>
               <td className="sessions-actions">
                 {runs(r.id) ? button("Follow", () => followRow(r.id)) : null}
                 {button("Replay", () => open(r))}
+                {button("⋯", () => setMenuOn(r.id), "more")}
+                {menuOn === r.id ? menuFor(r) : null}
               </td>
             </tr>
           ))}
@@ -1032,6 +1198,12 @@ function Sessions() {
       </table>
       {rows.length === 0 ? (
         <div className="dim">No archived sessions match.</div>
+      ) : null}
+      {total ? (
+        <div className="dim sessions-total" aria-label="sizes">
+          archive {size(total.archive_bytes) || "0B"} · index{" "}
+          {size(total.db_bytes) || "0B"}
+        </div>
       ) : null}
     </div>
   );

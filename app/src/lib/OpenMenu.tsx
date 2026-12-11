@@ -1,7 +1,13 @@
-// Ctrl+O's choice in diffs and files (owner's note 11): open the file, or a diff of it
-// written by the server to a `.diff` file the editor opens. A small menu in the entry:
-// the digits or Enter pick, the arrows move, Escape closes.
-import { useCallback, useEffect, useRef, useState } from "react";
+// Small menus of choices in the thing they are about: Ctrl+O's in diffs and files (owner's
+// note 11: open the file, or a diff of it written by the server to a `.diff` file the
+// editor opens) and a sessions row's (note 16).
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { openInEditor } from "./editor";
 import { hint } from "./keys";
@@ -19,19 +25,23 @@ export interface Choice {
 /** The error codes a `file_diff` may be answered with. */
 const DIFF_ERRORS = ["no_such_file", "bad_frame", "no_session"];
 
-/** The menu, in the entry it is about. With no editor set it says so and offers nothing. */
-export function OpenMenu({
+/** A small menu of numbered choices, in the thing it is about: the digits or Enter pick,
+ * the arrows move, Escape or leaving it closes; it takes its keys before the board does.
+ * With a `note`, it says that instead and offers nothing. */
+export function ChoiceMenu({
+  label,
   choices,
+  note,
   onClose,
 }: {
+  label: string;
   choices: Choice[];
+  note?: ReactNode;
   onClose(): void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
-  const editor = useBoard((s) => String(s.settings.editor_url ?? "").trim());
-  const keys = useUi((s) => s.keys);
-  const shown = editor ? choices : [];
+  const shown = note ? [] : choices;
   useEffect(() => box.current?.focus(), []);
   const pick = (i: number) => {
     const c = shown[i];
@@ -44,7 +54,7 @@ export function OpenMenu({
       ref={box}
       className="open-menu"
       role="menu"
-      aria-label="open in editor"
+      aria-label={label}
       tabIndex={-1}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null))
@@ -66,7 +76,9 @@ export function OpenMenu({
         e.stopPropagation();
       }}
     >
-      {editor ? (
+      {note ? (
+        <div className="dim">{note} · esc closes</div>
+      ) : (
         <ul className="menu-items">
           {shown.map((c, i) => (
             <li
@@ -82,13 +94,33 @@ export function OpenMenu({
             </li>
           ))}
         </ul>
-      ) : (
-        <div className="dim">
-          no editor set: Settings ({hint("settings", keys)}) → Open in editor ·
-          esc closes
-        </div>
       )}
     </div>
+  );
+}
+
+/** Ctrl+O's menu, in the entry it is about. With no editor set it says so and offers
+ * nothing. */
+export function OpenMenu({
+  choices,
+  onClose,
+}: {
+  choices: Choice[];
+  onClose(): void;
+}) {
+  const editor = useBoard((s) => String(s.settings.editor_url ?? "").trim());
+  const keys = useUi((s) => s.keys);
+  return (
+    <ChoiceMenu
+      label="open in editor"
+      choices={choices}
+      note={
+        editor
+          ? undefined
+          : `no editor set: Settings (${hint("settings", keys)}) → Open in editor`
+      }
+      onClose={onClose}
+    />
   );
 }
 

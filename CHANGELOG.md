@@ -21,6 +21,9 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Sessions: keep a session (or a whole project's) from the archive's retention, delete
+  sessions you no longer want (their notes too if you say so), pick several with the
+  checkboxes; the archive's and the index's sizes under the table.
 - Replay controls: start again, pause, the next turn (`.`), the end (`>`), the speed while
   it plays, and "turn N of M" with a field to go to a later turn.
 - Ctrl+O on a change in the diffs pane offers three things: the file at the changed line,

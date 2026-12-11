@@ -274,6 +274,11 @@ fixes the review of 2026-11-26 asked for):
   (`>`) to the end, a speed menu changes the speed from where it is, and "turn N of M"
   with a field goes to a later turn (a replay only goes forward; M from the archive's
   meta.json, left out when unknown). A paused replay stays paused after a jump.
+  Keep and delete (owner's note 16): a row's menu (right-click or ⋯) keeps the session
+  from the retention (`<id>.keep`), keeps its folder's sessions (`archive.keep_projects`),
+  or deletes it after asking (its notes and bookmarks only when ticked); a checkbox column
+  picks rows (Shift+click a range) for the menu to act on all; never a session running,
+  followed or recorded; under the table the archive's and the index's sizes.
 - **Export** (`e`): format (Markdown, HTML, JSON, review), redact secrets (on), full
   outputs (off). Saves through the system dialog. In a browser tab it downloads. Phase 9:
   "only turn N" when a turn is selected.

@@ -543,9 +543,13 @@ Settled by the advisor (DECISIONS lines in 5.4d):
 - **Docs:** help 40-screens, SPEC 3.6, CHANGELOG, DECISIONS, TODO.
 - **Commit:** `Notes: 16d the sessions table: keep, delete, the sizes`.
 
-- **Ask the owner** at the end of 5.4: keep a session, set the retention to 0 days, run
-  `ccboard clean --archive-days 0` (or wait for the sweep) and see it stay; delete one from
-  the table and see the sizes drop; the running session's row refuses delete.
+- **Ask the owner** at the end of 5.4 (never `ccboard clean --archive-days 0` without
+  `--dry-run`: it removes every unkept session older than a day; and 0 days in Settings
+  means no limit): keep a session and see "kept" on its row in `ccboard sessions`;
+  `ccboard clean --archive-days 0 --dry-run` lists what would go, the kept session (older
+  than a day) not in it; Keep this project's sessions, and the dry run lists none of that
+  folder's; delete an old session from the table and see the sizes drop; the ● row's
+  Delete… comes back as "not deleted: …".
 
 ## 5.5 Budget alerts, compaction warning, turn-cost outliers (9.10 to 9.12)
 

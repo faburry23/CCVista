@@ -108,6 +108,8 @@ everything after is built once, on the versions that ship; one commit each).
   Built 2026-12-11 (5.3a to 5.3d); left: the owner's check (phase-5-features.md, end of
   5.3).
 - [ ] **Note 16** Sessions: delete one, keep one, a project's default; the database's size.
+  Built 2026-12-11 (5.4a to 5.4d); left: the owner's check (phase-5-features.md, end of
+  5.4).
 - [ ] **9.10 Budget alerts**, **9.11 Compaction warning**, **9.12 Turn-cost outliers**
   (steps.md; one each).
 - [ ] **The Web page pane back on** (`PAGE_PANE`, 4.3 and B.15a–c in steps.md): find why

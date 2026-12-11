@@ -171,6 +171,8 @@ export interface BoardState {
   layouts: string[];
   /** The archived sessions (reply to `sessions`). */
   sessions: unknown[];
+  /** The archive's and the database's sizes, with the sessions (owner's note 16). */
+  sessionsTotal: { archive_bytes: number; db_bytes: number } | null;
   /** The newest reply to `search` (the search screen, phase 9.3a). */
   searchHits: unknown[];
   /** The newest export (reply to `export`), waiting to be saved. */
@@ -264,6 +266,7 @@ export const initialState = (): BoardState => ({
   queryReplies: {},
   paneReloads: {},
   sessions: [],
+  sessionsTotal: null,
   searchHits: [],
   exported: null,
   layout: null,

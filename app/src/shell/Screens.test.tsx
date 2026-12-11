@@ -1,4 +1,5 @@
 import {
+  within,
   act,
   fireEvent,
   render,
@@ -178,7 +179,7 @@ test("sessions: the table filters through the server; a row opens a replay", () 
   const row = document.querySelector('[data-session="abc123456"]')!;
   expect(row.textContent).toBe(
     // the local day and time (review BRD-8), whatever zone the test runs in
-    `${localTime(Date.parse("2026-11-24T10:00:01Z"))}demoFix the greeting3$0.5020.0KBReplay`,
+    `${localTime(Date.parse("2026-11-24T10:00:01Z"))}demoFix the greeting3$0.5020.0KBReplay⋯`,
   );
   fireEvent.click(row);
   expect(sent.filter((f) => f.type === "replay").pop()).toEqual({
@@ -752,8 +753,8 @@ test("sessions: a running session is followed, not replayed; Replay stays (FLW-4
       ),
     ).map((b) => b.textContent);
   open();
-  expect(buttons("run1")).toEqual(["Follow", "Replay"]);
-  expect(buttons("old1")).toEqual(["Replay"]);
+  expect(buttons("run1")).toEqual(["Follow", "Replay", "⋯"]);
+  expect(buttons("old1")).toEqual(["Replay", "⋯"]);
   // the row itself, or Follow: a live subscribe that locks, no replay
   // (the strip has a row for it too: the table's row here)
   fireEvent.click(document.querySelector('tr[data-session="run1"]')!);
@@ -938,4 +939,114 @@ test("the replay bar: start again, pause, step, to the end, the speed and a turn
   );
   expect(bar().textContent).toContain("turn 2");
   expect(bar().textContent).not.toContain("turn 2 of");
+});
+
+test("sessions: rows are picked, kept and deleted from their menu; the sizes under the table (note 16)", async () => {
+  const { useNotice } = await import("../lib/notice");
+  const { t, sent } = board();
+  key("s");
+  fireEvent.change(screen.getByLabelText("search sessions"), {
+    target: { value: "demo" },
+  });
+  const row = (id: string, kept = false) => ({
+    id,
+    started: "2026-11-24T10:00:01Z",
+    last_update: null,
+    project: "/Users/dev/demo",
+    title: `session ${id}`,
+    turns: 1,
+    cost: null,
+    size: 1024,
+    kept,
+    project_kept: false,
+  });
+  act(() =>
+    t.push({
+      type: "sessions",
+      rows: [row("a"), row("b", true), row("c")],
+      total: { archive_bytes: 1.2 * 1024 ** 3, db_bytes: 180 * 1024 ** 2 },
+    }),
+  );
+  expect(screen.getByLabelText("sizes").textContent).toBe(
+    "archive 1.2GB · index 180.0MB",
+  );
+  const tr = (id: string) =>
+    document.querySelector(`[data-session="${id}"]`) as HTMLElement;
+  expect(tr("b").textContent).toContain("🔒");
+  expect(tr("a").textContent).not.toContain("🔒");
+  const of = (type: string) => sent.filter((f) => f.type === type);
+  const menu = () => screen.getByRole("menu", { name: "session menu" });
+  const lines = () =>
+    Array.from(menu().querySelectorAll("[role=menuitem]")).map(
+      (e) => e.textContent,
+    );
+  // a right-click: the row's menu, on that row
+  fireEvent.contextMenu(tr("a"));
+  expect(lines()).toEqual([
+    "1 Keep",
+    "2 Keep this project's sessions",
+    "3 Delete…",
+  ]);
+  fireEvent.keyDown(menu(), { key: "1" });
+  expect(of("sessions_keep").pop()).toEqual({
+    type: "sessions_keep",
+    ids: ["a"],
+    keep: true,
+    query: "demo",
+  });
+  expect(of("replay")).toEqual([]);
+  fireEvent.contextMenu(tr("b"));
+  expect(lines()[0]).toBe("1 Unkeep");
+  fireEvent.keyDown(menu(), { key: "2" });
+  expect(of("sessions_keep_project").pop()).toEqual({
+    type: "sessions_keep_project",
+    project: "/Users/dev/demo",
+    keep: true,
+    query: "demo",
+  });
+  // a range: a, then Shift+click on c picks a, b and c; the menu acts on all three
+  fireEvent.click(screen.getByLabelText("pick a"));
+  fireEvent.click(screen.getByLabelText("pick c"), { shiftKey: true });
+  expect(
+    ["a", "b", "c"].map(
+      (id) => (screen.getByLabelText(`pick ${id}`) as HTMLInputElement).checked,
+    ),
+  ).toEqual([true, true, true]);
+  expect(of("replay")).toEqual([]);
+  fireEvent.click(within(tr("c")).getByRole("button", { name: "more" }));
+  expect(lines()).toEqual([
+    "1 Keep 3 sessions",
+    "2 Keep this project's sessions",
+    "3 Delete 3 sessions…",
+  ]);
+  // Delete… asks first
+  fireEvent.keyDown(menu(), { key: "3" });
+  expect(of("sessions_delete")).toEqual([]);
+  const ask = screen.getByRole("alertdialog", { name: "delete sessions" });
+  expect(ask.textContent).toContain("Delete 3 sessions");
+  fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  fireEvent.contextMenu(tr("c"));
+  fireEvent.keyDown(menu(), { key: "3" });
+  fireEvent.click(screen.getByLabelText("their notes and bookmarks too"));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(of("sessions_delete")).toEqual([
+    {
+      type: "sessions_delete",
+      ids: ["a", "b", "c"],
+      notes: true,
+      query: "demo",
+    },
+  ]);
+  // a session refused says why
+  act(() =>
+    t.push({
+      type: "error",
+      code: "session_running",
+      message: "b: it is running or on a board",
+    }),
+  );
+  expect(useNotice.getState()?.text).toBe(
+    "not deleted: b: it is running or on a board",
+  );
 });

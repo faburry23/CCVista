@@ -110,7 +110,7 @@ export function applyFrame(
         },
       };
     case "sessions":
-      return { ...touched, sessions: f.rows };
+      return { ...touched, sessions: f.rows, sessionsTotal: f.total ?? null };
     case "search":
       return { ...touched, searchHits: f.hits };
     case "days":

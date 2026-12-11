@@ -108,7 +108,12 @@ export type ServerFrame =
   | { type: "layouts"; names: string[] }
   | { type: "layout"; name: string; tree: unknown }
   | { type: "settings"; values: Record<string, unknown> }
-  | { type: "sessions"; rows: unknown[] }
+  | {
+      type: "sessions";
+      rows: unknown[];
+      /** The archive's and the database's sizes (owner's note 16). */
+      total?: { archive_bytes: number; db_bytes: number };
+    }
   | { type: "search"; hits: unknown[] }
   | {
       type: "task_output";

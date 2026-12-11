@@ -942,7 +942,24 @@ a {
   font: inherit;
   margin-right: 4px;
 }
-.sessions-table tr.running td:first-child::before {
+.sessions-actions {
+  position: relative;
+}
+.sessions-actions .open-menu {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  min-width: 260px;
+}
+.sessions-confirm {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--state-error, var(--accent));
+}
+.sessions-total {
+  margin-top: 6px;
+}
+.sessions-table tr.running td.sessions-date::before {
   content: "● ";
   color: var(--state-working);
 }
