@@ -228,6 +228,81 @@ session's files is `error` `no_such_file`; `clean_archive` removes the diffs of 
 session; `diffs.test.tsx`: Ctrl+O opens the menu, `2` sends `file_diff` with `scope:
 "turn"`, the reply opens the editor URL with the `.diff` path.
 
+### 5.2, the steps (expanded 2026-12-11 by the advisor, against the code of that day)
+
+Checked first: `file_change` (hub.rs) runs under the hub's lock; `search` and `export`
+run after the lock is dropped (`Hub::receive`, `requests::off_lock`), and `file_diff` does
+the same: the subscription's follower gives the log's path, the session's id and its cwd
+under the lock, the diff is computed after. `review.rs` `unified(old, new, name)` writes
+`--- {name}` and `+++ {name}`, the same name twice. `store::archive::write_atomic(path,
+data)` keeps an existing file's mode; folders are made with `create_dir_all`.
+`commands/Full.tsx` binds `open_editor` on a diff too. The error codes in use include
+`no_archive`, `no_slice`, `bad_format`, `bad_shell`; `no_such_file` is new.
+
+Settled by the advisor (one DECISIONS line each): `file_diff` runs after the lock as
+`export` does, not under it as `file_change` does; `unified_named(old, new, old_name,
+new_name)` is added and `unified` calls it with the name twice, so the review export stays
+byte for byte the same; the commands pane's full view keeps opening the file (the plan
+names diffs and files only).
+
+#### 5.2a The diff of a file over a turn or the session
+
+- **Read first:** `state/versions.rs` `versions`, `changes_of`, `originals_from_log`;
+  `export/review.rs` lines 155 to 190 (the first `before`, the last `after`).
+- **Change:** `file_diff(events, log, path, scope) -> Result<Vec<String>, Why>` next to
+  `versions`: `turn` takes the versions of that turn, the first `before` to the last
+  `after`; `session` the first to the last of all. `Why`: `NoSuchFile` (no change to the
+  path), `CannotRebuild` (a `before` or `after` is None, the review's "could not be
+  rebuilt"), `NoDifference`. `unified_named` as above.
+- **Test:** unit tests on a fixture with two changes to one file in two turns: the turn's
+  diff is that turn's hunk, the session's is the net, an unknown path is `NoSuchFile`.
+- **Docs:** `docs/EXPORT.md` names the shared code.
+- **Commit:** `Notes: 11a the diff of a file over a turn or the session`.
+
+#### 5.2b The `file_diff` request writes the diff under `diffs/`
+
+- **Change:** `ClientFrame::FileDiff {sub, path, scope, turn?}`, `ServerFrame::FileDiff
+  {sub, path, file: Option<String>, note}`; the hub answers after the lock (above); writes
+  `<app dir>/diffs/<session>-<path with / as _>.diff` with `write_atomic`, the folder made
+  as the archive's is. `NoSuchFile` answers the `error` frame with code `no_such_file`;
+  the other two answer `file: None` and a note; a write error (a name too long) is the
+  note, the name never cut or hashed. `clean_archive` removes the files of `diffs/` whose
+  name starts with `<session id>-` with the session's log.
+- **Test:** `hub.rs`: a `file_diff` writes a `.diff` whose first lines are `--- a/<path>`
+  `+++ b/<path>` and the fixture's hunk; `scope: "session"` gives the net diff; a path
+  outside the session's files is `no_such_file`; `clean_archive` removes a removed
+  session's diffs. `CLIENT_TYPES`, `SERVER_TYPES` and `tests/frames.rs`.
+- **Docs:** PROTOCOL.md; the `diffs/` rows in `footprint.rs` (write, and delete with the
+  retention), SECURITY.md regenerated, never edited by hand.
+- **Commit:** `Notes: 11b the file_diff request writes the diff under diffs/`.
+
+#### 5.2c Ctrl+O in diffs offers the file or its diff
+
+- **Read first:** the pane menu ("Show another session here…") for a menu to reuse;
+  `keys.ts` (the menu takes the digits, Enter and Escape itself while open).
+- **Change:** Ctrl+O opens a menu at the entry: "Open the file at this line", "Diff of
+  this change", "Diff of the session's changes to this file"; 1 to 3 or Enter pick,
+  Escape closes. An empty `editor_url`: the menu says "no editor set: Settings → Open in
+  editor" and sends nothing. The reply carries `sub` and lands in the subscription's
+  state (`PER_SUB`, `applySub`); the pane opens `openInEditor(api, file, 1, sub)` or
+  shows the note, then clears it with `subPatch`.
+- **Test:** `diffs.test.tsx`: Ctrl+O opens the menu; `2` sends `file_diff` with `scope:
+  "turn"` and the entry's turn; the reply opens the editor URL of the `.diff`; with no
+  `editor_url` nothing is sent.
+- **Docs:** help 40-screens ("Open in editor"); CHANGELOG.
+- **Commit:** `Notes: 11c Ctrl+O in diffs offers the file or its diff`.
+
+#### 5.2d Ctrl+O in files offers the session's diff
+
+- **Change:** the same menu with two lines: open the file, the session's diff of it.
+- **Test:** `files.test.tsx`.
+- **Docs:** help 40-screens.
+- **Commit:** `Notes: 11d Ctrl+O in files offers the session's diff`.
+
+- **Ask the owner** at the end of 5.2: Ctrl+O on a diff, then 2, opens a `.diff` in VS
+  Code; 3 on a file changed twice shows the net diff; the archive's retention removes a
+  session's diffs with its log.
+
 ## 5.3 Replay controls (note 15)
 
 **What exists:** `Tailer::paced(path, speed)` indexes the archive's lines with their time
