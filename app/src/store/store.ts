@@ -61,7 +61,10 @@ export interface LiveChange {
   };
 }
 
-export interface BoardState {
+/** What the board holds of one session, by subscription (owner's note 17): the fields
+ * set by frames that name a `sub`, and the board's own selection, replay and change
+ * marks for it. `main`'s are the top-level fields until step 4.16. */
+export interface SubState {
   slices: Partial<Record<SliceName, SliceValue>>;
   events: BoardEvent[];
   /** The newest event's seq seen. */
@@ -71,6 +74,60 @@ export interface BoardState {
   /** Events older than the first page that the server left out (9.7b): a turn among
    * them comes back through history on demand. */
   olderEvents: number;
+  /** The session shown before a replay opened: "back to live" returns there (owner,
+   * 2026-12-09; it went to the hub's pick, even ended). */
+  returnTo: string | null;
+  session: SessionInfo | null;
+  meta: Record<string, unknown>;
+  /** No session yet for the project (and recent folders that have one). */
+  none: { project?: string | null; recent: string[] } | null;
+  status: Status | null;
+  skipped: Record<string, number>;
+  /** Example shapes of what the adapter did not understand, by kind (phase 9.5a). */
+  skippedShapes: Record<string, string[]>;
+  recording: { on: boolean; stopped?: string } | null;
+  selection: Selection | null;
+  /** When live data last arrived, by slice name and "events" (not history or replay). */
+  changed: Record<string, number>;
+  /** Bumped on a session switch: panes reset. */
+  generation: number;
+  notes: string;
+  marks: number[];
+  /** The bookmarks with the entry (log line) and what it was about (additions.md 5). */
+  markList: Mark[];
+  /** The session's bookmarks have arrived: `b` waits for them after a switch (review PAN-27). */
+  marksLoaded: boolean;
+  /** An archived session being replayed instead of the live one. */
+  replaying: {
+    session: string;
+    speed: number;
+    paused?: boolean;
+    done?: boolean;
+  } | null;
+  /** The project folder's files (reply to `project_files`). */
+  project: { root: string; paths: string[]; truncated: boolean } | null;
+  /** The newest file preview (reply to `file_read`). */
+  file: { path: string; content: string | null; note: string } | null;
+  /** Background tasks' output tails, by task id (reply to `task_output`). */
+  taskOutput: Record<string, { lines: string[]; note: string }>;
+  /** The newest `file_change` reply (a history row's diff). */
+  fileChange: {
+    session: string;
+    call_id: string;
+    path: string;
+    files: unknown[];
+    note: string;
+  } | null;
+  /** The newest `file_history` reply. */
+  fileHistory: { path: string; rows: unknown[] } | null;
+  /** The newest reply to `approvals` (the approvals pane, phase 9.3b). */
+  approvals: unknown[] | null;
+  system: Record<string, unknown> | null;
+  /** The newest system samples, oldest first (for sparklines). */
+  systemHistory: Record<string, unknown>[];
+}
+
+export interface BoardState extends SubState {
   /** Every Claude Code session running now (3.2): the strip's rows. */
   live: LiveSession[];
   /** The pinned tab (owner, 2026-12-09): the session the window comes back to after a
@@ -97,37 +154,14 @@ export interface BoardState {
   hiddenTabs: string[];
   /** The replays opened, one tab each (▶, owner's note 35); kept until closed with ×. */
   replayTabs: { session: string; label: string; speed: number }[];
-  /** The session shown before a replay opened: "back to live" returns there (owner,
-   * 2026-12-09; it went to the hub's pick, even ended). */
-  returnTo: string | null;
   /** This connection's settings have arrived: a restart's restore waits for them. */
   settingsLoaded: boolean;
   /** The new session the strip asks about (FLW-5c `ask`), until answered, it ends, or
    * the board shows it. One at a time. */
   asking: string | null;
-  session: SessionInfo | null;
-  meta: Record<string, unknown>;
-  /** No session yet for the project (and recent folders that have one). */
-  none: { project?: string | null; recent: string[] } | null;
-  status: Status | null;
-  skipped: Record<string, number>;
-  /** Example shapes of what the adapter did not understand, by kind (phase 9.5a). */
-  skippedShapes: Record<string, string[]>;
-  recording: { on: boolean; stopped?: string } | null;
-  selection: Selection | null;
   connection: Connection;
   /** When the last frame arrived (ms since 1970). */
   lastUpdate: number | null;
-  /** When live data last arrived, by slice name and "events" (not history or replay). */
-  changed: Record<string, number>;
-  /** Bumped on a session switch: panes reset. */
-  generation: number;
-  notes: string;
-  marks: number[];
-  /** The bookmarks with the entry (log line) and what it was about (additions.md 5). */
-  markList: Mark[];
-  /** The session's bookmarks have arrived: `b` waits for them after a switch (review PAN-27). */
-  marksLoaded: boolean;
   settings: Record<string, unknown>;
   layouts: string[];
   /** The archived sessions (reply to `sessions`). */
@@ -141,33 +175,8 @@ export interface BoardState {
     name: string;
     content: string;
   } | null;
-  /** An archived session being replayed instead of the live one. */
-  replaying: {
-    session: string;
-    speed: number;
-    paused?: boolean;
-    done?: boolean;
-  } | null;
-  /** The project folder's files (reply to `project_files`). */
-  project: { root: string; paths: string[]; truncated: boolean } | null;
-  /** The newest file preview (reply to `file_read`). */
-  file: { path: string; content: string | null; note: string } | null;
-  /** Background tasks' output tails, by task id (reply to `task_output`). */
-  taskOutput: Record<string, { lines: string[]; note: string }>;
-  /** The newest `file_change` reply (a history row's diff). */
-  fileChange: {
-    session: string;
-    call_id: string;
-    path: string;
-    files: unknown[];
-    note: string;
-  } | null;
-  /** The newest `file_history` reply. */
-  fileHistory: { path: string; rows: unknown[] } | null;
   /** The newest reply to `days` (the sessions screen's day view, phase 9.3c). */
   days: unknown[] | null;
-  /** The newest reply to `approvals` (the approvals pane, phase 9.3b). */
-  approvals: unknown[] | null;
   /** The installed user panes (reply to `panes`, step 8.1). */
   userPanes: UserPaneInfo[];
   /** Answers to user panes' `query`, by "<pane>:<req>". */
@@ -175,13 +184,13 @@ export interface BoardState {
   /** How many times each user pane was asked to reload (`ccboard pane dev`). */
   paneReloads: Record<string, number>;
   layout: { name: string; tree: unknown } | null;
-  system: Record<string, unknown> | null;
-  /** The newest system samples, oldest first (for sparklines). */
-  systemHistory: Record<string, unknown>[];
   errors: { code: string; message: string }[];
+  /** Every subscription but `main`, by name (`s2`, `s3`…; owner's note 17). */
+  subs: Record<string, SubState>;
 }
 
 export const initialState = (): BoardState => ({
+  subs: {},
   slices: {},
   events: [],
   tailSeq: 0,
@@ -239,6 +248,42 @@ export const initialState = (): BoardState => ({
 });
 
 export const useBoard = create<BoardState>(() => initialState());
+
+/** The per-session fields as they are before any frame. */
+export function emptySub(): SubState {
+  const s = initialState();
+  return {
+    session: s.session,
+    meta: s.meta,
+    none: s.none,
+    status: s.status,
+    slices: s.slices,
+    events: s.events,
+    tailSeq: s.tailSeq,
+    loading: s.loading,
+    olderEvents: s.olderEvents,
+    changed: s.changed,
+    generation: s.generation,
+    selection: s.selection,
+    skipped: s.skipped,
+    skippedShapes: s.skippedShapes,
+    recording: s.recording,
+    notes: s.notes,
+    marks: s.marks,
+    markList: s.markList,
+    marksLoaded: s.marksLoaded,
+    replaying: s.replaying,
+    returnTo: s.returnTo,
+    project: s.project,
+    file: s.file,
+    taskOutput: s.taskOutput,
+    fileChange: s.fileChange,
+    fileHistory: s.fileHistory,
+    approvals: s.approvals,
+    system: s.system,
+    systemHistory: s.systemHistory,
+  };
+}
 
 /** Reset the store (tests, and a new connection to another server). */
 export function resetBoard(): void {

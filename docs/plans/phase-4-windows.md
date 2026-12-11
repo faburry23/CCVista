@@ -322,6 +322,15 @@ SDK and docs (4.20). No mirror written twice: the alias makes it unneeded.
   `replaying`, `returnTo`, `generation`, `changed`, is per sub; everything else stays
   board-wide. That rule decides the list, not decision 1's from memory: write the resulting
   list into this step.
+  **Found 2026-12-11:** the frames with a `sub` are approvals, error (optional), events,
+  file, file_change, file_history, marks, none, notes, project_files, recorder, replay_state,
+  select, session, skipped, snapshot, state, status, system, task_output. So the per-sub
+  fields are `session`, `meta`, `none`, `status`, `slices`, `events`, `tailSeq`, `loading`,
+  `olderEvents`, `changed`, `generation`, `selection`, `skipped`, `skippedShapes`,
+  `recording`, `notes`, `marks`, `markList`, `marksLoaded`, `replaying`, `returnTo`,
+  `project`, `file`, `taskOutput`, `fileChange`, `fileHistory`, `approvals`, `system`,
+  `systemHistory`. Board-wide stay `ended` and `asking` (the `session` frame touches them,
+  `live` too) and `errors` (an `error` frame's `sub` is optional).
 - **Change:** `interface SubState` with those fields and `emptySub()`; `BoardState extends
   SubState` and gains `subs: Record<string, SubState>` (`{}` at start: `main` lives at the
   top level until 4.16). New `store/sub.ts`: `SubContext` (default `"main"`),
