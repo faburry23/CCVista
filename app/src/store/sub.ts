@@ -12,15 +12,16 @@ export const useSubName = (): string => useContext(SubContext);
 
 const EMPTY: SubState = emptySub();
 
-const pick = (s: BoardState, name: string): SubState =>
+/** Subscription `name`'s session in a state of the store (a `subscribe` callback's). */
+export const subOf = (s: BoardState, name: string): SubState =>
   name === "main" ? s : (s.subs[name] ?? EMPTY);
 
 /** A field of the current subscription's session, as `useBoard` reads the store. */
 export function useSub<T>(selector: (s: SubState) => T): T {
   const name = useSubName();
-  return useBoard((s) => selector(pick(s, name)));
+  return useBoard((s) => selector(subOf(s, name)));
 }
 
 /** A subscription's session now, outside a component's render. */
 export const getSub = (name: string): SubState =>
-  pick(useBoard.getState(), name);
+  subOf(useBoard.getState(), name);

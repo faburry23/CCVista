@@ -11,9 +11,9 @@ import { useAck } from "../../lib/ack";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useEntries } from "../../lib/slice";
 import { useBoardApi } from "../../shell/context";
-import { useBoard } from "../../store/store";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
+import { useSub, useSubName } from "../../store/sub";
 
 export interface Task {
   task_id: string;
@@ -60,7 +60,7 @@ const useTasks = () => useEntries<Task>("background");
 
 /** Now, ticking once a second only while Claude works (idle looks idle). */
 function useNow(): number {
-  const working = useBoard((s) => s.status?.state === "working");
+  const working = useSub((s) => s.status?.state === "working");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!working) return;
@@ -140,13 +140,13 @@ function Full(props: PaneProps) {
   // Enter or a double-click shows a task's output, read again every second while it is
   // open and the pane is on screen (additions.md 6; the reference's tasks pane)
   const api = useBoardApi();
-  const outputs = useBoard((s) => s.taskOutput);
+  const sub = useSubName();
+  const outputs = useSub((s) => s.taskOutput);
   const [open, setOpen] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   useEffect(() => {
     if (!open || !props.visible) return;
-    const ask = () =>
-      api.send({ type: "task_output", sub: "main", task_id: open });
+    const ask = () => api.send({ type: "task_output", sub, task_id: open });
     ask();
     const t = setInterval(ask, 1000);
     return () => clearInterval(t);

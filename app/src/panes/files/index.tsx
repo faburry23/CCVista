@@ -18,6 +18,7 @@ import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 import type { DiffEntry } from "../diffs";
+import { useSub, useSubName } from "../../store/sub";
 
 export interface FileVersion {
   turn: number;
@@ -201,25 +202,27 @@ function useProject(
   visible: boolean,
 ): { root: string; paths: string[]; truncated: boolean } | null {
   const api = useBoardApi();
-  const project = useBoard((s) => s.project);
+  const sub = useSubName();
+  const project = useSub((s) => s.project);
   const connected = useBoard((s) => s.connection === "open");
-  const session = useBoard((s) => s.session?.id ?? null);
+  const session = useSub((s) => s.session?.id ?? null);
   const files = useFiles();
   const changes = files.filter(changed).length;
   useEffect(() => {
     if (visible && connected && session)
-      api.send({ type: "project_files", sub: "main" });
+      api.send({ type: "project_files", sub });
   }, [api, visible, connected, session, changes]);
   return project;
 }
 
 function Preview({ path, visible }: { path: string; visible: boolean }) {
   const api = useBoardApi();
-  const file = useBoard((s) => s.file);
+  const sub = useSubName();
+  const file = useSub((s) => s.file);
   const version = useFiles().find((f) => f.path === path)?.versions.length ?? 0;
   useEffect(() => {
-    if (visible) api.send({ type: "file_read", sub: "main", path });
-  }, [api, path, visible, version]);
+    if (visible) api.send({ type: "file_read", sub, path });
+  }, [api, sub, path, visible, version]);
   if (!file || file.path !== path) return <div className="dim">reading…</div>;
   return (
     <>
@@ -232,12 +235,13 @@ function Preview({ path, visible }: { path: string; visible: boolean }) {
 }
 
 function Full(props: PaneProps) {
+  const sub = useSubName();
   const touchedList = useFiles();
   const touched = useMemo(
     () => new Map(touchedList.map((f) => [f.path, f])),
     [touchedList],
   );
-  const sessionRoot = useBoard((s) => s.session?.cwd ?? "");
+  const sessionRoot = useSub((s) => s.session?.cwd ?? "");
   const project = useProject(props.visible);
   const root = project?.root ?? sessionRoot;
   const [touchedOnly, setTouchedOnly] = useState(false);
@@ -304,7 +308,10 @@ function Full(props: PaneProps) {
   usePaneKey("sync", () => current && showChange(current));
   // phase 9.4b: the file at its first line
   const api = useBoardApi();
-  usePaneKey("open_editor", () => current && openInEditor(api, current, 1));
+  usePaneKey(
+    "open_editor",
+    () => current && openInEditor(api, current, 1, sub),
+  );
   usePaneKey("copy", () => {
     if (!current) return;
     props.copy(`@${rel(current, root)}`);

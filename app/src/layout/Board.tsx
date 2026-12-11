@@ -30,6 +30,7 @@ import {
   type LayoutNode,
   type Path,
 } from "./tree";
+import { getSub, useSub, useSubName } from "../store/sub";
 
 export const MIN_LEAF = { w: 120, h: 80 };
 
@@ -114,9 +115,10 @@ function Leaf({
   const windowVisible = useUi((s) => s.windowVisible);
   // a session switch starts every pane afresh, as the reference does (additions 6
   // "Session switch"; review PAN-7): no entry stays open by a seq of the old session
-  const generation = useBoard((s) => s.generation);
+  const generation = useSub((s) => s.generation);
   const filterOpen = useUi((s) => s.filterOpen === path);
-  const selection = useBoard((s) => s.selection);
+  const sub = useSubName();
+  const selection = useSub((s) => s.selection);
   const api = useBoardApi();
   const filter = useUi((s) => s.filters[path] ?? "");
   // the filter box's counter, as the pane reports it (9.9b)
@@ -184,12 +186,12 @@ function Leaf({
   const place = useCallback(
     (turn: number) => {
       drive(me);
-      if (useBoard.getState().selection?.turn === turn) return;
+      if (getSub(sub).selection?.turn === turn) return;
       useBoard.setState({
         selection: { turn, soft: true, src: view, origin: me },
       });
     },
-    [me, view, drive],
+    [me, view, drive, sub],
   );
   const setFilter = (text: string) =>
     useUi.setState((s) => ({ filters: { ...s.filters, [path]: text } }));
