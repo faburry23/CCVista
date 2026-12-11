@@ -254,3 +254,45 @@ test("the menu bar opens the pane menu at Save layout as… and at Load layout�
   act(() => runHashAction({ kind: "menu", step: "layout" }, () => {}));
   expect(screen.getByPlaceholderText(/Load a layout/)).toBeTruthy();
 });
+
+test("Show another session here… puts a running session in the pane; Back to the main session takes it out (note 17)", () => {
+  const { t, sent } = board();
+  act(() =>
+    t.push({
+      type: "live",
+      sessions: [
+        { id: "api1", cwd: "/Users/dev/api", state: "working" },
+        { id: "web1", cwd: "/Users/dev/web", state: "your_turn" },
+      ],
+    } as ServerFrame),
+  );
+  const leafSub = (path: string) =>
+    leaves(useUi.getState().tree).find((l) => l.path === path)?.leaf.sub;
+  key("p", { ctrlKey: true });
+  pick("Show another session here…");
+  pick("api");
+  expect(sent).toContainEqual({
+    type: "subscribe",
+    sub: "s2",
+    project: null,
+    session: "api1",
+    history: "all",
+  });
+  expect(leafSub("f")).toBe("s2");
+  expect(useBoard.getState().subTargets.s2).toEqual({ session: "api1" });
+  // another pane, another subscription
+  act(() => useUi.setState({ focused: "s" }));
+  key("p", { ctrlKey: true });
+  pick("Show another session here…");
+  pick("web");
+  expect(leafSub("s")).toBe("s3");
+  // back to the main session: s2 is no longer followed
+  act(() => useUi.setState({ focused: "f" }));
+  key("p", { ctrlKey: true });
+  pick("Back to the main session");
+  expect(leafSub("f")).toBeUndefined();
+  expect(useBoard.getState().subTargets.s2).toBeUndefined();
+  expect(useBoard.getState().subs.s2).toBeUndefined();
+  expect(sent).toContainEqual({ type: "unsubscribe", sub: "s2" });
+  expect(useBoard.getState().subTargets.s3).toEqual({ session: "web1" });
+});

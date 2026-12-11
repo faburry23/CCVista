@@ -19,6 +19,11 @@ import { PANES } from "../panes/registry";
 import { useBoard } from "../store/store";
 import { closePane, setLayout, toggleZoom, useUi } from "../store/ui";
 import { useBoardApi } from "./context";
+import { replayLabel } from "../lib/replay";
+import { backToMain, showHere } from "../lib/subs";
+import { hasLog } from "../store/types";
+import type { SessionRow } from "./Screens";
+import { WORDS, projectOf } from "./Strip";
 
 /** One line per view, shown under its name (the reference's VIEW_HELP). */
 export const VIEW_HELP: Record<string, string> = {
@@ -72,7 +77,9 @@ type Step =
   | { kind: "view"; how: Side | "change" }
   | { kind: "move" }
   | { kind: "layout" }
-  | { kind: "name" };
+  | { kind: "name" }
+  | { kind: "session" }
+  | { kind: "archived" };
 
 interface Item {
   label: string;
@@ -225,11 +232,18 @@ export function PaneMenu() {
     // the saved layouts' names, for "Load layout…"
     if (open) api.send({ type: "layouts_list" });
   }, [api, open]);
+  const live = useBoard((s) => s.live).filter(hasLog);
+  const rows = useBoard((s) => s.sessions as SessionRow[]);
+  useEffect(() => {
+    // the archived sessions, for "Replay an archived session…" (note 17)
+    if (step.kind === "archived") api.send({ type: "sessions", query: null });
+  }, [api, step.kind]);
   if (!open) return null;
   const close = () => useUi.setState({ menu: false });
   const back = () =>
     step.kind === "actions" ? close() : setStep({ kind: "actions" });
-  const current = leaves(tree).find((l) => l.path === focused)?.leaf.view;
+  const here = leaves(tree).find((l) => l.path === focused)?.leaf;
+  const current = here?.view;
   // a pane turned off is not offered (its saved leaves still show its notice)
   const views = Object.keys(PANES)
     .filter((v) => !PANES[v].manifest.off)
@@ -318,6 +332,23 @@ export function PaneMenu() {
         run: () => setStep({ kind: "layout" }),
       },
       {
+        label: "Show another session here…",
+        help: "a running or archived session in this pane; the strip stays",
+        run: () => setStep({ kind: "session" }),
+      },
+      ...(here?.sub
+        ? [
+            {
+              label: "Back to the main session",
+              help: "this pane shows the strip's session again",
+              run: () => {
+                backToMain(focused, api.send);
+                close();
+              },
+            },
+          ]
+        : []),
+      {
         label: "Reset layout",
         help: "back to the default layout",
         run: () => load("default"),
@@ -337,6 +368,42 @@ export function PaneMenu() {
         placeholder="Pane menu (type to filter · Ctrl+p · right-click a title)"
         onBack={back}
       />
+    );
+  } else if (step.kind === "session") {
+    const items: Item[] = [
+      ...live.map((r) => ({
+        label: projectOf(r.cwd) || r.id.slice(0, 8),
+        help: (WORDS[r.state] ?? WORDS.not_running)[1].toLowerCase(),
+        also: r.id,
+        run: () => {
+          showHere(focused, { session: r.id }, api.send);
+          close();
+        },
+      })),
+      {
+        label: "Replay an archived session…",
+        help: "a session from the archive, from its start",
+        run: () => setStep({ kind: "archived" }),
+      },
+    ];
+    body = (
+      <List items={items} placeholder="Show a session here…" onBack={back} />
+    );
+  } else if (step.kind === "archived") {
+    const items: Item[] = rows.map((r) => {
+      const label = replayLabel(r.id, r.project, r.started);
+      return {
+        label,
+        help: r.title ?? "",
+        also: r.id,
+        run: () => {
+          showHere(focused, { replay: r.id, speed: 0 }, api.send, label);
+          close();
+        },
+      };
+    });
+    body = (
+      <List items={items} placeholder="Replay a session here…" onBack={back} />
     );
   } else if (step.kind === "side") {
     const items: Item[] = SIDES.map(([side, where]) => ({

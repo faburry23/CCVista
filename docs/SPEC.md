@@ -121,7 +121,11 @@ If a step seems to need one of these, stop and ask the owner.
   ones by search; key `h`, View → Home; owner's note 35), then one tab per running
   session, the oldest on the left, each once it has a conversation (a log: `claude
   --resume`'s picker never gets one, note 34), and **+** last, which goes to Home; clicking
-  a tab puts that session on the board. A session that ends
+  a tab puts that session on the board. A pane may show another session than the strip's
+  (owner's note 17): **Show another session here…** in its pane menu (a running one, or a
+  replay of an archived one), **Back to the main session** to undo; its title names that
+  session's project, dimmed, and the strip, the tabs, Home and the screens stay the main
+  one's. A session that ends
   keeps its row, marked ended, until closed with × (owner's note 24). × on a running session's
   tab hides it; Home still lists the session and opening it there brings the tab back (note 35). A restart reopens on
   the session shown last while it runs, subscribed once, by id (note 30). One tab can be pinned (📌 before the project,

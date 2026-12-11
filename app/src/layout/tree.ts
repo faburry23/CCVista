@@ -311,6 +311,15 @@ export function removeLeaf(n: LayoutNode, path: Path): LayoutNode | null {
   return replaceAt(n, parentPath, sibling);
 }
 
+/** The leaf at `path` showing subscription `sub` (`main`: none named; note 17). */
+export function setLeafSub(n: LayoutNode, path: Path, sub: string): LayoutNode {
+  const old = nodeAt(n, path);
+  if (!old || isSplit(old)) return n;
+  const { sub: _was, ...rest } = old;
+  void _was;
+  return replaceAt(n, path, sub === "main" ? rest : { ...rest, sub });
+}
+
 /** The leaf at `path` showing another view, its options starting fresh. */
 export function changeView(
   n: LayoutNode,

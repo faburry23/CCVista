@@ -21,6 +21,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Two sessions side by side: Show another session here… in a pane's menu puts a running or
+  archived session in that pane; the strip and the tabs stay the main one's.
 - The board has one place in time: scroll up in one pane and every reading pane goes to
   that turn and pauses with it; the turns pane's highlight follows your scroll; catching up
   brings them all back together. The strip says '⏸ paused · f to catch up' instead of

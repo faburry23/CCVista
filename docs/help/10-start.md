@@ -132,6 +132,14 @@ side, change what a pane shows, move it, close it ({key:close_pane}), zoom, and 
 or reset layouts. Drag a divider, or use {key:resize_left} {key:resize_right}
 {key:resize_up} {key:resize_down}, to resize.
 
+## Two sessions side by side
+
+**Show another session here…** in a pane's menu ({key:pane_menu}) puts another session in
+that pane: one running now, or, through **Replay an archived session…**, one from the
+archive, replayed from its start. The pane's title names that session's project, dimmed.
+The other panes, the strip and its tabs stay on the main session. **Back to the main
+session** in the same menu puts the pane back. The choice is saved with the layout.
+
 ## Layouts
 
 The layout you leave is kept as `last` and comes back next time. The menu's Load layout

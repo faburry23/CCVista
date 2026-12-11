@@ -29,7 +29,14 @@ export function startReplay(
   speed: number,
   send: Send,
   label: string,
+  sub = "main",
 ): void {
+  if (sub !== "main") {
+    // a leaf's own subscription (note 17): no tab, the strip and the screens stay
+    setSub(sub, { replaying: { session: id, speed } });
+    send({ type: "replay", sub, session: id, speed });
+    return;
+  }
   send({ type: "replay", sub: "main", session: id, speed });
   useBoard.setState((s) => ({
     ...subPatch(s, "main", {
