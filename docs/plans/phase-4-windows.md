@@ -292,3 +292,167 @@ provider).
 
 **Ask the advisor** before the first commit of Part B with the expanded steps and the list
 of files `grep -rln "useBoard(" app/src/panes` gives: the order of the mechanical commits.
+
+## Part B, the steps (expanded 2026-12-11 by the advisor, against the code of that day)
+
+Found before this expansion: the hub keeps `subs: sub → key` per client already, and two
+subs of one client on one session id share an entry (`key_of`: `session:<id>`); a replay's
+key is `replay:<client>:<session>`, shared too; 39 frame fields carry `sub`. On the board,
+`applyFrame` ignores `sub` today and 22 sends hard-code `"main"`
+(`grep -rn 'sub: "main"' app/src`). Readers of session data: the panes `approvals`,
+`commands/data.ts`, `context`, `diffs`, `errors`, `files`, `games/common`, `git`,
+`history`, `messages`, `notes`, `page`, `plot`, `questions`, `recap`, `system`, `tasks`,
+`turns` (direct `useBoard`), and `agents`, `cost`, `timeline`, `todos`, `web` (through
+`lib/slice.ts`); `lib/` `slice`, `older`, `edge`, `ack`, `follow`, `TurnBar`, `editor`,
+`replay`; `shell/` `Strip`, `Screens`, `Shell`, `Home`, `Search`, `PaneMenu`, `PaneFrame`;
+`layout/Board.tsx`; `userPanes/index.tsx`; `transport/connect.ts`, `history.ts`.
+
+**The order:** readers first against an alias (`useSub` for `"main"` reads the top-level
+fields as `useBoard` does: 4.12 to 4.15 change nothing at runtime, and their tests do not
+change); then one flip (4.16) moves `main` into `subs.main` and routes frames by `sub`, the
+only step whose tests move; then the second sub (4.17, 4.18), following per sub (4.19), the
+SDK and docs (4.20). No mirror written twice: the alias makes it unneeded.
+
+### 4.11 `SubState`, `useSub`, `useSubName`
+
+- **Read first:** `app/src/store/store.ts` whole; `store/apply.ts` (which frames set which
+  fields); `lib/slice.ts`. *Verify first:* every `ServerFrame` variant in `frames.rs` with a
+  `sub` field (`grep -n "sub: String\|sub: Option<String>" -B12 crates/core/src/protocol/
+  frames.rs`); a store field set only by those frames, plus the board's own `selection`,
+  `replaying`, `returnTo`, `generation`, `changed`, is per sub; everything else stays
+  board-wide. That rule decides the list, not decision 1's from memory: write the resulting
+  list into this step.
+- **Change:** `interface SubState` with those fields and `emptySub()`; `BoardState extends
+  SubState` and gains `subs: Record<string, SubState>` (`{}` at start: `main` lives at the
+  top level until 4.16). New `store/sub.ts`: `SubContext` (default `"main"`),
+  `useSubName()`, `useSub(selector)` = `useBoard((s) => selector(name === "main" ? s :
+  s.subs[name] ?? EMPTY))`, `getSub(name)` for reads outside a hook. `resetBoard` covers
+  `subs`.
+- **Test:** `store/sub.test.tsx`: under no provider `useSub` reads the top-level `events`;
+  under `SubContext.Provider value="s2"` it reads `subs.s2`, and `EMPTY` when absent.
+- **Done when:** green; nothing else changed.
+- **Commit:** `Notes: 17a the store's per-session fields have a name`.
+
+### 4.12 lib reads the current subscription
+
+- **Change:** `lib/slice.ts` (`useWhole`, `useEntries`, `useRest`), `lib/older.tsx`,
+  `lib/edge.ts`, `lib/ack.ts`, `lib/follow.ts`, `lib/TurnBar.tsx`, `lib/editor.ts`: every
+  `useBoard((s) => <per-sub field>)` → `useSub`; a board-wide read stays `useBoard`; a
+  `useBoard.getState().<per-sub>` → `getSub(useSubName())` where a hook is legal, else the
+  function takes `sub`.
+- **Test / Done when:** the existing suites pass unchanged (the proof it was mechanical);
+  the commit names any line that could not be, and why.
+- **Commit:** `Notes: 17b the slice hooks and lib read the current subscription`.
+
+### 4.13, 4.14, 4.15 the panes read their subscription
+
+- 4.13 the reading panes (messages, `commands/data.ts`, diffs, errors, turns, timeline,
+  recap, tests, web); 4.14 the state panes (cost, context, git, system, plot, todos,
+  questions); 4.15 the rest and the frame (tasks, files, history, notes, approvals, agents,
+  page, `games/common`, `userPanes/index.tsx`, `shell/PaneFrame.tsx`, `layout/Board.tsx`'s
+  three reads).
+- **Change per file:** reads → `useSub`; every `sub: "main"` the pane sends → the sub from
+  `useSubName()` (tasks, notes, files ×2, history ×2, approvals). `Board.tsx`'s `select`
+  and `place` keep `sub: "main"` until 4.17.
+- **Done when, each:** the suites pass unchanged.
+- **Commits:** `Notes: 17c the reading panes read their subscription`, `Notes: 17d the
+  state panes read their subscription`, `Notes: 17e the other panes and the frame read
+  their subscription`.
+
+### 4.16 The flip: main's session lives in `subs.main`; frames route by `sub`
+
+- **Read first:** `apply.ts` whole, `transport/connect.ts` `FRESH`, every writer of a
+  per-sub field (`grep -rn "useBoard.setState" app/src | grep -v test`), `Strip.tsx`,
+  `Shell.tsx`, `Screens.tsx`, `Home.tsx`, `Search.tsx`, `lib/replay.ts`.
+- **Change:** `BoardState` no longer extends `SubState`; `subs` starts `{ main: emptySub()
+  }`; `useSub` reads `s.subs[name]` for every name; `setSub(name, patch)`, and the writers
+  use it (`"main"` for the shell's: decision 3); `applyFrame`: a frame with `sub` →
+  `subs[sub]` only (an unknown sub is dropped: a late frame after an unsubscribe); without
+  `sub` → board-wide as today; `FRESH` resets `subs` to `{ main: emptySub() }`.
+  `touched`/`lastUpdate` stay board-wide (the strip's).
+- **Test:** `apply.test.ts`: a `state` frame with `sub: "s2"` lands in `subs.s2` and leaves
+  `main` untouched; a frame for an unknown sub changes nothing. The existing tests:
+  `useBoard.getState().session` and the like → `getSub("main")`; `useBoard.setState({
+  selection })` → `setSub("main", …)`; the commit lists the files. The count stays the
+  same plus the new ones.
+- **Done when:** green.
+- **Docs:** SPEC 9.1 (the store): one sentence.
+- **Commit:** `Notes: 17f main's session lives in subs.main; frames route by sub`.
+
+### 4.17 A leaf names its subscription
+
+- **Read first / verify first:** `layout/tree.ts` `parse` keeps an unknown leaf field or
+  drops it; whether `ClientFrame` has an `unsubscribe` (if not, the hub's 30 s idle close is
+  the unsubscribe: say so in 4.18 and send nothing); what `sub` the hub stamps on a `select`
+  it forwards to the same client's other sub on the same log (`hub.rs`'s `select`
+  broadcast): route it by its `sub` either way, and write here what it is, the day it is
+  found (the one place the "two places of one session" promise could be wrong).
+- **Change:** `leaf.sub?: string` (saved; absent = `main`); `Board.tsx` Leaf:
+  `<SubContext.Provider value={sub}>` around the frame, `select`/`place`/`setSub` on `sub`,
+  `requestHistory: (turn) => api.history(turn, sub)` (`BoardApi.history(turn, sub =
+  "main")`; `transport/history.ts` takes it); `PaneFrame` shows the sub's project name, dim,
+  after the title when `sub !== "main"`. Board-wide `subTargets: Record<string, { session:
+  string } | { replay: string; speed: number }>` (not in `FRESH`); an effect in `Board`'s
+  root sends each non-main target's `subscribe`/`replay` again when the connection opens; a
+  leaf whose sub has no target shows an empty frame saying "Show another session here… in
+  the pane menu".
+- **Test:** `tree.test.ts` round-trips `sub`; `linking.test.tsx`: two leaves, `main` and
+  `s2`, frames pushed with each sub: commands on `s2` shows s2's calls while main's pane
+  shows the other's, and a click in one sends `select` with its own sub; a reconnect sends
+  s2's subscribe again from `subTargets`.
+- **Done when:** green.
+- **Docs:** SPEC 9.3 (the layout format): `sub`.
+- **Commit:** `Notes: 17g a leaf on another subscription`.
+
+### 4.18 The pane menu: Show another session here…
+
+- **Read first:** `PaneMenu.tsx` (`List`, `step.kind`, how Load layout asks the server),
+  `Home.tsx` (the running cards' data), `Screens.tsx` `Sessions` (rows), `lib/replay.ts`.
+- **Change:** a pane menu item "Show another session here…" → a list: the running sessions
+  with a log (project · state), then "Replay an archived session…" → the archived rows
+  (`{type: "sessions"}` on open, as Sessions does). Picking: the next free sub (`s2`, `s3`…,
+  the lowest not in `subTargets`), `subscribe {sub, session}` or `replay {sub, session,
+  speed: 0}` through `startReplay(id, speed, send, label, sub)` (it gains the parameter,
+  `"main"` by default), `subTargets[sub]` set, the leaf's `sub` set in the tree. "Back to
+  the main session" (on a leaf with `sub !== "main"`): clears the leaf's `sub`; when no
+  leaf uses it, `unsubscribe` if the frame exists, else nothing (the hub closes it after
+  30 s), and `subTargets`/`subs` drop it. The strip, tabs, Home and the screens stay main's
+  (decision 3).
+- **Test:** `PaneMenu.test.tsx`: the list names a running session; picking it sends
+  `subscribe` with `sub: "s2"` and the leaf's `sub` is `s2`; a second pick elsewhere gets
+  `s3`; Back to the main session clears it and drops `subTargets.s2`.
+- **Done when:** green.
+- **Docs:** help 20-panes or 10-start "Two sessions side by side"; SPEC 3.2 one paragraph;
+  CHANGELOG: "Two sessions side by side: Show another session here… in a pane's menu puts a
+  running or archived session in that pane; the strip and the tabs stay the main one's."
+- **Commit:** `Notes: 17h Show another session here…`.
+
+### 4.19 Following per subscription
+
+- **Change:** `useUi.follow: Record<string, { paused: boolean; left: number }>` replaces
+  `boardPaused`/`pausedLeft`; `lib/follow.ts` keeps the timers per sub in a module map
+  (`pauseSub(sub, seconds)`, `followSub(sub)`, the driver per sub); `Board`'s root provides
+  nothing: each Leaf reads `useUi((s) => s.follow[sub])` and calls its sub's functions;
+  `catch_up`/`f` follows every sub; the strip reads `follow.main`.
+- **Test:** `follow.test.tsx`: a pause on `s2` leaves `main` following and the strip quiet;
+  `f` follows both; the countdown per sub (fake timers). `linking.test.tsx`'s four 3.13
+  tests pass with `follow.main`.
+- **Done when:** green.
+- **Docs:** SPEC 3.3 "Following": "per subscription; the strip shows the main one's."
+- **Commit:** `Notes: 17i one place in time per subscription`.
+
+### 4.20 The SDK, the docs, the owner's check
+
+- **Change:** `userPanes/index.tsx` reads through `useSub` already (4.15): a user pane on
+  another sub gets that sub's props with no SDK change; `docs/USER_PANES.md` one paragraph;
+  `docs/PANES.md` (`useSub`, never `useBoard`, for session data); PROTOCOL unchanged (say
+  so: `sub` used as designed).
+- **Docs:** DECISIONS: `- <date> · owner's note 17 · One store per subscription (subs.main
+  and s2, s3…), every pane reading its leaf's; a leaf names its subscription in the layout;
+  the pane menu puts a running or archived session in a pane; the strip, tabs, Home and
+  screens stay main's; following and the place in time are per subscription; the hub
+  needed nothing new (it kept subs per client already).`
+- **Commit:** `Notes: 17j the SDK and the help for two sessions side by side`.
+- **Ask the owner:** two sessions running, Show another session here… on one pane; a replay
+  beside the live one; a saved layout with the split, reopened; `f` with one paused. Record
+  in TODO.md "Owner checks".
