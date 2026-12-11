@@ -50,7 +50,8 @@ export const DEFAULTS: Record<string, unknown> = {
   "notify.approval": true,
   "notify.question": true,
   "notify.finished": true,
-  "notify.finding": true,
+  "notify.danger": true,
+  "notify.secret": true,
   "notify.idle_minutes": 0,
   "notify.task": true,
   "notify.quiet_from": "",
@@ -633,8 +634,12 @@ function Settings() {
             <td>{toggle("notify.finished")}</td>
           </tr>
           <tr>
-            <th>Notify: a finding</th>
-            <td>{toggle("notify.finding")}</td>
+            <th>Notify: a dangerous command</th>
+            <td>{toggle("notify.danger")}</td>
+          </tr>
+          <tr>
+            <th>Notify: a secret in the log</th>
+            <td>{toggle("notify.secret")}</td>
           </tr>
           <tr>
             <th>Notify: a background task ended</th>

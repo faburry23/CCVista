@@ -558,6 +558,31 @@ fn layouts_and_settings() {
 }
 
 #[test]
+fn the_old_finding_switch_reads_as_both_new_ones() {
+    // owner's note 7: `notify.finding` (an older config) stands for `notify.danger` and
+    // `notify.secret` while they are unset; a new one set wins
+    let s = store();
+    settings::put(
+        &s.conn,
+        &[("notify.finding".to_string(), json!(false))].into(),
+    )
+    .unwrap();
+    let all = settings::get_all(&s.conn).unwrap();
+    assert_eq!(
+        (all.get("notify.danger"), all.get("notify.secret")),
+        (Some(&json!(false)), Some(&json!(false)))
+    );
+    settings::put(
+        &s.conn,
+        &[("notify.secret".to_string(), json!(true))].into(),
+    )
+    .unwrap();
+    let all = settings::get_all(&s.conn).unwrap();
+    assert_eq!(all.get("notify.secret"), Some(&json!(true)));
+    assert_eq!(all.get("notify.danger"), Some(&json!(false)));
+}
+
+#[test]
 fn the_windows_open_at_quit_are_read_back() {
     // owner's note 10: the app saves the labels at quit and opens them again at start
     let dir = TempDir::new();

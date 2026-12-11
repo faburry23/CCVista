@@ -1958,7 +1958,7 @@ impl Inner {
         }
         let shown: Vec<Notice> = notices
             .into_iter()
-            .filter(|n| settings.get(n.kind.setting()) != Some(&Value::Bool(false)))
+            .filter(|n| settings.get(n.setting()) != Some(&Value::Bool(false)))
             .collect();
         let text = |k: &str| settings.get(k).and_then(Value::as_str).unwrap_or("");
         let quiet = super::notify::Quiet::parse(

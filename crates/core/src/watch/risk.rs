@@ -609,6 +609,7 @@ impl RiskWatch {
                 text: risk.reason.clone(),
                 detail: format!("{} · $ {first}", risk.rule),
                 call_id: Some(c.id.clone()),
+                quiet: false,
             };
             self.remember(&c.id, finding.clone());
             out.push(Event {

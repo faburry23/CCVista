@@ -17,8 +17,8 @@ forward.
 
 ## Turn them on or off
 
-Settings ({key:settings}) → Notify: needs approval, a question, finished, a finding, a
-background task ended. All on by default. "Remind me after Claude waited" sets the minutes for the reminder; 0 (the
+Settings ({key:settings}) → Notify: needs approval, a question, finished, a dangerous
+command, a secret in the log, a background task ended. All on by default. "Remind me after Claude waited" sets the minutes for the reminder; 0 (the
 default) means never. macOS asks once whether ccboard may notify.
 
 ## Quiet hours

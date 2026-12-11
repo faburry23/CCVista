@@ -108,6 +108,7 @@ impl SecretsWatch {
                 detail: "It is in the log and the archive: rotate it, and export with --redact."
                     .into(),
                 call_id: call_id.clone(),
+                quiet: false,
             };
             out.push(Event {
                 body: EventBody::Finding(finding),

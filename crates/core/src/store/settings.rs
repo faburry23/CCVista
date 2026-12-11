@@ -22,6 +22,12 @@ pub fn get_all(conn: &Connection) -> rusqlite::Result<BTreeMap<String, Value>> {
             serde_json::from_str(&text).unwrap_or(Value::String(text)),
         );
     }
+    // `notify.finding` (before owner's note 7) stands for the two switches it became
+    if let Some(old) = out.get("notify.finding").cloned() {
+        for key in ["notify.danger", "notify.secret"] {
+            out.entry(key.to_string()).or_insert_with(|| old.clone());
+        }
+    }
     Ok(out)
 }
 

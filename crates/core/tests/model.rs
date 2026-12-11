@@ -117,6 +117,7 @@ fn every_variant() -> Vec<EventBody> {
             text: "token in output".into(),
             detail: "random-token".into(),
             call_id: Some("toolu_1".into()),
+            quiet: false,
         }),
     ]
 }

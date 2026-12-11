@@ -69,6 +69,7 @@ impl LoopsWatch {
                 text,
                 detail,
                 call_id: Some(call.to_string()),
+                quiet: false,
             }),
             sidechain: false,
             ..e.clone()

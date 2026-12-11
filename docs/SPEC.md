@@ -748,7 +748,8 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | `follow.pin`, `follow.last` | none | the pinned session and the one shown last, the main window's; another window keeps its own as `follow.pin:<label>`, `follow.last:<label>` (`w2`, `w3`…; owner's note 10) |
 | `windows.open` | none | the desktop app's windows besides `main` on screen at quit (`["w2", …]`), opened again at start (owner's note 10) |
 | layout `last` | the `default` preset | the layout saved on every change (a saved layout, not a setting); another window's is `last:<label>` (note 10) |
-| `notify.approval`, `notify.question`, `notify.finished`, `notify.finding` | on, on, on, on | |
+| `notify.approval`, `notify.question`, `notify.finished` | on, on, on | |
+| `notify.danger`, `notify.secret` | on, on | a dangerous command's finding, a secret's (owner's note 7; an older `notify.finding` stands for both while they are unset); a quiet finding (its rule's notify off) never notifies |
 | `launch_at_login` | off | desktop only |
 | `recording` | on | the archive and index |
 | `archive_days`, `archive_max_mb` | 90, 2000 | retention |
@@ -1131,8 +1132,9 @@ plan's own requirement; there is nothing to port.
   "that session" is the one the notification was about unless another session started in
   between; then the strip's session rows (PLAN 3.2) let the user switch.
 - Map the reference's bells onto the four settings (PLAN 12): `notify.finished` is the
-  stop bell; `notify.approval` and `notify.finding` together are the risk bell
-  (`notify.finding` fires for danger and secret findings as they happen, `notify.approval`
+  stop bell; `notify.approval` and `notify.danger` together are the risk bell
+  (`notify.danger` and `notify.secret` fire for danger and secret findings as they happen,
+  owner's note 7, `notify.approval`
   when the prompt opens, risky or not; a risky prompt sends one notification, not two:
   the approval one with the finding's reason as its body); `notify.question` is new. The
   text is the state and the pane name, never session content (PLAN 3.7): a danger

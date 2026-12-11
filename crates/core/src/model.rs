@@ -416,6 +416,9 @@ pub struct Finding {
     /// a file or an output, and a loop; the log line's `uuid` for a secret in a prompt
     /// and for a claim (review STA-18).
     pub call_id: Option<String>,
+    /// Marked, never notified: its rule's notify is off (owner's note 7).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
 }
 
 /// Facts about the whole session (from `Adapter::meta()`, not an event).

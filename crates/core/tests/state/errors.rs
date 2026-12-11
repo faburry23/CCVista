@@ -42,6 +42,7 @@ fn errors_are_a_capped_keyed_list_and_each_new_one_is_small() {
             text: "rm -rf outside the project".into(),
             detail: "rm -rf /tmp/elsewhere".into(),
             call_id: Some(format!("toolu_{i}")),
+            quiet: false,
         }),
     };
     // through the whole State, as in the case that took 59 s (TODO.md, 2026-11-29); each

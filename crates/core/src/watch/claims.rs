@@ -219,6 +219,7 @@ impl ClaimsWatch {
                     "{kind}: {verdict} (a phrase heuristic: it read the answer, not your intent)"
                 ),
                 call_id: e.uuid.clone(),
+                quiet: false,
             };
             out.push(Event {
                 body: EventBody::Finding(finding),

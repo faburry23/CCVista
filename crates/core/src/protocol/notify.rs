@@ -48,7 +48,8 @@ impl Kind {
             Kind::Approval => "notify.approval",
             Kind::Question => "notify.question",
             Kind::Finished => "notify.finished",
-            Kind::Finding => "notify.finding",
+            // a dangerous command's; a secret's is `notify.secret` (Notice::setting)
+            Kind::Finding => "notify.danger",
             // a number of minutes, 0 for off: the hub reads it before asking
             Kind::Idle => IDLE_MINUTES,
             Kind::Task => "notify.task",
@@ -109,6 +110,17 @@ pub struct Notice {
     pub turn: u32,
     /// For a finding: `danger` or `secret`.
     pub finding: Option<&'static str>,
+}
+
+impl Notice {
+    /// The setting that turns this notice off: its kind's, and for a finding its own
+    /// (`notify.danger`, `notify.secret`; owner's note 7).
+    pub fn setting(&self) -> &'static str {
+        match (self.kind, self.finding) {
+            (Kind::Finding, Some("secret")) => "notify.secret",
+            (kind, _) => kind.setting(),
+        }
+    }
 }
 
 fn notice(kind: Kind, title: &str, body: &str, turn: u32) -> Notice {
@@ -322,7 +334,8 @@ impl Notifier {
                         out.push(notice(Kind::Task, title, "tasks pane", e.turn));
                     }
                 }
-                EventBody::Finding(f) if f.text != crate::model::AWAITING_APPROVAL => {
+                // a quiet one marks the command and says nothing (owner's note 7)
+                EventBody::Finding(f) if f.text != crate::model::AWAITING_APPROVAL && !f.quiet => {
                     let call = f.call_id.clone().unwrap_or_default();
                     match (f.kind, f.level) {
                         (FindingKind::Danger, FindingLevel::Danger) => {
@@ -377,6 +390,7 @@ mod tests {
                 text: text.into(),
                 detail: "rm -rf ~/secret-project && echo sk-ant-123".into(),
                 call_id: Some(call.into()),
+                quiet: false,
             }),
             seq: 9,
             ts: None,
@@ -659,6 +673,28 @@ mod tests {
             n.quiet(vec![finished.clone()], None, at(23, 30)),
             [finished]
         );
+    }
+
+    #[test]
+    fn a_quiet_finding_notifies_nothing() {
+        // owner's note 7: a rule whose notify is off marks the command and stays silent
+        let mut n = Notifier::default();
+        let mut quiet = finding(FindingKind::Danger, FindingLevel::Danger, "rm -rf", "c9");
+        if let EventBody::Finding(f) = &mut quiet.body {
+            f.quiet = true;
+        }
+        assert!(n.events(&[result("c9"), quiet]).is_empty());
+    }
+
+    #[test]
+    fn a_danger_and_a_secret_notify_under_their_own_settings() {
+        // owner's note 7: `notify.finding` split in two
+        let mut n = Notifier::default();
+        let danger = finding(FindingKind::Danger, FindingLevel::Danger, "rm -rf", "d1");
+        let secret = finding(FindingKind::Secret, FindingLevel::Danger, "a key", "s1");
+        let got = n.events(&[result("d1"), danger, secret]);
+        let settings: Vec<&str> = got.iter().map(Notice::setting).collect();
+        assert_eq!(settings, ["notify.danger", "notify.secret"]);
     }
 
     #[test]

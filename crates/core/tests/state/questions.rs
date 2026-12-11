@@ -59,6 +59,7 @@ fn risks_without_a_result_are_capped_at_the_newest_50() {
             text: "rm -rf outside the project".into(),
             detail: "rm -rf /tmp/elsewhere".into(),
             call_id: Some(format!("toolu_{i}")),
+            quiet: false,
         }),
     };
     let mut state = State::default();
