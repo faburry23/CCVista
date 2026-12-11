@@ -296,3 +296,31 @@ test("Show another session here… puts a running session in the pane; Back to t
   expect(sent).toContainEqual({ type: "unsubscribe", sub: "s2" });
   expect(useBoard.getState().subTargets.s3).toEqual({ session: "web1" });
 });
+
+test("a subscription a reopened layout still names is not given to another pane (note 17)", () => {
+  const { t, sent } = board();
+  act(() =>
+    t.push({
+      type: "live",
+      sessions: [{ id: "api1", cwd: "/Users/dev/api", state: "working" }],
+    } as ServerFrame),
+  );
+  // a layout saved with a pane on s2, reopened: s2 is followed by nothing now
+  act(() =>
+    useUi.setState({
+      tree: {
+        split: "right",
+        size: 0.5,
+        first: { view: "commands" },
+        second: { view: "diffs", sub: "s2" },
+      },
+      focused: "f",
+    }),
+  );
+  key("p", { ctrlKey: true });
+  pick("Show another session here…");
+  pick("api");
+  expect(sent.filter((f) => f.type === "subscribe").pop()).toMatchObject({
+    sub: "s3",
+  });
+});

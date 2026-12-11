@@ -22,7 +22,15 @@ export function showHere(
   send: Send,
   label = "",
 ): string {
-  const sub = nextSub(useBoard.getState().subTargets);
+  // a name a leaf still carries (a layout saved with one, reopened) is not reused: that
+  // leaf would show a session the user did not put there
+  const named = leaves(useUi.getState().tree).flatMap((l) =>
+    l.leaf.sub ? [[l.leaf.sub, true] as const] : [],
+  );
+  const sub = nextSub({
+    ...useBoard.getState().subTargets,
+    ...Object.fromEntries(named),
+  });
   useBoard.setState((s) => ({
     subTargets: { ...s.subTargets, [sub]: target },
     subs: { ...s.subs, [sub]: emptySub() },
