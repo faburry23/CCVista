@@ -284,6 +284,10 @@ impl Inner {
                     tracing::warn!(error = %e, "shell: saving a file failed");
                 }
             }
+            "open_path" => match in_app_dir(&self.cfg.dirs.app, &s("path")) {
+                Some(path) => self.cfg.shell.open_path(&path),
+                None => return error("bad_shell", "refused open_path", None),
+            },
             "new_window" => self
                 .cfg
                 .shell
@@ -585,4 +589,12 @@ impl Inner {
             path: path.to_string_lossy().into_owned(),
         })
     }
+}
+
+/// `path` when it is a file in ccboard's own folder (both resolved, so `..` and links
+/// cannot leave it; a path that does not exist is refused too).
+fn in_app_dir(app: &std::path::Path, path: &str) -> Option<std::path::PathBuf> {
+    let app = std::fs::canonicalize(app).ok()?;
+    let path = std::fs::canonicalize(path).ok()?;
+    (path.starts_with(&app) && path.is_file()).then_some(path)
 }

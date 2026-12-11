@@ -74,6 +74,10 @@ pub trait Shell: Send + Sync {
     /// board never opens one itself. Hosts without windows do nothing (a browser tab opens
     /// its own address instead).
     fn new_window(&self, _session: Option<&str>) {}
+    /// Open a file of ccboard's own folder in the system's app for it (Edit rules…, owner's
+    /// note 7); the hub has checked it is there. Hosts without one do nothing (the board
+    /// shows the path).
+    fn open_path(&self, _path: &std::path::Path) {}
     /// A notification event while the `webhook_url` setting is set. Hosts without network
     /// code do nothing.
     fn alert(&self, _alert: &Alert) {}

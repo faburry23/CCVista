@@ -128,6 +128,18 @@ impl Shell for AppShell {
         });
     }
 
+    /// A file of ccboard's folder in the system's app for it (Edit rules…, owner's note 7),
+    /// on the main thread without waiting for it.
+    fn open_path(&self, path: &std::path::Path) {
+        let app = self.app.clone();
+        let path = path.to_path_buf();
+        let _ = self.app.run_on_main_thread(move || {
+            if let Err(e) = app.opener().open_path(path.to_string_lossy(), None::<&str>) {
+                tracing::warn!(error = %e, "a file of ccboard's folder did not open");
+            }
+        });
+    }
+
     /// Another board window, on `session` when given (owner's note 10), on the main thread
     /// without waiting for it (the hub holds its lock here).
     fn new_window(&self, session: Option<&str>) {

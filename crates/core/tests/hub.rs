@@ -1117,6 +1117,7 @@ struct Notes(
     Mutex<Vec<String>>,
     Mutex<Vec<bool>>,
     Mutex<Vec<Option<String>>>,
+    Mutex<Vec<PathBuf>>,
 );
 
 impl Shell for Notes {
@@ -1147,6 +1148,55 @@ impl Shell for Notes {
     fn new_window(&self, session: Option<&str>) {
         self.6.lock().unwrap().push(session.map(String::from));
     }
+    fn open_path(&self, path: &std::path::Path) {
+        self.7.lock().unwrap().push(path.to_path_buf());
+    }
+}
+
+#[test]
+fn open_path_opens_only_a_file_in_the_app_folder() {
+    // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder
+    let s = setup();
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let rules = s.dirs.app.join("rules.toml");
+    std::fs::write(&rules, "# mine\n").unwrap();
+    let elsewhere = s.project.join("x.txt");
+    std::fs::write(&elsewhere, "x").unwrap();
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    let open = |path: String| {
+        hub.receive(
+            id,
+            &json!({"type": "shell", "action": "open_path", "args": {"path": path}}).to_string(),
+        );
+        drain(&rx)
+    };
+    assert_eq!(open(rules.to_string_lossy().into())[0]["type"], "pong");
+    for bad in [
+        elsewhere.to_string_lossy().into_owned(),
+        s.dirs
+            .app
+            .join("../proj/x.txt")
+            .to_string_lossy()
+            .into_owned(),
+        s.dirs
+            .app
+            .join("missing.toml")
+            .to_string_lossy()
+            .into_owned(),
+    ] {
+        assert_eq!(open(bad.clone())[0]["code"], "bad_shell", "{bad}");
+    }
+    let opened = notes.7.lock().unwrap().clone();
+    assert_eq!(opened.len(), 1);
+    assert!(opened[0].ends_with("rules.toml"));
 }
 
 #[test]
