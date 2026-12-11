@@ -1260,7 +1260,7 @@ test("paused, the strip says when the board catches up and how, with no count; a
     "⏸ paused · catching up in 20 s · f to catch up",
   );
   act(() => void fireEvent.click(words));
-  expect(useUi.getState().boardPaused).toBe(false);
+  expect(useUi.getState().follow.main?.paused ?? false).toBe(false);
 });
 
 test("a second window keeps its own pin and last session, follow.pin:w2 (note 10)", () => {

@@ -880,8 +880,8 @@ export function Strip() {
   const none = useBoard((s) => s.subs.main.none);
   const notice = useCurrentNotice();
   // one place in time for the board (owner's note 38): the strip is its one marker
-  const paused = useUi((s) => s.boardPaused);
-  const pausedLeft = useUi((s) => s.pausedLeft);
+  const paused = useUi((s) => s.follow.main?.paused ?? false);
+  const pausedLeft = useUi((s) => s.follow.main?.left ?? 0);
   const keys = useUi((s) => s.keys);
   const lastTurn = useBoard((s) =>
     Math.max(

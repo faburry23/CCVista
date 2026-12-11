@@ -1,11 +1,8 @@
 // The layout on screen: splits with draggable dividers (8 px hit area, leaves at least
 // 120 × 80 px), leaves with their pane frames, and zoom. Nothing moves by itself.
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,7 +10,7 @@ import {
 
 import { useEdge } from "../lib/edge";
 import { foundText, Needle, type Found } from "../lib/find";
-import { useFollowState } from "../lib/follow";
+import { driveSub, drivesSub, followSub, pauseSub } from "../lib/follow";
 import { copied, notify } from "../lib/notice";
 import { LeafArgs, LeafContext, PANE_KEY, sendPaneKey } from "../lib/paneKeys";
 import { PANES } from "../panes/registry";
@@ -33,26 +30,6 @@ import {
 import { SubContext, getSub, setSub, subOf } from "../store/sub";
 
 export const MIN_LEAF = { w: 120, h: 80 };
-
-/** The board's one following state (owner's note 38): every reading pane is at the newest
- * entry, or the board is paused on one place in time. `driver` is the leaf the user last
- * scrolled to a turn: its bottom catches the board up. */
-interface BoardFollow {
-  atLatest: boolean;
-  pause(): void;
-  follow(): void;
-  /** Leaf `id` is the one the user is reading (it placed the board's turn). */
-  drive(id: string): void;
-  /** Leaf `id` may catch the board up from its bottom: it is the one being read, or none is. */
-  drives(id: string): boolean;
-}
-const BoardFollowContext = createContext<BoardFollow>({
-  atLatest: true,
-  pause: () => {},
-  follow: () => {},
-  drive: () => {},
-  drives: () => true,
-});
 
 /** The smallest share a split's first or second part may have on screen: MIN_LEAF over the
  * split's own size (0 when the split is not on screen, as in tests). Used by a divider drag
@@ -127,10 +104,9 @@ function Leaf({
   const filter = useUi((s) => s.filters[path] ?? "");
   // the filter box's counter, as the pane reports it (9.9b)
   const [found, setFound] = useState<Found | null>(null);
-  // the callbacks hang on the board's stable ones, not on its state: a selection effect
-  // that re-ran on each change of the board's state paused it again at once
-  const board = useContext(BoardFollowContext);
-  const { pause: pauseBoard, follow: followBoard, drive, drives } = board;
+  // the leaf's subscription's following (notes 38 and 17): every reading pane on it pauses
+  // and catches up together
+  const paused = useUi((s) => s.follow[sub]?.paused ?? false);
   const [target] = useState(() => new EventTarget());
   const filtering = useRef(false);
   filtering.current = filter !== "";
@@ -150,16 +126,16 @@ function Leaf({
   const tile = modeFor(view, size) === "tile";
   // tiles and the panes of one current state stay at the latest (owner's note 38)
   const linked = timeline && !tile;
-  const atLatest = linked ? board.atLatest : true;
+  const atLatest = linked ? !paused : true;
   // a filter pauses nothing: its pane shows what matches, nearest the board's place
   const pause = useCallback(() => {
-    if (linked && !filtering.current) pauseBoard();
-  }, [linked, pauseBoard]);
+    if (linked && !filtering.current) pauseSub(sub);
+  }, [linked, sub]);
   // the pane's own follow (its list's bottom, a "back to the newest" note): only the pane
   // being read, or any while none is, catches the board up
   const follow = useCallback(() => {
-    if (linked && drives(me)) followBoard();
-  }, [linked, drives, followBoard, me]);
+    if (linked && drivesSub(sub, me)) followSub(sub);
+  }, [linked, sub, me]);
   useEffect(() => {
     // a selection made elsewhere: this pane shows it, so it stops following; a pane that
     // shows one current state has nothing to show for it and keeps following
@@ -170,7 +146,7 @@ function Leaf({
     // a filtered pane keeps its matches
     const on = (e: Event) => {
       if ((e as CustomEvent).detail !== "catch_up") return;
-      followBoard();
+      followSub(sub);
       if (filtering.current) return;
       ref.current
         ?.querySelectorAll(".vlist")
@@ -178,7 +154,7 @@ function Leaf({
     };
     target.addEventListener(PANE_KEY, on);
     return () => target.removeEventListener(PANE_KEY, on);
-  }, [target, followBoard, ref]);
+  }, [target, sub, ref]);
   const select = useCallback(
     (sel: Omit<Selection, "origin">) => {
       const full = { src: view, ...sel };
@@ -189,11 +165,11 @@ function Leaf({
   );
   const place = useCallback(
     (turn: number) => {
-      drive(me);
+      driveSub(sub, me);
       if (getSub(sub).selection?.turn === turn) return;
       setSub(sub, { selection: { turn, soft: true, src: view, origin: me } });
     },
-    [me, view, drive, sub],
+    [me, view, sub],
   );
   const setFilter = (text: string) =>
     useUi.setState((s) => ({ filters: { ...s.filters, [path]: text } }));
@@ -415,30 +391,6 @@ function Node({
   );
 }
 
-/** The board's one following state (owner's note 38): paused by a reading pane's scroll
- * up or a selection, back after `followAgainSeconds`, on f or End, or at the bottom of the
- * pane being read. The strip shows it from `useUi`. */
-function useBoardFollow(): BoardFollow {
-  const seconds = useUi((s) => s.followAgainSeconds);
-  const { atLatest, left, pause, follow } = useFollowState(seconds);
-  const driver = useRef<string | null>(null);
-  useEffect(() => {
-    if (atLatest) driver.current = null; // caught up: no pane is being read
-    useUi.setState({ boardPaused: !atLatest, pausedLeft: atLatest ? 0 : left });
-  }, [atLatest, left]);
-  const drive = useCallback((id: string) => {
-    driver.current = id;
-  }, []);
-  const drives = useCallback(
-    (id: string) => driver.current == null || driver.current === id,
-    [],
-  );
-  return useMemo(
-    () => ({ atLatest, pause, follow, drive, drives }),
-    [atLatest, pause, follow, drive, drives],
-  );
-}
-
 /** Each subscription but `main` follows its target again on every new connection (the
  * server forgets a client's subscriptions when it goes; note 17). */
 function useSubTargets(): void {
@@ -475,7 +427,6 @@ export function Board({
   const tree = useUi((s) => s.tree);
   const zoomed = useUi((s) => s.zoomed);
   const home = useUi((s) => s.home);
-  const follow = useBoardFollow();
   useSubTargets();
   const zoomedNode = zoomed != null ? nodeAt(tree, zoomed) : null;
   return (
@@ -484,14 +435,12 @@ export function Board({
       data-testid="board"
     >
       {home ? <Home /> : null}
-      <BoardFollowContext.Provider value={follow}>
-        <Node
-          node={tree}
-          path=""
-          zoomed={zoomedNode ? zoomed : null}
-          sizes={sizes}
-        />
-      </BoardFollowContext.Provider>
+      <Node
+        node={tree}
+        path=""
+        zoomed={zoomedNode ? zoomed : null}
+        sizes={sizes}
+      />
     </div>
   );
 }

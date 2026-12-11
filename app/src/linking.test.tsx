@@ -154,7 +154,7 @@ test("small list panes are their full view: a click on a turn selects it (additi
 test("a click pauses the board; no pane shows a paused marker, the strip does (note 38)", () => {
   two("turns", "cost");
   fireEvent.click(pane("turns").querySelector('.turn-line[data-turn="1"]')!);
-  expect(useUi.getState().boardPaused).toBe(true);
+  expect(useUi.getState().follow.main?.paused ?? false).toBe(true);
   expect(document.querySelector(".paused-marker")).toBeNull();
   expect(screen.getByTestId("strip").textContent).toContain("⏸ paused");
 });
@@ -240,7 +240,7 @@ function oneMoreTurn(): ServerFrame {
     snapshot: snap,
   } as ServerFrame;
 }
-const boardPaused = () => useUi.getState().boardPaused;
+const boardPaused = () => useUi.getState().follow.main?.paused ?? false;
 
 test("a scroll up in commands pauses the board: turns stops following too; f catches up (note 38)", () => {
   const t = two("commands", "turns");
@@ -280,9 +280,9 @@ test("the board catches up by itself after the seconds set (note 38)", () => {
   two("commands", "turns");
   act(() => useUi.setState({ followAgainSeconds: 5 }));
   scrollUp("commands");
-  expect(useUi.getState().pausedLeft).toBe(5);
+  expect(useUi.getState().follow.main?.left).toBe(5);
   act(() => void vi.advanceTimersByTime(4000));
-  expect(useUi.getState().pausedLeft).toBe(1);
+  expect(useUi.getState().follow.main?.left).toBe(1);
   expect(boardPaused()).toBe(true);
   act(() => void vi.advanceTimersByTime(1000));
   expect(boardPaused()).toBe(false);
@@ -350,4 +350,59 @@ test("a leaf on another subscription shows its session; a click selects in it; a
     session: "web",
     history: "all",
   });
+});
+
+test("a scroll up in a pane on s2 pauses s2 only: the strip stays quiet; f catches up both (note 17)", () => {
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useBoard.setState((s) => ({
+    subTargets: { s2: { session: "web" } },
+    subs: { ...s.subs, s2: emptySub() },
+  }));
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "commands" },
+      second: { view: "commands", sub: "s2" },
+    },
+    focused: "f",
+  });
+  render(<Shell sizes={{ f: FULL, s: FULL }} />);
+  act(() => {
+    for (const f of web as ServerFrame[])
+      if ("sub" in f) t.push({ ...f, sub: "s2" } as ServerFrame);
+  });
+  const scrollLeaf = (path: string, top: number) => {
+    const list = document.querySelector(
+      `.leaf[data-path="${path}"] .vlist`,
+    ) as HTMLElement;
+    Object.defineProperty(list, "scrollHeight", {
+      value: 2000,
+      configurable: true,
+    });
+    Object.defineProperty(list, "clientHeight", {
+      value: 200,
+      configurable: true,
+    });
+    fireEvent.wheel(list);
+    list.scrollTop = top;
+    fireEvent.scroll(list);
+  };
+  scrollLeaf("s", 1000);
+  scrollLeaf("s", 500);
+  const follow = () => useUi.getState().follow;
+  expect(follow().s2?.paused).toBe(true);
+  expect(follow().main?.paused ?? false).toBe(false);
+  expect(screen.getByTestId("strip").querySelector(".strip-paused")).toBeNull();
+  scrollLeaf("f", 1000);
+  scrollLeaf("f", 500);
+  expect(follow().main?.paused).toBe(true);
+  expect(
+    screen.getByTestId("strip").querySelector(".strip-paused"),
+  ).not.toBeNull();
+  act(() => void fireEvent.keyDown(window, { key: "f" }));
+  expect(follow().s2?.paused).toBe(false);
+  expect(follow().main?.paused).toBe(false);
 });

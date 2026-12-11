@@ -136,7 +136,7 @@ test("following pauses on a click and resumes on f; new entries go under the div
   render(<Shell sizes={{ "": { w: 900, h: 600 } }} />);
   fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
   // the board pauses (owner's note 38): the strip says so, no pane does
-  expect(useUi.getState()).toMatchObject({ boardPaused: true, pausedLeft: 20 });
+  expect(useUi.getState().follow.main).toEqual({ paused: true, left: 20 });
   act(() =>
     transport.push({
       type: "state",
@@ -180,7 +180,7 @@ test("following comes back by itself after 20 s without interaction", () => {
   render(<Shell sizes={{ "": { w: 900, h: 600 } }} />);
   fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
   act(() => void vi.advanceTimersByTime(19_000));
-  expect(useUi.getState().pausedLeft).toBe(1);
+  expect(useUi.getState().follow.main?.left).toBe(1);
   act(() => void vi.advanceTimersByTime(1_000));
   expect(screen.queryByText(/paused/)).toBeNull();
 });

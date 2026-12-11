@@ -164,7 +164,9 @@ If a step seems to need one of these, stop and ask the owner.
 These behaviours come from the reference and must be kept the same, except following, which
 the owner changed to one place in time for the board on 2026-12-09 (note 38, below):
 
-- **Following.** The board has one place in time. While Claude works every reading pane
+- **Following.** The board has one place in time, per subscription (panes on another
+  session than the strip's have their own, owner's note 17; the strip shows the main
+  one's). While Claude works every reading pane
   shows its newest entry. Scrolling up in one reading pane pauses the board: the other
   reading panes go to the turn it shows and stay with it as it scrolls; a click on an entry
   does the same, exactly (the selection). The strip says "⏸ paused · catching up in 20 s ·
