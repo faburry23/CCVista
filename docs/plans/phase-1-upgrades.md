@@ -20,7 +20,7 @@ checked in phase 6. Found on 2026-12-10 besides: eslint 9 → 10 with @eslint/js
 eslint 10.16.0, @eslint/js 10.0.1, @vitejs/plugin-react 6.3.1, vite 8.4.2, vitest 5.1.2,
 jsdom 31.1.0, typescript 7.0.2, typescript-eslint 8.75.0. The build before any upgrade:
 `index-*.js` 549.44 kB (gzip 177.66), `uPlot.esm-*.js` 52.35 kB, `index-*.css` 34.05 kB,
-and Vite's warning that a chunk is over 500 kB (note 1, phase 5.7).
+and Vite's warning that a chunk is over 500 kB (note 1: settled 2026-12-11, DECISIONS).
 
 **Why first:** every later phase changes panes, the store and the shell. Built on React 19
 and the new tooling, that work is written once and checked once by the owner.

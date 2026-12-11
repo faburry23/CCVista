@@ -116,7 +116,8 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **The Web page pane back on** (4.3 and B.15a–c in steps.md): back in the pane menu
   2026-12-11 (4.3a); left: why YouTube no longer plays (the owner's description first,
   then the user agent, phase-5-features.md 5.6) and the owner's checks below.
-- [ ] **Note 1** the main JS file over 500 kB: measure the bundle, load the games separately.
+- [x] **Note 1** the main JS file over 500 kB: measured; the help screen loads on demand;
+  the warning stays (owner, 2026-12-11).
 - [ ] **Note 36** a Help item "Open the board in your browser" only (the owner decided
   2026-12-10; tailnet sharing stays the command inside the app).
 

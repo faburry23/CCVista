@@ -1,7 +1,16 @@
 // The screens over the board (PLAN 3.6): settings (with the keys editor), sessions
 // (archived sessions, opened as a replay), export. Escape or the key that opened one
 // closes it. They talk to the server through the shell's BoardApi, like the shell.
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Component,
+  Suspense,
+  lazy,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   DEFAULT_KEYS,
@@ -21,7 +30,6 @@ import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
 import { inApp } from "../transport/live";
 import { useBoardApi } from "./context";
-import { Help } from "./Help";
 import { EDITORS } from "../lib/editor";
 import { ChoiceMenu } from "../lib/OpenMenu";
 import { Search } from "./Search";
@@ -1428,6 +1436,30 @@ const TITLES = {
   search: "Search",
 };
 
+/** The help screen and its pages, a file of its own loaded when first opened (owner's
+ * note 1): the main file is smaller by about 45 kB. */
+const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
+
+/** A help file that did not load says so, instead of taking the board down with it. */
+class HelpBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="screen-body dim">
+        The help could not be loaded: reload the board.
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
 /** The open screen, over the board. */
 export function Screens() {
   const screen = useUi((s) => s.screen);
@@ -1440,7 +1472,13 @@ export function Screens() {
       ) : screen === "export" ? (
         <Export />
       ) : screen === "help" ? (
-        <Help />
+        <HelpBoundary>
+          <Suspense
+            fallback={<div className="screen-body dim">loading help…</div>}
+          >
+            <Help />
+          </Suspense>
+        </HelpBoundary>
       ) : screen === "search" ? (
         <Search />
       ) : null,

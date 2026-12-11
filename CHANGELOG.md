@@ -21,6 +21,7 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- The help screen loads when first opened, as a file of its own.
 - The Web page pane is back in the pane menu.
 - Costly turns: a turn that cost far more than the session's usual one is marked ⬆ in the
   turns, recap and cost panes (Settings → Mark costly turns).

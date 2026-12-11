@@ -615,22 +615,6 @@ Then **ask the owner** (point 1): a YouTube watch address in the pane with the d
 on, and what the page shows; with B.15a–c and 4.3's "Done when". The user agent (point 2)
 waits for that answer.
 
-## 5.7 The main JavaScript file over 500 kB (note 1)
-
-**Decided (2026-12-10):** measure, then split by dynamic import, no bundler plugin.
-1. `pnpm -C app build` prints each chunk's size; write them in the commit body (phase 1.4
-   wrote the baseline).
-2. `app/src/panes/registry.ts` imports every pane statically. Make the two games and the
-   plot pane (uplot) lazy: `definePane` (or the registry) accepts `load: () => import("./
-   games/runner")` and the leaf renders a `React.lazy` component inside the existing error
-   boundary with a "loading…" fallback; the manifest stays static (the pane menu needs it).
-   *Verify first* how `definePane.ts` and `PaneFrame.tsx` resolve `module.Full`.
-3. Done when the main chunk is under 500 kB and the games and plot load on first use
-   (`games.test.tsx` and `plot.test.tsx` pass with `await screen.findBy…`).
-4. CHANGELOG: "The board loads faster: the games and the plot load when first shown."
-   DECISIONS: `- <date> · owner's note 1 · The games and the plot pane load on demand
-   (dynamic import), main chunk <size> kB from <size> kB; nothing else is split.`
-
 ## 5.8 `serve` and Tailscale from the app (note 36)
 
 **Decided by the owner, 2026-12-10: only "Open in browser" for v1.** "Share on my tailnet"
