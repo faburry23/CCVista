@@ -151,6 +151,12 @@ fn every_client_frame() -> Vec<ClientFrame> {
         },
         ClientFrame::Rules,
         ClientFrame::RulesInit,
+        ClientFrame::FileDiff {
+            sub: "main".into(),
+            path: "/p/a.py".into(),
+            scope: "turn".into(),
+            turn: Some(2),
+        },
     ]
 }
 
@@ -371,6 +377,12 @@ fn every_server_frame() -> Vec<ServerFrame> {
             error: Some("rules.toml: x".into()),
             path: "/app/rules.toml".into(),
         },
+        ServerFrame::FileDiff {
+            sub: "main".into(),
+            path: "/p/a.py".into(),
+            file: Some("/app/diffs/s1-_p_a.py.diff".into()),
+            note: String::new(),
+        },
     ]
 }
 
@@ -433,6 +445,7 @@ fn place(frame: &ServerFrame) -> Option<usize> {
         ServerFrame::Live { .. } => 33,
         ServerFrame::WebhookTest { .. } => 34,
         ServerFrame::Rules { .. } => 35,
+        ServerFrame::FileDiff { .. } => 36,
         ServerFrame::Unknown => return None,
     })
 }

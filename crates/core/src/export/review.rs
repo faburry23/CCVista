@@ -31,7 +31,7 @@ static MATTERS: LazyLock<Regex> = LazyLock::new(|| {
 
 /// A path relative to the project, or with the given home as `~` (none, "" or "/" is no
 /// home: "/" turned every slash into "~"; review STO-16).
-fn rel(path: &str, root: Option<&str>, home: Option<&str>) -> String {
+pub(crate) fn rel(path: &str, root: Option<&str>, home: Option<&str>) -> String {
     if let Some(root) = root
         && let Some(rest) = path.strip_prefix(&format!("{}/", root.trim_end_matches('/')))
     {

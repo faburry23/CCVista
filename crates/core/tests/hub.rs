@@ -3169,6 +3169,99 @@ fn the_claims_watcher_switched_off_in_the_settings_finds_nothing() {
 }
 
 #[test]
+fn file_diff_writes_the_turns_or_the_sessions_diff_under_diffs() {
+    // owner's note 11: the diff Ctrl+O opens in the editor
+    let s = setup();
+    let p = "/Users/dev/demo/app.py";
+    let edit = |i: usize, old: &str, new: &str, original: Option<&str>| {
+        let mut data = json!({"filePath": p});
+        if let Some(o) = original {
+            data["originalFile"] = o.into();
+        }
+        [
+            json!({"type": "assistant", "cwd": "/Users/dev/demo", "message": {"content": [{"type": "tool_use", "id": format!("e{i}"), "name": "Edit",
+                   "input": {"file_path": p, "old_string": old, "new_string": new}}]}}),
+            json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"content": [{"type": "tool_result", "tool_use_id": format!("e{i}"), "content": "ok"}]},
+                   "toolUseResult": data}),
+        ]
+    };
+    let prompt = |text: &str| json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"content": text}});
+    let mut lines = vec![prompt("one")];
+    lines.extend(edit(1, "b", "B", Some("a\nb\nc\n")));
+    lines.push(prompt("two"));
+    lines.extend(edit(2, "c", "C", None));
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    std::fs::write(s.logs().join("s1.jsonl"), text).unwrap();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames
+                .iter()
+                .any(|f| f["type"] == "snapshot" && f["more"] == false)
+        },
+        Duration::from_secs(10),
+        "the snapshot",
+    );
+    let ask = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        let mut got = Vec::new();
+        common::wait_until(
+            || {
+                got.extend(
+                    drain(&rx)
+                        .into_iter()
+                        .filter(|f| f["type"] == "file_diff" || f["type"] == "error"),
+                );
+                !got.is_empty()
+            },
+            Duration::from_secs(10),
+            "the answer",
+        );
+        got.remove(0)
+    };
+    let read = |answer: &Value| {
+        let file = answer["file"].as_str().expect("a file");
+        std::fs::read_to_string(file).unwrap()
+    };
+    let turn =
+        ask(json!({"type": "file_diff", "sub": "main", "path": p, "scope": "turn", "turn": 2}));
+    assert_eq!(turn["sub"], "main");
+    assert_eq!(turn["path"], p);
+    assert_eq!(
+        PathBuf::from(turn["file"].as_str().unwrap()),
+        s.dirs
+            .app
+            .join("diffs")
+            .join("s1-_Users_dev_demo_app.py.diff")
+    );
+    assert_eq!(
+        read(&turn),
+        "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n a\n B\n-c\n+C\n"
+    );
+    let session = ask(json!({"type": "file_diff", "sub": "main", "path": p, "scope": "session"}));
+    assert_eq!(
+        read(&session),
+        "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n a\n-b\n-c\n+B\n+C\n"
+    );
+    // a file the session never changed
+    let none =
+        ask(json!({"type": "file_diff", "sub": "main", "path": "/etc/hosts", "scope": "session"}));
+    assert_eq!(
+        (none["type"].as_str(), none["code"].as_str()),
+        (Some("error"), Some("no_such_file"))
+    );
+    // a turn that did not change it
+    let other =
+        ask(json!({"type": "file_diff", "sub": "main", "path": p, "scope": "turn", "turn": 3}));
+    assert_eq!(other["code"], "no_such_file");
+}
+
+#[test]
 fn the_rules_request_lists_the_built_in_and_the_users_rules() {
     // owner's note 7: Settings → Advanced shows every rule
     use ccboard_core::watch::risk::{RAW_RULES, RULES};

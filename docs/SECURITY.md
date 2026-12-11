@@ -40,6 +40,7 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 | `<app dir>/archive/<session-id>.meta.json` | while recording is on, after each copy | the session's id, folder, title, Claude Code version, times, turns, the original log's path and the archived size |
 | `<app dir>/archive/<session-id>.lock` | while recording is on | an empty file one process holds locked, so only one records a session (`ccboard clean` removes one nobody holds) |
 | `<app dir>/archive/<session-id>/tasks/` | while recording is on, every 5 s | copies of the background tasks' `.output` files the log names, when they grew |
+| `<app dir>/diffs/<session-id>-<path>.diff` | only when you pick a diff from Ctrl+O on a change (the path with `/` as `_`; written again each time) | a file's diff over a turn or the session, rebuilt from the log, for your editor to open |
 | `<app dir>/sessions/<session-id>.json` | when the hook runs at a session's start, or at its next turn when it has none (a session started before the hook; never rewritten then); the app removes one whose log is gone once it is a day old | which log belongs to the live session |
 | `<app dir>/sessions/<session-id>.ended` | when the hook runs at a session's end (`/exit`, `/clear`, logout); removed when that session resumes, with its pointer, or once it is a week old | the time the session ended, and the ids of the processes above the hook (numbers only; one is the Claude Code process that ended) |
 | `<app dir>/wake` | when the hook runs | touched so the board refreshes at once |
@@ -63,7 +64,7 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 
 | Path | When | What |
 |---|---|---|
-| `<app dir>/archive/<session-id>…` (old archived sessions) and their rows in the database | while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N` | ccboard's own copies past "Keep the archive" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours or being recorded, never your notes and bookmarks |
+| `<app dir>/archive/<session-id>…` (old archived sessions), their rows in the database and their `<app dir>/diffs/<session-id>-…` files | while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N` | ccboard's own copies past "Keep the archive" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours or being recorded, never your notes and bookmarks |
 | `<app dir>/panes/<id>/` | `ccboard panes remove <id>` or the board's remove | an installed pane |
 | its own temporary and lock files | when they are done with | nothing of yours |
 <!-- end of the generated part -->

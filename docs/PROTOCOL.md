@@ -75,6 +75,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `project_files` | `sub` | the files of the session's project folder (files pane) |
 | `file_read` | `sub`, `path` | one project file's text, inside the project folder only (files pane) |
 | `file_change` | `sub`, `session`, `call_id`, `path` | one change from an archived session (a history row's diff) |
+| `file_diff` | `sub`, `path`, `scope`, `turn?` | the file's diff in the subscription's session over one turn (`scope: "turn"` with `turn`) or the whole session (`"session"`: before the first change to after the last), written to `<app dir>/diffs/<session>-<path with / as _>.diff` (owner's note 11); the answer is `file_diff`, or `error` `no_such_file` when that turn or session did not change the file, `bad_frame` for another scope |
 | `file_history` | `sub`, `path`, `limit?` | other sessions that changed a file (history pane) |
 | `stats` | `since?`, `project?` | |
 | `panes` | | the installed user panes (step 8.1) |
@@ -120,6 +121,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `project_files` | `sub`, `root`, `paths[]`, `truncated` | reply to `project_files` (git's list, else a walk; 20,000 at most) |
 | `file` | `sub`, `path`, `content` (null when not shown), `note` | reply to `file_read` (512 KB at most, no binaries) |
 | `file_change` | `sub`, `session`, `call_id`, `path`, `files[]`, `note` | reply to `file_change` |
+| `file_diff` | `sub`, `path`, `file`, `note` | reply to `file_diff`: `file` the `.diff` written (its headers `a/<path>` and `b/<path>`, the path relative to the session's folder), or null and `note` says why (the file could not be rebuilt from the log, no difference, or it could not be written) |
 | `file_history` | `sub`, `path`, `rows[]` | reply to `file_history`, newest session first |
 | `stats` | `rows[]` | reply to `stats` |
 | `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |

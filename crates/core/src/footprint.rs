@@ -206,6 +206,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
+        "`<app dir>/diffs/<session-id>-<path>.diff`",
+        "only when you pick a diff from Ctrl+O on a change (the path with `/` as `_`; written again each time)",
+        "a file's diff over a turn or the session, rebuilt from the log, for your editor to open",
+    ),
+    row(
+        Write,
         "`<app dir>/sessions/<session-id>.json`",
         "when the hook runs at a session's start, or at its next turn when it has none (a session started before the hook; never rewritten then); the app removes one whose log is gone once it is a day old",
         "which log belongs to the live session",
@@ -290,7 +296,7 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Delete,
-        "`<app dir>/archive/<session-id>…` (old archived sessions) and their rows in the database",
+        "`<app dir>/archive/<session-id>…` (old archived sessions), their rows in the database and their `<app dir>/diffs/<session-id>-…` files",
         "while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N`",
         "ccboard's own copies past \"Keep the archive\" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours or being recorded, never your notes and bookmarks",
     ),

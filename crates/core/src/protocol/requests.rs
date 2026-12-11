@@ -479,6 +479,103 @@ pub(super) fn off_lock(app: &Path, frame: ClientFrame) -> Option<ServerFrame> {
     }
 }
 
+/// The answer to `file_diff` (owner's note 11): the file's diff over a turn or the
+/// session, from the session's log `log` read again, written to the diffs folder. The hub
+/// calls it without its lock: a long log takes time to read.
+pub(super) fn file_diff(
+    app: &Path,
+    log: &Path,
+    session: &str,
+    frame: ClientFrame,
+) -> Option<ServerFrame> {
+    use crate::export::review::{DiffScope, NoDiff, file_diff, rel};
+    let ClientFrame::FileDiff {
+        sub,
+        path,
+        scope,
+        turn,
+    } = frame
+    else {
+        return None;
+    };
+    let scope = match (scope.as_str(), turn) {
+        ("turn", Some(turn)) => DiffScope::Turn(turn),
+        ("session", _) => DiffScope::Session,
+        _ => {
+            return Some(error(
+                "bad_frame",
+                "scope is \"turn\" with a turn, or \"session\"",
+                Some(&sub),
+            ));
+        }
+    };
+    let Ok(t) = Transcript::load(log) else {
+        return Some(error(
+            "no_session",
+            "the session's log cannot be read",
+            Some(&sub),
+        ));
+    };
+    let originals = crate::state::versions::originals_from_log(log, &path);
+    let name = rel(&path, t.meta.cwd.as_deref(), None);
+    let diff = file_diff(
+        &t.events,
+        &path,
+        scope,
+        &originals,
+        name.trim_start_matches('/'),
+    );
+    let note = |note: &str| ServerFrame::FileDiff {
+        sub: sub.clone(),
+        path: path.clone(),
+        file: None,
+        note: note.into(),
+    };
+    let lines = match diff {
+        Ok(lines) => lines,
+        Err(NoDiff::NoSuchFile) => {
+            return Some(error(
+                "no_such_file",
+                "no change to that file there",
+                Some(&sub),
+            ));
+        }
+        Err(NoDiff::CannotRebuild) => {
+            return Some(note("the file could not be rebuilt from the log"));
+        }
+        Err(NoDiff::NoDifference) => {
+            return Some(note("no difference: the changes leave the file as it was"));
+        }
+    };
+    let dir = crate::store::diffs_dir(app);
+    let flat: String = path
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let file = dir.join(format!("{session}-{flat}.diff"));
+    let written = std::fs::create_dir_all(&dir).and_then(|()| {
+        crate::store::archive::write_atomic(&file, format!("{}\n", lines.join("\n")).as_bytes())
+    });
+    Some(match written {
+        Ok(()) => ServerFrame::FileDiff {
+            sub,
+            path,
+            file: Some(file.to_string_lossy().into_owned()),
+            note: String::new(),
+        },
+        Err(e) => {
+            tracing::warn!(error = %e, "cannot write a diff");
+            note(&format!("cannot write the diff: {e}"))
+        }
+    })
+}
+
 fn export(
     app: &Path,
     db: &Connection,

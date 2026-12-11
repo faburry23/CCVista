@@ -613,9 +613,28 @@ pub fn clean_archive(
                 let _ = std::fs::remove_file(dir.join(format!("{}.{ext}", a.session_id)));
             }
             let _ = std::fs::remove_dir_all(dir.join(&a.session_id));
+            // the diffs Ctrl+O wrote for it (owner's note 11)
+            if let Some(app) = dir.parent() {
+                remove_diffs(&super::diffs_dir(app), &a.session_id);
+            }
         }
     }
     gone
+}
+
+/// Remove the `.diff` files of a session from the diffs folder.
+fn remove_diffs(diffs: &Path, session_id: &str) {
+    let Ok(entries) = std::fs::read_dir(diffs) else {
+        return;
+    };
+    let prefix = format!("{session_id}-");
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(&prefix) && name.ends_with(".diff") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 // Unix only: the one test is about Unix file modes (on Windows the module was empty and

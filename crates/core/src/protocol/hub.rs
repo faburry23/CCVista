@@ -440,6 +440,22 @@ impl Hub {
             }
             return;
         }
+        // a file's diff reads the session's log again: only its path is taken under the
+        // lock (owner's note 11); a subscription with no session is not answered
+        if let ClientFrame::FileDiff { sub, .. } = &frame {
+            let Some((log, session)) = inner
+                .follower_for(id, sub)
+                .map(|f| (f.session().path.clone(), f.session().session_id.clone()))
+            else {
+                return;
+            };
+            let app = inner.cfg.dirs.app.clone();
+            drop(inner);
+            if let Some(answer) = super::requests::file_diff(&app, &log, &session, frame) {
+                self.lock().send(id, &answer);
+            }
+            return;
+        }
         // a new subscription's session is read to its end off the lock: the other clients
         // and the ticks go on meanwhile (review PRO-6)
         if let Some(build) = inner.prepare(id, &frame) {

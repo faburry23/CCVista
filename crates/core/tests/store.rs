@@ -646,6 +646,14 @@ fn retention_removes_only_what_it_should() {
     index::ensure(&s.conn, &s.archive).unwrap();
     notes::notes_set(&s.conn, TASKS, "keep me").unwrap();
     set_mtime(&tasks, LATER - 40.0 * 86400.0); // no meta: the mtime is its age
+    // the diffs Ctrl+O wrote for each session (owner's note 11)
+    let diffs = s.archive.parent().unwrap().join("diffs");
+    std::fs::create_dir_all(&diffs).unwrap();
+    let tasks_diff = diffs.join(format!("{TASKS}-_x_a.py.diff"));
+    let mixed_diff = diffs.join(format!("{MIXED}-_x_a.py.diff"));
+    for f in [&tasks_diff, &mixed_diff] {
+        std::fs::write(f, "--- a/a.py\n").unwrap();
+    }
     let dry = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, true, LATER);
     assert_eq!(
         dry.iter()
@@ -653,12 +661,19 @@ fn retention_removes_only_what_it_should() {
             .collect::<Vec<_>>(),
         [TASKS]
     );
-    assert!(tasks.exists(), "a dry run removes nothing");
+    assert!(
+        tasks.exists() && tasks_diff.exists(),
+        "a dry run removes nothing"
+    );
     let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, false, LATER);
     assert_eq!(gone.len(), 1);
     assert!(
         !tasks.exists() && s.archive.join(format!("{MIXED}.jsonl")).exists(),
         "the recent one stays"
+    );
+    assert!(
+        !tasks_diff.exists() && mixed_diff.exists(),
+        "a removed session's diffs go with it"
     );
     assert_eq!(
         s.count(&format!(

@@ -343,6 +343,19 @@ pub enum ClientFrame {
     /// Create the user's rules file from a template when it is missing, never over one;
     /// the answer is `rules`.
     RulesInit,
+    /// A file's diff over a turn or the session, written to a `.diff` file the board opens
+    /// in the editor (owner's note 11).
+    FileDiff {
+        /// The subscription whose session changed the file.
+        sub: String,
+        /// The file.
+        path: String,
+        /// `turn` or `session`.
+        scope: String,
+        /// The turn, for `scope: "turn"`.
+        #[serde(default)]
+        turn: Option<u32>,
+    },
     /// A frame type this server does not know (ignored).
     #[serde(other)]
     Unknown,
@@ -732,6 +745,17 @@ pub enum ServerFrame {
         /// The file's path.
         path: String,
     },
+    /// Reply to `file_diff`: the `.diff` file written, or none and why.
+    FileDiff {
+        /// The subscription.
+        sub: String,
+        /// The file diffed.
+        path: String,
+        /// The `.diff` file, when there is a diff.
+        file: Option<String>,
+        /// Why there is none ("" when there is one).
+        note: String,
+    },
     /// A frame type this client does not know (ignored).
     #[serde(other)]
     Unknown,
@@ -769,7 +793,7 @@ fn main_sub() -> String {
 }
 
 /// The `type` names of every client frame.
-pub const CLIENT_TYPES: [&str; 39] = [
+pub const CLIENT_TYPES: [&str; 40] = [
     "hello",
     "subscribe",
     "unsubscribe",
@@ -809,10 +833,11 @@ pub const CLIENT_TYPES: [&str; 39] = [
     "webhook_test",
     "rules",
     "rules_init",
+    "file_diff",
 ];
 
 /// The `type` names of every server frame.
-pub const SERVER_TYPES: [&str; 36] = [
+pub const SERVER_TYPES: [&str; 37] = [
     "welcome",
     "session",
     "none",
@@ -849,4 +874,5 @@ pub const SERVER_TYPES: [&str; 36] = [
     "live",
     "webhook_test",
     "rules",
+    "file_diff",
 ];
