@@ -35,7 +35,7 @@ transport.connect();
 const api: BoardApi = {
   send: (frame) => transport.send(frame),
   copy: (text) => void navigator.clipboard?.writeText(text),
-  history: (turn) => requestHistory(transport, turn),
+  history: (turn, sub) => requestHistory(transport, turn, sub),
 };
 
 // no pane until the saved layout is known (Shell; the owner, 2026-12-03); a window opened

@@ -6,6 +6,8 @@
 export interface LeafNode {
   view: string;
   args?: Record<string, unknown>;
+  /** The subscription this leaf shows, `s2`, `s3`…; absent: `main`, the strip's (note 17). */
+  sub?: string;
 }
 
 export interface SplitNode {
@@ -54,7 +56,13 @@ export function parse(raw: unknown): LayoutNode | null {
       o.args && typeof o.args === "object"
         ? (o.args as Record<string, unknown>)
         : undefined;
-    return args ? { view: o.view, args } : { view: o.view };
+    const sub =
+      typeof o.sub === "string" && /^s\d+$/.test(o.sub) ? o.sub : undefined;
+    return {
+      view: o.view,
+      ...(args ? { args } : {}),
+      ...(sub ? { sub } : {}),
+    };
   }
   if (typeof o.run === "string") return fromCommand(o.run);
   if (o.split !== "right" && o.split !== "down") return null;
@@ -311,7 +319,8 @@ export function changeView(
 ): LayoutNode {
   const old = nodeAt(n, path);
   if (!old || isSplit(old)) return n;
-  return replaceAt(n, path, { view });
+  // the leaf keeps the session it shows (note 17)
+  return replaceAt(n, path, old.sub ? { view, sub: old.sub } : { view });
 }
 
 /** The two leaves exchanged (the reference's `swap`). */

@@ -10,7 +10,7 @@ import web from "../../tests/fixtures/frames/web.json";
 import "./panes";
 import { BoardContext } from "./shell/context";
 import { Shell, paneAction } from "./shell/Shell";
-import { useBoard } from "./store/store";
+import { emptySub, useBoard } from "./store/store";
 import type { ClientFrame, ServerFrame } from "./store/types";
 import { useUi } from "./store/ui";
 import { reset } from "./test/board";
@@ -286,4 +286,68 @@ test("the board catches up by itself after the seconds set (note 38)", () => {
   expect(boardPaused()).toBe(true);
   act(() => void vi.advanceTimersByTime(1000));
   expect(boardPaused()).toBe(false);
+});
+
+test("a leaf on another subscription shows its session; a click selects in it; a reconnect subscribes it again (note 17)", () => {
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useBoard.setState((s) => ({
+    subTargets: { s2: { session: "web" } },
+    subs: { ...s.subs, s2: emptySub() },
+  }));
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "commands" },
+      second: { view: "commands", sub: "s2" },
+    },
+    focused: "f",
+  });
+  const sent: ClientFrame[] = [];
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ f: FULL, s: FULL }} />
+    </BoardContext.Provider>,
+  );
+  // the other session's frames, for s2
+  act(() => {
+    for (const f of web as ServerFrame[])
+      if ("sub" in f) t.push({ ...f, sub: "s2" } as ServerFrame);
+  });
+  const leaf = (path: string, call: string) =>
+    document.querySelector(`.leaf[data-path="${path}"] [data-call="${call}"]`);
+  expect(leaf("s", "toolu_fetch1")).not.toBeNull();
+  // its title says it shows another session; main's does not
+  expect(
+    document.querySelector('.leaf[data-path="s"] .pane-sub'),
+  ).not.toBeNull();
+  expect(document.querySelector('.leaf[data-path="f"] .pane-sub')).toBeNull();
+  expect(leaf("s", "toolu_grep")).toBeNull();
+  expect(leaf("f", "toolu_grep")).not.toBeNull();
+  expect(leaf("f", "toolu_fetch1")).toBeNull();
+  fireEvent.click(leaf("s", "toolu_fetch1")!);
+  expect(sent.filter((f) => f.type === "select").pop()).toMatchObject({
+    sub: "s2",
+  });
+  expect(useBoard.getState().subs.s2.selection?.src).toBe("commands");
+  expect(useBoard.getState().subs.main.selection).toBeNull();
+  // a new connection: s2 is subscribed again
+  const before = sent.length;
+  act(() => t.close());
+  act(() => t.connect());
+  expect(sent.slice(before)).toContainEqual({
+    type: "subscribe",
+    sub: "s2",
+    project: null,
+    session: "web",
+    history: "all",
+  });
 });

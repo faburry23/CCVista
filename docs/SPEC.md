@@ -670,7 +670,10 @@ The reference's format, unchanged, so the owner's saved layouts keep working:
 ```
 `split` is `right` (first on the left) or `down` (first on top); `size` is the first
 child's share. Leaves name a pane with `view`. Unknown views render an empty frame
-titled "unknown pane: X". Layouts are stored by the core (`layouts` table) and fetched
+titled "unknown pane: X". A leaf may name the subscription it shows, `"sub": "s2"` (`s`
+and a number; absent: `main`, the strip's session; owner's note 17); a leaf whose
+subscription the board no longer follows says "Show another session here… in the pane
+menu". Layouts are stored by the core (`layouts` table) and fetched
 through frames; `last` is saved on every change. Presets ship: `one`, `two`, `four`,
 `eight`, `twelve`, `default` (commands, diffs, todos, messages, tests, cost).
 

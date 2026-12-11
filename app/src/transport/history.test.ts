@@ -26,8 +26,8 @@ describe("history on demand", () => {
   test("an empty answer for one turn never resolves another turn's request", async () => {
     // review PRO-9 = BRD-7: the empty answer to turn 3 resolved turn 5's request with []
     const t = new FakeTransport();
-    const three = requestHistory(t, 3, 1_000);
-    const five = requestHistory(t, 5, 1_000);
+    const three = requestHistory(t, 3, "main", 1_000);
+    const five = requestHistory(t, 5, "main", 1_000);
     t.push(answer(3, []));
     t.push(answer(5, [ev(5, 40), ev(5, 41)]));
     expect(await three).toEqual([]);

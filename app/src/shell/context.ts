@@ -7,7 +7,7 @@ export interface BoardApi {
   send(frame: ClientFrame): void;
   copy(text: string): void;
   /** The events of one turn, from the server. */
-  history(turn: number): Promise<BoardEvent[]>;
+  history(turn: number, sub?: string): Promise<BoardEvent[]>;
 }
 
 export const BoardContext = createContext<BoardApi>({

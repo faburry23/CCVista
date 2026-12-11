@@ -185,6 +185,12 @@ export interface BoardState {
   paneReloads: Record<string, number>;
   layout: { name: string; tree: unknown } | null;
   errors: { code: string; message: string }[];
+  /** What each subscription but `main` follows (owner's note 17), sent again on every new
+   * connection; not reset by one. */
+  subTargets: Record<
+    string,
+    { session: string } | { replay: string; speed: number }
+  >;
   /** Each subscription's session, by name: `main` (the strip's, the tabs') and the ones a
    * leaf names, `s2`, `s3`… (owner's note 17). */
   subs: Record<string, SubState>;
@@ -225,6 +231,7 @@ export const emptySub = (): SubState => ({
 
 export const initialState = (): BoardState => ({
   subs: { main: emptySub() },
+  subTargets: {},
   live: [],
   pinned: null,
   ended: null,

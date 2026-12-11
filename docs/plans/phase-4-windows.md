@@ -403,6 +403,14 @@ SDK and docs (4.20). No mirror written twice: the alias makes it unneeded.
   it forwards to the same client's other sub on the same log (`hub.rs`'s `select`
   broadcast): route it by its `sub` either way, and write here what it is, the day it is
   found (the one place the "two places of one session" promise could be wrong).
+  **Found 2026-12-11:** `parse` kept only `view` and `args`, so it drops an unknown field:
+  it now keeps a `sub` of the form `s<number>`. `ClientFrame::Unsubscribe { sub }`
+  exists: 4.18 sends it. The hub's `select` broadcast skips the client that sent it
+  (`broadcast(key, Some(id), …)`), so a click on one subscription never reaches the same
+  board's other subscription on the same session: two places of one session stay
+  independent, as decision 5 wants, and the board sets the selection on the leaf's own
+  subscription only. Also: `changeView` (Change pane to…) and a leaf's `setArgs` keep its
+  `sub`; `requestHistory` takes the sub and ignores another subscription's answer.
 - **Change:** `leaf.sub?: string` (saved; absent = `main`); `Board.tsx` Leaf:
   `<SubContext.Provider value={sub}>` around the frame, `select`/`place`/`setSub` on `sub`,
   `requestHistory: (turn) => api.history(turn, sub)` (`BoardApi.history(turn, sub =
