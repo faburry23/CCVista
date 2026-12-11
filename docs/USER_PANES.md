@@ -202,6 +202,11 @@ In practice:
 
 ## The SDK
 
+A user pane gets the session of its own pane: when the user puts another session in that
+pane (Show another session here… in the pane menu), its `init`, slices, events, status
+and props are that session's, with nothing to change in the pane. The API is the same;
+`selection.soft` (SDK 0.2.1) is the only addition of the linked board.
+
 `sdk/pane-sdk`. Build it (`pnpm build`) and copy `dist/index.js` into your pane's folder,
 or bundle it with your own tools; a pane may load only its own files.
 

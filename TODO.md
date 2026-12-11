@@ -92,7 +92,8 @@ everything after is built once, on the versions that ship; one commit each).
   per window, Close Window hides to the tray only for the last one. Built 2026-12-10 (4.1 to
   4.7); left: the owner's check (4.8).
 - [ ] **Note 17** a session per window and split views of two sessions (the store kept per
-  subscription, each pane bound to one): a phase of its own, after note 10.
+  subscription, each pane bound to one): a phase of its own, after note 10. Built 2026-12-11
+  (4.11 to 4.20); left: the owner's check.
 
 **Phase 5, the advanced user's features** ([phase-5-features.md](docs/plans/phase-5-features.md); expand with the advisor first).
 - [ ] **Note 7** the risk rules: an Advanced section in Settings (the set on or off, a

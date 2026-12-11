@@ -68,7 +68,10 @@ export interface PaneProps {
 ## Rules
 
 - Read data **only** from the store slices listed in the manifest, with the store's
-  hooks. Never import the transport. Never use `fetch`, `localStorage`, or any browser
+  hooks. A session's data (its slices, events, status, selection) is read with `useSub`
+  (`store/sub.ts`) or `lib/slice.ts`'s hooks, never `useBoard`: they read the session of
+  the leaf's subscription, which may not be the strip's (owner's note 17); `useBoard` is
+  for what is the board's (the connection, the settings). Never import the transport. Never use `fetch`, `localStorage`, or any browser
   API that reaches outside the page.
 - Everything a pane shows must already be in a slice. If something is missing, add it to
   the slice in the Rust core (and to the frames), not to the pane.
@@ -99,14 +102,14 @@ and selects its turn on a click.
 ```tsx
 import { useMemo } from "react";
 
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneProps } from "../types";
 
 // select the store's own array, filter outside the selector: a selector that returns a
 // new array each time makes zustand render without end
 const usePrompts = () => {
-  const events = useBoard((s) => s.events);
+  const events = useSub((s) => s.events);
   return useMemo(() => events.filter((e) => e.kind === "UserPrompt"), [events]);
 };
 
