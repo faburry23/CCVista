@@ -347,6 +347,81 @@ after the first turn-start line; `follower.rs`: `seek({turn: 3})` on `mixed.json
 makes `replay_state.done`; `replay_step` advances `turn` by one; `Screens.test.tsx`: the
 bar's buttons send the three frames, the speed select sends `replay_speed`.
 
+### 5.3, the steps (expanded 2026-12-11 by the advisor, against the code of that day)
+
+Checked first: the adapter counts a turn only for a `user` line that is a real prompt (not
+a tool result, `isMeta`, a slash command, `<task-notification>`, bash mode, `[Request
+interrupted…`, a compaction summary, a sidechain prompt, or empty; LOG_FORMAT §4,
+`adapter/claude/user.rs`): no cheap scan of the raw bytes matches that. The archive's
+`<id>.meta.json` holds `turns` (`store/archive.rs`, written by the recorder). `Pace` reads
+`Instant::now()` inside. `prepare` builds a fresh replay entry each time `replay` is asked
+for ("a replay starts over each time"), so ⏮ is `replay` again. Paced tailers are tested
+in `tests/tailer.rs` with `wait_until`.
+
+Settled by the advisor (DECISIONS lines in 5.3d):
+1. `turns_total` comes from the archive's meta.json `turns`, read in `replay_entry` and
+   kept on the entry; none (missing, unreadable): null, and the bar shows "turn N" alone.
+2. No `release_until(pred)`: the tailer cannot judge a turn, the adapter can. The tailer
+   gets a rush (`rush()`: every line due at once, one line per poll, paused or not) and
+   `settle()` (the rush ends; the log clock is set to the last line given out, so what
+   follows is due at its own time from there). The follower's `seek(to)` sets `seek_to`
+   and rushes; `poll_keeping` checks after each line whether `meta().turns` reached it,
+   then settles. `to: "end"` is a rush with no target, drained over the ticks as a
+   speed-0 replay is.
+3. Seeks go forward only: a turn at or before the current one changes nothing (the state
+   is sent again); the bar refuses it with "replay only goes forward · ⏮ restarts".
+4. `Pace`'s methods take `now: Instant`; `Tailer`'s public ones pass `Instant::now()`.
+   Elapsed log time `e = (paused_at or now − started) × speed`; `set_speed(s)` keeps `e`
+   (`started = (paused_at or now) − e / s` when `s > 0`); `settle` sets `started` so that
+   `e` is the last line's time.
+
+#### 5.3a The tailer changes speed and rushes
+
+- **Change:** the `now` parameters; `Pace.last_ms`; `Tailer::set_speed`, `rush`, `settle`.
+- **Test:** `tailer.rs`'s own test module, fixed instants: `set_speed` keeps the next due
+  line (1× to 10×, 10× to 1×, and while paused); a rush gives one line per poll whatever
+  the time, paused or not; `settle` after the third line makes a fourth line 1 s later not
+  due at `now` and due at `now + 1 s`.
+- **Commit:** `Notes: 15a the tailer changes speed and rushes`.
+
+#### 5.3b The follower seeks a replay
+
+- **Change:** `Follower::seek(SeekTo)`, `seek_to`, the check per line in `poll_keeping`,
+  `set_speed`, `replay_turn()` (the adapter's `meta().turns`).
+- **Test:** `follower.rs`: a paced follower of `mixed.jsonl` at 1×, paused; `seek(Turn(3))`,
+  poll until `replay_turn() == 3`; the next poll gives nothing (paused); `seek(End)`, poll
+  until `replay_state() == Some((true, true))`; a seek to turn 2 after it changes nothing.
+- **Commit:** `Notes: 15b the follower seeks a replay to a turn or its end`.
+
+#### 5.3c `replay_speed`, `replay_seek` and `replay_step`
+
+- **Change:** `ClientFrame::ReplaySpeed {sub, speed}`, `ReplaySeek {sub, to}` (`"end"` or
+  `{turn: N}`), `ReplayStep {sub}`; `ServerFrame::ReplayState` gains `turn` and
+  `turns_total` (null when unknown); the state is sent again when `turn` changes too;
+  `replay_speed` sets the entry's pace and the follower's; `replay_step` seeks the current
+  turn + 1; meta.json read in `replay_entry`. `CLIENT_TYPES`, `SERVER_TYPES`,
+  `tests/frames.rs`, PROTOCOL.md.
+- **Test:** `hub.rs`: `replay_seek` to the end gives `done`; `replay_step` adds one to
+  `turn`; `replay_speed` changes `speed`; `turns_total` is meta.json's; `replay` again
+  starts at turn 0 with a fresh snapshot.
+- **Commit:** `Notes: 15c replay_speed, replay_seek and replay_step`.
+
+#### 5.3d The replay bar's controls
+
+- **Change:** `replaying.turn`, `.turns_total` (`store.ts`, `apply.ts`); `ReplayBar`: ⏮ ⏸/▶ ⏭
+  ⏩, a speed `<select>` over `SPEEDS`, "turn N of M" with a number field (Enter seeks; a
+  turn not after the current one: the notice of point 3); keys `replay_step` (`.`) and
+  `replay_end` (`>`) beside `replay_pause`, with its scope and condition; `boardKey`.
+- **Test:** `Screens.test.tsx`: each button sends its frame; the select sends
+  `replay_speed`; the field sends `replay_seek {turn}` and refuses a lower turn; the keys
+  send their frames while replaying and nothing when not.
+- **Docs:** help 40-screens ("Sessions and replay"), SPEC 3.6, CHANGELOG, DECISIONS.
+- **Commit:** `Notes: 15d the replay bar's controls`.
+
+- **Ask the owner** at the end of 5.3: open an archived session at 1×, press `.` three
+  times and see "turn 3 of M" with turn 3's prompt; 10× mid-play continues from where it
+  was; `>` ends it; ⏮ starts it again.
+
 ## 5.4 Sessions: delete, keep, a project's default, the database's size (note 16)
 
 **What exists:** the Sessions screen's rows open a replay or Follow; retention
