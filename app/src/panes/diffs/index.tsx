@@ -31,7 +31,7 @@ import { OlderNote, olderThanKept, tooOld, useDropped } from "../../lib/older";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
 import { useBoardApi } from "../../shell/context";
-import { useBoard } from "../../store/store";
+import { useSub, useSubName } from "../../store/sub";
 import { entries } from "../../store/slices";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
@@ -92,7 +92,7 @@ export function shortPath(p: string, keep = 4): string {
 const useDiffs = () => useEntries<DiffEntry>("diffs");
 
 function useCallsById(): Record<string, Call> {
-  const calls = useBoard((s) => s.slices.calls ?? null);
+  const calls = useSub((s) => s.slices.calls ?? null);
   return useMemo(() => {
     const out: Record<string, Call> = {};
     for (const c of entries<Call>(calls)) out[c.id] = c;
@@ -396,7 +396,7 @@ function Full(props: PaneProps) {
   const diffs = useDiffs();
   const dropped = useDropped("diffs");
   const calls = useCallsById();
-  const turns = useBoard((s) => s.slices.turns ?? null);
+  const turns = useSub((s) => s.slices.turns ?? null);
   // every block open or closed (the button), with per-block exceptions (Enter)
   const [openAll, setOpenAll] = useState(false);
   const [open, setOpen] = useState<Map<number, boolean>>(new Map());
@@ -496,9 +496,11 @@ function Full(props: PaneProps) {
   );
   // phase 9.4b: the change's file at its first changed line
   const api = useBoardApi();
+  const sub = useSubName();
   usePaneKey("open_editor", () => {
     const f = current?.files[0];
-    if (f) openInEditor(api, f.path, f.hunks[0] ? firstChanged(f.hunks[0]) : 1);
+    if (f)
+      openInEditor(api, f.path, f.hunks[0] ? firstChanged(f.hunks[0]) : 1, sub);
   });
   usePaneKey(
     "copy",

@@ -10,7 +10,7 @@ import { useNewDivider } from "../../lib/follow";
 import { useJump, userTop } from "../../lib/jump";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -182,7 +182,7 @@ function Card({
 function useCards() {
   const turns = useEntries<TurnCard>("turns");
   const findings = useEntries<Flag>("findings");
-  const root = useBoard((s) => s.session?.cwd ?? "");
+  const root = useSub((s) => s.session?.cwd ?? "");
   const flags = useMemo(() => {
     const by = new Map<number, Flag[]>();
     for (const f of findings) by.set(f.turn, [...(by.get(f.turn) ?? []), f]);

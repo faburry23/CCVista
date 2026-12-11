@@ -10,7 +10,7 @@ import { useJump, userTop } from "../../lib/jump";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -97,7 +97,7 @@ function Line({
 
 function Full(props: PaneProps) {
   const turns = useTurns();
-  const marks = useBoard((s) => s.marks);
+  const marks = useSub((s) => s.marks);
   const filter = props.filter.toLowerCase();
   const shown = useMemo(
     () =>

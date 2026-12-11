@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import { entries } from "../../store/slices";
-import { useBoard } from "../../store/store";
+import { getSub, useSub, useSubName } from "../../store/sub";
 import type { PaneProps } from "../types";
 
 export interface Call {
@@ -47,13 +47,14 @@ export const GLYPH: Record<Call["status"], string> = {
 export const FAILED: Call["status"][] = ["error", "denied"];
 
 export const useCalls = (): Call[] =>
-  entries<Call>(useBoard((s) => s.slices.calls ?? null));
+  entries<Call>(useSub((s) => s.slices.calls ?? null));
 
-/** The full output of a call, when its result is still in the event ring. */
-export function fullOutput(id: string): string | null {
-  const e = useBoard
-    .getState()
-    .events.find((x) => x.kind === "ToolResult" && x.tool_use_id === id);
+/** The full output of a call, when its result is still in subscription `sub`'s event
+ * ring. */
+export function fullOutput(id: string, sub = "main"): string | null {
+  const e = getSub(sub).events.find(
+    (x) => x.kind === "ToolResult" && x.tool_use_id === id,
+  );
   return e ? String(e.content ?? "") : null;
 }
 
@@ -83,10 +84,10 @@ export const searchText = (c: Call): string =>
  * Bash call's command and its output (the whole output when the board has it, as the
  * open entry shows it), any other call's summary. A step to a match beyond a collapsed
  * entry's preview opens it. */
-export function drawnText(c: Call, fetched?: string): string {
+export function drawnText(c: Call, fetched?: string, sub = "main"): string {
   if (c.name !== "Bash") return c.summary;
   const output =
-    fullOutput(c.id) ??
+    fullOutput(c.id, sub) ??
     fetched ??
     [...c.output_head, ...c.output_tail].join("\n");
   return `${c.command ?? c.summary}\n${output}`;
@@ -100,12 +101,13 @@ export function useOldOutputs(requestHistory: PaneProps["requestHistory"]): {
   fetched: Map<string, string>;
   fetch(call: { id: string; turn: number }): void;
 } {
+  const sub = useSubName();
   const [fetched, setFetched] = useState<Map<string, string>>(new Map());
   const asked = useRef(new Set<string>());
   const history = useRef(requestHistory);
   history.current = requestHistory;
   const fetch = useCallback((call: { id: string; turn: number }) => {
-    if (fullOutput(call.id) != null || asked.current.has(call.id)) return;
+    if (fullOutput(call.id, sub) != null || asked.current.has(call.id)) return;
     asked.current.add(call.id);
     void history.current(call.turn).then((events) => {
       const e = events.find(
