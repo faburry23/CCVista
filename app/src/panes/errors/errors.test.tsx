@@ -39,7 +39,7 @@ test("full: the drift entry, blocks with their turn, expand, click selects", () 
     "No such file",
   );
   fireEvent.click(failed);
-  expect(useBoard.getState().selection?.turn).toBe(1);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(1);
 });
 
 test("a danger finding turns the edge red", () => {

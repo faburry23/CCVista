@@ -4,12 +4,12 @@ import { afterEach, expect, test } from "vitest";
 import frames from "../../../../tests/fixtures/frames/mixed.json";
 import { BoardContext } from "../../shell/context";
 import { Shell } from "../../shell/Shell";
-import { useBoard } from "../../store/store";
 import type { ClientFrame, ServerFrame } from "../../store/types";
 import { useUi } from "../../store/ui";
 import { FULL, TILE, reset } from "../../test/board";
 import { attach } from "../../transport/connect";
 import { FakeTransport } from "../../transport/fake";
+import { setSub } from "../../store/sub";
 
 afterEach(reset);
 
@@ -83,7 +83,7 @@ test("at tile size: the full view asks for the newest changed file's history", (
 test("full: a selected file is asked for; the table", () => {
   const { t, sent } = board(FULL);
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       selection: {
         turn: 1,
         file: "/Users/dev/demo/test_hello.py",

@@ -1,11 +1,11 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 
 import { paneAction } from "../../shell/Shell";
-import { useBoard } from "../../store/store";
 import { afterEach, expect, test } from "vitest";
 
 import { FULL, TILE, counted, reset, showPane, texts } from "../../test/board";
 import type { ServerFrame } from "../../store/types";
+import { setSub } from "../../store/sub";
 
 afterEach(reset);
 
@@ -93,7 +93,7 @@ test("full: unified diffs by line under turn bars, expand, running and user mark
 test("a file selected elsewhere highlights every change of that file", () => {
   showPane("diffs", FULL);
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       selection: {
         turn: 3,
         file: "/Users/dev/demo/hello.py",

@@ -77,7 +77,7 @@ test("full: the checklist by priority, finished on d, number order on o", () => 
     "Rendering",
   ]);
   fireEvent.click(document.querySelectorAll(".todo")[0]);
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
   act(() => t.push(list(true)));
   expect(document.querySelector(".todo-head")?.textContent).toContain(
     "carried over",

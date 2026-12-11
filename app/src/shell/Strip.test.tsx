@@ -12,6 +12,7 @@ import { attach } from "../transport/connect";
 import { FakeTransport } from "../transport/fake";
 import { reset } from "../test/board";
 import "../panes/index";
+import { setSub, subPatch } from "../store/sub";
 
 afterEach(() => {
   reset();
@@ -216,13 +217,11 @@ test("at start, a pin whose session does not run is forgotten (owner, 2026-12-09
 
 test("a saved pin does not end a replay (owner, 2026-12-09)", () => {
   const { t, sent } = board();
-  act(() =>
-    useBoard.setState({ replaying: { session: "archived1", speed: 1 } }),
-  );
+  act(() => setSub("main", { replaying: { session: "archived1", speed: 1 } }));
   act(() => t.push(settings({ "follow.pin": "other" })));
   act(() => t.push(two));
   expect(subs(sent)).toEqual([]);
-  expect(useBoard.getState().replaying).not.toBeNull();
+  expect(useBoard.getState().subs.main.replaying).not.toBeNull();
 });
 
 test("follow newest (F, the menu's item) follows the running session started last and unpins, never the hub's pick (owner, 2026-12-09)", () => {
@@ -303,7 +302,7 @@ for (const from of ["search", "sessions"] as const) {
     }
     // back to live returns to the session shown when the replay opened (owner,
     // 2026-12-09); here "mixed", "other"'s session frame not having come
-    expect(useBoard.getState().returnTo).toBe("mixed");
+    expect(useBoard.getState().subs.main.returnTo).toBe("mixed");
     const before = sent.length;
     // the session pinned before the replay ends: nothing to do with the replay
     act(() =>
@@ -311,7 +310,7 @@ for (const from of ["search", "sessions"] as const) {
         live([{ id: "mixed", cwd: "/Users/dev/demo", state: "your_turn" }]),
       ),
     );
-    expect(useBoard.getState().replaying).toMatchObject({
+    expect(useBoard.getState().subs.main.replaying).toMatchObject({
       session: "archived1",
     });
     expect(sent.slice(before).filter((f) => f.type === "subscribe")).toEqual(
@@ -333,15 +332,17 @@ test("back to live returns to the session shown before the replay, the pin kept 
   const { t, sent } = board();
   act(() => t.push(two));
   act(() =>
-    useBoard.setState({
+    useBoard.setState((s) => ({
       pinned: "other",
-      returnTo: "other",
-      replaying: { session: "archived1", speed: 1 },
-    }),
+      ...subPatch(s, "main", {
+        returnTo: "other",
+        replaying: { session: "archived1", speed: 1 },
+      }),
+    })),
   );
   fireEvent.click(screen.getByText("back to live"));
-  expect(useBoard.getState()).toMatchObject({
-    pinned: "other",
+  expect(useBoard.getState().pinned).toBe("other");
+  expect(useBoard.getState().subs.main).toMatchObject({
     replaying: null,
     returnTo: null,
   });
@@ -364,9 +365,7 @@ test("back to live with nothing to return to follows the newest running session,
       ]),
     ),
   );
-  act(() =>
-    useBoard.setState({ replaying: { session: "archived1", speed: 1 } }),
-  );
+  act(() => setSub("main", { replaying: { session: "archived1", speed: 1 } }));
   fireEvent.click(screen.getByText("back to live"));
   expect(subs(sent)).toEqual([
     {
@@ -403,7 +402,7 @@ test("note 13: a session picked in Sessions, it ends during a replay, back to li
   fireEvent.click(screen.getByText("back to live"));
   expect(subs(sent).pop()).toMatchObject({ session: "other" });
   act(() => t.push(sessionFrame("other", "/Users/dev/api")));
-  expect(useBoard.getState().session?.id).toBe("other");
+  expect(useBoard.getState().subs.main.session?.id).toBe("other");
   // the banner says it ended and offers the one running
   expect(banner()?.textContent).toBe("This session ended · go to demo · stay");
 });
@@ -411,9 +410,9 @@ test("note 13: a session picked in Sessions, it ends during a replay, back to li
 test("a row clicked during a replay ends the replay (BRD-12)", () => {
   const { t, sent } = board();
   act(() => t.push(two));
-  act(() => useBoard.setState({ replaying: { session: "mixed", speed: 1 } }));
+  act(() => setSub("main", { replaying: { session: "mixed", speed: 1 } }));
   fireEvent.click(document.querySelector('.strip-row[data-session="other"]')!);
-  expect(useBoard.getState().replaying).toBeNull();
+  expect(useBoard.getState().subs.main.replaying).toBeNull();
   expect(subs(sent).pop()).toMatchObject({ session: "other" });
 });
 
@@ -466,7 +465,7 @@ test("stay keeps the board on the ended session (FLW-4b)", () => {
   fireEvent.click(screen.getByText("stay"));
   expect(banner()).toBeNull();
   expect(subs(sent)).toEqual([]);
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
 });
 
 test("nothing else running: the words alone (FLW-4b)", () => {
@@ -490,7 +489,7 @@ test("a reconnect or a replay is not a session ending (FLW-4b)", () => {
   );
   expect(banner()).toBeNull();
   act(() => t.push(two));
-  act(() => useBoard.setState({ replaying: { session: "mixed", speed: 1 } }));
+  act(() => setSub("main", { replaying: { session: "mixed", speed: 1 } }));
   act(() =>
     t.push(live([{ id: "other", cwd: "/Users/dev/api", state: "working" }])),
   );
@@ -640,7 +639,7 @@ test("Stay clears the question; a later new session asks again, replacing it (FL
   fireEvent.click(screen.getByText("Stay"));
   expect(question()).toBeNull();
   expect(subs(sent)).toEqual([]);
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
   act(() => t.push(live([demo, api1, web1])));
   expect(question()?.textContent).toContain("New session in web");
   const third = { id: "x1", cwd: "/Users/dev/x", state: "working" };
@@ -746,9 +745,9 @@ test("ask, the default: the banner asks and Stay keeps the ended session (FLW-5d
   expect(banner()?.textContent).toBe("This session ended · go to api · stay");
   fireEvent.click(screen.getByText("stay"));
   expect(subs(sent)).toEqual([]);
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
   // its conversation is still on the board
-  expect(useBoard.getState().events.length).toBeGreaterThan(0);
+  expect(useBoard.getState().subs.main.events.length).toBeGreaterThan(0);
 });
 
 test("switch: the window moves to the most recently active, saying so; a pin stays where it is (FLW-5d, owner 2026-12-09)", () => {
@@ -941,7 +940,7 @@ test("stay on an ended session is not asked again when its tab is shown again (o
   act(() => t.push(sessionFrame("api1", "/Users/dev/api")));
   fireEvent.click(tab("mixed")!);
   act(() => t.push(sessionFrame("mixed", "/Users/dev/demo")));
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
   expect(banner()).toBeNull();
 });
 
@@ -1074,9 +1073,7 @@ test("no return during a replay or while a screen is open", () => {
   act(() => void vi.advanceTimersByTime(120_000));
   expect(subs(sent)).toEqual([]);
   act(() => useUi.setState({ screen: null }));
-  act(() =>
-    useBoard.setState({ replaying: { session: "archived1", speed: 1 } }),
-  );
+  act(() => setSub("main", { replaying: { session: "archived1", speed: 1 } }));
   act(() => void vi.advanceTimersByTime(120_000));
   expect(subs(sent)).toEqual([]);
 });
@@ -1222,7 +1219,7 @@ test("a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab bring
   expect(replayTab()!.textContent).toMatch(/^▶ old · /);
   expect(replayTab()!.className).toContain("current");
   fireEvent.click(document.querySelector('.strip-row[data-session="other"]')!);
-  expect(useBoard.getState().replaying).toBeNull();
+  expect(useBoard.getState().subs.main.replaying).toBeNull();
   expect(replayTab()!.className).not.toContain("current");
   fireEvent.click(replayTab()!);
   expect(replays(sent).pop()).toEqual({
@@ -1231,7 +1228,7 @@ test("a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab bring
     session: "archived1",
     speed: 0,
   });
-  expect(useBoard.getState().replaying).toMatchObject({
+  expect(useBoard.getState().subs.main.replaying).toMatchObject({
     session: "archived1",
   });
 });
@@ -1241,7 +1238,7 @@ test("× on a replay tab closes it; on the current one it goes back to live (not
   const before = subs(sent).length;
   fireEvent.click(screen.getByLabelText("close the replay of old"));
   expect(replayTab()).toBeNull();
-  expect(useBoard.getState().replaying).toBeNull();
+  expect(useBoard.getState().subs.main.replaying).toBeNull();
   // back to live: the session shown when the replay began
   expect(subs(sent).slice(before)).toEqual([
     {

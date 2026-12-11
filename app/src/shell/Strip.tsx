@@ -22,6 +22,7 @@ import {
 } from "../store/types";
 import { followsAny, inApp, liveSubscribe } from "../transport/live";
 import { useBoardApi } from "./context";
+import { setSub, subPatch } from "../store/sub";
 
 export const WORDS: Record<LiveState, [string, string]> = {
   working: ["◐", "WORKING"],
@@ -139,7 +140,7 @@ export function follow(
   trace(send, "follow", { id, why });
   // shown again: a tab hidden with × comes back (owner's note 35)
   useBoard.setState((s) => ({
-    replaying: null,
+    ...subPatch(s, "main", { replaying: null }),
     hiddenTabs: s.hiddenTabs.filter((h) => h !== id),
   }));
   save(scoped(LAST_KEY), id, send);
@@ -155,7 +156,7 @@ export function follow(
 /** 📌 pins the session on the board: the tab the window comes back to (one per window;
  * pinning another moves it). It never moves the window itself. */
 export function pinHere(send: (f: ClientFrame) => void): void {
-  const id = useBoard.getState().session?.id;
+  const id = useBoard.getState().subs.main.session?.id;
   if (!id) return;
   trace(send, "pin", { id });
   useBoard.setState({ pinned: id });
@@ -177,13 +178,14 @@ function carryOn(
   to: string,
   send: (f: ClientFrame) => void,
 ): void {
-  const { pinned, replaying, returnTo } = useBoard.getState();
+  const { pinned } = useBoard.getState();
+  const { replaying, returnTo } = useBoard.getState().subs.main;
   if (pinned != null && pinned === from) {
     useBoard.setState({ pinned: to });
     savePin(to, send);
   }
   if (replaying) {
-    if (returnTo === from) useBoard.setState({ returnTo: to });
+    if (returnTo === from) setSub("main", { returnTo: to });
     return;
   }
   follow(to, send, "continuation");
@@ -225,8 +227,8 @@ function started(added: string[], send: (f: ClientFrame) => void): string {
   const s = useBoard.getState();
   const id = added[added.length - 1];
   if (id == null) return "none started";
-  if (s.replaying) return "nothing: a replay";
-  if (!s.session) return "nothing: no session on the board";
+  if (s.subs.main.replaying) return "nothing: a replay";
+  if (!s.subs.main.session) return "nothing: no session on the board";
   const choice = followChoice(s.settings, ON_NEW_SESSION);
   if (choice === "stay") return "nothing: stay";
   if (choice === "switch") {
@@ -250,7 +252,9 @@ function endedOnBoard(id: string, send: (f: ClientFrame) => void): boolean {
   follow(next.id, send, "end: switch");
   const name = (cwd: string | null | undefined, x: string) =>
     projectOf(cwd) || x.slice(0, 8);
-  notify(`${name(s.session?.cwd, id)} ended, now ${name(next.cwd, next.id)}`);
+  notify(
+    `${name(s.subs.main.session?.cwd, id)} ended, now ${name(next.cwd, next.id)}`,
+  );
   return true;
 }
 
@@ -263,16 +267,16 @@ export function useFollowPolicy(): void {
   // was, the baseline every later change is measured against (owner's note 22)
   // what the board holds once a session has arrived (owner's note 33: an empty board at
   // some starts): the session, still loading or not, how many events
-  const shownId = useBoard((s) => s.session?.id ?? null);
-  const loading = useBoard((s) => s.loading);
+  const shownId = useBoard((s) => s.subs.main.session?.id ?? null);
+  const loading = useBoard((s) => s.subs.main.loading);
   useEffect(() => {
     if (shownId == null) return;
     const s = useBoard.getState();
     trace(api.send, "shows", {
       session: shownId,
       loading,
-      events: s.events.length,
-      replaying: s.replaying != null,
+      events: s.subs.main.events.length,
+      replaying: s.subs.main.replaying != null,
     });
   }, [shownId, loading, api]);
   useEffect(() => {
@@ -280,7 +284,7 @@ export function useFollowPolicy(): void {
     const s = useBoard.getState();
     trace(api.send, "first list", {
       sessions: s.live.map((r) => r.id),
-      board: s.session?.id ?? null,
+      board: s.subs.main.session?.id ?? null,
       pinned: s.pinned,
     });
   }, [known, api]);
@@ -359,7 +363,7 @@ export function followNewest(send: (f: ClientFrame) => void): void {
   if (s.pinned != null) unpin(send);
   if (newest) follow(newest.id, send, "newest");
   else {
-    useBoard.setState({ replaying: null });
+    setSub("main", { replaying: null });
     send(liveSubscribe(null));
   }
   notify("following the newest session");
@@ -406,12 +410,12 @@ export const showsRows = (live: LiveSession[], current: string | null) =>
 export function SessionRows({ now }: { now: number }) {
   const live = useBoard((s) => s.live);
   const endedTabs = useBoard((s) => s.endedTabs);
-  const current = useBoard((s) => s.session?.id ?? null);
+  const current = useBoard((s) => s.subs.main.session?.id ?? null);
   const pinned = useBoard((s) => s.pinned);
   const home = useUi((s) => s.home);
   const hiddenTabs = useBoard((s) => s.hiddenTabs);
   const replayTabs = useBoard((s) => s.replayTabs);
-  const replaying = useBoard((s) => s.replaying?.session ?? null);
+  const replaying = useBoard((s) => s.subs.main.replaying?.session ?? null);
   const api = useBoardApi();
   const known = useBoard((s) => s.liveKnown && s.settingsLoaded);
   const restored = useRef(false);
@@ -428,7 +432,7 @@ export function SessionRows({ now }: { now: number }) {
     if (restored.current) return;
     restored.current = true;
     const s = useBoard.getState();
-    if (s.replaying) return;
+    if (s.subs.main.replaying) return;
     const runs = (id: string | null) =>
       id != null && s.live.some((r) => r.id === id);
     const pin = pinOf(s.settings);
@@ -458,7 +462,7 @@ export function SessionRows({ now }: { now: number }) {
       return;
     }
     // a browser tab subscribed its project at open: the hub's pick is what it wants
-    const target = saved ?? s.session?.id ?? null;
+    const target = saved ?? s.subs.main.session?.id ?? null;
     if (target == null) return;
     follow(target, api.send, saved ? "restore" : "start");
   }, [known, api]);
@@ -598,10 +602,10 @@ export function SessionRows({ now }: { now: number }) {
  * the board, the newest running session takes its place (none running: the board stays). */
 export function closeTab(id: string, send: (f: ClientFrame) => void): void {
   const s = useBoard.getState();
-  trace(send, "close tab", { id, on_board: s.session?.id === id });
+  trace(send, "close tab", { id, on_board: s.subs.main.session?.id === id });
   useBoard.setState({ endedTabs: s.endedTabs.filter((t) => t.id !== id) });
   if (s.pinned === id) unpin(send); // the pinned tab closed: no pin (owner, 2026-12-09)
-  if (s.session?.id !== id) return;
+  if (s.subs.main.session?.id !== id) return;
   const next = newestStarted(s.live);
   if (next) follow(next.id, send, "tab closed");
 }
@@ -612,9 +616,9 @@ export function closeTab(id: string, send: (f: ClientFrame) => void): void {
 export function hideTab(id: string, send: (f: ClientFrame) => void): void {
   const s = useBoard.getState();
   const hidden = [...s.hiddenTabs, id];
-  trace(send, "hide tab", { id, on_board: s.session?.id === id });
+  trace(send, "hide tab", { id, on_board: s.subs.main.session?.id === id });
   useBoard.setState({ hiddenTabs: hidden });
-  if (s.session?.id !== id) return;
+  if (s.subs.main.session?.id !== id) return;
   const next = newestStarted(s.live.filter((r) => !hidden.includes(r.id)));
   if (next) follow(next.id, send, "tab hidden");
   else useUi.setState({ home: true });
@@ -641,8 +645,8 @@ export function EndedBanner() {
   // not again for a session the user already said "stay" to: its tab says ENDED
   const ended = useBoard((s) =>
     s.ended != null &&
-    s.ended === s.session?.id &&
-    !s.replaying &&
+    s.ended === s.subs.main.session?.id &&
+    !s.subs.main.replaying &&
     !s.stayed.includes(s.ended)
       ? s.ended
       : null,
@@ -694,7 +698,9 @@ export function EndedBanner() {
  * is not the pinned one. */
 function PinButton() {
   const shown = useBoard((s) =>
-    s.session && !s.replaying ? s.session.id : null,
+    s.subs.main.session && !s.subs.main.replaying
+      ? s.subs.main.session.id
+      : null,
   );
   const pinnedHere = useBoard((s) => s.pinned != null && s.pinned === shown);
   const home = useUi((s) => s.home); // Home cannot be pinned (owner's note 35)
@@ -726,8 +732,8 @@ function PinButton() {
  * the return fires on; one tick a second, only while it counts. */
 function usePinReturn(send: (f: ClientFrame) => void): void {
   const pinned = useBoard((s) => s.pinned);
-  const shown = useBoard((s) => s.session?.id ?? null);
-  const replaying = useBoard((s) => s.replaying != null);
+  const shown = useBoard((s) => s.subs.main.session?.id ?? null);
+  const replaying = useBoard((s) => s.subs.main.replaying != null);
   const on = useBoard((s) => returnSettings(s.settings).on);
   const seconds = useBoard((s) => returnSettings(s.settings).seconds);
   const covered = useUi((s) => s.menu || s.screen != null || s.pinPop);
@@ -868,10 +874,10 @@ function PinPopup() {
 export function Strip() {
   useFollowPolicy();
   usePinReturn(useBoardApi().send);
-  const status = useBoard((s) => s.status);
-  const session = useBoard((s) => s.session);
-  const meta = useBoard((s) => s.meta);
-  const none = useBoard((s) => s.none);
+  const status = useBoard((s) => s.subs.main.status);
+  const session = useBoard((s) => s.subs.main.session);
+  const meta = useBoard((s) => s.subs.main.meta);
+  const none = useBoard((s) => s.subs.main.none);
   const notice = useCurrentNotice();
   // one place in time for the board (owner's note 38): the strip is its one marker
   const paused = useUi((s) => s.boardPaused);
@@ -880,7 +886,7 @@ export function Strip() {
   const lastTurn = useBoard((s) =>
     Math.max(
       0,
-      ...entries<{ turn?: number }>(s.slices.turns ?? null).map(
+      ...entries<{ turn?: number }>(s.subs.main.slices.turns ?? null).map(
         (t) => t.turn ?? 0,
       ),
     ),
@@ -896,7 +902,7 @@ export function Strip() {
   // rows shown: a working one in them ticks too
   const rowsWorking = useBoard(
     (s) =>
-      showsRows(s.live, s.session?.id ?? null) &&
+      showsRows(s.live, s.subs.main.session?.id ?? null) &&
       s.live.some((r) => r.state === "working"),
   );
   const ticking =

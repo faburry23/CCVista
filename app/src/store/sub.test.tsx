@@ -5,6 +5,7 @@ import { afterEach, expect, test } from "vitest";
 
 import { emptySub, resetBoard, useBoard } from "./store";
 import { SubContext, getSub, useSub, useSubName } from "./sub";
+import { setSub } from "./sub";
 
 afterEach(() => {
   cleanup();
@@ -23,8 +24,8 @@ function Count() {
 const event = (seq: number) =>
   ({ seq, turn: 1, kind: "Notice", ts: "" }) as never;
 
-test("with no subscription named, main: the top-level fields (note 17)", () => {
-  useBoard.setState({ events: [event(1), event(2)] });
+test("with no subscription named, main's session (note 17)", () => {
+  setSub("main", { events: [event(1), event(2)] });
   render(<Count />);
   expect(screen.getByTestId("count").textContent).toBe("main:2");
   expect(getSub("main").events).toHaveLength(2);
@@ -32,8 +33,10 @@ test("with no subscription named, main: the top-level fields (note 17)", () => {
 
 test("another subscription reads its own, and nothing when it has none yet", () => {
   useBoard.setState({
-    events: [event(1)],
-    subs: { s2: { ...emptySub(), events: [event(1), event(2), event(3)] } },
+    subs: {
+      main: { ...emptySub(), events: [event(1)] },
+      s2: { ...emptySub(), events: [event(1), event(2), event(3)] },
+    },
   });
   render(
     <>

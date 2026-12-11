@@ -6,6 +6,7 @@ import { useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
 import { useUi } from "../store/ui";
 import { localDay, parseTs } from "./format";
+import { setSub, subPatch } from "../store/sub";
 
 type Send = (f: ClientFrame) => void;
 
@@ -31,8 +32,12 @@ export function startReplay(
 ): void {
   send({ type: "replay", sub: "main", session: id, speed });
   useBoard.setState((s) => ({
-    replaying: { session: id, speed },
-    returnTo: s.replaying ? s.returnTo : (s.session?.id ?? null),
+    ...subPatch(s, "main", {
+      replaying: { session: id, speed },
+      returnTo: s.subs.main.replaying
+        ? s.subs.main.returnTo
+        : (s.subs.main.session?.id ?? null),
+    }),
     replayTabs: [
       ...s.replayTabs.filter((r) => r.session !== id),
       { session: id, label, speed },
@@ -44,9 +49,9 @@ export function startReplay(
 /** Leave the replay for the session shown before it, even ended; else the newest (owner,
  * 2026-12-09: it went to the hub's pick, which stays where it started). The tab stays. */
 export function backToLive(send: Send): void {
-  const back = useBoard.getState().returnTo;
+  const back = useBoard.getState().subs.main.returnTo;
   trace(send, "back to live", { to: back });
-  useBoard.setState({ replaying: null, returnTo: null });
+  setSub("main", { replaying: null, returnTo: null });
   if (back) follow(back, send, "back to live");
   else followNewest(send);
 }
@@ -57,5 +62,5 @@ export function closeReplayTab(id: string, send: Send): void {
   useBoard.setState({
     replayTabs: s.replayTabs.filter((r) => r.session !== id),
   });
-  if (s.replaying?.session === id) backToLive(send);
+  if (s.subs.main.replaying?.session === id) backToLive(send);
 }

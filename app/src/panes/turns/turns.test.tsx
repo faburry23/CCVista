@@ -19,7 +19,7 @@ test("at tile size: the full view; a click on a turn selects it", () => {
   );
   expect(counts('.turn-line[data-turn="1"]')).toEqual(["$5", "✎2", "✗2"]);
   fireEvent.click(document.querySelector('.turn-line[data-turn="2"]')!);
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
 test("full: one line per turn with the reference's counts; bookmarks; click selects", () => {
@@ -34,7 +34,7 @@ test("full: one line per turn with the reference's counts; bookmarks; click sele
   act(() => t.push({ type: "marks", sub: "main", turns: [2] }));
   expect(document.querySelector(`${line(2)} .star`)?.textContent).toBe("★");
   fireEvent.click(document.querySelector(line(1))!);
-  expect(useBoard.getState().selection?.turn).toBe(1);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(1);
 });
 
 test("the counter counts the marks: the preview, not the whole prompt (PAN-6)", () => {

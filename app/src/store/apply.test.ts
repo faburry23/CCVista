@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
 import { applyFrame } from "./apply";
-import { EVENTS_MAX, initialState, type BoardState } from "./store";
+import { EVENTS_MAX, emptySub, initialState, type BoardState } from "./store";
 import { entries } from "./slices";
 import type { BoardEvent, ServerFrame } from "./types";
 
@@ -27,10 +27,10 @@ describe("the recorded frames of mixed.jsonl", () => {
   const s = replay(frames as ServerFrame[]);
 
   test("give the session, every event and every slice", () => {
-    expect(s.session?.id).toBe("mixed");
-    expect(s.loading).toBe(false);
-    expect(s.events.length).toBeGreaterThan(30);
-    expect(Object.keys(s.slices).sort()).toEqual([
+    expect(s.subs.main.session?.id).toBe("mixed");
+    expect(s.subs.main.loading).toBe(false);
+    expect(s.subs.main.events.length).toBeGreaterThan(30);
+    expect(Object.keys(s.subs.main.slices).sort()).toEqual([
       "background",
       "calls",
       "context",
@@ -48,7 +48,7 @@ describe("the recorded frames of mixed.jsonl", () => {
       "web",
     ]);
     const turns = entries<{ turn: number; commands: number }>(
-      s.slices.turns ?? null,
+      s.subs.main.slices.turns ?? null,
     );
     expect(turns.map((t) => [t.turn, t.commands])).toEqual([
       [1, 5],
@@ -56,7 +56,7 @@ describe("the recorded frames of mixed.jsonl", () => {
       [3, 1],
     ]);
     const calls = entries<{ id: string; status: string }>(
-      s.slices.calls ?? null,
+      s.subs.main.slices.calls ?? null,
     );
     expect(calls.find((c) => c.id === "toolu_bash_fail")?.status).toBe("error");
   });
@@ -64,12 +64,17 @@ describe("the recorded frames of mixed.jsonl", () => {
 
 describe("each frame type", () => {
   test("session resets the panes on a switch", () => {
-    const before = {
+    const before: BoardState = {
       ...initialState(),
-      events: [ev(1)],
-      generation: 3,
-      slices: { cost: {} },
-      taskOutput: { b1: { lines: ["old"], note: "" } },
+      subs: {
+        main: {
+          ...emptySub(),
+          events: [ev(1)],
+          generation: 3,
+          slices: { cost: {} },
+          taskOutput: { b1: { lines: ["old"], note: "" } },
+        },
+      },
     };
     const after = {
       ...before,
@@ -85,12 +90,13 @@ describe("each frame type", () => {
         5,
       ),
     };
+    const main = after.subs.main;
     expect([
-      after.events.length,
-      after.generation,
-      Object.keys(after.slices).length,
-      after.loading,
-      Object.keys(after.taskOutput).length, // review B.14: the old tasks' output goes too
+      main.events.length,
+      main.generation,
+      Object.keys(main.slices).length,
+      main.loading,
+      Object.keys(main.taskOutput).length, // review B.14: the old tasks' output goes too
     ]).toEqual([0, 4, 0, true, 0]);
   });
 
@@ -106,8 +112,8 @@ describe("each frame type", () => {
       },
       { type: "none", sub: "main", project: "/p", recent: ["/q"] },
     ]);
-    expect(s.none).toEqual({ project: "/p", recent: ["/q"] });
-    expect(s.status).toBeNull();
+    expect(s.subs.main.none).toEqual({ project: "/p", recent: ["/q"] });
+    expect(s.subs.main.status).toBeNull();
   });
 
   test("snapshot and events append; the ring keeps the newest", () => {
@@ -120,8 +126,12 @@ describe("each frame type", () => {
         tail_seq: 2,
       },
     ]);
-    expect([s.events.length, s.loading, s.tailSeq]).toEqual([2, true, 2]);
-    expect(s.olderEvents).toBe(0);
+    expect([
+      s.subs.main.events.length,
+      s.subs.main.loading,
+      s.subs.main.tailSeq,
+    ]).toEqual([2, true, 2]);
+    expect(s.subs.main.olderEvents).toBe(0);
     s = replay(
       [
         {
@@ -135,9 +145,9 @@ describe("each frame type", () => {
       ],
       s,
     );
-    expect(s.loading).toBe(false);
+    expect(s.subs.main.loading).toBe(false);
     // 9.7b: the last chunk says how many older events the first page left out
-    expect(s.olderEvents).toBe(300);
+    expect(s.subs.main.olderEvents).toBe(300);
     const many = Array.from({ length: EVENTS_MAX + 10 }, (_, i) => ev(i + 3));
     s = replay(
       [
@@ -151,8 +161,10 @@ describe("each frame type", () => {
       ],
       s,
     );
-    expect(s.events.length).toBe(EVENTS_MAX);
-    expect(s.events[s.events.length - 1].seq).toBe(EVENTS_MAX + 12);
+    expect(s.subs.main.events.length).toBe(EVENTS_MAX);
+    expect(s.subs.main.events[s.subs.main.events.length - 1].seq).toBe(
+      EVENTS_MAX + 12,
+    );
     const h = replay(
       [
         {
@@ -165,7 +177,7 @@ describe("each frame type", () => {
       ],
       s,
     );
-    expect(h.events.length).toBe(EVENTS_MAX);
+    expect(h.subs.main.events.length).toBe(EVENTS_MAX);
   });
 
   test("a switch forgets the old session's drift counts and recording", () => {
@@ -190,9 +202,9 @@ describe("each frame type", () => {
       { type: "recorder", sub: "main", on: true },
       session("new", true),
     ] as ServerFrame[]);
-    expect(s.skipped).toEqual({});
-    expect(s.skippedShapes).toEqual({});
-    expect(s.recording).toBeNull();
+    expect(s.subs.main.skipped).toEqual({});
+    expect(s.subs.main.skippedShapes).toEqual({});
+    expect(s.subs.main.recording).toBeNull();
   });
 
   test("a tick's changes to a slice arrive as one frame, applied in order", () => {
@@ -216,9 +228,11 @@ describe("each frame type", () => {
       },
     ]);
     expect(
-      entries<{ id: string }>(s.slices.calls ?? null).map((c) => c.id),
+      entries<{ id: string }>(s.subs.main.slices.calls ?? null).map(
+        (c) => c.id,
+      ),
     ).toEqual(["b", "c"]);
-    expect(s.changed.calls).toBe(1000);
+    expect(s.subs.main.changed.calls).toBe(1000);
   });
 
   test("state snapshots and deltas", () => {
@@ -257,7 +271,7 @@ describe("each frame type", () => {
       s,
     );
     expect(
-      entries<{ id: string; status: string }>(s.slices.calls ?? null),
+      entries<{ id: string; status: string }>(s.subs.main.slices.calls ?? null),
     ).toEqual([
       { id: "a", status: "ok" },
       { id: "b", status: "running" },
@@ -273,7 +287,7 @@ describe("each frame type", () => {
       ],
       s,
     );
-    expect(entries(s.slices.calls ?? null).length).toBe(1);
+    expect(entries(s.subs.main.slices.calls ?? null).length).toBe(1);
     s = replay(
       [
         {
@@ -297,7 +311,9 @@ describe("each frame type", () => {
       s,
     );
     expect(
-      entries<{ turn: number }>(s.slices.turns ?? null).map((t) => t.turn),
+      entries<{ turn: number }>(s.subs.main.slices.turns ?? null).map(
+        (t) => t.turn,
+      ),
     ).toEqual([1, 2]);
     s = replay(
       [
@@ -310,7 +326,7 @@ describe("each frame type", () => {
       ],
       s,
     );
-    expect(s.slices.cost).toEqual({ total_usd: 2 });
+    expect(s.subs.main.slices.cost).toEqual({ total_usd: 2 });
     s = replay(
       [
         {
@@ -338,13 +354,15 @@ describe("each frame type", () => {
     );
     // a keyed list since review.md B.3: one entry per delta, not the whole slice
     expect(
-      entries<{ kind: string }>(s.slices.errors ?? null).map((e) => e.kind),
+      entries<{ kind: string }>(s.subs.main.slices.errors ?? null).map(
+        (e) => e.kind,
+      ),
     ).toEqual(["denied", "failed"]);
     s = replay(
       [{ type: "state", sub: "main", slice: "no_such_slice", snapshot: {} }],
       s,
     );
-    expect("no_such_slice" in s.slices).toBe(false);
+    expect("no_such_slice" in s.subs.main.slices).toBe(false);
   });
 
   test("status, select, recorder, skipped, system, notes, marks, settings, layouts, layout, error", () => {
@@ -382,28 +400,28 @@ describe("each frame type", () => {
       { type: "pong" },
       { type: "teleport" } as unknown as ServerFrame,
     ]);
-    expect(s.status).toEqual({
+    expect(s.subs.main.status).toEqual({
       state: "needs_approval",
       detail: "permission prompt",
       since: 5,
       doing: "$ rm -rf build",
     });
-    expect(s.selection).toEqual({
+    expect(s.subs.main.selection).toEqual({
       turn: 2,
       call: null,
       file: "/a.py",
       origin: "c2",
     });
     expect([
-      s.recording?.on,
-      s.skipped["bad-json"],
-      s.notes,
-      s.marks,
+      s.subs.main.recording?.on,
+      s.subs.main.skipped["bad-json"],
+      s.subs.main.notes,
+      s.subs.main.marks,
       s.settings.theme,
       s.layouts,
       s.layout?.name,
     ]).toEqual([true, 2, "n", [1, 3], "dark", ["last"], "last"]);
-    expect(s.system).toEqual({ load: [1, 1, 1] });
+    expect(s.subs.main.system).toEqual({ load: [1, 1, 1] });
     expect(s.errors).toEqual([{ code: "no_store", message: "?" }]);
     expect(s.lastUpdate).toBe(1000);
   });
@@ -420,7 +438,28 @@ test("a repeated status keeps the same object", () => {
   };
   const s1 = { ...initialState(), ...applyFrame(initialState(), frame, 1) };
   const s2 = { ...s1, ...applyFrame(s1, frame, 2) };
-  expect(s2.status).toBe(s1.status);
+  expect(s2.subs.main.status).toBe(s1.subs.main.status);
   const s3 = { ...s2, ...applyFrame(s2, { ...frame, state: "working" }, 3) };
-  expect(s3.status?.state).toBe("working");
+  expect(s3.subs.main.status?.state).toBe("working");
+});
+
+test("a frame for a subscription lands in its store only; an unknown one changes nothing (note 17)", () => {
+  const start = initialState();
+  const seeded: BoardState = {
+    ...start,
+    subs: { ...start.subs, s2: emptySub() },
+  };
+  const state = (sub: string): ServerFrame =>
+    ({
+      type: "state",
+      sub,
+      slice: "todos",
+      snapshot: { items: [{ id: "1", text: "x", status: "pending" }] },
+    }) as ServerFrame;
+  const s = replay([state("s2")], seeded);
+  expect(s.subs.s2.slices.todos).toBeTruthy();
+  expect(s.subs.main.slices.todos).toBeUndefined();
+  const t = replay([state("s9")], seeded);
+  expect(Object.keys(t.subs).sort()).toEqual(["main", "s2"]);
+  expect(t.subs.s2.slices.todos).toBeUndefined();
 });

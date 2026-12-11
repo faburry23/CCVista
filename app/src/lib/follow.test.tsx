@@ -2,10 +2,11 @@ import { renderHook } from "@testing-library/react";
 import { type ReactNode } from "react";
 import { afterEach, expect, test } from "vitest";
 
-import { resetBoard, useBoard } from "../store/store";
+import { resetBoard } from "../store/store";
 import { resetUi } from "../store/ui";
 import { Needle } from "./find";
 import { useNewDivider } from "./follow";
+import { setSub } from "../store/sub";
 
 afterEach(() => {
   resetBoard();
@@ -49,7 +50,7 @@ test("paused, a new entry gets the divider above it", () => {
 });
 
 test("no divider during a replay (additions 4, BRD-11)", () => {
-  useBoard.setState({ replaying: { session: "s1", speed: 1 } });
+  setSub("main", { replaying: { session: "s1", speed: 1 } });
   const h = divider();
   h.rerender({ count: 10, atLatest: false, filter: "" });
   h.rerender({ count: 11, atLatest: false, filter: "" });

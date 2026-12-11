@@ -34,7 +34,7 @@ test("full: a card per turn with counts, files, tests and flags; click selects",
     "☠ force-push rewrites the remote's history",
   );
   fireEvent.click(document.querySelector('.recap-card[data-turn="2"]')!);
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
 test("the counter counts the marks: the preview and the files listed (PAN-6)", () => {

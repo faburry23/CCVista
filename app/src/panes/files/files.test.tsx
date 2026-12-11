@@ -112,9 +112,9 @@ test("full: a preview read by the server; v for changes, h for versions", () => 
   ]);
   act(() => paneAction("files_history", ""));
   // an untouched file: its preview, no selection of a turn
-  const before = useBoard.getState().selection;
+  const before = useBoard.getState().subs.main.selection;
   fireEvent.click(document.querySelector(`[data-path="${D}/README.md"]`)!);
-  expect(useBoard.getState().selection).toBe(before);
+  expect(useBoard.getState().subs.main.selection).toBe(before);
   expect(sent.filter((f) => f.type === "file_read").pop()?.path).toBe(
     `${D}/README.md`,
   );
@@ -129,7 +129,7 @@ test("a click shows the file's last change in the other panes; double-click copi
   act(() => t.push(project));
   fireEvent.click(document.querySelector(`[data-path="${D}/hello.py"]`)!);
   // its last change is the sed in turn 3
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 3,
     file: `${D}/hello.py`,
     call: "toolu_sed",
@@ -165,9 +165,9 @@ test("g on the file the pane is on shows its last change, as a click does (PAN-2
   const { t } = board();
   act(() => t.push(project));
   // the pane is on the newest touched file without a click: hello.py
-  expect(useBoard.getState().selection).toBeNull();
+  expect(useBoard.getState().subs.main.selection).toBeNull();
   act(() => paneAction("sync", ""));
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 3,
     file: `${D}/hello.py`,
     call: "toolu_sed",

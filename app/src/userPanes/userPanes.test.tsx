@@ -113,7 +113,7 @@ test("an installed pane runs sandboxed from its own address, and gets its slices
   );
   // a click in the pane selects in every pane
   say({ type: "select", sel: { turn: 2 } });
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
 test("a query with a req the server cannot read is answered, never left waiting", () => {

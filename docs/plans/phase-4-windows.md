@@ -377,8 +377,15 @@ SDK and docs (4.20). No mirror written twice: the alias makes it unneeded.
   }`; `useSub` reads `s.subs[name]` for every name; `setSub(name, patch)`, and the writers
   use it (`"main"` for the shell's: decision 3); `applyFrame`: a frame with `sub` →
   `subs[sub]` only (an unknown sub is dropped: a late frame after an unsubscribe); without
-  `sub` → board-wide as today; `FRESH` resets `subs` to `{ main: emptySub() }`.
-  `touched`/`lastUpdate` stay board-wide (the strip's).
+  `sub` → board-wide as today. `touched`/`lastUpdate` stay board-wide (the strip's).
+  **Corrected 2026-12-11 with the advisor:** `FRESH` does not reset `subs` to `{ main:
+  emptySub() }` (this line said so first): that would clear the slices, the selection and
+  the marks on every reconnect and set `generation` back to 0, which remounts every pane
+  (`generation` is PaneFrame's key) and races the server's `session` frame. `FRESH` keeps
+  today's behaviour: it patches `subs.main`'s `replaying` and `returnTo`, the two
+  per-session fields it reset before, and leaves the other subscriptions to 4.17's
+  resubscribe. A write that changes a per-sub and a board-wide field does it in one
+  `setState` (`subPatch`), so the user-pane bridge's subscription sees no half-state.
 - **Test:** `apply.test.ts`: a `state` frame with `sub: "s2"` lands in `subs.s2` and leaves
   `main` untouched; a frame for an unknown sub changes nothing. The existing tests:
   `useBoard.getState().session` and the like → `getSub("main")`; `useBoard.setState({
@@ -401,7 +408,9 @@ SDK and docs (4.20). No mirror written twice: the alias makes it unneeded.
   `requestHistory: (turn) => api.history(turn, sub)` (`BoardApi.history(turn, sub =
   "main")`; `transport/history.ts` takes it); `PaneFrame` shows the sub's project name, dim,
   after the title when `sub !== "main"`. Board-wide `subTargets: Record<string, { session:
-  string } | { replay: string; speed: number }>` (not in `FRESH`); an effect in `Board`'s
+  string } | { replay: string; speed: number }>` (not in `FRESH`); setting
+  `subTargets[sub]` creates `subs[sub] = emptySub()` in the same `setState`, before the
+  `subscribe`/`replay` frame is sent (an unknown sub's frames are dropped); an effect in `Board`'s
   root sends each non-main target's `subscribe`/`replay` again when the connection opens; a
   leaf whose sub has no target shows an empty frame saying "Show another session here… in
   the pane menu".
@@ -422,7 +431,8 @@ SDK and docs (4.20). No mirror written twice: the alias makes it unneeded.
   (`{type: "sessions"}` on open, as Sessions does). Picking: the next free sub (`s2`, `s3`…,
   the lowest not in `subTargets`), `subscribe {sub, session}` or `replay {sub, session,
   speed: 0}` through `startReplay(id, speed, send, label, sub)` (it gains the parameter,
-  `"main"` by default), `subTargets[sub]` set, the leaf's `sub` set in the tree. "Back to
+  `"main"` by default), `subTargets[sub]` and `subs[sub] = emptySub()` set in one
+  `setState` before the frame goes, the leaf's `sub` set in the tree. "Back to
   the main session" (on a leaf with `sub !== "main"`): clears the leaf's `sub`; when no
   leaf uses it, `unsubscribe` if the frame exists, else nothing (the hub closes it after
   30 s), and `subTargets`/`subs` drop it. The strip, tabs, Home and the screens stay main's

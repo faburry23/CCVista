@@ -63,7 +63,7 @@ export interface LiveChange {
 
 /** What the board holds of one session, by subscription (owner's note 17): the fields
  * set by frames that name a `sub`, and the board's own selection, replay and change
- * marks for it. `main`'s are the top-level fields until step 4.16. */
+ * marks for it. */
 export interface SubState {
   slices: Partial<Record<SliceName, SliceValue>>;
   events: BoardEvent[];
@@ -127,7 +127,7 @@ export interface SubState {
   systemHistory: Record<string, unknown>[];
 }
 
-export interface BoardState extends SubState {
+export interface BoardState {
   /** Every Claude Code session running now (3.2): the strip's rows. */
   live: LiveSession[];
   /** The pinned tab (owner, 2026-12-09): the session the window comes back to after a
@@ -185,30 +185,19 @@ export interface BoardState extends SubState {
   paneReloads: Record<string, number>;
   layout: { name: string; tree: unknown } | null;
   errors: { code: string; message: string }[];
-  /** Every subscription but `main`, by name (`s2`, `s3`…; owner's note 17). */
+  /** Each subscription's session, by name: `main` (the strip's, the tabs') and the ones a
+   * leaf names, `s2`, `s3`… (owner's note 17). */
   subs: Record<string, SubState>;
 }
 
-export const initialState = (): BoardState => ({
-  subs: {},
+/** The per-session fields as they are before any frame. */
+export const emptySub = (): SubState => ({
   slices: {},
   events: [],
   tailSeq: 0,
   loading: false,
   olderEvents: 0,
-  live: [],
-  pinned: null,
-  ended: null,
-  liveKnown: false,
-  liveChange: null,
-  webhookTest: null,
-  asking: null,
   returnTo: null,
-  settingsLoaded: false,
-  endedTabs: [],
-  stayed: [],
-  hiddenTabs: [],
-  replayTabs: [],
   session: null,
   meta: {},
   none: null,
@@ -217,73 +206,53 @@ export const initialState = (): BoardState => ({
   skippedShapes: {},
   recording: null,
   selection: null,
-  connection: "connecting",
-  lastUpdate: null,
   changed: {},
   generation: 0,
   notes: "",
   marks: [],
   markList: [],
   marksLoaded: false,
-  settings: {},
-  layouts: [],
   fileHistory: null,
   approvals: null,
-  days: null,
-  userPanes: [],
-  queryReplies: {},
-  paneReloads: {},
   fileChange: null,
   taskOutput: {},
   project: null,
   file: null,
+  replaying: null,
+  system: null,
+  systemHistory: [],
+});
+
+export const initialState = (): BoardState => ({
+  subs: { main: emptySub() },
+  live: [],
+  pinned: null,
+  ended: null,
+  liveKnown: false,
+  liveChange: null,
+  webhookTest: null,
+  asking: null,
+  settingsLoaded: false,
+  endedTabs: [],
+  stayed: [],
+  hiddenTabs: [],
+  replayTabs: [],
+  connection: "connecting",
+  lastUpdate: null,
+  settings: {},
+  layouts: [],
+  days: null,
+  userPanes: [],
+  queryReplies: {},
+  paneReloads: {},
   sessions: [],
   searchHits: [],
   exported: null,
-  replaying: null,
   layout: null,
-  system: null,
-  systemHistory: [],
   errors: [],
 });
 
 export const useBoard = create<BoardState>(() => initialState());
-
-/** The per-session fields as they are before any frame. */
-export function emptySub(): SubState {
-  const s = initialState();
-  return {
-    session: s.session,
-    meta: s.meta,
-    none: s.none,
-    status: s.status,
-    slices: s.slices,
-    events: s.events,
-    tailSeq: s.tailSeq,
-    loading: s.loading,
-    olderEvents: s.olderEvents,
-    changed: s.changed,
-    generation: s.generation,
-    selection: s.selection,
-    skipped: s.skipped,
-    skippedShapes: s.skippedShapes,
-    recording: s.recording,
-    notes: s.notes,
-    marks: s.marks,
-    markList: s.markList,
-    marksLoaded: s.marksLoaded,
-    replaying: s.replaying,
-    returnTo: s.returnTo,
-    project: s.project,
-    file: s.file,
-    taskOutput: s.taskOutput,
-    fileChange: s.fileChange,
-    fileHistory: s.fileHistory,
-    approvals: s.approvals,
-    system: s.system,
-    systemHistory: s.systemHistory,
-  };
-}
 
 /** Reset the store (tests, and a new connection to another server). */
 export function resetBoard(): void {

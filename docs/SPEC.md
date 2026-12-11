@@ -602,6 +602,10 @@ with a `kind` field equal to the variant name.
   (bounded ring buffer of 5,000), `status`, `session`, `selection`, `layout`,
   `settings`, `keys`, `ui` (zoomed pane, focused pane, filters per pane).
   `store/apply.ts` applies each frame type to the store. No pane touches the transport.
+  A session's part of the store (its slices, events, status, selection…) is kept per
+  subscription in `subs` (`main`, the strip's, and `s2`, `s3`… a leaf names; owner's note
+  17): a frame with a `sub` changes that subscription's only, and a pane reads its leaf's
+  through `useSub`.
 - `layout/`: the tree model (section 9.3), `Split` and `Leaf` components, draggable
   dividers (8 px hit area, min leaf 120×80 px), zoom.
 - `shell/`: `Strip`, `PaneFrame` (edge, title, counters, tile/full switch, error

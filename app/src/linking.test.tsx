@@ -16,6 +16,7 @@ import { useUi } from "./store/ui";
 import { reset } from "./test/board";
 import { attach } from "./transport/connect";
 import { FakeTransport } from "./transport/fake";
+import { setSub } from "./store/sub";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -52,7 +53,7 @@ test("an answer clicked in messages: commands lands on the last command before i
   vi.useFakeTimers();
   two("messages", "commands");
   fireEvent.click(pane("messages").querySelector('[data-seq="23"]')!);
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 1,
     seq: 23,
     src: "messages",
@@ -102,7 +103,7 @@ test("g selects the focused pane's entry like a click", () => {
   two("commands", "messages");
   act(() => paneAction("sync", "f"));
   // the newest command is toolu_sed in turn 3
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 3,
     call: "toolu_sed",
     src: "commands",
@@ -115,7 +116,7 @@ test("tasks: the task a clicked line started flashes, even when finished ones ar
   // bg1 failed and is hidden by default; its start line is 7 in web.jsonl
   expect(pane("tasks").querySelector('[data-task="bg1"]')).toBeNull();
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       selection: { turn: 1, seq: 7, origin: "leaf:s", src: "commands" },
     }),
   );
@@ -147,7 +148,7 @@ test("small list panes are their full view: a click on a turn selects it (additi
   render(<Shell sizes={{ f: TILE, s: TILE }} />);
   expect(pane("commands").getAttribute("data-mode")).toBe("full");
   fireEvent.click(pane("turns").querySelector('.turn-line[data-turn="1"]')!);
-  expect(useBoard.getState().selection?.turn).toBe(1);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(1);
 });
 
 test("a click pauses the board; no pane shows a paused marker, the strip does (note 38)", () => {
@@ -188,7 +189,7 @@ test("a wheel scroll in messages sets the board's turn softly: turns highlights 
   fireEvent.wheel(list);
   list.scrollTop = 100_000;
   fireEvent.scroll(list);
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 3,
     soft: true,
     src: "messages",

@@ -36,7 +36,7 @@ test("full: fetches with links, searches with results; click selects", () => {
     "· Issue 42",
   ]);
   fireEvent.click(search);
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 1,
     call: "toolu_search1",
   });

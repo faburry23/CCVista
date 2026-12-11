@@ -491,7 +491,7 @@ function NumberField({
 function Settings() {
   const keys = useUi((s) => s.keys);
   // why this session's archive stopped growing, from the `recorder` frame (review PRO-20)
-  const stopped = useBoard((s) => s.recording?.stopped);
+  const stopped = useBoard((s) => s.subs.main.recording?.stopped);
   const scale = useUi((s) => s.scale);
   const values = useBoard((s) => s.settings);
   const save = useSave();
@@ -889,14 +889,14 @@ const EXPORT_ERRORS = ["no_session", "bad_format", "no_store"];
 
 function Export() {
   const api = useBoardApi();
-  const session = useBoard((s) => s.session?.id ?? null);
+  const session = useBoard((s) => s.subs.main.session?.id ?? null);
   const exported = useBoard((s) => s.exported);
   const [format, setFormat] = useState("md");
   const [redact, setRedact] = useState(true);
   const [full, setFull] = useState(false);
   const [asked, setAsked] = useState(false);
   // phase 9.3d: only the selected turn, ticked by default when a turn is selected
-  const selected = useBoard((s) => s.selection?.turn ?? null);
+  const selected = useBoard((s) => s.subs.main.selection?.turn ?? null);
   const [oneTurn, setOneTurn] = useState(selected != null);
   useEffect(() => {
     if (!asked || !exported || exported.session !== session) return;
@@ -1066,7 +1066,7 @@ export function Screens() {
 /** "replaying <id> at 10× · back to live" while a replay is on the board. */
 export function ReplayBar() {
   const api = useBoardApi();
-  const replaying = useBoard((s) => s.replaying);
+  const replaying = useBoard((s) => s.subs.main.replaying);
   const keys = useUi((s) => s.keys);
   if (!replaying) return null;
   return (

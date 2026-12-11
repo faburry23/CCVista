@@ -96,7 +96,7 @@ export function openHit(hit: Hit, send: (f: ClientFrame) => void): void {
     jumpTo: {
       session: hit.session_id,
       turn: hit.turn,
-      after: useBoard.getState().generation,
+      after: useBoard.getState().subs.main.generation,
     },
   });
 }

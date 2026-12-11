@@ -9,6 +9,7 @@ import { useUi } from "../../store/ui";
 import { FULL, reset } from "../../test/board";
 import "..";
 import { allowBlock } from ".";
+import { getSub, setSub } from "../../store/sub";
 
 afterEach(reset);
 
@@ -46,7 +47,7 @@ test("asks the server, shows the rules most often first; y copies a rule, Y the 
   expect(sent.filter((f) => f.type === "approvals")).toEqual([
     { type: "approvals", sub: "main", days: 30 },
   ]);
-  act(() => useBoard.setState({ approvals: ROWS }));
+  act(() => setSub("main", { approvals: ROWS }));
   const rows = document.querySelectorAll("[data-rule]");
   expect(Array.from(rows).map((r) => r.getAttribute("data-rule"))).toEqual([
     "Bash(npm test:*)",
@@ -71,9 +72,12 @@ test("asks again at most once every 5 s when an answer comes", async () => {
   const asks = () => sent.filter((f) => f.type === "approvals").length;
   expect(asks()).toBe(1);
   act(() =>
-    useBoard.setState((s) => ({
-      slices: { ...s.slices, questions: { open: [], answered: [] } },
-    })),
+    setSub("main", {
+      slices: {
+        ...getSub("main").slices,
+        questions: { open: [], answered: [] },
+      },
+    }),
   );
   expect(asks()).toBe(1); // not before 5 s
 });
@@ -88,9 +92,12 @@ test("a re-ask waiting when the connection drops is not sent; the note names the
     expect(asks()).toBe(1);
     // an answer changes the questions: a re-ask waits its 5 s
     act(() =>
-      useBoard.setState((s) => ({
-        slices: { ...s.slices, questions: { open: [], answered: [] } },
-      })),
+      setSub("main", {
+        slices: {
+          ...getSub("main").slices,
+          questions: { open: [], answered: [] },
+        },
+      }),
     );
     act(() => useBoard.setState({ connection: "closed" }));
     act(() => void vi.advanceTimersByTime(6000));

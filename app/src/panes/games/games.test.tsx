@@ -11,6 +11,7 @@ import { FULL, TILE, reset } from "../../test/board";
 import "..";
 import * as runner from "./runner/engine";
 import * as snake from "./snake/engine";
+import { setSub } from "../../store/sub";
 
 beforeEach(() => {
   // jsdom draws nothing; the games draw only where there is a 2D context
@@ -26,7 +27,7 @@ afterEach(() => {
 });
 
 const status = (state: LiveState) =>
-  act(() => useBoard.setState({ status: { state, doing: "" } }));
+  act(() => setSub("main", { status: { state, doing: "" } }));
 
 function board(view: string, size = FULL, other = "cost") {
   const sent: ClientFrame[] = [];

@@ -20,7 +20,7 @@ import { PANES } from "../panes/registry";
 import { Home } from "../shell/Home";
 import { PaneFrame, modeFor } from "../shell/PaneFrame";
 import { useBoardApi } from "../shell/context";
-import { useBoard, type Selection } from "../store/store";
+import type { Selection } from "../store/store";
 import { toggleZoom, useUi } from "../store/ui";
 import {
   isSplit,
@@ -30,7 +30,7 @@ import {
   type LayoutNode,
   type Path,
 } from "./tree";
-import { getSub, useSub, useSubName } from "../store/sub";
+import { getSub, setSub, useSub, useSubName } from "../store/sub";
 
 export const MIN_LEAF = { w: 120, h: 80 };
 
@@ -178,7 +178,7 @@ function Leaf({
   const select = useCallback(
     (sel: Omit<Selection, "origin">) => {
       const full = { src: view, ...sel };
-      useBoard.setState({ selection: { ...full, origin: me } });
+      setSub("main", { selection: { ...full, origin: me } });
       api.send({ type: "select", sub: "main", ...full });
     },
     [api, me, view],
@@ -187,9 +187,7 @@ function Leaf({
     (turn: number) => {
       drive(me);
       if (getSub(sub).selection?.turn === turn) return;
-      useBoard.setState({
-        selection: { turn, soft: true, src: view, origin: me },
-      });
+      setSub(sub, { selection: { turn, soft: true, src: view, origin: me } });
     },
     [me, view, drive, sub],
   );

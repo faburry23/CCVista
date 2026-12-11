@@ -18,6 +18,7 @@ import { FakeTransport } from "../transport/fake";
 import { BoardContext } from "./context";
 import { EXPORT_WAIT_MS } from "./Screens";
 import { Shell } from "./Shell";
+import { setSub } from "../store/sub";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -251,7 +252,7 @@ test("export: asks the server, then downloads the file in the browser", () => {
     target: { value: "md" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
-  const session = useBoard.getState().session!.id;
+  const session = useBoard.getState().subs.main.session!.id;
   expect(sent.pop()).toEqual({
     type: "export",
     session,
@@ -376,7 +377,7 @@ test("search: Enter on a hit replays its session, then selects its turn once the
     turn: 2,
     src: "search",
   });
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
 test("sessions: the day view shows a year of days; a click filters the table to one (phase 9.3c)", () => {
@@ -469,14 +470,14 @@ test("export: an error answer or a lost connection ends the wait", () => {
 test("export: only the selected turn when ticked (phase 9.3d)", () => {
   const { sent } = board();
   act(() =>
-    useBoard.setState({ selection: { turn: 2, src: "turns", origin: "here" } }),
+    setSub("main", { selection: { turn: 2, src: "turns", origin: "here" } }),
   );
   key("e");
   const box = screen.getByLabelText("only this turn") as HTMLInputElement;
   expect(box.checked).toBe(true); // on by default when a turn is selected
   expect(screen.getByText("Only turn 2")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
-  const session = useBoard.getState().session!.id;
+  const session = useBoard.getState().subs.main.session!.id;
   expect(sent.pop()).toEqual({
     type: "export",
     session,

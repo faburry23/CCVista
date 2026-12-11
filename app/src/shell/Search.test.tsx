@@ -13,7 +13,7 @@ const session = (frames as ServerFrame[]).find((f) => f.type === "session")!;
 
 test("a hit in the session on the board lands on its turn after the replay starts (BRD-6)", () => {
   const t = showPane("turns", FULL);
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
   const sent: ClientFrame[] = [];
   act(() =>
     openHit(
@@ -30,8 +30,8 @@ test("a hit in the session on the board lands on its turn after the replay start
   );
   expect(sent.map((f) => f.type)).toEqual(["replay"]);
   // nothing selected yet: the replay's own session frame has not come
-  expect(useBoard.getState().selection).toBeNull();
+  expect(useBoard.getState().subs.main.selection).toBeNull();
   // it comes switched (the sub followed the live session), which clears the selection
   act(() => t.push({ ...session, switched: true } as ServerFrame));
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
