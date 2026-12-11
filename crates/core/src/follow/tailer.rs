@@ -39,10 +39,18 @@ struct Pace {
     lines: VecDeque<PacedLine>,
     /// The archive, kept open while lines remain.
     file: Option<File>,
+    /// When the clock was last set: the log time then was `from_ms`.
     started: Instant,
+    /// The log time (ms since the first line's) at `started` (owner's note 15: a speed
+    /// change or a seek sets the clock again from where the replay is).
+    from_ms: f64,
     speed: f64,
     /// Since when it is paused (the replay's space key).
     paused_at: Option<Instant>,
+    /// The time of the last line given out.
+    last_ms: i64,
+    /// Every line due at once, one per poll, paused or not: a seek (owner's note 15).
+    rush: bool,
 }
 
 /// One line of a paced replay: its time (ms since the first line's), where it starts in
@@ -129,8 +137,11 @@ impl Tailer {
             lines,
             file,
             started: Instant::now(),
+            from_ms: 0.0,
             speed,
             paused_at: None,
+            last_ms: 0,
+            rush: false,
         });
         t
     }
@@ -138,16 +149,30 @@ impl Tailer {
     /// Pause or resume a paced replay; the time spent paused does not count. No effect on
     /// a live tailer.
     pub fn set_paused(&mut self, paused: bool) {
-        let Some(pace) = self.pace.as_mut() else {
-            return;
-        };
-        match (paused, pace.paused_at) {
-            (true, None) => pace.paused_at = Some(Instant::now()),
-            (false, Some(at)) => {
-                pace.started += at.elapsed();
-                pace.paused_at = None;
-            }
-            _ => {}
+        if let Some(pace) = self.pace.as_mut() {
+            pace.set_paused(paused, Instant::now());
+        }
+    }
+
+    /// A paced replay's speed from now on, from where it is (owner's note 15).
+    pub fn set_speed(&mut self, speed: f64) {
+        if let Some(pace) = self.pace.as_mut() {
+            pace.set_speed(speed, Instant::now());
+        }
+    }
+
+    /// Give out a paced replay's lines at once, one per poll, paused or not, until
+    /// [`Tailer::settle`]: a seek (owner's note 15).
+    pub fn rush(&mut self) {
+        if let Some(pace) = self.pace.as_mut() {
+            pace.rush = true;
+        }
+    }
+
+    /// End a rush: the lines after it are due at their own time from the last one given.
+    pub fn settle(&mut self) {
+        if let Some(pace) = self.pace.as_mut() {
+            pace.settle(Instant::now());
         }
     }
 
@@ -173,7 +198,7 @@ impl Tailer {
     /// The new complete lines since the last poll.
     pub fn poll(&mut self) -> Vec<Vec<u8>> {
         if let Some(pace) = self.pace.as_mut() {
-            let (lines, more) = pace.due(&mut self.offset, self.chunk);
+            let (lines, more) = pace.due(Instant::now(), &mut self.offset, self.chunk);
             self.more = more;
             return lines;
         }
@@ -239,13 +264,58 @@ impl Tailer {
 }
 
 impl Pace {
-    /// The lines whose time has come, at most about `chunk` bytes of them; and whether
-    /// more are due already.
-    fn due(&mut self, offset: &mut u64, chunk: usize) -> (Vec<Vec<u8>>, bool) {
+    /// The log time reached at `now`: the clock stands still while paused.
+    fn elapsed(&self, now: Instant) -> f64 {
+        let at = self.paused_at.unwrap_or(now);
+        self.from_ms
+            + at.saturating_duration_since(self.started).as_secs_f64() * 1000.0 * self.speed
+    }
+
+    fn set_paused(&mut self, paused: bool, now: Instant) {
+        match (paused, self.paused_at) {
+            (true, None) => self.paused_at = Some(now),
+            (false, Some(at)) => {
+                self.started += now.saturating_duration_since(at);
+                self.paused_at = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// The clock set again from the log time reached, at the new speed.
+    fn set_speed(&mut self, speed: f64, now: Instant) {
+        self.from_ms = self.elapsed(now);
+        self.started = self.paused_at.unwrap_or(now);
+        self.speed = speed;
+    }
+
+    /// The rush ends; the clock goes on from the last line given out.
+    fn settle(&mut self, now: Instant) {
+        self.rush = false;
+        self.from_ms = self.last_ms as f64;
+        self.started = self.paused_at.unwrap_or(now);
+    }
+
+    /// The lines whose time has come, at most about `chunk` bytes of them (in a rush, the
+    /// next line, whatever its time); and whether more are due already.
+    fn due(&mut self, now: Instant, offset: &mut u64, chunk: usize) -> (Vec<Vec<u8>>, bool) {
+        if self.rush {
+            let Some(line) = self.lines.pop_front() else {
+                self.file = None;
+                return (Vec::new(), false);
+            };
+            *offset += u64::from(line.len);
+            self.last_ms = line.ms;
+            let out: Vec<Vec<u8>> = self.read(line).into_iter().collect();
+            if self.lines.is_empty() {
+                self.file = None;
+            }
+            return (out, !self.lines.is_empty());
+        }
         if self.paused_at.is_some() {
             return (Vec::new(), false);
         }
-        let now = self.started.elapsed().as_secs_f64() * 1000.0 * self.speed;
+        let now = self.elapsed(now);
         let speed = self.speed;
         let is_due = move |l: &PacedLine| speed <= 0.0 || (l.ms as f64) <= now;
         let mut out = Vec::new();
@@ -256,6 +326,7 @@ impl Pace {
             }
             self.lines.pop_front();
             *offset += u64::from(line.len);
+            self.last_ms = line.ms;
             read += line.len as usize;
             if let Some(bytes) = self.read(line) {
                 out.push(bytes);
@@ -339,5 +410,92 @@ mod more_tests {
         assert!(!more_after(100, 0, 500), "0 bytes read, more set");
         assert!(more_after(100, 50, 500));
         assert!(!more_after(100, 400, 500));
+    }
+}
+
+#[cfg(test)]
+mod pace_tests {
+    // owner's note 15: the replay's speed changes, its rush and its settling, at fixed
+    // instants (a test never reads the clock)
+    use std::time::Duration;
+
+    use super::*;
+
+    /// A replay of lines at these times (ms), one byte each, with no file behind them.
+    fn pace(ms: &[i64], speed: f64, t0: Instant) -> Pace {
+        Pace {
+            lines: ms
+                .iter()
+                .map(|&ms| PacedLine { ms, at: 0, len: 1 })
+                .collect(),
+            file: None,
+            started: t0,
+            from_ms: 0.0,
+            speed,
+            paused_at: None,
+            last_ms: 0,
+            rush: false,
+        }
+    }
+
+    /// How many lines are given out at `now`.
+    fn take(p: &mut Pace, now: Instant) -> u64 {
+        let mut offset = 0;
+        p.due(now, &mut offset, 1 << 20);
+        offset
+    }
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn a_speed_change_keeps_the_time_reached() {
+        let t0 = Instant::now();
+        let mut p = pace(&[0, 1000, 2000, 3000, 13_000], 1.0, t0);
+        assert_eq!(take(&mut p, t0 + ms(1500)), 2);
+        // 10×: 500 ms of log time left to the next line is 50 ms now
+        p.set_speed(10.0, t0 + ms(1500));
+        assert_eq!(take(&mut p, t0 + ms(1540)), 0);
+        assert_eq!(take(&mut p, t0 + ms(1560)), 1);
+        // back to 1×: at 2100 ms of log time, the next line is 900 ms away
+        p.set_speed(1.0, t0 + ms(1560));
+        assert_eq!(take(&mut p, t0 + ms(2459)), 0);
+        assert_eq!(take(&mut p, t0 + ms(2461)), 1);
+        // paused at 3001 ms, 10× while paused, 5 s later resumed: 9999 ms of log time
+        // left is 1 s
+        p.set_paused(true, t0 + ms(2462));
+        p.set_speed(10.0, t0 + ms(4000));
+        p.set_paused(false, t0 + ms(7462));
+        assert_eq!(take(&mut p, t0 + ms(8461)), 0);
+        assert_eq!(take(&mut p, t0 + ms(8463)), 1);
+    }
+
+    #[test]
+    fn a_rush_gives_one_line_per_poll_whatever_the_time_paused_or_not() {
+        let t0 = Instant::now();
+        let mut p = pace(&[0, 60_000, 120_000, 180_000], 1.0, t0);
+        p.set_paused(true, t0);
+        assert_eq!(take(&mut p, t0), 0, "paused");
+        p.rush = true;
+        for left in [3, 2, 1, 0] {
+            let mut offset = 0;
+            let (_, more) = p.due(t0, &mut offset, 1 << 20);
+            assert_eq!((offset, p.lines.len(), more), (1, left, left > 0));
+        }
+    }
+
+    #[test]
+    fn settling_starts_the_clock_at_the_last_line_given() {
+        let t0 = Instant::now();
+        let mut p = pace(&[0, 100, 200, 1200], 1.0, t0);
+        p.rush = true;
+        for _ in 0..3 {
+            assert_eq!(take(&mut p, t0), 1);
+        }
+        p.settle(t0);
+        assert!(!p.rush);
+        assert_eq!(take(&mut p, t0 + ms(999)), 0);
+        assert_eq!(take(&mut p, t0 + ms(1001)), 1);
     }
 }
