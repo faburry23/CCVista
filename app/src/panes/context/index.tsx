@@ -4,7 +4,7 @@
 // secrets seen and unknown log shapes).
 import { fitHeights, ShowsMore } from "../../lib/fit";
 import { useWhole } from "../../lib/slice";
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -116,7 +116,7 @@ function Section({
 
 function Full(props: PaneProps) {
   const c = useContext();
-  const skipped = useBoard((s) =>
+  const skipped = useSub((s) =>
     Object.values(s.skipped).reduce((a, b) => a + b, 0),
   );
   if (!c) return <div className="dim">nothing loaded yet</div>;

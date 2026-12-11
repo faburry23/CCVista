@@ -10,7 +10,7 @@ import { loadUPlot } from "./chartLib";
 
 import { money } from "../../lib/format";
 import { useEntries, useWhole } from "../../lib/slice";
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import { token } from "../games/common";
 import type { PaneManifest, PaneProps } from "../types";
@@ -86,16 +86,16 @@ export function points(
 /** The context size by turn, sampled while the board is open (the slices keep only the
  * current size): the newest sample of each turn. */
 function useContextSamples(): [number, number][] {
-  const context = useBoard(
+  const context = useSub(
     (s) => (s.slices.cost as Cost | undefined)?.context ?? 0,
   );
-  const turn = useBoard((s) =>
+  const turn = useSub((s) =>
     Object.keys(
       ((s.slices.turns as { byKey?: object } | undefined)?.byKey ??
         {}) as object,
     ).reduce((m, k) => Math.max(m, Number(k)), 0),
   );
-  const generation = useBoard((s) => s.generation);
+  const generation = useSub((s) => s.generation);
   const samples = useRef(new Map<number, number>());
   const seen = useRef(generation);
   if (seen.current !== generation) {

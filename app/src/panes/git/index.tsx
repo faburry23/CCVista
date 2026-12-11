@@ -4,7 +4,7 @@
 import { fitHeights, ShowsMore } from "../../lib/fit";
 import { parseTs } from "../../lib/format";
 import { useWhole } from "../../lib/slice";
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -129,7 +129,7 @@ const SUB = 28;
 
 function Full(props: PaneProps) {
   const g = useGit();
-  const root = useBoard((s) => s.session?.cwd ?? "");
+  const root = useSub((s) => s.session?.cwd ?? "");
   if (!g) return <div className="dim">reading git…</div>;
   if (!g.ok)
     return <div className="dim">{g.error || "not a git repository"}</div>;
