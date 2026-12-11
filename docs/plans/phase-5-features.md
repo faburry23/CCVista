@@ -587,6 +587,34 @@ usable.
 **Files:** `panes/page/index.tsx`, `app/src-tauri/src/shell.rs`, `docs/help/20-panes.md`
 (the pane's section), `docs/SPEC.md` 3.5, `CHANGELOG.md` ("The Web page pane is back").
 
+### 5.6, the steps (the advisor, 2026-12-11)
+
+Checked first: `WebviewBuilder::user_agent(&str)` exists in Tauri 2.13 (`webview/mod.rs`),
+so point 2's fix has its API; the Tauri side (`unstable`, `page_on_main`) was never turned
+off; the manifest's `off` field is used by the page pane and the pane menu only.
+
+#### 4.3a The Web page pane back
+
+- **Change:** `PAGE_PANE = true`; the off notice (`Off`, `offPane`) gone, the header
+  comment rewritten; the manifest's `off` field and the pane menu's filter go with it
+  (no other pane used them).
+- **Test:** the "turned off" case deleted; the tests register the pane as before.
+- **Docs:** help 20-panes, SPEC 3.5, CHANGELOG, a DECISIONS line, TODO (the item built;
+  4.3 and B.15a–c back under the owner's checks).
+- **Commit:** `Notes: 4.3a the Web page pane back`.
+
+#### 4.3b The Web page tile offers to open the page
+
+- **Change:** the tile shows the host and an "open ⤢" button that zooms this leaf (as the
+  full view's ⤢ does); no address: the "No page" line as now.
+- **Test:** `page.test.tsx` at tile size: the host and the button; a click zooms this leaf.
+- **Docs:** help 20-panes.
+- **Commit:** `Notes: 4.3b the Web page tile offers to open the page`.
+
+Then **ask the owner** (point 1): a YouTube watch address in the pane with the debug log
+on, and what the page shows; with B.15a–c and 4.3's "Done when". The user agent (point 2)
+waits for that answer.
+
 ## 5.7 The main JavaScript file over 500 kB (note 1)
 
 **Decided (2026-12-10):** measure, then split by dynamic import, no bundler plugin.
