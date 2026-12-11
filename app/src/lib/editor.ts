@@ -3,6 +3,7 @@
 // below are ever opened (the server refuses any other one too).
 import { notify } from "./notice";
 import { useBoard } from "../store/store";
+import { getSub } from "../store/sub";
 import { useUi } from "../store/ui";
 import type { BoardApi } from "../shell/context";
 import { inApp } from "../transport/live";
@@ -68,10 +69,16 @@ export function firstChanged(hunk: {
   return Math.max(1, hunk.new_start);
 }
 
-/** Open `path` at `line` in the editor the settings name; says how to set one if none. */
-export function openInEditor(api: BoardApi, path: string, line = 1): void {
+/** Open `path` at `line` in the editor the settings name; says how to set one if none.
+ * The project is subscription `sub`'s session's (note 17). */
+export function openInEditor(
+  api: BoardApi,
+  path: string,
+  line = 1,
+  sub = "main",
+): void {
   const template = String(useBoard.getState().settings.editor_url ?? "");
-  const cwd = String(useBoard.getState().session?.cwd ?? "");
+  const cwd = String(getSub(sub).session?.cwd ?? "");
   const project = cwd.split("/").filter(Boolean).pop() ?? "";
   const url = editorUrl(template, path, line, project);
   if (!url) {

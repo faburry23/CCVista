@@ -5,7 +5,7 @@
 // a "── new ──" divider.
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useBoard } from "../store/store";
+import { useSub } from "../store/sub";
 import { useUi } from "../store/ui";
 import { useNeedle } from "./find";
 
@@ -59,7 +59,7 @@ export function useNewDivider(
 ): number | null {
   // entries that arrive while the window is in the background are new too (the reference)
   const away = useUi((s) => !s.windowVisible);
-  const replaying = useBoard((s) => s.replaying != null);
+  const replaying = useSub((s) => s.replaying != null);
   const needle = useNeedle();
   const looking = (atLatest && !away) || replaying;
   const atPause = useRef<number | null>(null);

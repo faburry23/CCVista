@@ -22,7 +22,7 @@ import { OlderNote, useDropped, useTooOld } from "../../lib/older";
 import { useEntries, useRest } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
 import { entries as entriesOf } from "../../store/slices";
-import { useBoard, type BoardState } from "../../store/store";
+import { useBoard, type SubState } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
@@ -406,7 +406,7 @@ function Full(props: PaneProps) {
 }
 
 /** Red edge: a dangerous command or a secret is on the list. */
-function alert(s: BoardState): boolean {
+function alert(s: SubState): boolean {
   return entriesOf<ErrorEntry>(s.slices.errors ?? null).some(
     (x) => x.kind === "danger" || x.kind === "secret",
   );

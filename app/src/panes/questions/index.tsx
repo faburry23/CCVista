@@ -3,7 +3,7 @@
 // its options, the permission prompt and its detail, the last answers.
 import { fitHeights, present, ShowsMore } from "../../lib/fit";
 import { useWhole } from "../../lib/slice";
-import { useBoard, type BoardState } from "../../store/store";
+import { useBoard, type SubState } from "../../store/store";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -175,7 +175,7 @@ function Full(props: PaneProps) {
 }
 
 /** Red edge: Claude waits for an approval, an answer or a dialog. */
-function alert(s: BoardState): boolean {
+function alert(s: SubState): boolean {
   const state = s.status?.state;
   const q = s.slices.questions as Questions | null | undefined;
   return (

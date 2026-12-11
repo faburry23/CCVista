@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 
 import type { PaneModule } from "../panes/types";
-import { useBoard } from "../store/store";
+import { useSub } from "../store/sub";
 
 export const RECENT_MS = 5000;
 
@@ -13,7 +13,7 @@ export type Edge = "quiet" | "recent" | "alert";
 
 /** When the pane's slices last changed (0 when never). */
 function useLastChange(module: PaneModule | undefined): number {
-  return useBoard((s) =>
+  return useSub((s) =>
     Math.max(
       0,
       ...(module?.manifest.slices ?? []).map((n) => s.changed[n] ?? 0),
@@ -27,7 +27,7 @@ export function useEdge(
   now: () => number = Date.now,
 ): { edge: Edge; unread: boolean } {
   const last = useLastChange(module);
-  const alert = useBoard((s) => module?.alert?.(s) ?? false);
+  const alert = useSub((s) => module?.alert?.(s) ?? false);
   const [recent, setRecent] = useState(false);
   useEffect(() => {
     const left = last + RECENT_MS - now();
