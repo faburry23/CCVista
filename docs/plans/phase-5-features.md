@@ -77,6 +77,99 @@ file once and never overwrites; `settings_put` with `rules.nonsense.level` is re
 `Screens.test.tsx`: the Advanced table saves a level and a notify switch; Edit rules… sends
 `rules_init` then `shell open_path`.
 
+### 5.1, the steps (expanded 2026-12-11 by the advisor, against the code of that day)
+
+Checked first: `RULES` has 16 structural rules `(name, reason, Check)` and `RAW_RULES`
+regex rules `(name, level, reason, Regex)`; `classify_with(command, project, user)` takes
+the user's rules only; `RiskWatch` has a `rules` path and no overrides; `Watchers` is built
+in the follower (`follower.rs`, `Watchers::with_rules(&dirs.app)`) with no `watchers_mut`;
+`Kind::Finding` maps to `notify.finding`; `Finding` has no `quiet`;
+`tauri-plugin-opener` 2.7.3 has `app.opener().open_path(path, with)` (the menu already uses
+it). Decision 7 is asked of the owner before 5.1a; a yes adds step 5.1f.
+
+#### 5.1a A finding may be quiet; danger and secret notify under their own switches
+
+- **Read first:** `model.rs` `Finding`; `protocol/notify.rs` whole (`Kind`, the setting map,
+  `finding()`, the quiet-hours partition); `store/settings.rs` `get_all`; `Screens.tsx`'s
+  notify switches; the tests in `notify.rs`. *Verify first:* how a finding reaches the
+  notifier (the `FindingKind` on the event; whether `Kind::Finding` is one kind for every
+  finding kind: grep `Kind::Finding` in `hub.rs`).
+- **Change:** `Finding.quiet: bool` with decision 3's serde attributes; the notifier skips a
+  quiet finding; `notify.danger` and `notify.secret` replace `notify.finding` (the setting a
+  function of the finding's kind; claims and loops notify nothing, as today); the one-line
+  migration: `notify.finding` present → both read it (where the defaults apply; say where).
+- **Test:** `notify.rs`: a quiet Danger finding notifies nothing; a Secret notifies under
+  `notify.secret` only, not `notify.danger`; a config with `notify.finding: false` silences
+  both. First.
+- **Docs:** SPEC 12's rows; help 50-notifications ("a finding" → the two).
+- **Commit:** `Notes: 7a a finding may be quiet; danger and secret notify under their own
+  switches`.
+
+#### 5.1b Rule overrides reach the watcher
+
+- **Read first:** `watch/risk.rs` `classify_with`, `classify_depth`, `RiskWatch::feed`, the
+  shapes of `RULES` and `RAW_RULES` (*verify first* where a structural rule's level comes
+  from: `Check`'s return); `watch/rules.rs` `UserRule`, `parse`; `watch/mod.rs`; the
+  follower's `watchers`; `hub.rs` `install` and the `SettingsPut` arm. Read whether a
+  follower built on a worker (`building: true`) exists when overrides arrive; if not, apply
+  them when the build lands, and write that line here.
+- **Change:** `RuleOverrides` as decision 2; `classify_with(command, project, user,
+  &overrides)` (a rule at off is skipped, a changed level replaces its own);
+  `RiskWatch.overrides` and `set_overrides`; `Follower::watchers_mut`; the hub builds the
+  overrides from the settings on `install` and on a `SettingsPut` touching `rules.`, and
+  sets them on every live entry's follower; `UserRule.notify` (default true) from
+  `rules.toml`; a finding from a rule whose notify is off is `quiet`.
+- **Test:** `watchers.rs`: a built-in rule off finds nothing; one downgraded gives a
+  caution; the whole set off gives none; a quiet rule's finding carries `quiet`; `hub.rs`: a
+  `settings_put` of `rules.rm-recursive.level: "off"`, then `rm -rf /` in the followed log,
+  gives no finding.
+- **Commit:** `Notes: 7b rule overrides reach the watcher`.
+
+#### 5.1c The `rules` request and `rules_init`
+
+- **Read first:** `frames.rs` (a request and reply like `approvals`), `requests.rs` (the
+  `approvals` and `settings_put` arms), `rules.rs`'s module comment (its two examples, the
+  template reuses them), `PROTOCOL.md`.
+- **Change:** `rules {}` → `rules { builtin, user, error?, path }`; `rules_init {}` creates
+  the file from a template constant when missing, never overwrites, answers `rules`;
+  `settings_put` with a `rules.<name>.` key whose name is not built-in → `error
+  unknown_rule`.
+- **Test:** `hub.rs`: `rules` lists the 16, the raw rules (their count computed, not
+  written in) and the user's; `rules_init` twice leaves one file, unchanged; the refusal.
+- **Docs:** PROTOCOL rows.
+- **Commit:** `Notes: 7c the rules request and rules_init`.
+
+#### 5.1d `Shell::open_path`
+
+- **Read first:** core `shell.rs`, `requests.rs`'s `open_url` arm and `openable`, the app's
+  `shell.rs`, `menu.rs`'s `open` helper.
+- **Change:** `Shell::open_path(&self, path: &Path)`, a no-op by default; the arm refuses a
+  path not under the app dir (both canonicalized; a missing path is refused too);
+  `AppShell` opens it with `app.opener().open_path` on the main thread, as the others do.
+  The browser host does nothing (the board shows the path, 5.1e).
+- **Test:** `hub.rs`: a path under the app dir reaches the recording shell; `../`, an
+  absolute path elsewhere and a missing file are `bad_shell`.
+- **Commit:** `Notes: 7d Shell::open_path`.
+
+#### 5.1e Settings → Advanced: the risk rules
+
+- **Read first:** `Screens.tsx` Settings (the notifications block, how a switch saves,
+  `ConfigFile`), `store.ts`/`apply.ts` (a reply field like `approvals`), `Screens.test.tsx`'s
+  settings tests, help 40-screens.
+- **Change:** decision 5's section after the notifications; the `rules` reply in the store;
+  Edit rules… sends `rules_init` then `shell open_path` with the reply's path, and in a
+  browser tab shows the path instead.
+- **Test:** `Screens.test.tsx`: the Advanced table saves a level and a notify switch; Edit
+  rules… sends `rules_init` then `shell open_path`.
+- **Docs:** SPEC 12 (the three `rules.` keys), help 40-screens, 20-panes (errors: a quiet
+  finding still marks), CHANGELOG: "Settings → Advanced: turn a risk rule off or down, or
+  stop it notifying; your own rules in rules.toml get a notify switch." DECISIONS: a user
+  can now silence a safety warning, the owner's call of 2026-12-05.
+- **Commit:** `Notes: 7e Settings → Advanced: the risk rules`.
+- **Ask the owner** at the end of 5.1: turn `rm-recursive` down to caution, run an `rm -rf`
+  under a project in a test session, see the ⚠ and no notification; Edit rules… opens the
+  file.
+
 ## 5.2 Ctrl+O in diffs: the changes in VS Code (note 11)
 
 **What exists:** Ctrl+O (`open_editor`) on a diffs entry opens the file at its first changed
