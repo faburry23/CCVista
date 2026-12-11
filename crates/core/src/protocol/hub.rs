@@ -221,6 +221,9 @@ pub const GIT_EVERY: Duration = Duration::from_secs(2);
 pub const CLEAN_EVERY: Duration = Duration::from_secs(3600);
 /// ...the first time this long after the hub's first tick, so starting stays fast.
 pub const CLEAN_FIRST: Duration = Duration::from_secs(120);
+
+/// How often the day's and the week's spend are checked against the budget (9.10b).
+pub const BUDGET_EVERY: Duration = Duration::from_secs(60);
 /// PLAN 12's defaults for `archive_days` and `archive_max_mb`.
 pub const ARCHIVE_DAYS: f64 = 90.0;
 /// See [`ARCHIVE_DAYS`].
@@ -252,6 +255,10 @@ pub(super) struct Inner {
     /// Each session's notifier, by session id: one however many entries follow it, so an
     /// event is posted once (review PRO-10).
     notifiers: BTreeMap<String, Notifier>,
+    /// The budget alerts' notifier: one for the hub, not per session (phase 9.10b).
+    budget: Notifier,
+    /// When the budget is next checked.
+    next_budget: Option<Instant>,
     /// The Claude Code sessions running, as last sent (3.2).
     live: Vec<crate::follow::LiveSession>,
     /// When they are looked at next.
@@ -294,6 +301,8 @@ impl Hub {
             wake_tx: wake_tx.clone(),
             next_clean: None,
             notifiers: BTreeMap::new(),
+            budget: Notifier::default(),
+            next_budget: None,
             live: Vec::new(),
             next_live: None,
             next_heartbeat: None,
@@ -1466,6 +1475,7 @@ impl Inner {
         self.system_sample(now);
         self.live_sessions(now);
         self.heartbeat(now);
+        self.check_budget(now);
         match self.next_clean {
             None => self.next_clean = Some(now + CLEAN_FIRST),
             Some(t) if now >= t => {
@@ -2043,33 +2053,55 @@ impl Inner {
         if notices.is_empty() && !holding {
             return;
         }
-        let settings = self
-            .db
-            .as_ref()
-            .and_then(|c| crate::store::settings::get_all(c).ok())
-            .unwrap_or_default();
-        let webhook = settings
-            .get("webhook_url")
-            .and_then(|v| v.as_str())
-            .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
         let state = entry
             .follower
             .as_ref()
             .and_then(|f| f.live())
             .map(|l| serde_json::to_value(l.state).ok())
             .and_then(|v| v.and_then(|v| v.as_str().map(str::to_string)));
+        let settings = self.all_settings();
+        let (shown, quiet) = self.deliver(&settings, &session, state, notices);
+        let Some(n) = self.notifiers.get_mut(&session) else {
+            return;
+        };
+        for n in n.quiet(shown, quiet, local_minute()) {
+            self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+        }
+    }
+
+    /// Every setting, none without a database.
+    fn all_settings(&self) -> BTreeMap<String, Value> {
+        self.db
+            .as_ref()
+            .and_then(|c| crate::store::settings::get_all(c).ok())
+            .unwrap_or_default()
+    }
+
+    /// Each notice to the webhook, which gets every event (step 6.2); then the ones whose
+    /// `notify.*` setting is on, and the quiet hours, for the system notifications.
+    fn deliver(
+        &self,
+        settings: &BTreeMap<String, Value>,
+        session: &str,
+        state: Option<String>,
+        notices: Vec<Notice>,
+    ) -> (Vec<Notice>, Option<super::notify::Quiet>) {
+        let webhook = settings
+            .get("webhook_url")
+            .and_then(|v| v.as_str())
+            .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
         for n in &notices {
-            // the webhook gets every event (step 6.2); the notify.* settings are the
-            // system notifications' own
             if let Some(url) = webhook {
                 self.cfg.shell.alert(&crate::shell::Alert {
                     event: n.kind.event(),
-                    session: session.clone(),
+                    session: session.to_string(),
                     turn: n.turn,
                     state: match n.kind {
                         super::notify::Kind::Approval => "needs_approval".into(),
                         super::notify::Kind::Question => "needs_input".into(),
                         super::notify::Kind::Finished => "your_turn".into(),
+                        // no session's: the day's or the week's spend
+                        super::notify::Kind::Budget => "budget".into(),
                         super::notify::Kind::Finding
                         | super::notify::Kind::Idle
                         | super::notify::Kind::Task
@@ -2091,11 +2123,51 @@ impl Inner {
             text(super::notify::QUIET_FROM),
             text(super::notify::QUIET_TO),
         );
-        let Some(n) = self.notifiers.get_mut(&session) else {
+        (shown, quiet)
+    }
+
+    /// The budget alerts (phase 9.10b): at most every [`BUDGET_EVERY`], the local day's
+    /// and week's spend from the index against `budget.day_usd` and `budget.week_usd`.
+    /// Nothing while recording is off (no spend is indexed then) or no limit is set.
+    fn check_budget(&mut self, now: Instant) {
+        if self.next_budget.is_some_and(|t| now < t) {
+            return;
+        }
+        self.next_budget = Some(now + BUDGET_EVERY);
+        let Some(db) = self.db.as_ref().filter(|_| self.cfg.record) else {
             return;
         };
-        for n in n.quiet(shown, quiet, local_minute()) {
-            self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+        let settings = self.all_settings();
+        let limit = |key: &str| {
+            settings
+                .get(key)
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                .max(0.0)
+        };
+        let limits = (limit("budget.day_usd"), limit("budget.week_usd"));
+        let notices = if limits == (0.0, 0.0) {
+            Vec::new()
+        } else {
+            use crate::store::search::{local_day_start, local_week_start, spend};
+            use chrono::Offset;
+            let offset = chrono::Local::now().offset().fix();
+            let at = now_secs();
+            let (day, week) = (local_day_start(at, offset), local_week_start(at, offset));
+            // the whole local day and week, so a turn written a moment ago counts
+            let day_spend = spend(db, day, day + 86_400.0).unwrap_or(0.0);
+            let week_spend = spend(db, week, week + 7.0 * 86_400.0).unwrap_or(0.0);
+            let key = |secs: f64| crate::store::search::iso(secs)[..10].to_string();
+            self.budget
+                .budget(day_spend, week_spend, limits, &key(day), &key(week))
+        };
+        if notices.is_empty() && !self.budget.holding() {
+            return;
+        }
+        let (shown, quiet) = self.deliver(&settings, "", None, notices);
+        let notices = self.budget.quiet(shown, quiet, local_minute());
+        for n in notices {
+            self.cfg.shell.notify(&n.title, &n.body, "", n.turn);
         }
     }
 

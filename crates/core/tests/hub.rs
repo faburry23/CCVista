@@ -1315,6 +1315,48 @@ impl Shell for Notes {
 }
 
 #[test]
+fn a_day_over_its_budget_notifies_once() {
+    // phase 9.10b: the index's spend for today against budget.day_usd. The turns are
+    // written a second either side of now and the hub sums the whole local day, so the
+    // test holds across midnight too (one of the two is in the day the hub checks)
+    use ccboard_core::store::{db, db_path, search::iso, settings};
+    let s = setup();
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let now = ccboard_core::paths::now_secs();
+    for (turn, at) in [(1, now - 1.0), (2, now + 1.0)] {
+        conn.execute(
+            "INSERT INTO turns(session_id, turn, started, cost) VALUES ('b1', ?1, ?2, 1.0)",
+            rusqlite::params![turn, iso(at)],
+        )
+        .unwrap();
+    }
+    settings::put(&conn, &[("budget.day_usd".to_string(), json!(0.01))].into()).unwrap();
+    drop(conn);
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: true,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let at = Instant::now();
+    hub.tick_at(at);
+    hub.tick_at(at + Duration::from_secs(61));
+    let shown: Vec<(String, String)> = notes
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(title, ..)| title == "Budget passed")
+        .map(|(_, body, session)| (body.clone(), session.clone()))
+        .collect();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].0.starts_with("Today ≈ $"), "{shown:?}");
+    assert!(shown[0].0.ends_with("of your $0.01 limit"), "{shown:?}");
+}
+
+#[test]
 fn open_path_opens_only_a_file_in_the_app_folder() {
     // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder
     let s = setup();

@@ -772,6 +772,8 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | `tailscale` | off | phase 7 |
 | `notify.idle_minutes` | 0 (off) | phase 9: "Claude is waiting for you" after N minutes with the window hidden |
 | `notify.task` | on | phase 9: a background task finished or failed |
+| `budget.day_usd`, `budget.week_usd` | 0, 0 (off) | phase 9.10: a limit in US dollars on the local day's and week's (from Monday) spend, summed from the index's turns; one "Budget passed" notification per limit per day or week; needs recording on |
+| `notify.budget` | on | phase 9.10: the budget notification (the webhook's event `budget`) |
 | `notify.quiet_from`, `notify.quiet_to` | empty (off) | phase 9: local `HH:MM`; notifications held between them, one summary after |
 | `editor_url` | empty (off) | phase 9: `vscode://file/{path}:{line}` and the like; only the schemes listed in step 9.4 |
 | `font_sans`, `font_mono` | empty (the bundled Inter, JetBrains Mono) | CSS font-family lists; a bare name is quoted and the bundled font follows it |

@@ -26,6 +26,8 @@ pub enum Kind {
     Task,
     /// What was held during quiet hours, in one notice (phase 9.2d).
     Away,
+    /// A day's or a week's spend passed its limit (phase 9.10b).
+    Budget,
 }
 
 impl Kind {
@@ -39,6 +41,7 @@ impl Kind {
             Kind::Idle => "idle",
             Kind::Task => "task",
             Kind::Away => "away",
+            Kind::Budget => "budget",
         }
     }
 
@@ -55,6 +58,7 @@ impl Kind {
             Kind::Task => "notify.task",
             // never a bool: the summary goes whenever something was held
             Kind::Away => QUIET_FROM,
+            Kind::Budget => "notify.budget",
         }
     }
 }
@@ -142,6 +146,7 @@ fn away(held: &[Notice]) -> Notice {
         (Kind::Approval, "approval", "approvals"),
         (Kind::Task, "background task", "background tasks"),
         (Kind::Idle, "reminder", "reminders"),
+        (Kind::Budget, "budget alert", "budget alerts"),
     ]
     .into_iter()
     .filter_map(|(k, one, many)| match count(k) {
@@ -273,6 +278,42 @@ impl Notifier {
     /// Whether notices are held for after quiet hours.
     pub fn holding(&self) -> bool {
         !self.away.is_empty()
+    }
+
+    /// Budget alerts (phase 9.10b): the day's and the week's spend against their limits
+    /// (`limits`: day, week; 0 for none), one notice per limit per day (`day_key`, the local
+    /// date) and per week (`week_key`, its Monday). An amount and a limit, nothing else.
+    pub fn budget(
+        &mut self,
+        day: f64,
+        week: f64,
+        limits: (f64, f64),
+        day_key: &str,
+        week_key: &str,
+    ) -> Vec<Notice> {
+        let dollars = |x: f64| {
+            if x.fract() == 0.0 {
+                format!("${x:.0}")
+            } else {
+                format!("${x:.2}")
+            }
+        };
+        let mut out = Vec::new();
+        for (spent, limit, key, when) in [
+            (day, limits.0, format!("budget:day:{day_key}"), "Today"),
+            (
+                week,
+                limits.1,
+                format!("budget:week:{week_key}"),
+                "This week",
+            ),
+        ] {
+            if limit > 0.0 && spent > limit && self.once(key) {
+                let body = format!("{when} ≈ ${spent:.2} of your {} limit", dollars(limit));
+                out.push(notice(Kind::Budget, "Budget passed", &body, 0));
+            }
+        }
+        out
     }
 
     /// The idle reminder (phase 9.2a): once the state has been your turn, needs approval
@@ -761,5 +802,56 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_budget_passed_notifies_once_per_day_and_per_week() {
+        // phase 9.10b: an amount and a limit, never a prompt or a project
+        let mut n = Notifier::default();
+        let limits = (10.0, 50.0);
+        assert!(
+            n.budget(9.0, 20.0, limits, "2026-12-08", "2026-12-07")
+                .is_empty()
+        );
+        let over = n.budget(12.4, 20.0, limits, "2026-12-08", "2026-12-07");
+        assert_eq!(over.len(), 1);
+        assert_eq!(
+            (over[0].kind, over[0].title.as_str(), over[0].body.as_str()),
+            (
+                Kind::Budget,
+                "Budget passed",
+                "Today ≈ $12.40 of your $10 limit"
+            )
+        );
+        assert!(
+            n.budget(15.0, 20.0, limits, "2026-12-08", "2026-12-07")
+                .is_empty()
+        );
+        assert_eq!(
+            n.budget(11.0, 30.0, limits, "2026-12-09", "2026-12-07")
+                .len(),
+            1,
+            "the next day"
+        );
+        let week = n.budget(1.0, 61.0, limits, "2026-12-10", "2026-12-07");
+        assert_eq!(week.len(), 1);
+        assert_eq!(week[0].body, "This week ≈ $61.00 of your $50 limit");
+        assert!(
+            n.budget(1.0, 70.0, limits, "2026-12-10", "2026-12-07")
+                .is_empty()
+        );
+        // a limit of 0 is none
+        let mut off = Notifier::default();
+        assert!(off.budget(100.0, 900.0, (0.0, 0.0), "d", "w").is_empty());
+        // both at once: two notices
+        let mut both = Notifier::default();
+        assert_eq!(both.budget(12.0, 60.0, limits, "d", "w").len(), 2);
+        // held in quiet hours, counted in the summary
+        let mut quiet = Notifier::default();
+        let hours = Quiet::parse("22:00", "07:00");
+        let held = quiet.budget(12.0, 1.0, limits, "d", "w");
+        assert!(quiet.quiet(held, hours, 23 * 60).is_empty());
+        let after = quiet.quiet(Vec::new(), hours, 8 * 60);
+        assert_eq!(after[0].body, "1 budget alert");
     }
 }
