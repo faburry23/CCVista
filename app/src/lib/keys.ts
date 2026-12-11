@@ -131,6 +131,18 @@ export const DEFAULT_KEYS: KeyDef[] = [
     scope: "board",
   },
   {
+    id: "replay_step",
+    key: ".",
+    what: "replay: to the next turn",
+    scope: "board",
+  },
+  {
+    id: "replay_end",
+    key: ">",
+    what: "replay: to the end",
+    scope: "board",
+  },
+  {
     id: "focus_left",
     key: "Alt+ArrowLeft",
     what: "focus the pane on the left",

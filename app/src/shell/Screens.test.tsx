@@ -204,6 +204,8 @@ test("sessions: the table filters through the server; a row opens a replay", () 
       speed: 10,
       paused: true,
       done: false,
+      turn: 0,
+      turns_total: null,
     }),
   );
   expect(document.querySelector(".replay-bar")?.textContent).toContain(
@@ -220,6 +222,8 @@ test("sessions: the table filters through the server; a row opens a replay", () 
       speed: 10,
       paused: false,
       done: true,
+      turn: 0,
+      turns_total: null,
     }),
   );
   expect(document.querySelector(".replay-bar")?.textContent).toContain(
@@ -843,4 +847,95 @@ test("settings → Advanced: Edit rules… creates the file, then opens it (note
   } finally {
     window.history.replaceState(null, "", "/");
   }
+});
+
+test("the replay bar: start again, pause, step, to the end, the speed and a turn to go to (note 15)", async () => {
+  const { startReplay } = await import("../lib/replay");
+  const { useNotice } = await import("../lib/notice");
+  const { t, sent } = board();
+  const of = (type: string) => sent.filter((f) => f.type === type);
+  // not replaying: the keys are not the board's
+  key(".");
+  key(">");
+  expect([...of("replay_step"), ...of("replay_seek")]).toEqual([]);
+  act(() => startReplay("abc123456", 1, (f) => void sent.push(f), "demo"));
+  act(() =>
+    t.push({
+      type: "replay_state",
+      sub: "main",
+      speed: 1,
+      paused: false,
+      done: false,
+      turn: 1,
+      turns_total: 3,
+    }),
+  );
+  const bar = () => document.querySelector(".replay-bar")!;
+  expect(bar().textContent).toContain("turn 1 of 3");
+  const press = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  press("start again");
+  expect(of("replay").pop()).toEqual({
+    type: "replay",
+    sub: "main",
+    session: "abc123456",
+    speed: 1,
+  });
+  press("pause");
+  expect(of("replay_pause").pop()).toEqual({
+    type: "replay_pause",
+    sub: "main",
+    paused: true,
+  });
+  press("next turn");
+  expect(of("replay_step").pop()).toEqual({ type: "replay_step", sub: "main" });
+  press("to the end");
+  expect(of("replay_seek").pop()).toEqual({
+    type: "replay_seek",
+    sub: "main",
+    to: "end",
+  });
+  fireEvent.change(screen.getByLabelText("replay speed"), {
+    target: { value: "10" },
+  });
+  expect(of("replay_speed").pop()).toEqual({
+    type: "replay_speed",
+    sub: "main",
+    speed: 10,
+  });
+  // a turn after the current one is gone to; one before is refused
+  const field = screen.getByLabelText("go to turn");
+  fireEvent.change(field, { target: { value: "3" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(of("replay_seek").pop()).toEqual({
+    type: "replay_seek",
+    sub: "main",
+    to: { turn: 3 },
+  });
+  const seeks = of("replay_seek").length;
+  fireEvent.change(field, { target: { value: "1" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(of("replay_seek").length).toBe(seeks);
+  expect(useNotice.getState()?.text).toBe(
+    "replay only goes forward · ⏮ restarts",
+  );
+  // the keys, while replaying
+  key(".");
+  expect(of("replay_step").length).toBe(2);
+  key(">");
+  expect(of("replay_seek").pop()).toMatchObject({ to: "end" });
+  // a turn count the server does not know: the turn alone
+  act(() =>
+    t.push({
+      type: "replay_state",
+      sub: "main",
+      speed: 10,
+      paused: false,
+      done: false,
+      turn: 2,
+      turns_total: null,
+    }),
+  );
+  expect(bar().textContent).toContain("turn 2");
+  expect(bar().textContent).not.toContain("turn 2 of");
 });

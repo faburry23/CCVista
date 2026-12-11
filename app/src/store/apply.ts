@@ -312,6 +312,8 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
               speed: f.speed,
               paused: f.paused,
               done: f.done,
+              turn: f.turn,
+              turns_total: f.turns_total,
             },
           }
         : {};

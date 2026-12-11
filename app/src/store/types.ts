@@ -123,6 +123,9 @@ export type ServerFrame =
       speed: number;
       paused: boolean;
       done: boolean;
+      /** The turns read so far, and the session's (null: unknown; note 15). */
+      turn: number;
+      turns_total: number | null;
     }
   | { type: "file_history"; sub: string; path: string; rows: unknown[] }
   | { type: "approvals"; sub: string; rows: unknown[] }

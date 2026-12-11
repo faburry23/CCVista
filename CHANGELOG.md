@@ -21,6 +21,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Replay controls: start again, pause, the next turn (`.`), the end (`>`), the speed while
+  it plays, and "turn N of M" with a field to go to a later turn.
 - Ctrl+O on a change in the diffs pane offers three things: the file at the changed line,
   the diff of that turn's changes to it, or the session's whole diff of it, opened in your
   editor as a `.diff` file. In the files pane it offers the file or the session's diff.

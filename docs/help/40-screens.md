@@ -61,6 +61,13 @@ bar's "back to live" returns to the live session. A replay opens as a tab (▶) 
 strip's row; your live session's tab is a click away and back; coming back to the replay
 starts it over at once; × closes it.
 
+The replay bar's buttons: ⏮ starts the replay again, ⏸ and ▶ pause and resume, ⏭
+({key:replay_step}) goes to the next turn, ⏩ ({key:replay_end}) to the end. The speed menu
+changes the speed from where the replay is. "turn N of M" says where it is; type a later
+turn in the field and press Enter to go there. A replay only goes forward: to see an
+earlier turn, start it again. A paused replay stays paused after a jump, at the turn's
+prompt.
+
 ## The day view
 
 At the top of the sessions screen: a year of squares, one per day in your local time,

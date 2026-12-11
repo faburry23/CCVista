@@ -954,6 +954,13 @@ a {
   background: var(--panel-2);
   color: var(--state-input);
 }
+/* the replay's controls (owner's note 15) */
+.replay-controls button {
+  padding: 0 4px;
+}
+.replay-turn {
+  width: 4em;
+}
 .files-file.untouched {
   color: var(--fg-muted);
 }

@@ -104,6 +104,9 @@ export interface SubState {
     speed: number;
     paused?: boolean;
     done?: boolean;
+    /** The turns read so far, and the session's (null: unknown; owner's note 15). */
+    turn?: number;
+    turns_total?: number | null;
   } | null;
   /** The project folder's files (reply to `project_files`). */
   project: { root: string; paths: string[]; truncated: boolean } | null;

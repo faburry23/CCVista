@@ -190,6 +190,18 @@ export function boardKey(
       send({ type: "replay_pause", sub: "main", paused: !r.paused });
       return true;
     }
+    case "replay_step":
+    case "replay_end": {
+      // only while a replay is on the board and not done (owner's note 15)
+      const r = useBoard.getState().subs.main.replaying;
+      if (!r || r.done) return false;
+      send(
+        action === "replay_step"
+          ? { type: "replay_step", sub: "main" }
+          : { type: "replay_seek", sub: "main", to: "end" },
+      );
+      return true;
+    }
     case "mark":
       toggleMark(send);
       return true;

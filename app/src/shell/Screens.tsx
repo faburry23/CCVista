@@ -1237,19 +1237,100 @@ export function ReplayBar() {
   const api = useBoardApi();
   const replaying = useBoard((s) => s.subs.main.replaying);
   const keys = useUi((s) => s.keys);
+  const [goTo, setGoTo] = useState("");
   if (!replaying) return null;
+  const { session, speed, paused, done } = replaying;
+  const turn = replaying.turn ?? 0;
+  const total = replaying.turns_total;
+  const send = api.send;
+  // owner's note 15: a replay only goes forward; ⏮ starts it again
+  const seek = () => {
+    const n = Number.parseInt(goTo, 10);
+    if (!Number.isFinite(n)) return;
+    if (n <= turn) {
+      notify("replay only goes forward · ⏮ restarts");
+      return;
+    }
+    send({ type: "replay_seek", sub: "main", to: { turn: n } });
+    setGoTo("");
+  };
   return (
     <div className="replay-bar">
-      {replaying.done
-        ? "replay done"
-        : replaying.paused
-          ? "⏸ replay paused"
-          : "▶ replay"}{" "}
-      {replaying.session.slice(0, 8)} at{" "}
-      {replaying.speed === 0 ? "full speed" : `${replaying.speed}×`} · read-only
-      {replaying.done
+      {done ? "replay done" : paused ? "⏸ replay paused" : "▶ replay"}{" "}
+      {session.slice(0, 8)} at {speed === 0 ? "full speed" : `${speed}×`} ·
+      read-only
+      {done
         ? ""
-        : ` · ${hint("replay_pause", keys)} ${replaying.paused ? "resumes" : "pauses"}`}{" "}
+        : ` · ${hint("replay_pause", keys)} ${paused ? "resumes" : "pauses"}`}{" "}
+      <span className="replay-controls">
+        <button
+          type="button"
+          aria-label="start again"
+          title="start again"
+          onClick={() => send({ type: "replay", sub: "main", session, speed })}
+        >
+          ⏮
+        </button>
+        <button
+          type="button"
+          aria-label={paused ? "resume" : "pause"}
+          title={`${paused ? "resume" : "pause"} (${hint("replay_pause", keys)})`}
+          disabled={done}
+          onClick={() =>
+            send({ type: "replay_pause", sub: "main", paused: !paused })
+          }
+        >
+          {paused ? "▶" : "⏸"}
+        </button>
+        <button
+          type="button"
+          aria-label="next turn"
+          title={`next turn (${hint("replay_step", keys)})`}
+          disabled={done}
+          onClick={() => send({ type: "replay_step", sub: "main" })}
+        >
+          ⏭
+        </button>
+        <button
+          type="button"
+          aria-label="to the end"
+          title={`to the end (${hint("replay_end", keys)})`}
+          disabled={done}
+          onClick={() => send({ type: "replay_seek", sub: "main", to: "end" })}
+        >
+          ⏩
+        </button>{" "}
+        <select
+          aria-label="replay speed"
+          value={speed}
+          onChange={(e) =>
+            send({
+              type: "replay_speed",
+              sub: "main",
+              speed: Number(e.target.value),
+            })
+          }
+        >
+          {SPEEDS.map((s) => (
+            <option key={s} value={s}>
+              {s === 0 ? "full speed" : `${s}×`}
+            </option>
+          ))}
+        </select>{" "}
+        turn {turn}
+        {total != null ? ` of ${total}` : ""} · go to{" "}
+        <input
+          type="number"
+          min={1}
+          aria-label="go to turn"
+          className="replay-turn"
+          value={goTo}
+          onChange={(e) => setGoTo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") seek();
+          }}
+        />
+      </span>{" "}
       <button type="button" onClick={() => backToLive(api.send)}>
         back to live
       </button>

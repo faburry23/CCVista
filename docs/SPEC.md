@@ -269,7 +269,11 @@ fixes the review of 2026-11-26 asked for):
   running is marked and opens live instead (**Follow**, which puts it on the board);
   **Replay** is there for every row. A replay opens as a tab (▶) in the strip's row; your
   live session's tab is a click away and back; coming back to the replay starts it over at
-  once; × closes it (owner's note 35).
+  once; × closes it (owner's note 35). The replay bar's controls (owner's note 15): ⏮
+  starts it again, ⏸/▶ pauses and resumes, ⏭ (`.`) goes to the next turn's prompt, ⏩
+  (`>`) to the end, a speed menu changes the speed from where it is, and "turn N of M"
+  with a field goes to a later turn (a replay only goes forward; M from the archive's
+  meta.json, left out when unknown). A paused replay stays paused after a jump.
 - **Export** (`e`): format (Markdown, HTML, JSON, review), redact secrets (on), full
   outputs (off). Saves through the system dialog. In a browser tab it downloads. Phase 9:
   "only turn N" when a turn is selected.
