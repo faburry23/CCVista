@@ -44,6 +44,13 @@ needs:
 
 In a browser tab the browser asks once whether it may open the editor.
 
+In the diffs pane {key:open_editor} asks first, in a small menu at the change: **1** opens
+the file at the changed line; **2** the diff of this turn's changes to the file; **3** the
+diff of the whole session's changes to it, from before the first to after the last. Enter
+picks the highlighted line, Escape closes. A diff is written to a `.diff` file in
+ccboard's data folder (`diffs/`) and opened in the editor; it goes when the archive's
+retention removes the session. With no editor set, the menu says so.
+
 ## Sessions and replay
 
 {key:sessions}: every session ccboard recorded, newest first, with a search box. A session

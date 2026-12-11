@@ -21,6 +21,9 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Ctrl+O on a change in the diffs pane offers three things: the file at the changed line,
+  the diff of that turn's changes to it, or the session's whole diff of it, opened in your
+  editor as a `.diff` file.
 - Settings → Advanced: turn a risk rule off or down, or stop it notifying; your own rules in
   rules.toml get a notify switch. The secrets, claims and loops watchers can each be turned
   off there too.

@@ -119,6 +119,8 @@ export interface SubState {
     files: unknown[];
     note: string;
   } | null;
+  /** The newest `file_diff` reply (Ctrl+O's diff, owner's note 11). */
+  fileDiff: { path: string; file: string | null; note: string } | null;
   /** The newest `file_history` reply. */
   fileHistory: { path: string; rows: unknown[] } | null;
   /** The newest reply to `approvals` (the approvals pane, phase 9.3b). */
@@ -225,6 +227,7 @@ export const emptySub = (): SubState => ({
   fileHistory: null,
   approvals: null,
   fileChange: null,
+  fileDiff: null,
   taskOutput: {},
   project: null,
   file: null,

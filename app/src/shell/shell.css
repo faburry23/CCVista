@@ -1049,6 +1049,22 @@ a {
   text-align: right;
 }
 
+/* Ctrl+O's choice in an entry (owner's note 11) */
+.open-menu {
+  margin: 2px 0 4px;
+  padding: 4px;
+  max-width: 420px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+}
+.open-menu:focus {
+  outline: none;
+}
+.open-menu .menu-items {
+  margin: 0;
+}
+
 /* the row of controls above a list (failures only, expand all) */
 .pane-tools {
   display: flex;

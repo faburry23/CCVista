@@ -128,6 +128,13 @@ export type ServerFrame =
   | { type: "approvals"; sub: string; rows: unknown[] }
   | { type: "days"; rows: unknown[] }
   | {
+      type: "file_diff";
+      sub: string;
+      path: string;
+      file: string | null;
+      note: string;
+    }
+  | {
       type: "file_change";
       sub: string;
       session: string;

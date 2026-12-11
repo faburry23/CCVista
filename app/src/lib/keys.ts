@@ -222,7 +222,7 @@ export const DEFAULT_KEYS: KeyDef[] = [
   {
     id: "open_editor",
     key: "Ctrl+o",
-    what: "open the file in your editor (files, diffs, commands)",
+    what: "open the file in your editor (files, diffs, commands); in diffs, or its diff",
     scope: "entries",
   },
   {

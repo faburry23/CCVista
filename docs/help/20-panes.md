@@ -25,7 +25,8 @@ prompt and what it asks for, and your last answers.
 
 Every file change as a diff, coloured by line, with a mark when you edited the change
 yourself before accepting it. {key:expand} opens or closes a change; {key:open_editor}
-opens the file in your editor at the first changed line. {key:diff_side} shows the changes
+opens the file in your editor at the first changed line, or this turn's or the session's
+diff of it ([open in editor](40-screens.md#open-in-editor)). {key:diff_side} shows the changes
 side by side (old on the left, new on the right) and back; the pane keeps the choice with
 the layout, and its title says "side by side".
 

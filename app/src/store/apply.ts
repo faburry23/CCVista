@@ -37,6 +37,7 @@ const PER_SUB = new Set<string>([
   "project_files",
   "file",
   "file_change",
+  "file_diff",
   "file_history",
   "approvals",
 ]);
@@ -334,6 +335,8 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
           note: f.note,
         },
       };
+    case "file_diff":
+      return { fileDiff: { path: f.path, file: f.file, note: f.note } };
     case "file_history":
       return { fileHistory: { path: f.path, rows: f.rows } };
     default:

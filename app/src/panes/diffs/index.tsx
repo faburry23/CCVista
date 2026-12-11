@@ -22,6 +22,7 @@ import {
 import { duration } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
 import { firstChanged, openInEditor } from "../../lib/editor";
+import { OpenMenu, useFileDiff } from "../../lib/OpenMenu";
 import { LeafArgs, usePaneKey } from "../../lib/paneKeys";
 import { sideBySide, type Side, type SideRow } from "./side";
 import { currentOf, isSelected, useJump, userTop } from "../../lib/jump";
@@ -263,6 +264,7 @@ function Block({
   open,
   side,
   selected,
+  menu,
   onSelect,
   onToggle,
 }: {
@@ -271,6 +273,8 @@ function Block({
   open: boolean;
   side: boolean;
   selected: boolean;
+  /** Ctrl+O's menu, when it is open on this entry (owner's note 11). */
+  menu?: ReactElement | null;
   onSelect(): void;
   onToggle(): void;
 }) {
@@ -294,6 +298,7 @@ function Block({
       onClick={onSelect}
       onDoubleClick={onToggle}
     >
+      {menu}
       {d.files.map((f, i) => {
         const [rows, left] = built[i];
         return (
@@ -494,14 +499,44 @@ function Full(props: PaneProps) {
   usePaneKey("diff_side", () =>
     props.setArgs({ ...props.args, side: !props.args.side }),
   );
-  // phase 9.4b: the change's file at its first changed line
+  // phase 9.4b, note 11: the change's file at its first changed line, or its diff in the
+  // editor, picked in a menu at the entry
   const api = useBoardApi();
   const sub = useSubName();
+  const askDiff = useFileDiff();
+  const [choosing, setChoosing] = useState<string | null>(null);
   usePaneKey("open_editor", () => {
-    const f = current?.files[0];
-    if (f)
-      openInEditor(api, f.path, f.hunks[0] ? firstChanged(f.hunks[0]) : 1, sub);
+    if (current?.files[0]) setChoosing(current.call_id);
   });
+  const menuFor = (d: DiffEntry) => {
+    const f = d.files[0];
+    if (choosing !== d.call_id || !f) return null;
+    return (
+      <OpenMenu
+        onClose={() => setChoosing(null)}
+        choices={[
+          {
+            label: "Open the file at this line",
+            run: () =>
+              openInEditor(
+                api,
+                f.path,
+                f.hunks[0] ? firstChanged(f.hunks[0]) : 1,
+                sub,
+              ),
+          },
+          {
+            label: "Diff of this change",
+            run: () => askDiff(f.path, "turn", d.turn),
+          },
+          {
+            label: "Diff of the session's changes to this file",
+            run: () => askDiff(f.path, "session"),
+          },
+        ]}
+      />
+    );
+  };
   usePaneKey(
     "copy",
     () => current && props.copy(current.files.map((f) => f.path).join("\n")),
@@ -590,6 +625,7 @@ function Full(props: PaneProps) {
                 d.call_id,
                 d.files.map((f) => f.path),
               )}
+              menu={menuFor(d)}
               onToggle={() => toggle(d)}
               onSelect={() => {
                 setCursor(d.call_id);
