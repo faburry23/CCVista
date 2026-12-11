@@ -396,6 +396,47 @@ pub enum ClientFrame {
         /// The subscription showing the replay.
         sub: String,
     },
+    /// Delete archived sessions (owner's note 16); the answer is `sessions`, after an
+    /// `error` for each one refused.
+    SessionsDelete {
+        /// The session ids.
+        ids: Vec<String>,
+        /// Their notes and bookmarks too.
+        #[serde(default)]
+        notes: bool,
+        /// The sessions table's filter, for the answer.
+        #[serde(default)]
+        query: Option<String>,
+        /// The sessions table's day, for the answer.
+        #[serde(default)]
+        day: Option<String>,
+    },
+    /// Keep archived sessions from the retention, or no longer (owner's note 16).
+    SessionsKeep {
+        /// The session ids.
+        ids: Vec<String>,
+        /// Keep (true) or no longer.
+        keep: bool,
+        /// The sessions table's filter, for the answer.
+        #[serde(default)]
+        query: Option<String>,
+        /// The sessions table's day, for the answer.
+        #[serde(default)]
+        day: Option<String>,
+    },
+    /// Keep a folder's archived sessions from the retention, or no longer (owner's note 16).
+    SessionsKeepProject {
+        /// The folder.
+        project: String,
+        /// Keep (true) or no longer.
+        keep: bool,
+        /// The sessions table's filter, for the answer.
+        #[serde(default)]
+        query: Option<String>,
+        /// The sessions table's day, for the answer.
+        #[serde(default)]
+        day: Option<String>,
+    },
     /// A frame type this server does not know (ignored).
     #[serde(other)]
     Unknown,
@@ -621,6 +662,9 @@ pub enum ServerFrame {
     Sessions {
         /// The rows.
         rows: Value,
+        /// The archive's and the database's sizes: `{archive_bytes, db_bytes}` (note 16).
+        #[serde(default)]
+        total: Value,
     },
     /// Search hits.
     Search {
@@ -837,7 +881,7 @@ fn main_sub() -> String {
 }
 
 /// The `type` names of every client frame.
-pub const CLIENT_TYPES: [&str; 43] = [
+pub const CLIENT_TYPES: [&str; 46] = [
     "hello",
     "subscribe",
     "unsubscribe",
@@ -881,6 +925,9 @@ pub const CLIENT_TYPES: [&str; 43] = [
     "replay_speed",
     "replay_seek",
     "replay_step",
+    "sessions_delete",
+    "sessions_keep",
+    "sessions_keep_project",
 ];
 
 /// The `type` names of every server frame.

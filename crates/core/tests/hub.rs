@@ -1109,6 +1109,77 @@ fn a_replay_steps_seeks_changes_speed_and_starts_again() {
 }
 
 #[test]
+fn sessions_are_kept_and_deleted_but_never_one_followed() {
+    // owner's note 16: the sessions screen's keep and delete
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let archive = s.dirs.app.join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    std::fs::copy(fixtures().join("tasks.jsonl"), archive.join("old1.jsonl")).unwrap();
+    {
+        use ccboard_core::store::{db, db_path, index};
+        let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+        index::ensure(&conn, &archive).unwrap();
+    }
+    let hub = s.hub(true);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick(); // s1 is recorded: followed, and its recorder holds it
+    drain(&rx);
+    let ask = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        drain(&rx)
+    };
+    let row = |frames: &[Value], session: &str| {
+        frames
+            .iter()
+            .rfind(|f| f["type"] == "sessions")
+            .and_then(|f| f["rows"].as_array().cloned())
+            .unwrap_or_default()
+            .into_iter()
+            .find(|r| r["id"] == session)
+    };
+    let got = ask(json!({"type": "sessions"}));
+    let old = row(&got, "old1").expect("the archived session is listed");
+    assert_eq!(
+        (old["kept"].clone(), old["project_kept"].clone()),
+        (json!(false), json!(false))
+    );
+    let total = &got[0]["total"];
+    assert!(total["archive_bytes"].as_u64().unwrap() > 0, "{total}");
+    assert!(total["db_bytes"].as_u64().unwrap() > 0, "{total}");
+    // keep one session
+    let got = ask(json!({"type": "sessions_keep", "ids": ["old1"], "keep": true}));
+    assert_eq!(row(&got, "old1").unwrap()["kept"], true);
+    assert!(archive.join("old1.keep").exists());
+    // and its folder; the answer keeps the table's filter
+    let project = old["project"].as_str().unwrap().to_string();
+    let got = ask(json!({"type": "sessions_keep_project", "project": project, "keep": true}));
+    assert_eq!(row(&got, "old1").unwrap()["project_kept"], true);
+    let got = ask(json!({"type": "settings_get"}));
+    assert_eq!(got[0]["values"]["archive.keep_projects"], json!([project]));
+    let got = ask(
+        json!({"type": "sessions_keep_project", "project": project, "keep": false, "query": "zzz-nothing"}),
+    );
+    assert_eq!(got[0]["type"], "sessions");
+    assert_eq!(got[0]["rows"], json!([]), "the filter the table had");
+    // delete: an unsafe id is refused, the followed one is running, the other goes
+    let got =
+        ask(json!({"type": "sessions_delete", "ids": ["../x", "s1", "old1"], "notes": false}));
+    let codes: Vec<&str> = got
+        .iter()
+        .filter(|f| f["type"] == "error")
+        .filter_map(|f| f["code"].as_str())
+        .collect();
+    assert_eq!(codes, ["bad_frame", "session_running"]);
+    assert_eq!(got.last().unwrap()["type"], "sessions");
+    assert!(row(&got, "old1").is_none());
+    assert!(row(&got, "s1").is_some());
+    assert!(!archive.join("old1.jsonl").exists() && !archive.join("old1.keep").exists());
+    assert!(archive.join("s1.jsonl").exists());
+}
+
+#[test]
 fn a_task_output_is_read_from_the_file_its_log_line_named() {
     let s = setup();
     let out = s.project.join("bg1.output");

@@ -166,6 +166,24 @@ fn every_client_frame() -> Vec<ClientFrame> {
             to: ReplayTo::Turn { turn: 3 },
         },
         ClientFrame::ReplayStep { sub: sub() },
+        ClientFrame::SessionsDelete {
+            ids: vec!["s1".into()],
+            notes: true,
+            query: Some("demo".into()),
+            day: None,
+        },
+        ClientFrame::SessionsKeep {
+            ids: vec!["s1".into()],
+            keep: true,
+            query: None,
+            day: Some("2026-12-11".into()),
+        },
+        ClientFrame::SessionsKeepProject {
+            project: "/p".into(),
+            keep: false,
+            query: None,
+            day: None,
+        },
     ]
 }
 
@@ -293,7 +311,10 @@ fn every_server_frame() -> Vec<ServerFrame> {
         ServerFrame::Settings {
             values: BTreeMap::new(),
         },
-        ServerFrame::Sessions { rows: json!([]) },
+        ServerFrame::Sessions {
+            rows: json!([]),
+            total: json!({"archive_bytes": 0, "db_bytes": 0}),
+        },
         ServerFrame::Search { hits: json!([]) },
         ServerFrame::TaskOutput {
             sub: sub(),

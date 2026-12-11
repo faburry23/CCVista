@@ -8,6 +8,7 @@ use super::hub::{Inner, error, safe_id, value};
 use crate::export::redact::{Identity, Report};
 use crate::export::{Options, Transcript, export_name, render, render_redacted};
 use crate::paths::now_secs;
+use crate::store::archive::{Refused, archive_bytes, delete_session, mark_kept, set_kept};
 use crate::store::db::Connection;
 use crate::store::search::{SearchOptions, days, history, search, sessions, stats};
 use crate::store::{archive_dir, layouts, notes, settings};
@@ -174,11 +175,77 @@ impl Inner {
                     values: settings::get_all(self.db.as_ref()?).logged()?,
                 }
             }
-            ClientFrame::Sessions { query, day } => {
-                // the local day, with the offset the day view used (phase 9.3c)
-                let day = day.as_deref().map(|d| (d, local_offset()));
-                let rows = sessions(self.db.as_ref()?, query.as_deref(), day, 500).logged()?;
-                ServerFrame::Sessions { rows: value(&rows) }
+            ClientFrame::Sessions { query, day } => self.sessions_reply(query, day)?,
+            ClientFrame::SessionsDelete {
+                ids,
+                notes,
+                query,
+                day,
+            } => {
+                let running = self.running_ids();
+                let dir = archive_dir(&self.cfg.dirs.app);
+                let mut removed = false;
+                for session in &ids {
+                    let refused =
+                        |code: &str, why: &str| error(code, &format!("{session}: {why}"), None);
+                    let answer = if !safe_id(session) {
+                        Some(refused("bad_frame", "not a session id"))
+                    } else if running.contains(session) {
+                        Some(refused("session_running", "it is running or on a board"))
+                    } else {
+                        match delete_session(&dir, self.db.as_ref()?, session, notes) {
+                            Ok(()) => {
+                                removed = true;
+                                None
+                            }
+                            Err(Refused::Held) => {
+                                Some(refused("session_running", "it is being recorded"))
+                            }
+                            Err(Refused::Index(e)) => Some(refused("delete_failed", &e)),
+                        }
+                    };
+                    if let Some(answer) = answer {
+                        self.send(id, &answer);
+                    }
+                }
+                if removed {
+                    vacuum_later(crate::store::db_path(&self.cfg.dirs.app));
+                }
+                self.sessions_reply(query, day)?
+            }
+            ClientFrame::SessionsKeep {
+                ids,
+                keep,
+                query,
+                day,
+            } => {
+                let dir = archive_dir(&self.cfg.dirs.app);
+                for session in ids.iter().filter(|s| safe_id(s)) {
+                    if let Err(e) = set_kept(&dir, session, keep) {
+                        tracing::warn!(error = %e, "a session's keep marker was not changed");
+                    }
+                }
+                self.sessions_reply(query, day)?
+            }
+            ClientFrame::SessionsKeepProject {
+                project,
+                keep,
+                query,
+                day,
+            } => {
+                let db = self.db.as_ref()?;
+                let mut kept = settings::keep_projects(&settings::get_all(db).logged()?);
+                kept.retain(|p| *p != project);
+                if keep {
+                    kept.push(project);
+                }
+                let values = [(
+                    "archive.keep_projects".to_string(),
+                    serde_json::Value::from(kept),
+                )]
+                .into();
+                settings::put(db, &values).logged()?;
+                self.sessions_reply(query, day)?
             }
             ClientFrame::Days { since } => ServerFrame::Days {
                 rows: value(
@@ -247,6 +314,29 @@ impl Inner {
             // `search` and `export` are answered in `Hub::receive`, off the lock (off_lock)
             ClientFrame::Shell { action, args } => self.shell(&action, &args),
             _ => return None,
+        })
+    }
+
+    /// The sessions table: the rows for its filter, each marked kept or not (owner's note
+    /// 16), and the archive's and the database's sizes.
+    fn sessions_reply(&self, query: Option<String>, day: Option<String>) -> Option<ServerFrame> {
+        let db = self.db.as_ref()?;
+        // the local day, with the offset the day view used (phase 9.3c)
+        let day = day.as_deref().map(|d| (d, local_offset()));
+        let mut rows = sessions(db, query.as_deref(), day, 500).logged()?;
+        let dir = archive_dir(&self.cfg.dirs.app);
+        let keep = settings::keep_projects(&settings::get_all(db).logged()?);
+        mark_kept(&mut rows, &dir, &keep);
+        let db_path = crate::store::db_path(&self.cfg.dirs.app);
+        let wal = db_path.with_extension("sqlite-wal");
+        let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+        let total = serde_json::json!({
+            "archive_bytes": archive_bytes(&dir),
+            "db_bytes": size(&db_path) + size(&wal),
+        });
+        Some(ServerFrame::Sessions {
+            rows: value(&rows),
+            total,
         })
     }
 
@@ -694,4 +784,19 @@ fn in_app_dir(app: &std::path::Path, path: &str) -> Option<std::path::PathBuf> {
     let app = std::fs::canonicalize(app).ok()?;
     let path = std::fs::canonicalize(path).ok()?;
     (path.starts_with(&app) && path.is_file()).then_some(path)
+}
+
+/// Give the pages a delete freed back to the disk, on a thread: the hub never waits; its
+/// writes meanwhile wait for the database (owner's note 16).
+fn vacuum_later(path: std::path::PathBuf) {
+    let spawned = std::thread::Builder::new()
+        .name("ccboard-vacuum".into())
+        .spawn(move || {
+            if let Err(e) = crate::store::db::vacuum(&path) {
+                tracing::warn!(error = %e, "the database was not vacuumed");
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::warn!(error = %e, "cannot start a worker to vacuum the database");
+    }
 }

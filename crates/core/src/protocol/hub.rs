@@ -1715,6 +1715,19 @@ impl Inner {
         }
     }
 
+    /// The sessions a hub entry follows (live or replayed) or the live list names: never
+    /// deleted (owner's note 16).
+    pub(super) fn running_ids(&self) -> std::collections::HashSet<String> {
+        let followed = self
+            .entries
+            .values()
+            .filter_map(|e| e.follower.as_ref())
+            .map(|f| f.session().session_id.clone());
+        followed
+            .chain(self.live.iter().map(|s| s.id.clone()))
+            .collect()
+    }
+
     /// A replay control (owner's note 15) on a client's replay: `change` the entry, send its
     /// state again whatever changed, and wake the run loop to read what a seek gives out.
     fn replay_control(&mut self, id: u64, sub: &str, change: impl FnOnce(&mut Entry)) {

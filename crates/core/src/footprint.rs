@@ -304,7 +304,13 @@ pub const ROWS: &[Row] = &[
         Delete,
         "`<app dir>/archive/<session-id>…` (old archived sessions), their rows in the database and their `<app dir>/diffs/<session-id>-…` files",
         "while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N`",
-        "ccboard's own copies past \"Keep the archive\" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours or being recorded, never your notes and bookmarks",
+        "ccboard's own copies past \"Keep the archive\" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours, being recorded or kept, never your notes and bookmarks",
+    ),
+    row(
+        Delete,
+        "`<app dir>/archive/<session-id>…`, its `<app dir>/diffs/<session-id>-…` files and its rows in the database; with your choice, its notes and bookmarks",
+        "only when you delete it in the sessions screen",
+        "one archived session (kept or not; never one running, followed by a board or being recorded); then the database is compacted (`VACUUM`)",
     ),
     row(
         Delete,
