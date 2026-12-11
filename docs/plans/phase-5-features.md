@@ -470,6 +470,83 @@ leaves notes when asked; a running (held) session is refused; `hub.rs`: the thre
 answer with `sessions`; `Screens.test.tsx`: the checkbox selection and the menu send the
 frames; the total line renders.
 
+### 5.4, the steps (expanded 2026-12-11 by the advisor, against the code of that day)
+
+Checked first: `Archived {session_id, updated, size, held}` (one literal, in `archived`);
+`clean_archive` has two callers (the hub's `clean`, the CLI's `clean`); `sessions` reads the
+database only and is answered under the hub's lock; `db::open` waits 5 s for a busy
+database; notes live in `notes`/`fts_notes`, bookmarks in `bookmarks`, neither in
+`SESSION_TABLES`. **Verified:** a `VACUUM` on a second connection succeeds in WAL mode while
+the first is open, idle or in a read (SQLite 3.55, 2026-12-11; 5.4b's test confirms it on
+the bundled build).
+
+Settled by the advisor (DECISIONS lines in 5.4d):
+1. **Running** = a hub entry follows that session (live or replayed: a replay holds the
+   file open) or the live list names it; `held` is the recorder's lock. Refused with
+   `error` `session_running`.
+2. The three requests carry `query?` and `day?` as `sessions` does, and the answer is
+   `sessions` with them: one `sessions_reply(query, day)` for the four.
+3. `SessionRow` gains `kept` and `project_kept` (default false), set by
+   `archive::mark_kept(rows, dir, keep_projects)`, not in `search.rs`; `ccboard sessions`
+   uses it for its column.
+4. `total`: `archive::archive_bytes(dir)` and the database's size (`ccboard.sqlite` and its
+   `-wal`), in the `sessions` answer.
+5. `Archived` gains `kept` and `project` (the meta.json's cwd); `clean_archive` takes
+   `keep_projects: &[String]` and skips held, kept and kept-project sessions.
+6. `db::vacuum(path)` on its own connection, on a thread after a delete that removed
+   something; a hub write meanwhile waits the hub's 5 s.
+7. Ids from the board pass `safe_id` before any file is touched; else `bad_frame`.
+8. Delete removes a kept session too: keep stops the retention, not the user.
+
+#### 5.4a A kept session and a kept project survive the retention
+
+- **Change:** the marker `<archive>/<id>.keep`; `Archived.kept`, `.project`; `clean_archive`
+  with `keep_projects`; the setting `archive.keep_projects` (a JSON array, default `[]`);
+  `archive::set_kept`, `mark_kept`, `archive_bytes`; both `clean` callers pass the setting;
+  `ccboard sessions` prints a kept column.
+- **Test:** `store.rs` retention: an old kept session stays; one whose folder is kept stays;
+  `mark_kept` sets both fields.
+- **Docs:** SPEC 12 (the key), `footprint.rs` (`.keep`), SECURITY regenerated, help
+  70-command-line.
+- **Commit:** `Notes: 16a a kept session and a kept project survive the retention`.
+
+#### 5.4b Deleting an archived session, and the vacuum after
+
+- **Change:** `archive::delete_session(dir, conn, id, notes)`: refuses a held one; removes the
+  log, meta, lock, keep, folder, its `diffs/` files, its index rows, its board marks, and
+  with `notes` its notes and bookmarks. `db::vacuum(path)`.
+- **Test:** `store.rs`: files and rows gone, notes kept or gone as asked; a held session
+  refused; `vacuum` with another connection open in a read; `freelist_count` 0 after.
+- **Commit:** `Notes: 16b deleting an archived session, and the vacuum after`.
+
+#### 5.4c `sessions_delete`, `sessions_keep` and `sessions_keep_project`
+
+- **Change:** the three client frames (`ids`/`project`, `notes`/`keep`, `query?`, `day?`);
+  `sessions` gains `total {archive_bytes, db_bytes}` and its rows `kept`, `project_kept`;
+  the running check; `session_running` per id skipped, then `sessions`; the vacuum thread.
+  `CLIENT_TYPES`, `tests/frames.rs`, PROTOCOL.md; `footprint.rs` delete row, SECURITY
+  regenerated.
+- **Test:** `hub.rs`: an archived session not followed is deleted; the followed one is
+  `session_running`; keep sets `kept`; keep project sets `project_kept` and the setting;
+  `total` is there; an unsafe id is `bad_frame`.
+- **Commit:** `Notes: 16c sessions_delete, sessions_keep and sessions_keep_project`.
+
+#### 5.4d The sessions table: keep, delete, the sizes
+
+- **Change:** `total` in the store; a checkbox column (Shift+click selects a range); a ⋯
+  button and a right-click open a menu: Keep / Unkeep, Keep this project's sessions / Stop
+  keeping, Delete…; with several selected it acts on all; Delete… asks in place (the notes
+  checkbox, Delete, Cancel); 🔒 on a kept row; "archive 1.2 GB · index 180 MB" under the
+  table.
+- **Test:** `Screens.test.tsx`: range select; each line sends its frame with the table's
+  query; Delete… sends nothing until Delete; the total line.
+- **Docs:** help 40-screens, SPEC 3.6, CHANGELOG, DECISIONS, TODO.
+- **Commit:** `Notes: 16d the sessions table: keep, delete, the sizes`.
+
+- **Ask the owner** at the end of 5.4: keep a session, set the retention to 0 days, run
+  `ccboard clean --archive-days 0` (or wait for the sweep) and see it stay; delete one from
+  the table and see the sizes drop; the running session's row refuses delete.
+
 ## 5.5 Budget alerts, compaction warning, turn-cost outliers (9.10 to 9.12)
 
 Written out in [steps.md](steps.md), each with Do / Test / Done when / Help. Build them in
