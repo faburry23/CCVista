@@ -777,6 +777,105 @@ fn a_kept_session_and_a_kept_project_survive_the_retention() {
 }
 
 #[test]
+fn deleting_an_archived_session_removes_its_files_and_rows_and_its_notes_when_asked() {
+    // owner's note 16: the user deletes a session from the sessions screen
+    use ccboard_core::store::archive::{Refused, delete_session, set_kept};
+    let s = store();
+    s.add("mixed.jsonl", MIXED);
+    s.add("tasks.jsonl", TASKS);
+    index::ensure(&s.conn, &s.archive).unwrap();
+    notes::notes_set(&s.conn, MIXED, "keep me").unwrap();
+    notes::notes_set(&s.conn, TASKS, "and me").unwrap();
+    notes::replace_marks(&s.conn, TASKS, &[(1, None, "here".into())]).unwrap();
+    set_kept(&s.archive, MIXED, true).unwrap(); // kept: the retention's, not the user's
+    std::fs::write(s.archive.join(format!("{MIXED}.meta.json")), "{}").unwrap();
+    std::fs::create_dir_all(s.archive.join(MIXED).join("tool-results")).unwrap();
+    std::fs::write(s.archive.join(MIXED).join("tool-results/a.txt"), "x").unwrap();
+    let diffs = s.archive.parent().unwrap().join("diffs");
+    std::fs::create_dir_all(&diffs).unwrap();
+    std::fs::write(diffs.join(format!("{MIXED}-_x_a.py.diff")), "").unwrap();
+    assert_eq!(delete_session(&s.archive, &s.conn, MIXED, false), Ok(()));
+    for gone in [
+        format!("{MIXED}.jsonl"),
+        format!("{MIXED}.meta.json"),
+        format!("{MIXED}.keep"),
+        MIXED.to_string(),
+    ] {
+        assert!(!s.archive.join(&gone).exists(), "{gone}");
+    }
+    assert!(!diffs.join(format!("{MIXED}-_x_a.py.diff")).exists());
+    assert_eq!(
+        s.count(&format!(
+            "SELECT count(*) FROM sessions WHERE id = '{MIXED}'"
+        )),
+        0
+    );
+    assert_eq!(
+        s.count(&format!(
+            "SELECT count(*) FROM fts_commands WHERE session_id = '{MIXED}'"
+        )),
+        0
+    );
+    assert_eq!(notes::notes_get(&s.conn, MIXED).unwrap(), "keep me");
+    assert!(
+        s.archive.join(format!("{TASKS}.jsonl")).exists(),
+        "the other stays"
+    );
+    // with its notes and bookmarks
+    assert_eq!(delete_session(&s.archive, &s.conn, TASKS, true), Ok(()));
+    assert_eq!(notes::notes_get(&s.conn, TASKS).unwrap(), "");
+    assert_eq!(
+        s.count(&format!(
+            "SELECT count(*) FROM bookmarks WHERE session_id = '{TASKS}'"
+        )),
+        0
+    );
+    assert_eq!(
+        s.count(&format!(
+            "SELECT count(*) FROM fts_notes WHERE session_id = '{TASKS}'"
+        )),
+        0
+    );
+    // one a recorder holds is refused
+    let log = s._tmp.join("live.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "live", &s.archive);
+    assert!(r.poll(None) > 0);
+    assert_eq!(
+        delete_session(&s.archive, &s.conn, "live", false),
+        Err(Refused::Held)
+    );
+    assert!(s.archive.join("live.jsonl").exists());
+}
+
+#[test]
+fn the_vacuum_runs_beside_a_connection_in_a_read_and_frees_the_pages() {
+    // owner's note 16: after a delete, on its own connection, the hub's left open
+    use ccboard_core::store::archive::delete_session;
+    let s = store();
+    s.add("mixed.jsonl", MIXED);
+    index::ensure(&s.conn, &s.archive).unwrap();
+    // pages enough to free: a fixture's rows fit in each table's first page
+    let text = "note ".repeat(1000);
+    for i in 0..50 {
+        notes::notes_set(&s.conn, &format!("gone-{i}"), &text).unwrap();
+    }
+    delete_session(&s.archive, &s.conn, MIXED, true).unwrap();
+    for i in 0..50 {
+        delete_session(&s.archive, &s.conn, &format!("gone-{i}"), true).unwrap();
+    }
+    assert!(
+        s.count("PRAGMA freelist_count") > 0,
+        "the deletes freed pages"
+    );
+    s.conn.execute_batch("BEGIN").unwrap();
+    assert_eq!(s.count("SELECT count(*) FROM sessions"), 0);
+    db::vacuum(&s._tmp.join("ccboard.sqlite")).unwrap();
+    s.conn.execute_batch("COMMIT").unwrap();
+    assert_eq!(s.count("PRAGMA freelist_count"), 0);
+}
+
+#[test]
 fn reindex_rebuilds_the_same_rows() {
     let s = store();
     s.add("mixed.jsonl", MIXED);

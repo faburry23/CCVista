@@ -685,6 +685,48 @@ pub fn clean_archive(
     gone
 }
 
+/// Why [`delete_session`] did not delete a session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// A recorder holds it: it is being recorded.
+    Held,
+    /// Its index rows could not be removed (nothing was).
+    Index(String),
+}
+
+/// Delete one archived session on the user's request (owner's note 16): its index rows
+/// and board marks, with `notes` its notes and bookmarks, then its log, meta, lock, keep
+/// marker, folder and diffs. Kept or not: keep stops the retention, not the user. Never
+/// one a recorder holds.
+pub fn delete_session(
+    dir: &Path,
+    conn: &Connection,
+    session_id: &str,
+    notes: bool,
+) -> Result<(), Refused> {
+    if held(dir, session_id) {
+        return Err(Refused::Held);
+    }
+    let rows = || -> rusqlite::Result<()> {
+        let tx = conn.unchecked_transaction()?;
+        super::db::remove_session(&tx, session_id)?;
+        super::settings::drop_acks(&tx, session_id)?;
+        if notes {
+            super::notes::drop_session(&tx, session_id)?;
+        }
+        tx.commit()
+    };
+    rows().map_err(|e| Refused::Index(e.to_string()))?;
+    for ext in ["jsonl", "meta.json", "lock", "keep"] {
+        let _ = std::fs::remove_file(dir.join(format!("{session_id}.{ext}")));
+    }
+    let _ = std::fs::remove_dir_all(dir.join(session_id));
+    if let Some(app) = dir.parent() {
+        remove_diffs(&super::diffs_dir(app), session_id);
+    }
+    Ok(())
+}
+
 /// Remove the `.diff` files of a session from the diffs folder.
 fn remove_diffs(diffs: &Path, session_id: &str) {
     let Ok(entries) = std::fs::read_dir(diffs) else {
