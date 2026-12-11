@@ -157,6 +157,15 @@ fn every_client_frame() -> Vec<ClientFrame> {
             scope: "turn".into(),
             turn: Some(2),
         },
+        ClientFrame::ReplaySpeed {
+            sub: sub(),
+            speed: 10.0,
+        },
+        ClientFrame::ReplaySeek {
+            sub: sub(),
+            to: ReplayTo::Turn { turn: 3 },
+        },
+        ClientFrame::ReplayStep { sub: sub() },
     ]
 }
 
@@ -297,6 +306,8 @@ fn every_server_frame() -> Vec<ServerFrame> {
             speed: 10.0,
             paused: false,
             done: true,
+            turn: 3,
+            turns_total: Some(12),
         },
         ServerFrame::ProjectFiles {
             sub: sub(),
@@ -694,4 +705,36 @@ fn the_live_frame_carries_the_pid() {
         .unwrap();
     let v = serde_json::to_value(&live).unwrap();
     assert_eq!(v["sessions"][0]["pid"], 42);
+}
+
+#[test]
+fn a_replay_seek_goes_to_the_end_or_to_a_turn() {
+    // owner's note 15: `to` is "end" or {"turn": N}
+    assert_eq!(
+        parse_client(r#"{"type": "replay_seek", "sub": "main", "to": "end"}"#),
+        Some(ClientFrame::ReplaySeek {
+            sub: "main".into(),
+            to: ReplayTo::Place(ReplayPlace::End),
+        })
+    );
+    assert_eq!(
+        parse_client(r#"{"type": "replay_seek", "sub": "main", "to": {"turn": 4}}"#),
+        Some(ClientFrame::ReplaySeek {
+            sub: "main".into(),
+            to: ReplayTo::Turn { turn: 4 },
+        })
+    );
+    // an unknown turn count is null
+    let state = ServerFrame::ReplayState {
+        sub: "main".into(),
+        speed: 1.0,
+        paused: false,
+        done: false,
+        turn: 0,
+        turns_total: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&state).unwrap()["turns_total"],
+        Value::Null
+    );
 }

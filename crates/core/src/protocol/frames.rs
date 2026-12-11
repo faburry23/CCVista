@@ -30,6 +30,27 @@ impl Default for HistorySpec {
     }
 }
 
+/// Where `replay_seek` goes: `"end"` or `{"turn": N}` (owner's note 15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ReplayTo {
+    /// That turn's prompt.
+    Turn {
+        /// The turn.
+        turn: u32,
+    },
+    /// A named place.
+    Place(ReplayPlace),
+}
+
+/// The named places of `replay_seek`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayPlace {
+    /// The log's end.
+    End,
+}
+
 /// A frame from a client.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -356,6 +377,25 @@ pub enum ClientFrame {
         #[serde(default)]
         turn: Option<u32>,
     },
+    /// A replay's speed from now on (owner's note 15).
+    ReplaySpeed {
+        /// The subscription showing the replay.
+        sub: String,
+        /// Times the original pace (0 = at once).
+        speed: f64,
+    },
+    /// Move a replay forward at once: to a turn's prompt or to its end (owner's note 15).
+    ReplaySeek {
+        /// The subscription showing the replay.
+        sub: String,
+        /// `"end"` or `{"turn": N}`.
+        to: ReplayTo,
+    },
+    /// Move a replay to the next turn's prompt (owner's note 15).
+    ReplayStep {
+        /// The subscription showing the replay.
+        sub: String,
+    },
     /// A frame type this server does not know (ignored).
     #[serde(other)]
     Unknown,
@@ -608,6 +648,10 @@ pub enum ServerFrame {
         paused: bool,
         /// Every line was given out.
         done: bool,
+        /// The turns read so far (owner's note 15).
+        turn: u32,
+        /// The session's turns, from the archive's meta.json; null when unknown.
+        turns_total: Option<u32>,
     },
     /// Reply to `project_files`.
     ProjectFiles {
@@ -793,7 +837,7 @@ fn main_sub() -> String {
 }
 
 /// The `type` names of every client frame.
-pub const CLIENT_TYPES: [&str; 40] = [
+pub const CLIENT_TYPES: [&str; 43] = [
     "hello",
     "subscribe",
     "unsubscribe",
@@ -834,6 +878,9 @@ pub const CLIENT_TYPES: [&str; 40] = [
     "rules",
     "rules_init",
     "file_diff",
+    "replay_speed",
+    "replay_seek",
+    "replay_step",
 ];
 
 /// The `type` names of every server frame.

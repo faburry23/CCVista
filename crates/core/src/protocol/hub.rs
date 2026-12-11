@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use super::frames::{
-    ClientFrame, HistorySpec, ServerFrame, ServerInfo, SessionInfo, VERSION, WireDelta,
-    parse_client,
+    ClientFrame, HistorySpec, ReplayPlace, ReplayTo, ServerFrame, ServerInfo, SessionInfo, VERSION,
+    WireDelta, parse_client,
 };
 use super::notify::{Notice, Notifier};
 use crate::adapter::Adapter;
@@ -24,7 +24,7 @@ use crate::follow::follower::json_size;
 use crate::follow::locator::recent_projects;
 use crate::follow::tailer::Tailer;
 use crate::follow::watch::watch_into;
-use crate::follow::{Follower, Locator, Options, RereadPlan, Target};
+use crate::follow::{Follower, Locator, Options, RereadPlan, SeekTo, Target};
 use crate::model::{Event, EventBody};
 use crate::paths::{Dirs, now_secs};
 use crate::shell::Shell;
@@ -201,7 +201,9 @@ struct Entry {
     /// A replay of an archived log at this speed (PLAN 3.6); never recorded again.
     pace: Option<f64>,
     /// The replay state last sent: (paused, done).
-    replay_sent: Option<(bool, bool)>,
+    replay_sent: Option<(bool, bool, u32)>,
+    /// A replay's turns, from the archive's meta.json (owner's note 15).
+    turns_total: Option<u32>,
     git_at: Option<Instant>,
     /// A follower is being built for it on a worker (review PRO-6).
     building: bool,
@@ -591,6 +593,13 @@ impl Hub {
     }
 }
 
+/// An archived log's turns, from its meta.json next to it (owner's note 15).
+fn archived_turns(log: &Path) -> Option<u32> {
+    let meta = log.with_extension("meta.json");
+    let value: Value = serde_json::from_slice(&std::fs::read(meta).ok()?).ok()?;
+    u32::try_from(value.get("turns")?.as_u64()?).ok()
+}
+
 /// The settings' changes to the watchers (owner's note 7); none without a database.
 fn watch_config(db: Option<&rusqlite::Connection>) -> crate::watch::WatchConfig {
     db.and_then(|c| crate::store::settings::get_all(c).ok())
@@ -960,6 +969,33 @@ impl Inner {
                 }
                 self.send_replay_state(&key);
             }
+            ClientFrame::ReplaySpeed { sub, speed } => {
+                let speed = speed.max(0.0);
+                self.replay_control(id, &sub, |entry| {
+                    entry.pace = Some(speed);
+                    if let Some(f) = entry.follower.as_mut() {
+                        f.set_speed(speed);
+                    }
+                });
+            }
+            ClientFrame::ReplaySeek { sub, to } => {
+                let to = match to {
+                    ReplayTo::Turn { turn } => SeekTo::Turn(turn),
+                    ReplayTo::Place(ReplayPlace::End) => SeekTo::End,
+                };
+                self.replay_control(id, &sub, |entry| {
+                    if let Some(f) = entry.follower.as_mut() {
+                        f.seek(to);
+                    }
+                });
+            }
+            ClientFrame::ReplayStep { sub } => {
+                self.replay_control(id, &sub, |entry| {
+                    if let Some(f) = entry.follower.as_mut() {
+                        f.seek(SeekTo::Turn(f.replay_turn() + 1));
+                    }
+                });
+            }
             ClientFrame::History { sub, turn } => self.history(id, &sub, turn),
             ClientFrame::StateGet { sub, slice } => self.state_get(id, &sub, &slice),
             // answered in `Hub::receive`, off the lock
@@ -1102,6 +1138,7 @@ impl Inner {
     fn replay_entry(&self, path: &Path, speed: f64) -> Entry {
         let mut entry = self.new_entry(Target::Explicit(path.to_string_lossy().into_owned()));
         entry.pace = Some(speed.max(0.0));
+        entry.turns_total = archived_turns(path);
         entry
     }
 
@@ -1189,6 +1226,7 @@ impl Inner {
             recorder_job: None,
             pace: None,
             replay_sent: None,
+            turns_total: None,
             asked: None,
         }
     }
@@ -1668,6 +1706,21 @@ impl Inner {
         }
     }
 
+    /// A replay control (owner's note 15) on a client's replay: `change` the entry, send its
+    /// state again whatever changed, and wake the run loop to read what a seek gives out.
+    fn replay_control(&mut self, id: u64, sub: &str, change: impl FnOnce(&mut Entry)) {
+        let Some(key) = self.key_for(id, sub) else {
+            return;
+        };
+        let Some(entry) = self.entries.get_mut(&key).filter(|e| e.pace.is_some()) else {
+            return;
+        };
+        change(entry);
+        entry.replay_sent = None;
+        self.send_replay_state(&key);
+        let _ = self.wake_tx.send(());
+    }
+
     /// A replay's state to its subscribers, when it changed (never for a live entry).
     fn send_replay_state(&mut self, key: &str) {
         let Some(entry) = self.entries.get_mut(key) else {
@@ -1679,16 +1732,20 @@ impl Inner {
         ) else {
             return;
         };
-        if entry.replay_sent == Some(state) {
+        let (paused, done) = state;
+        let turn = entry.follower.as_ref().map_or(0, |f| f.replay_turn());
+        if entry.replay_sent == Some((paused, done, turn)) {
             return;
         }
-        entry.replay_sent = Some(state);
-        let (paused, done) = state;
+        entry.replay_sent = Some((paused, done, turn));
+        let turns_total = entry.turns_total;
         self.broadcast(key, None, |sub| ServerFrame::ReplayState {
             sub: sub.into(),
             speed,
             paused,
             done,
+            turn,
+            turns_total,
         });
     }
 

@@ -1031,6 +1031,84 @@ fn a_replay_pauses_and_resumes() {
 }
 
 #[test]
+fn a_replay_steps_seeks_changes_speed_and_starts_again() {
+    // owner's note 15: the replay bar's controls
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (live, live_rx) = hub.connect();
+    subscribe(&hub, live, "main");
+    hub.tick(); // the recorder archives s1, with its meta.json (3 turns)
+    drain(&live_rx);
+    let (id, rx) = hub.connect();
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
+    let first = drain(&rx);
+    let start = first
+        .iter()
+        .rfind(|f| f["type"] == "replay_state")
+        .cloned()
+        .unwrap();
+    assert_eq!(start["turns_total"], 3);
+    hub.receive(
+        id,
+        r#"{"type": "replay_pause", "sub": "main", "paused": true}"#,
+    );
+    drain(&rx);
+    // the newest replay_state once `done` says so
+    let state_until = |done: &dyn Fn(&Value) -> bool, what: &str| {
+        let mut last = Value::Null;
+        common::wait_until(
+            || {
+                hub.tick();
+                if let Some(f) = drain(&rx)
+                    .into_iter()
+                    .rfind(|f| f["type"] == "replay_state")
+                {
+                    last = f;
+                }
+                done(&last)
+            },
+            Duration::from_secs(10),
+            what,
+        );
+        last
+    };
+    let turn = start["turn"].as_u64().unwrap();
+    assert!(turn < 3, "turn {turn}");
+    hub.receive(id, r#"{"type": "replay_step", "sub": "main"}"#);
+    let stepped = state_until(&|f| f["turn"] == turn + 1, "one turn on");
+    assert_eq!(stepped["paused"], true, "a step keeps the pause");
+    // back is refused: the state comes again, unchanged
+    hub.receive(
+        id,
+        r#"{"type": "replay_seek", "sub": "main", "to": {"turn": 1}}"#,
+    );
+    let again = state_until(&|f| !f.is_null(), "the state again");
+    assert_eq!(again["turn"], turn + 1);
+    hub.receive(
+        id,
+        r#"{"type": "replay_speed", "sub": "main", "speed": 10}"#,
+    );
+    let faster = state_until(&|f| f["speed"] == 10.0, "10x");
+    assert_eq!(faster["turn"], turn + 1);
+    hub.receive(id, r#"{"type": "replay_seek", "sub": "main", "to": "end"}"#);
+    let end = state_until(&|f| f["done"] == true, "the end");
+    assert_eq!(end["turn"], 3);
+    // the replay asked for again starts over, with a fresh snapshot
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
+    let restarted = drain(&rx);
+    assert!(restarted.iter().any(|f| f["type"] == "snapshot"));
+    let state = restarted
+        .iter()
+        .rfind(|f| f["type"] == "replay_state")
+        .unwrap();
+    assert_eq!(
+        (state["turn"].clone(), state["done"].clone()),
+        (start["turn"].clone(), json!(false))
+    );
+}
+
+#[test]
 fn a_task_output_is_read_from_the_file_its_log_line_named() {
     let s = setup();
     let out = s.project.join("bg1.output");

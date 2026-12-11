@@ -83,6 +83,9 @@ in [the event model](SPEC.md#appendix-a--events).
 | `export` | `session`, `format`, `redact: bool`, `full: bool`, `turn?` (one turn only) | |
 | `replay` | `sub?` ("main"), `session`, `speed: number` (0 = at once) | point the subscription at an archived session, played back at that speed |
 | `replay_pause` | `sub`, `paused: bool` | pause or resume a replay (the space key) |
+| `replay_speed` | `sub`, `speed` | a replay's speed from now on, from where it is (owner's note 15) |
+| `replay_seek` | `sub`, `to` | move a replay forward at once: `to` is `"end"` or `{"turn": N}` (to that turn's prompt); a turn already reached changes nothing; a paused replay stays paused; the answer is `replay_state` |
+| `replay_step` | `sub` | move a replay to the next turn's prompt (`replay_seek` to the turn after the current one) |
 | `task_output` | `sub`, `task_id` | the last 40 lines of a background task's output (from the last 256 KB of the file its log line named, or the archive's copy) |
 | `system_on` / `system_off` | `sub` | system samples, once a second; they go to every subscription of that client, whichever `sub` asked |
 | `shell` | `action: "open_url"\|"save"\|"page"\|"new_window"\|"open_path"`, `args` | native actions through the Shell trait (`page`: a web page pane's webview, step 4.3, its `id` `<window>/<page>` (`main/p1`, `w2/p1`; owner's note 10); `new_window {session?}`: the app opens another window on the board, on that session when given, owner's note 10; other hosts do nothing; `open_path {path}`: a file of ccboard's own folder in the system's app for it, owner's note 7, refused for any path outside that folder or that does not exist); `pong` when done, `error` `bad_shell` when refused |
@@ -116,7 +119,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `search` | `hits[]` | reply to `search` |
 | `days` | `rows: [{day, sessions, turns, cost_usd, working_s, waiting_s, tests_passed, tests_failed}]` | reply to `days`, oldest day first; `day` is the local `YYYY-MM-DD` |
 | `approvals` | `sub`, `rows: [{rule, example, count, last}]` | reply to `approvals`, most often first; `last` in seconds since 1970 |
-| `replay_state` | `sub`, `speed`, `paused`, `done` | a replay started, paused, resumed or reached its end |
+| `replay_state` | `sub`, `speed`, `paused`, `done`, `turn`, `turns_total` | a replay started, paused, resumed, moved to another turn, changed speed or reached its end; `turn` the turns read so far, `turns_total` the session's (from the archive's meta.json; null when unknown) |
 | `task_output` | `sub`, `task_id`, `lines[]`, `note` | reply to `task_output` |
 | `project_files` | `sub`, `root`, `paths[]`, `truncated` | reply to `project_files` (git's list, else a walk; 20,000 at most) |
 | `file` | `sub`, `path`, `content` (null when not shown), `note` | reply to `file_read` (512 KB at most, no binaries) |
