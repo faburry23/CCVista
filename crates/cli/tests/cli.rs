@@ -909,6 +909,12 @@ fn sessions_grep_stats_history_reindex() {
             && code == 0,
         "{out}"
     );
+    assert!(!out.contains("kept"), "{out}");
+    // a kept session says so (owner's note 16)
+    std::fs::write(env.app().join("archive").join(format!("{MIXED}.keep")), "").unwrap();
+    let (out, _) = stdout(env.cmd().arg("sessions"));
+    let line = out.lines().find(|l| l.contains("11111111")).unwrap();
+    assert!(line.contains("kept"), "{out}");
     let (out, code) = stdout(env.cmd().args(["grep", "pytest"]));
     assert!(
         out.contains("11111111") && out.contains("python -m pytest -q") && code == 0,

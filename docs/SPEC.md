@@ -761,6 +761,7 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | `launch_at_login` | off | desktop only |
 | `recording` | on | the archive and index |
 | `archive_days`, `archive_max_mb` | 90, 2000 | retention |
+| `archive.keep_projects` | `[]` | the folders whose archived sessions the retention never removes (owner's note 16); a single session is kept by its `<id>.keep` file |
 | `keys` | section 3.4 | only changed keys are stored |
 | `webhook_url` | empty | phase 6, state only |
 | `tailscale` | off | phase 7 |

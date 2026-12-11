@@ -1590,8 +1590,17 @@ impl Inner {
             limit("archive_max_mb", ARCHIVE_MAX_MB),
         );
         let dir = crate::store::archive_dir(&self.cfg.dirs.app);
-        let gone =
-            crate::store::archive::clean_archive(&dir, Some(db), days, max_mb, false, now_secs());
+        // the folders the user keeps (owner's note 16)
+        let keep = crate::store::settings::keep_projects(&settings);
+        let gone = crate::store::archive::clean_archive(
+            &dir,
+            Some(db),
+            days,
+            max_mb,
+            &keep,
+            false,
+            now_secs(),
+        );
         if !gone.is_empty() {
             let bytes: u64 = gone.iter().map(|a| a.size).sum();
             tracing::info!(

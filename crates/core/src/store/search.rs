@@ -303,6 +303,10 @@ pub struct SessionRow {
     pub cost: Option<f64>,
     /// Bytes of the archived log.
     pub size: i64,
+    /// The user keeps it from the retention (owner's note 16; [`crate::store::archive::mark_kept`]).
+    pub kept: bool,
+    /// Its folder's sessions are kept.
+    pub project_kept: bool,
 }
 
 /// Indexed sessions, newest first; `query` filters on title, project and id, `day` on the
@@ -348,6 +352,8 @@ pub fn sessions(
             turns: r.get(5)?,
             cost: r.get(6)?,
             size: r.get(7)?,
+            kept: false,
+            project_kept: false,
         })
     })?;
     rows.collect()

@@ -654,7 +654,15 @@ fn retention_removes_only_what_it_should() {
     for f in [&tasks_diff, &mixed_diff] {
         std::fs::write(f, "--- a/a.py\n").unwrap();
     }
-    let dry = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, true, LATER);
+    let dry = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        true,
+        LATER,
+    );
     assert_eq!(
         dry.iter()
             .map(|a| a.session_id.as_str())
@@ -665,7 +673,15 @@ fn retention_removes_only_what_it_should() {
         tasks.exists() && tasks_diff.exists(),
         "a dry run removes nothing"
     );
-    let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, false, LATER);
+    let gone = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        false,
+        LATER,
+    );
     assert_eq!(gone.len(), 1);
     assert!(
         !tasks.exists() && s.archive.join(format!("{MIXED}.jsonl")).exists(),
@@ -691,11 +707,73 @@ fn retention_removes_only_what_it_should() {
     index::reindex(&s.conn, &s.archive).unwrap();
     let keep = search(&s.conn, "keep", &opts()).unwrap();
     assert_eq!(keep.len(), 1, "reindex keeps them too");
-    let all = clean_archive(&s.archive, Some(&s.conn), None, Some(0.0), false, LATER);
+    let all = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        None,
+        Some(0.0),
+        &[],
+        false,
+        LATER,
+    );
     assert!(
         all.is_empty(),
         "nothing updated in the last 24 hours goes, even over the size limit"
     );
+}
+
+#[test]
+fn a_kept_session_and_a_kept_project_survive_the_retention() {
+    // owner's note 16: keep stops the retention, for one session or a whole folder
+    use ccboard_core::store::archive::{mark_kept, set_kept};
+    use ccboard_core::store::search::SessionRow;
+    let s = store();
+    let old = LATER - 40.0 * 86400.0;
+    for (fixture, id) in [
+        ("tasks.jsonl", TASKS),
+        ("mixed.jsonl", MIXED),
+        ("claims.jsonl", "claims"),
+    ] {
+        let log = s.add(fixture, id);
+        set_mtime(&log, old);
+    }
+    set_kept(&s.archive, TASKS, true).unwrap();
+    assert!(s.archive.join(format!("{TASKS}.keep")).exists());
+    // a meta.json without a time: the log's mtime stays its age
+    std::fs::write(
+        s.archive.join(format!("{MIXED}.meta.json")),
+        json!({"project": "/p/keep"}).to_string(),
+    )
+    .unwrap();
+    let keep = ["/p/keep".to_string()];
+    let gone = clean_archive(&s.archive, None, Some(30.0), None, &keep, false, LATER);
+    let ids: Vec<&str> = gone.iter().map(|a| a.session_id.as_str()).collect();
+    assert_eq!(ids, ["claims"]);
+    assert!(s.archive.join(format!("{TASKS}.jsonl")).exists());
+    assert!(s.archive.join(format!("{MIXED}.jsonl")).exists());
+    // no longer kept: it goes
+    set_kept(&s.archive, TASKS, false).unwrap();
+    let gone = clean_archive(&s.archive, None, Some(30.0), None, &keep, false, LATER);
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].session_id, TASKS);
+    // the sessions list's marks
+    set_kept(&s.archive, MIXED, true).unwrap();
+    let row = |id: &str, project: &str| SessionRow {
+        id: id.into(),
+        started: None,
+        last_update: None,
+        project: Some(project.into()),
+        title: None,
+        turns: 0,
+        cost: None,
+        size: 0,
+        kept: false,
+        project_kept: false,
+    };
+    let mut rows = vec![row(MIXED, "/p/keep"), row("other", "/p/other")];
+    mark_kept(&mut rows, &s.archive, &keep);
+    let marks: Vec<(bool, bool)> = rows.iter().map(|r| (r.kept, r.project_kept)).collect();
+    assert_eq!(marks, [(true, true), (false, false)]);
 }
 
 #[test]
@@ -992,7 +1070,7 @@ fn retention_drops_the_seen_lists_of_the_sessions_it_removes() {
         .into(),
     )
     .unwrap();
-    let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, false, now);
+    let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, &[], false, now);
     assert_eq!(gone.len(), 1);
     let keys: Vec<String> = settings::get_all(&s.conn).unwrap().into_keys().collect();
     assert_eq!(keys, [format!("ack:errors:{MIXED}"), "theme".to_string()]);
@@ -1009,7 +1087,15 @@ fn retention_never_removes_a_session_a_recorder_holds() {
     assert!(r.owner);
     let free = s.add("tasks.jsonl", "free-one");
     set_mtime(&free, LATER - 60.0 * 86_400.0);
-    let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, false, LATER);
+    let gone = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        false,
+        LATER,
+    );
     let ids: Vec<&str> = gone.iter().map(|a| a.session_id.as_str()).collect();
     assert_eq!(ids, ["free-one"]);
     assert!(s.archive.join("held-one.jsonl").exists());
@@ -1035,7 +1121,7 @@ fn retention_by_size_removes_the_oldest_until_under_the_limit() {
     }
     let newest = std::fs::metadata(&paths[2]).unwrap().len() as f64;
     let mb = newest / (1024.0 * 1024.0);
-    let gone = clean_archive(&s.archive, Some(&s.conn), None, Some(mb), false, LATER);
+    let gone = clean_archive(&s.archive, Some(&s.conn), None, Some(mb), &[], false, LATER);
     let ids: Vec<&str> = gone.iter().map(|a| a.session_id.as_str()).collect();
     assert_eq!(
         ids,

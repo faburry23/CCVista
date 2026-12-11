@@ -474,6 +474,52 @@ pub struct Archived {
     pub size: u64,
     /// A recorder holds its lock.
     pub held: bool,
+    /// The user keeps it: the retention never removes it (owner's note 16).
+    pub kept: bool,
+    /// Its folder, from its meta.json.
+    pub project: Option<String>,
+}
+
+/// The marker that keeps a session from the retention (owner's note 16).
+fn keep_marker(dir: &Path, session_id: &str) -> PathBuf {
+    dir.join(format!("{session_id}.keep"))
+}
+
+/// The user keeps a session (`true`: the marker is written) or no longer (removed).
+pub fn set_kept(dir: &Path, session_id: &str, keep: bool) -> std::io::Result<()> {
+    let marker = keep_marker(dir, session_id);
+    if keep {
+        std::fs::write(marker, "")
+    } else {
+        match std::fs::remove_file(marker) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The sessions list's marks: kept, and in a folder kept (`keep_projects`).
+pub fn mark_kept(
+    rows: &mut [crate::store::search::SessionRow],
+    dir: &Path,
+    keep_projects: &[String],
+) {
+    for r in rows {
+        r.kept = keep_marker(dir, &r.id).exists();
+        r.project_kept = r
+            .project
+            .as_ref()
+            .is_some_and(|p| keep_projects.contains(p));
+    }
+}
+
+/// The archive's bytes: every session's log and folder.
+pub fn archive_bytes(dir: &Path) -> u64 {
+    archived_logs(dir)
+        .iter()
+        .filter_map(|log| log.file_stem())
+        .map(|id| session_size(dir, &id.to_string_lossy()))
+        .sum()
 }
 
 fn folder_size(dir: &Path) -> u64 {
@@ -495,6 +541,13 @@ fn folder_size(dir: &Path) -> u64 {
 pub fn session_size(dir: &Path, session_id: &str) -> u64 {
     let log = std::fs::metadata(dir.join(format!("{session_id}.jsonl"))).map_or(0, |m| m.len());
     log + folder_size(&dir.join(session_id))
+}
+
+/// A session's folder, from its meta.json.
+fn project_of(dir: &Path, session_id: &str) -> Option<String> {
+    let meta = std::fs::read(dir.join(format!("{session_id}.meta.json"))).ok()?;
+    let meta: serde_json::Value = serde_json::from_slice(&meta).ok()?;
+    meta.get("project")?.as_str().map(str::to_string)
 }
 
 fn updated(dir: &Path, session_id: &str) -> f64 {
@@ -555,6 +608,8 @@ pub fn archived(dir: &Path) -> Vec<Archived> {
                 updated: updated(dir, &id),
                 size: session_size(dir, &id),
                 held: held(dir, &id),
+                kept: keep_marker(dir, &id).exists(),
+                project: project_of(dir, &id),
                 session_id: id,
             }
         })
@@ -565,6 +620,7 @@ pub fn archived(dir: &Path) -> Vec<Archived> {
 
 /// Remove archived sessions older than `days`, then the oldest until the archive is
 /// under `max_mb`: never one a recorder holds, never one updated in the last 24 hours,
+/// never one the user keeps or whose folder is in `keep_projects` (owner's note 16),
 /// never its notes or bookmarks (its board "seen" lists go). Returns what was (or, on a
 /// dry run, would be) removed.
 pub fn clean_archive(
@@ -572,14 +628,21 @@ pub fn clean_archive(
     conn: Option<&Connection>,
     days: Option<f64>,
     max_mb: Option<f64>,
+    keep_projects: &[String],
     dry_run: bool,
     now: f64,
 ) -> Vec<Archived> {
     let sessions = archived(dir);
     let mut total: u64 = sessions.iter().map(|a| a.size).sum();
+    let project_kept = |a: &Archived| {
+        a.project
+            .as_ref()
+            .is_some_and(|p| keep_projects.contains(p))
+    };
     let removable: Vec<&Archived> = sessions
         .iter()
-        .filter(|a| !a.held && now - a.updated > KEEP_HOURS * 3600.0)
+        .filter(|a| !a.held && !a.kept && !project_kept(a))
+        .filter(|a| now - a.updated > KEEP_HOURS * 3600.0)
         .collect();
     let mut gone: Vec<Archived> = match days {
         Some(d) => removable
@@ -609,7 +672,7 @@ pub fn clean_archive(
                 // the board's cleared entries of that session go with it (review BRD-21)
                 let _ = super::settings::drop_acks(conn, &a.session_id);
             }
-            for ext in ["jsonl", "meta.json", "lock"] {
+            for ext in ["jsonl", "meta.json", "lock", "keep"] {
                 let _ = std::fs::remove_file(dir.join(format!("{}.{ext}", a.session_id)));
             }
             let _ = std::fs::remove_dir_all(dir.join(&a.session_id));

@@ -251,3 +251,17 @@ pub fn suggest(
     out.sort_by_key(|s| std::cmp::Reverse(s.count)); // stable: ties keep first-seen order
     Ok(out)
 }
+
+/// The setting `archive.keep_projects`: the folders whose sessions the retention keeps
+/// (owner's note 16); none when unset or not a list of strings.
+pub fn keep_projects(values: &BTreeMap<String, Value>) -> Vec<String> {
+    values
+        .get("archive.keep_projects")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}

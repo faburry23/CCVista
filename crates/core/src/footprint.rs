@@ -200,6 +200,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
+        "`<app dir>/archive/<session-id>.keep`",
+        "when you keep a session in the sessions screen; removed when you stop keeping it",
+        "an empty file: the retention never removes that session",
+    ),
+    row(
+        Write,
         "`<app dir>/archive/<session-id>/tasks/`",
         "while recording is on, every 5 s",
         "copies of the background tasks' `.output` files the log names, when they grew",
