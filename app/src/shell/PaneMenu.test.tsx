@@ -200,12 +200,12 @@ test("views are listed by their title, and every built-in one says what it is (r
   expect(option.textContent).toContain("Snake");
 });
 
-test("a pane turned off is not offered: the Web page pane (2026-12-08)", () => {
+test("the Web page pane is offered again (4.3a, owner 2026-12-10)", () => {
   board();
   key("p", { ctrlKey: true });
   pick("Change pane to…");
   typed("web page");
-  expect(screen.queryAllByRole("option").map((o) => o.textContent)).not.toEqual(
+  expect(screen.queryAllByRole("option").map((o) => o.textContent)).toEqual(
     expect.arrayContaining([expect.stringContaining("Web page")]),
   );
 });

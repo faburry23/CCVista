@@ -113,9 +113,9 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **9.10 Budget alerts**, **9.11 Compaction warning**, **9.12 Turn-cost outliers**
   (steps.md; one each). Built 2026-12-11; left: the owner's checks (each step's "Done
   when" in steps.md).
-- [ ] **The Web page pane back on** (`PAGE_PANE`, 4.3 and B.15a–c in steps.md): find why
-  YouTube no longer plays embedded (an embed address opens as its watch page); then the
-  owner's checks of 4.3 and B.15 come back under "Owner checks".
+- [ ] **The Web page pane back on** (4.3 and B.15a–c in steps.md): back in the pane menu
+  2026-12-11 (4.3a); left: why YouTube no longer plays (the owner's description first,
+  then the user agent, phase-5-features.md 5.6) and the owner's checks below.
 - [ ] **Note 1** the main JS file over 500 kB: measure the bundle, load the games separately.
 - [ ] **Note 36** a Help item "Open the board in your browser" only (the owner decided
   2026-12-10; tailnet sharing stays the command inside the app).
@@ -175,6 +175,13 @@ Steps of the old PLAN section 14; each one's full text is in
   fresh user) and double-click both `.command` files; then send the zip with TESTER.md.
 
 ## Owner checks (built and tested; only you can check these, in the built app)
+
+- [ ] **4.3 and B.15a–c** the Web page pane (steps.md 4.3): a YouTube watch address in the
+  pane with `CCBOARD_DEBUG=1`: what the page shows (a player that does not start, "video
+  player configuration error", "browser not supported", a blank page); zoom and un-zoom
+  with ⤢ / ⤡, ✕ closes the page, a new address can be typed while zoomed; play a video,
+  zoom three times and drag a divider: nothing freezes; hiding the pane frees its memory
+  (Activity Monitor, note the numbers).
 
 - [ ] **B.17** (safety): with Claude Code in auto mode, have it run
   `rm -rf ~/ccboard-check-does-not-exist` (no prompt): the "ccboard found something"

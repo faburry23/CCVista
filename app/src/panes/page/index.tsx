@@ -5,9 +5,8 @@
 // framed still load; in a browser tab it is a sandboxed iframe. Tile: the address.
 // Full: an address field, back, reload, open in the system browser, and the page.
 //
-// Turned off by the owner on 2026-12-08 (Decisions log): YouTube no longer plays in an
-// embedded webview, and a whole site in a small pane is not usable. The code stays and
-// its tests still run; PAGE_PANE = true brings it back (and with it TODO's 4.3, B.15).
+// Turned off by the owner on 2026-12-08 (YouTube did not play; a whole site in a small
+// pane is not usable), back on 2026-12-10 for v1 (Decisions log; phase 5.6).
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { openUrl } from "../../lib/links";
@@ -18,9 +17,6 @@ import { inApp } from "../../transport/live";
 import { windowLabel } from "../../lib/window";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneModule, PaneProps } from "../types";
-
-/** The Web page pane is offered and works; false: a notice only, no webview. */
-export const PAGE_PANE = false;
 
 const manifest: PaneManifest = {
   timeline: false,
@@ -383,24 +379,7 @@ function Full(props: PaneProps) {
   );
 }
 
-/** The pane itself, registered when PAGE_PANE is on (its tests register it). */
+/** The pane itself. */
 export const pagePane: PaneModule = { manifest, Tile, Full };
 
-function Off() {
-  return (
-    <div className="page-tile dim">
-      The Web page pane is turned off. Pane menu → Change pane to… puts another
-      here.
-    </div>
-  );
-}
-
-/** While it is off: the same id and title, so a saved layout that has it still opens,
- * with a notice in its place and no page loaded. */
-const offPane: PaneModule = {
-  manifest: { ...manifest, off: true },
-  Tile: Off,
-  Full: Off,
-};
-
-export default definePane(PAGE_PANE ? pagePane : offPane);
+export default definePane(pagePane);

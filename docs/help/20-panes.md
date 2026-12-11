@@ -139,8 +139,12 @@ turn back.
 
 ## Web page (`page`)
 
-Turned off for now, and not in the pane menu. A layout saved with it shows a short notice
-in its place: the pane menu's Change pane to… puts another pane there.
+A web page inside the board, for documentation or a video: type an address in its bar;
+back, reload, open in your browser, ⤢ to zoom it and ⤡ back, ✕ to close the page. The
+page is unloaded while the pane is hidden and never sees your session. In the desktop app
+it is a real browser view placed over the pane, so sites that refuse to be framed still
+load; in a browser tab it is a framed page (some sites refuse that). A YouTube embed
+address opens as its watch page.
 
 ## Runner (`runner`)
 
