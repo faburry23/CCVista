@@ -328,9 +328,13 @@ SDK and docs (4.20). No mirror written twice: the alias makes it unneeded.
   fields are `session`, `meta`, `none`, `status`, `slices`, `events`, `tailSeq`, `loading`,
   `olderEvents`, `changed`, `generation`, `selection`, `skipped`, `skippedShapes`,
   `recording`, `notes`, `marks`, `markList`, `marksLoaded`, `replaying`, `returnTo`,
-  `project`, `file`, `taskOutput`, `fileChange`, `fileHistory`, `approvals`, `system`,
-  `systemHistory`. Board-wide stay `ended` and `asking` (the `session` frame touches them,
-  `live` too) and `errors` (an `error` frame's `sub` is optional).
+  `project`, `file`, `taskOutput`, `fileChange`, `fileHistory`, `approvals`: 27 fields.
+  Board-wide stay `ended` and `asking` (the `session` frame touches them, `live` too),
+  `errors` (an `error` frame's `sub` is optional), and `system` and `systemHistory`: the
+  rule put those two per sub, since the `system` frame names a `sub`, but a sample is the
+  machine's, not a session's, and the board asks for samples on `main` only, so a system
+  pane on `s2` would have stayed empty (found by the advisor after 4.20, moved back by
+  `Notes: 17k`).
 - **Change:** `interface SubState` with those fields and `emptySub()`; `BoardState extends
   SubState` and gains `subs: Record<string, SubState>` (`{}` at start: `main` lives at the
   top level until 4.16). New `store/sub.ts`: `SubContext` (default `"main"`),

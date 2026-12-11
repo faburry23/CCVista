@@ -122,9 +122,6 @@ export interface SubState {
   fileHistory: { path: string; rows: unknown[] } | null;
   /** The newest reply to `approvals` (the approvals pane, phase 9.3b). */
   approvals: unknown[] | null;
-  system: Record<string, unknown> | null;
-  /** The newest system samples, oldest first (for sparklines). */
-  systemHistory: Record<string, unknown>[];
 }
 
 export interface BoardState {
@@ -191,6 +188,10 @@ export interface BoardState {
     string,
     { session: string } | { replay: string; speed: number }
   >;
+  /** The machine's newest system sample and the recent ones, oldest first (sparklines):
+   * the board's, whichever subscription asked for them (note 17). */
+  system: Record<string, unknown> | null;
+  systemHistory: Record<string, unknown>[];
   /** Each subscription's session, by name: `main` (the strip's, the tabs') and the ones a
    * leaf names, `s2`, `s3`… (owner's note 17). */
   subs: Record<string, SubState>;
@@ -225,11 +226,11 @@ export const emptySub = (): SubState => ({
   project: null,
   file: null,
   replaying: null,
-  system: null,
-  systemHistory: [],
 });
 
 export const initialState = (): BoardState => ({
+  system: null,
+  systemHistory: [],
   subs: { main: emptySub() },
   subTargets: {},
   live: [],

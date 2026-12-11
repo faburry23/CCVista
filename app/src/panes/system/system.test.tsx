@@ -52,7 +52,7 @@ test("full: per core, swap, load and the history", () => {
   expect(document.querySelector(".system-full")?.textContent).toContain(
     "last 2 s",
   );
-  expect(useBoard.getState().subs.main.systemHistory.length).toBe(2);
+  expect(useBoard.getState().systemHistory.length).toBe(2);
   // samples are not news: the edge stays quiet and no unread dot appears
   expect(document.querySelector('[data-view="system"]')?.className).toContain(
     "edge-quiet",

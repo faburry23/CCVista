@@ -30,7 +30,6 @@ const PER_SUB = new Set<string>([
   "select",
   "recorder",
   "skipped",
-  "system",
   "notes",
   "marks",
   "task_output",
@@ -81,6 +80,14 @@ export function applyFrame(
     };
   }
   switch (f.type) {
+    case "system":
+      // the machine's sample, whichever subscription asked for it (note 17)
+      return {
+        ...touched,
+        system: f.sample,
+        systemHistory: [...s.systemHistory, f.sample].slice(-SYSTEM_MAX),
+        // a sample a second is not news: no accent edge, no unread dot for it
+      };
     case "settings":
       return { ...touched, settings: f.values, settingsLoaded: true };
     case "panes":
@@ -271,12 +278,6 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
       return { recording: { on: f.on, stopped: f.stopped } };
     case "skipped":
       return { skipped: f.counts, skippedShapes: f.shapes ?? {} };
-    case "system":
-      return {
-        system: f.sample,
-        systemHistory: [...s.systemHistory, f.sample].slice(-SYSTEM_MAX),
-        // a sample a second is not news: no accent edge, no unread dot for it
-      };
     case "notes":
       return { notes: f.text };
     case "marks":

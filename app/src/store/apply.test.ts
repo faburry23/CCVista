@@ -421,7 +421,7 @@ describe("each frame type", () => {
       s.layouts,
       s.layout?.name,
     ]).toEqual([true, 2, "n", [1, 3], "dark", ["last"], "last"]);
-    expect(s.subs.main.system).toEqual({ load: [1, 1, 1] });
+    expect(s.system).toEqual({ load: [1, 1, 1] });
     expect(s.errors).toEqual([{ code: "no_store", message: "?" }]);
     expect(s.lastUpdate).toBe(1000);
   });
@@ -462,4 +462,12 @@ test("a frame for a subscription lands in its store only; an unknown one changes
   const t = replay([state("s9")], seeded);
   expect(Object.keys(t.subs).sort()).toEqual(["main", "s2"]);
   expect(t.subs.s2.slices.todos).toBeUndefined();
+});
+
+test("system samples are the board's, whatever subscription asked for them (note 17)", () => {
+  const sample = (cpu: number): ServerFrame =>
+    ({ type: "system", sub: "main", sample: { cpu } }) as ServerFrame;
+  const s = replay([sample(10), sample(20)]);
+  expect(s.system).toEqual({ cpu: 20 });
+  expect(s.systemHistory).toEqual([{ cpu: 10 }, { cpu: 20 }]);
 });

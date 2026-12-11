@@ -7,7 +7,7 @@
 import { size } from "../../lib/format";
 import { fit, ShowsMore } from "../../lib/fit";
 import { Gauge, Sparkline } from "../../lib/instruments";
-import { useSub } from "../../store/sub";
+import { useBoard } from "../../store/store";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -42,7 +42,7 @@ const share = (x: { used: number; total: number }) =>
 const pct = (n: number) => `${Math.round(n)} %`;
 
 function useSample(): Sample | null {
-  return useSub((s) => s.system as Sample | null);
+  return useBoard((s) => s.system as Sample | null);
 }
 
 /** The CPU and memory gauges. */
@@ -103,7 +103,7 @@ export const sparkHeight = (size: { h: number }) =>
 function Full(props: PaneProps) {
   const height = sparkHeight(props.size);
   const s = useSample();
-  const history = useSub((st) => st.systemHistory as unknown as Sample[]);
+  const history = useBoard((st) => st.systemHistory as unknown as Sample[]);
   if (!s) return <div className="dim">waiting for the first sample…</div>;
   // 9.8c: by priority, as many as fit from the top
   const columns = (w: number) => Math.max(1, Math.floor((w - 16) / 124));
