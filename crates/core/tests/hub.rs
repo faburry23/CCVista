@@ -1116,6 +1116,7 @@ fn sessions_are_kept_and_deleted_but_never_one_followed() {
     let archive = s.dirs.app.join("archive");
     std::fs::create_dir_all(&archive).unwrap();
     std::fs::copy(fixtures().join("tasks.jsonl"), archive.join("old1.jsonl")).unwrap();
+    std::fs::copy(fixtures().join("claims.jsonl"), archive.join("old2.jsonl")).unwrap();
     {
         use ccboard_core::store::{db, db_path, index};
         let conn = db::open(&db_path(&s.dirs.app)).unwrap();
@@ -1163,20 +1164,31 @@ fn sessions_are_kept_and_deleted_but_never_one_followed() {
     );
     assert_eq!(got[0]["type"], "sessions");
     assert_eq!(got[0]["rows"], json!([]), "the filter the table had");
-    // delete: an unsafe id is refused, the followed one is running, the other goes
-    let got =
-        ask(json!({"type": "sessions_delete", "ids": ["../x", "s1", "old1"], "notes": false}));
+    // another board replays old2: its log is open, so it is running too
+    let (other, other_rx) = hub.connect();
+    hub.receive(
+        other,
+        r#"{"type": "replay", "session": "old2", "speed": 0}"#,
+    );
+    hub.tick();
+    drain(&other_rx);
+    // delete: an unsafe id is refused, the followed and the replayed ones are running, the
+    // other goes
+    let got = ask(
+        json!({"type": "sessions_delete", "ids": ["../x", "s1", "old2", "old1"], "notes": false}),
+    );
     let codes: Vec<&str> = got
         .iter()
         .filter(|f| f["type"] == "error")
         .filter_map(|f| f["code"].as_str())
         .collect();
-    assert_eq!(codes, ["bad_frame", "session_running"]);
+    assert_eq!(codes, ["bad_frame", "session_running", "session_running"]);
     assert_eq!(got.last().unwrap()["type"], "sessions");
     assert!(row(&got, "old1").is_none());
     assert!(row(&got, "s1").is_some());
     assert!(!archive.join("old1.jsonl").exists() && !archive.join("old1.keep").exists());
     assert!(archive.join("s1.jsonl").exists());
+    assert!(archive.join("old2.jsonl").exists() && row(&got, "old2").is_some());
 }
 
 #[test]
