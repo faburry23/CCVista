@@ -53,7 +53,10 @@ and, when the log has lines ccboard does not understand, one "log format" entry.
 own risk rules live in `rules.toml` in the data folder (Help → Open data folder), one
 `[[rule]]` each: a `name`, a `level` (`danger`, the default, or `caution`), an optional
 `reason`, and either a `pattern` (a regular expression on the command) or a `command`
-with `flags` (every one present, as in `command = "npm"`, `flags = ["publish"]`). They
+with `flags` (every one present, as in `command = "npm"`, `flags = ["publish"]`), and
+`notify = false` to mark without notifying (Settings → Advanced does the same for the
+built-in rules, and turns one off or changes its level). A finding that does not notify is
+still marked here, as any other. They
 are read again when the file changes. When it has a mistake, a "⚠ your rules" line at
 the top says what: your rules are off until it is fixed, the built-in ones still run. Grouped by kind, the worst first (danger, secrets, failures, denials…), each line
 with its turn. {key:ack} clears what is on screen: the pane empties, and from then on

@@ -751,9 +751,133 @@ function Settings() {
         the tray's Recording item follows it; <code>ccboard serve</code> starts
         with it, unless it was started with <code>--no-record</code>.
       </p>
+      <RiskRules values={values} set={set} />
       <ConfigFile />
       <KeysEditor />
     </div>
+  );
+}
+
+/** Settings → Advanced, the risk rules (owner's note 7): the whole set on or off, each
+ * built-in rule's level and whether it notifies, and the user's own rules file. */
+function RiskRules({
+  values,
+  set,
+}: {
+  values: Record<string, unknown>;
+  set(key: string, value: unknown): void;
+}) {
+  const api = useBoardApi();
+  const rules = useBoard((s) => s.rules);
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    api.send({ type: "rules" });
+  }, [api]);
+  useEffect(() => {
+    // Edit rules…: the file exists now (rules_init answered): open it
+    if (!opening || !rules) return;
+    setOpening(false);
+    api.send({
+      type: "shell",
+      action: "open_path",
+      args: { path: rules.path },
+    });
+  }, [opening, rules, api]);
+  const edit = () => {
+    useBoard.setState({ rules: null });
+    api.send({ type: "rules_init" });
+    if (inApp()) setOpening(true);
+  };
+  const on = values["rules.enabled"] !== false;
+  return (
+    <section className="risk-rules" aria-label="risk rules">
+      <h3>Advanced: risk rules</h3>
+      <label>
+        <input
+          type="checkbox"
+          aria-label="rules.enabled"
+          checked={on}
+          onChange={(e) => set("rules.enabled", e.target.checked)}
+        />{" "}
+        Risk rules (marks dangerous commands; off, none is marked)
+      </label>
+      {rules ? (
+        <table className={on ? undefined : "dim"}>
+          <thead>
+            <tr>
+              <th>rule</th>
+              <th>what it catches</th>
+              <th>level</th>
+              <th>notify</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rules.builtin.map((r) => {
+              const level = `rules.${r.name}.level`;
+              const notify = `rules.${r.name}.notify`;
+              return (
+                <tr key={r.name}>
+                  <td>
+                    <code>{r.name}</code>
+                  </td>
+                  <td>{r.reason}</td>
+                  <td>
+                    <select
+                      aria-label={level}
+                      value={
+                        typeof values[level] === "string"
+                          ? String(values[level])
+                          : ""
+                      }
+                      onChange={(e) => set(level, e.target.value || null)}
+                    >
+                      <option value="">
+                        default ({r.level ?? "per command"})
+                      </option>
+                      <option value="off">off</option>
+                      <option value="caution">caution</option>
+                      <option value="danger">danger</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={notify}
+                      checked={values[notify] !== false}
+                      onChange={(e) => set(notify, e.target.checked)}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <div className="dim">…</div>
+      )}
+      <div aria-label="your rules">
+        Your own rules: <code>rules.toml</code>{" "}
+        {rules?.error ? (
+          <span className="status-error">{rules.error}</span>
+        ) : rules && rules.user.length ? (
+          rules.user.map((u) => (
+            <span key={u.name}>
+              {" "}
+              <code>{u.name}</code> ({u.level}
+              {u.notify ? "" : ", marked only"})
+            </span>
+          ))
+        ) : (
+          <span className="dim">none</span>
+        )}{" "}
+        <button type="button" onClick={edit}>
+          Edit rules…
+        </button>
+        {!inApp() && rules ? (
+          <span className="dim"> open {rules.path} in an editor</span>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

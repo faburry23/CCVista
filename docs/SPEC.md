@@ -750,6 +750,9 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | layout `last` | the `default` preset | the layout saved on every change (a saved layout, not a setting); another window's is `last:<label>` (note 10) |
 | `notify.approval`, `notify.question`, `notify.finished` | on, on, on | |
 | `notify.danger`, `notify.secret` | on, on | a dangerous command's finding, a secret's (owner's note 7; an older `notify.finding` stands for both while they are unset); a quiet finding (its rule's notify off) never notifies |
+| `rules.enabled` | on | the risk rules at all (owner's note 7); off, no command is marked |
+| `rules.<name>.level` | the rule's own | a built-in rule's level: `off`, `caution` or `danger` (`<name>` must be a built-in rule's; another is refused) |
+| `rules.<name>.notify` | on | off: the rule's findings are marked, never notified |
 | `launch_at_login` | off | desktop only |
 | `recording` | on | the archive and index |
 | `archive_days`, `archive_max_mb` | 90, 2000 | retention |

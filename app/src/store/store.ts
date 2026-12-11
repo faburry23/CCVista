@@ -10,6 +10,7 @@ import type {
   SliceName,
   Status,
   UserPaneInfo,
+  RulesReply,
 } from "./types";
 import type { SliceValue } from "./slices";
 
@@ -138,6 +139,8 @@ export interface BoardState {
   liveKnown: boolean;
   /** The newest `live` frame's change, when it changed something (FLW-5). */
   liveChange: LiveChange | null;
+  /** The risk rules for Settings → Advanced (owner's note 7); null before the reply. */
+  rules: RulesReply | null;
   /** How the settings screen's "Send a test" went (owner's note 31). */
   webhookTest: { ok: boolean; message: string } | null;
   /** Tabs of sessions that ended, kept until closed with × (owner's note 24): as they
@@ -239,6 +242,7 @@ export const initialState = (): BoardState => ({
   liveKnown: false,
   liveChange: null,
   webhookTest: null,
+  rules: null,
   asking: null,
   settingsLoaded: false,
   endedTabs: [],

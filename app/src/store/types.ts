@@ -170,7 +170,17 @@ export type ServerFrame =
   | { type: "error"; code: string; message: string; sub?: string }
   | { type: "pong" }
   | { type: "live"; sessions: LiveSession[] }
-  | { type: "webhook_test"; ok: boolean; message: string };
+  | { type: "webhook_test"; ok: boolean; message: string }
+  | ({ type: "rules" } & RulesReply);
+
+/** The risk rules (owner's note 7): the built-in ones (`level` null when the rule's check
+ * decides it per command) and the user's rules file. */
+export interface RulesReply {
+  builtin: { name: string; reason: string; level: string | null }[];
+  user: { name: string; level: string; notify: boolean }[];
+  error?: string;
+  path: string;
+}
 
 /** A Claude Code session running now (3.2): the strip's rows. */
 export interface LiveSession {

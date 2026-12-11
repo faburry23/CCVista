@@ -11,6 +11,13 @@ webhook, launch at login (off unless you turn it on; desktop app only; it acts a
 `ccboard serve` starts with it), how long the archive is kept (days and MB, 0 for no
 limit), and the keys.
 
+**Advanced: risk rules.** The switch turns every risk rule off or on. Below it, each
+built-in rule with what it catches: its level (its own by default; off, caution or danger)
+and whether it notifies (off: the command is still marked ☠ or ⚠ in the panes, nothing
+pops up). Under the table, your own rules in `rules.toml` and **Edit rules…**, which
+creates the file (every built-in rule named in its comments, and two examples) if it is
+not there and opens it; in a browser tab it shows where the file is.
+
 ### Settings and layouts as a file
 
 Settings → Export… saves your settings and saved layouts as one file

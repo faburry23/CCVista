@@ -161,6 +161,16 @@ export function applyFrame(
         ),
       };
     }
+    case "rules":
+      return {
+        ...touched,
+        rules: {
+          builtin: f.builtin,
+          user: f.user,
+          error: f.error,
+          path: f.path,
+        },
+      };
     case "webhook_test":
       return { ...touched, webhookTest: { ok: f.ok, message: f.message } };
     default:

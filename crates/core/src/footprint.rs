@@ -170,6 +170,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
+        "`<app dir>/rules.toml`",
+        "only when you press Settings → Advanced → Edit rules… and there is none",
+        "a template: every built-in rule named, as comments, and two example rules, commented out; never over your file",
+    ),
+    row(
+        Write,
         "`<app dir>/ccboard.sqlite`",
         "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date",
         "your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics",

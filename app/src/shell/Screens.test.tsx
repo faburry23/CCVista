@@ -773,3 +773,59 @@ test("sessions: a running session is followed, not replayed; Replay stays (FLW-4
     speed: 10,
   });
 });
+
+const rulesReply = {
+  type: "rules",
+  builtin: [
+    {
+      name: "rm-recursive",
+      reason: "recursive delete outside the project",
+      level: null,
+    },
+    { name: "sql-drop", reason: "drops a table", level: "danger" },
+  ],
+  user: [{ name: "tf", level: "danger", notify: false }],
+  path: "/app/rules.toml",
+} as ServerFrame;
+
+test("settings → Advanced: the risk rules come from the server; a level and a notify switch are saved (note 7)", () => {
+  const { t, sent } = board();
+  key(",");
+  expect(sent).toContainEqual({ type: "rules" });
+  act(() => t.push(rulesReply));
+  const puts = () => sent.filter((f) => f.type === "settings_put");
+  fireEvent.change(screen.getByLabelText("rules.rm-recursive.level"), {
+    target: { value: "caution" },
+  });
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "rules.rm-recursive.level": "caution" },
+  });
+  fireEvent.click(screen.getByLabelText("rules.sql-drop.notify"));
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "rules.sql-drop.notify": false },
+  });
+  // the user's own rules are listed
+  expect(screen.getByLabelText("your rules").textContent).toContain("tf");
+});
+
+test("settings → Advanced: Edit rules… creates the file, then opens it (note 7)", () => {
+  window.history.replaceState(null, "", "/?app=1");
+  try {
+    const { t, sent } = board();
+    key(",");
+    act(() => t.push(rulesReply));
+    fireEvent.click(screen.getByRole("button", { name: "Edit rules…" }));
+    expect(sent).toContainEqual({ type: "rules_init" });
+    expect(sent.filter((f) => f.type === "shell")).toEqual([]);
+    act(() => t.push(rulesReply));
+    expect(sent).toContainEqual({
+      type: "shell",
+      action: "open_path",
+      args: { path: "/app/rules.toml" },
+    });
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
