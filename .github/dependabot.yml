@@ -22,6 +22,13 @@ updates:
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # follows axum: the server's tests talk to it with the tokio-tungstenite axum itself
+      # uses, so one version is compiled (phase 1.6); lift when axum moves (owner,
+      # 2026-12-12, Dependabot #33). Dependabot counts 0.29 → 0.30 as major: #33 came
+      # alone, outside the minor-patch group.
+      - dependency-name: "tokio-tungstenite"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /app
