@@ -18,13 +18,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## B. Before v1
 
-### B4. A divider drag can stick
-- `app/src/layout/Board.tsx:310-329` `Divider` listens on `window` for `pointermove`/`pointerup`
-  with no `setPointerCapture`, no `pointercancel`, no `preventDefault`: released over the web
-  page pane's native webview (not DOM) or outside the window, `pointerup` may never come and
-  the divider follows the mouse until the next click. Fix: capture the pointer on the divider,
-  handle `pointercancel`. F-45, F-80.
-
 ### B7. The hub does file and database work under its lock
 - `sessions_reply` walks the whole archive (`requests.rs:345` `archive_bytes`) and stats every
   row (`:340` `mark_kept`) on every `sessions`, keep and delete frame: with a 2 GB archive of

@@ -310,6 +310,12 @@ function Divider({
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const parent = e.currentTarget.parentElement;
     if (!parent) return;
+    // the pointer stays the divider's until it is released, wherever it goes: over a web
+    // page pane's native webview or outside the window the `pointerup` came to nobody and
+    // the divider followed the mouse until the next click; no text is selected meanwhile
+    // (changes.md B4, 2026-12-11)
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     const box = parent.getBoundingClientRect();
     const move = (ev: PointerEvent) => {
       const total = direction === "right" ? box.width : box.height;
@@ -323,9 +329,11 @@ function Divider({
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
   return (
     <div
