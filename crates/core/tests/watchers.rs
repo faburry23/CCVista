@@ -692,6 +692,48 @@ fn a_rule_whose_notify_is_off_marks_the_command_quietly() {
 }
 
 #[test]
+fn a_rule_turned_off_stays_off_after_the_log_is_replaced() {
+    // changes.md A5 (2026-12-11): `Follower::restart` rebuilt the watchers from their
+    // defaults, so after a truncated or replaced log the settings' overrides and switches
+    // were gone until the next settings change
+    use ccboard_core::watch::WatchConfig;
+    let s = setup();
+    let mut f = follower(&s, "risky.jsonl");
+    f.watchers_mut().configure(&WatchConfig::from_settings(
+        &[
+            ("rules.git-push-force.level".to_string(), json!("off")),
+            ("secrets.enabled".to_string(), json!(false)),
+        ]
+        .into(),
+    ));
+    let pushes = |events: &[Event]| {
+        findings(events, FindingKind::Danger)
+            .into_iter()
+            .filter(|(_, x)| x.detail.starts_with("git-push-force"))
+            .count()
+    };
+    assert_eq!(pushes(&drain(&mut f)), 0, "off before");
+    // Claude Code truncates the log (a /clear reusing the path), then writes it again
+    let path = s.tmp.join("risky.jsonl");
+    let data = std::fs::read(&path).unwrap();
+    let first = &data[..data.iter().position(|b| *b == b'\n').unwrap() + 1];
+    std::fs::write(&path, first).unwrap();
+    let batch = f.poll();
+    assert!(batch.reset, "the follower started over");
+    std::fs::write(&path, &data).unwrap();
+    let mut events = batch.events;
+    events.extend(drain(&mut f));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(&e.body, EventBody::ToolCall(c) if c.summary.contains("push"))),
+        "the whole log was read again, the force push with it"
+    );
+    assert_eq!(pushes(&events), 0, "still off after the restart");
+    assert!(!f.watchers_mut().on.secrets, "the switch survived too");
+}
+
+#[test]
 fn each_watcher_switched_off_finds_nothing_and_the_others_still_do() {
     // owner's note 7, decision 7: secrets, claims and loops each have a switch
     use ccboard_core::watch::WatchConfig;

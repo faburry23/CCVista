@@ -14,16 +14,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## A. Blocks v1
 
-### A5. A rule the user turned off fires again after Claude Code replaces or truncates the log
-- **What:** `crates/core/src/follow/follower.rs:455-457` `Follower::restart` builds
-  `Watchers::default()` and copies back only `risk.rules`: `RiskWatch.overrides`
-  (`rules.enabled`, `rules.<name>.level/notify`) and `Watchers.on` (the three switches) return
-  to defaults. The hub's `switched()` (`hub.rs:1663`, `:1869`) re-greets with the same
-  follower and does not call `configure` again (only at build and on a `settings_put`).
-- **Fix:** `restart()` keeps `watchers.on` and `watchers.risk.overrides`, or the hub
-  reconfigures in `switched`. Test: a follower with a rule off, truncate the log, poll, assert
-  no finding. F-07, F-09 to F-12. Effort: small.
-
 ### A6. A client dropped while its subscription is being built leaves a followed, recorded entry for ever
 - **What:** `hub.rs:472-479` runs the Build off the lock; if the client went away meanwhile,
   `install` adds the follower (`hub.rs:1115-1117`, `:1146-1148`) to an entry with no

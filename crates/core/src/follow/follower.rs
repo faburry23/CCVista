@@ -452,9 +452,16 @@ impl Follower {
         self.bytes = 0;
         self.dropped = 0;
         self.state = State::default();
+        // the watchers start over (a replaced log is a new log), but what the user set stays:
+        // the rules file, the settings' rule overrides and the three switches (changes.md A5,
+        // 2026-12-11: a rule turned off fired again after Claude Code truncated the log)
         let rules = self.watchers.risk.rules.take();
+        let overrides = std::mem::take(&mut self.watchers.risk.overrides);
+        let on = self.watchers.on;
         self.watchers = Watchers::default();
         self.watchers.risk.rules = rules;
+        self.watchers.risk.overrides = overrides;
+        self.watchers.on = on;
         self.announced.clear();
         self.answered = false;
         self.replaying = true;

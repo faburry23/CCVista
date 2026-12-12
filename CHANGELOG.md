@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Core and command line
+- A risk rule turned off in Settings → Advanced (or a watcher switched off) stays off after
+  Claude Code truncates or replaces the session's log.
 - An HTML export shows an image's address as text instead of loading the image when opened.
 - `ccboard clean --archive-days 0` (or `--archive-max-mb 0`) means no limit, as the settings
   do; it removed every session older than a day.
