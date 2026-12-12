@@ -9,7 +9,8 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "declaration": true
+    "declaration": true,
+    "types": ["node"]
   },
   "include": ["src", "test"]
 }
