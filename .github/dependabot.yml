@@ -29,6 +29,11 @@ updates:
       # alone, outside the minor-patch group.
       - dependency-name: "tokio-tungstenite"
         update-types: ["version-update:semver-major"]
+      # a breaking constructor change in 0.40 (`System::new` returns a `Result`): taken
+      # after v1, with the fallback on an error decided (owner, 2026-12-12, Dependabot #31;
+      # docs/plans/changes.md C7)
+      - dependency-name: "sysinfo"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /app
