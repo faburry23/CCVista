@@ -57,11 +57,11 @@ everything after is built once, on the versions that ship; one commit each).
   minimum made to agree).
 - [x] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together).
 - [x] **tokio-tungstenite 0.29, similar 3, getrandom 0.4** (1.6).
-- [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it. Waits (2026-12-10):
-  typescript-eslint 8.75.0 supports TypeScript `>=4.8.4 <6.1.0`.
+- [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it. 6.0.3 is in since
+  2026-12-12 (Dependabot #34); 7 waits: typescript-eslint 8.75.0 supports `>=4.8.4 <6.1.0`.
 - [x] **`dependabot.yml` offers majors again** (1.8).
-- [ ] **The pull request after the upgrades** (1.9): push `dev` and open it when the owner
-  says so (owner, 2026-12-10: not before; this replaces the earlier "no question").
+- [x] **The pull request after the upgrades** (1.9): pull request #28, phases 1 to 5 and the
+  changes.md fixes, merged by the owner 2026-12-12.
 
 **Phase 2, fixes and decisions that shape what follows** ([phase-2-fixes.md](docs/plans/phase-2-fixes.md)).
 - [ ] **Note 22** a new session neither asks nor switches: fixed 2026-12-08; left: the
@@ -243,6 +243,10 @@ Steps of the old PLAN section 14; each one's full text is in
   input into LOG_FORMAT §9 (optional).
 
 ## Known issues (detail in [docs/plans/issues.md](docs/plans/issues.md))
+
+- [ ] **2. A replay from Home opens already finished, its controls greyed** (2026-12-12).
+  Home, a ▶ tab clicked again, a search hit and the pane menu replay at full speed, so the
+  replay is done on arrival; Sessions uses its speed menu. The owner decides the speed.
 
 - [x] **1. The app froze while quitting, and the Mac with it** (2026-11-29). Fixed in code
   2026-11-30 (the server stops within 2 s). Closed 2026-12-08: the owner quit with Cmd+Q on

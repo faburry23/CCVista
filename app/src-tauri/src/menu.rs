@@ -50,7 +50,7 @@ const APP_SIDE: [&str; 8] = [
 struct FlagItem<R: Runtime>(CheckMenuItem<R>);
 
 /// The View menu's layouts: the board's presets (`app/src/layout/tree.ts`).
-pub const LAYOUTS: [&str; 6] = ["one", "two", "four", "eight", "twelve", "default"];
+pub const LAYOUTS: [&str; 7] = ["one", "two", "four", "eight", "ten", "twelve", "default"];
 
 /// Every item that acts through the board: (submenu, label, the hash it sends).
 pub fn items() -> Vec<(&'static str, String, String)> {

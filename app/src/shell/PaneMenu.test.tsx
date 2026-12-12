@@ -147,6 +147,7 @@ test("save, load and reset layouts through the server", () => {
     "two",
     "four",
     "eight",
+    "ten",
     "twelve",
     "default",
   ]);

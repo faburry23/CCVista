@@ -148,7 +148,20 @@ group the order is by how many features an item touches. The feature ids are the
   (`timing.rs:95` vs `turns.rs:209-218`); a no-op overwrite counts every line as added
   (`diff.rs:72-77`). F-58, F-72, F-60.
 
-## D. Nice to have, by area
+### C7. sysinfo 0.37 → 0.40, after v1 (Dependabot #31, declined for v1 on 2026-12-12)
+- **What:** in 0.40 creating a `System` returns a `Result`; eight places make one and use it
+  at once: `crates/core/src/follow/status.rs:76`, `:296` (is a Claude Code process alive),
+  `crates/core/src/protocol/hub.rs:113` (the heartbeat's memory), `:2304` (the system
+  pane's sampler), `crates/core/src/diag.rs:258` (the debug log's machine line),
+  `crates/cli/src/ps.rs:81`, `crates/cli/src/measure.rs:62`,
+  `crates/core/tests/common/mod.rs:193`.
+- **First:** read 0.38 to 0.40's changelog and API (the one in #31 is cut off), not only
+  the compiler's errors.
+- **Decide per place** what an error does: the alive check most carefully (it decides
+  running or ended), the sample and the debug line skip or say "unknown", `ps` and
+  `measure` print the error. A test that an error keeps a followed session as it was; a
+  DECISIONS line; lift the `ignore` in `.github/dependabot.yml`. F-05, F-31, F-36, F-39.
+
 
 - **FOL:** symlinked project folders compare canonical against Claude Code's text
   (`locator.rs:160` vs `:330`); `Watch::new/wait` has no caller outside tests (`watch.rs:46-86`);

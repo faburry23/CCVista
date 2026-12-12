@@ -22,6 +22,18 @@ updates:
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # follows axum: the server's tests talk to it with the tokio-tungstenite axum itself
+      # uses, so one version is compiled (phase 1.6); lift when axum moves (owner,
+      # 2026-12-12, Dependabot #33). Dependabot counts 0.29 → 0.30 as major: #33 came
+      # alone, outside the minor-patch group.
+      - dependency-name: "tokio-tungstenite"
+        update-types: ["version-update:semver-major"]
+      # a breaking constructor change in 0.40 (`System::new` returns a `Result`): taken
+      # after v1, with the fallback on an error decided (owner, 2026-12-12, Dependabot #31;
+      # docs/plans/changes.md C7)
+      - dependency-name: "sysinfo"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /app

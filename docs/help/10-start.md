@@ -144,7 +144,7 @@ session** in the same menu puts the pane back. The choice is saved with the layo
 ## Layouts
 
 The layout you leave is kept as `last` and comes back next time. The menu's Load layout
-lists the presets (one, two, four, eight, twelve, default) and the layouts you saved; saving
+lists the presets (one, two, four, eight, ten, twelve, default) and the layouts you saved; saving
 under a name already taken asks a second time before replacing it. The
 desktop app's View menu has the presets too.
 

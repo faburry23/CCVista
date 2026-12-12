@@ -972,7 +972,11 @@ export function Strip() {
         <span className="strip-where">
           <PinButton />
           {none
-            ? "No Claude Code session found in a project yet. Run `ccboard init` to install the hook, or start Claude Code."
+            ? // the app installs the hook from its menu; a browser tab has the command
+              // (README "Getting started", 2026-12-12)
+              inApp()
+              ? "No Claude Code session found in a project yet. Start Claude Code; Help → Install hook… shows a new session at once."
+              : "No Claude Code session found in a project yet. Run `ccboard init` to install the hook, or start Claude Code."
             : project
               ? `${project} · turn ${turns}`
               : ""}

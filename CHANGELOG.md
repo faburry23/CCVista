@@ -28,6 +28,11 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- A new layout preset, `ten`: three columns (to-dos, tasks, notes, errors; turns,
+  messages, system; diffs, commands, context), in View → Layouts and the pane menu.
+- With no session yet, the app's board says to start Claude Code and points at Help → Install
+  hook…, not at the `ccboard init` command; the README starts from the app and has a section
+  for testers.
 - Copy resume command quotes the folder so that no folder name can run a command when the line
   is pasted into Terminal.
 - Ctrl+O's turn diff and session diff are two files, so opening one no longer rewrites the
