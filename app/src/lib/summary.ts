@@ -17,21 +17,22 @@ const base = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
 
 export function boardText(s: BoardState, now: number): string {
   const out: string[] = [];
-  const cwd = String(s.session?.cwd ?? "");
-  const turns = entries<{ turn?: number }>(s.slices.turns ?? null);
+  const cwd = String(s.subs.main.session?.cwd ?? "");
+  const turns = entries<{ turn?: number }>(s.subs.main.slices.turns ?? null);
   const turn = turns.reduce(
     (m, t) => Math.max(m, t.turn ?? 0),
-    Number(s.meta.turns ?? 0),
+    Number(s.subs.main.meta.turns ?? 0),
   );
-  const state = s.status?.state ?? "not_running";
+  const state = s.subs.main.status?.state ?? "not_running";
   const head = [WORDS[state][1]];
-  if (s.status?.since) head.push(elapsed(s.status.since, now));
+  if (s.subs.main.status?.since)
+    head.push(elapsed(s.subs.main.status.since, now));
   if (cwd) head.push(base(cwd));
   if (turn) head.push(`turn ${turn}`);
   out.push(head.join(" · "));
 
-  const calls = entries<Call>(s.slices.calls ?? null);
-  const questions = (s.slices.questions ?? null) as {
+  const calls = entries<Call>(s.subs.main.slices.calls ?? null);
+  const questions = (s.subs.main.slices.questions ?? null) as {
     open?: {
       questions?: { question?: string; header?: string; options?: unknown[] }[];
     }[];
@@ -65,7 +66,7 @@ export function boardText(s: BoardState, now: number): string {
     edits: number;
     by_command: number;
     created: boolean;
-  }>(s.slices.files ?? null).filter(
+  }>(s.subs.main.slices.files ?? null).filter(
     (f) => f.edits + f.by_command > 0 || f.created,
   );
   if (files.length) {
@@ -81,7 +82,7 @@ export function boardText(s: BoardState, now: number): string {
     failed: number;
     errors: number;
     framework: string;
-  }>(s.slices.tests ?? null);
+  }>(s.subs.main.slices.tests ?? null);
   const last = runs[runs.length - 1];
   if (last)
     out.push(
@@ -89,7 +90,7 @@ export function boardText(s: BoardState, now: number): string {
       `Tests (last run, ${last.framework}): ${last.passed} passed, ${last.failed + last.errors} failed`,
     );
 
-  const cost = (s.slices.cost ?? null) as {
+  const cost = (s.subs.main.slices.cost ?? null) as {
     total_usd?: number;
     context_share?: number;
   } | null;
@@ -99,7 +100,7 @@ export function boardText(s: BoardState, now: number): string {
   }
 
   const counts: Record<string, number> = {};
-  for (const e of entries<{ kind: string }>(s.slices.errors ?? null))
+  for (const e of entries<{ kind: string }>(s.subs.main.slices.errors ?? null))
     if (FINDINGS.includes(e.kind)) counts[e.kind] = (counts[e.kind] ?? 0) + 1;
   const kinds = Object.entries(counts);
   if (kinds.length)

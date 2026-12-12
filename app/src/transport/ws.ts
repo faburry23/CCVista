@@ -9,6 +9,16 @@ export const BACKOFF = [1000, 2000, 4000, 8000, 15000];
 export const PING_EVERY = 20_000;
 const TOKEN_KEY = "ccboard-token";
 
+/** The token this page holds, for an address it opens itself (a browser tab's "New window",
+ * changes.md B17): the one taken from the address at load. */
+export function storedToken(store: Storage = window.sessionStorage): string {
+  try {
+    return store.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** The token: from `?token=` (then removed from the address bar), else from sessionStorage. */
 export function takeToken(
   loc: Location = window.location,
@@ -28,7 +38,8 @@ export function takeToken(
 export interface WsOptions {
   url: string;
   token: string;
-  subscribe: ClientFrame;
+  /** Sent on every connection, after hello; none in the app's window (note 30). */
+  subscribe: ClientFrame | null;
   /** Frames sent after subscribe on every connection (the app: close stale page webviews). */
   then?: ClientFrame[];
   /** For tests: a WebSocket class and timers. */
@@ -55,7 +66,6 @@ export class WsTransport implements Transport {
     const ws = new Socket(this.o.url);
     this.ws = ws;
     ws.onopen = () => {
-      this.attempt = 0;
       ws.send(
         JSON.stringify({
           type: "hello",
@@ -64,7 +74,7 @@ export class WsTransport implements Transport {
           client: "board",
         }),
       );
-      ws.send(JSON.stringify(this.o.subscribe));
+      if (this.o.subscribe) ws.send(JSON.stringify(this.o.subscribe));
       for (const f of this.o.then ?? []) ws.send(JSON.stringify(f));
       this.emitState("open");
       this.schedulePing();
@@ -72,8 +82,14 @@ export class WsTransport implements Transport {
     ws.onmessage = (m) => {
       try {
         const frame = JSON.parse(String(m.data)) as ServerFrame;
-        if (frame && typeof frame.type === "string")
+        if (frame && typeof frame.type === "string") {
+          // the server accepted this connection: the next failure starts the backoff
+          // over. Not on `open`: a socket the server accepts and closes at once (an
+          // origin refused after the upgrade, a hub stuck) was retried every second for
+          // ever (changes.md B8, 2026-12-11)
+          this.attempt = 0;
           this.frames.forEach((cb) => cb(frame));
+        }
       } catch {
         // not JSON: ignored, like an unknown frame
       }

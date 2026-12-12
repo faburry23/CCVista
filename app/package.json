@@ -16,26 +16,26 @@
     "@fontsource/inter": "^5",
     "@fontsource/jetbrains-mono": "^5",
     "@tanstack/react-virtual": "^3",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-markdown": "^9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
     "uplot": "^1.6",
     "zustand": "^5"
   },
   "devDependencies": {
-    "@eslint/js": "^9",
+    "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2",
     "@testing-library/react": "^16",
-    "@types/react": "^18.3",
-    "@types/react-dom": "^18.3",
-    "@vitejs/plugin-react": "^4",
-    "eslint": "^9",
-    "eslint-plugin-react-hooks": "^5",
-    "jsdom": "^25",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "jsdom": "^31.1.0",
     "prettier": "^3",
     "typescript": "~5.9",
     "typescript-eslint": "^8",
-    "vite": "^6",
-    "vitest": "^4"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }

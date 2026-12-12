@@ -80,7 +80,7 @@ measure:
 
 # The opt-in speed tests (PLAN 1.5; review B.6, B.7, B.12), in --release: a 220 MB log
 # replayed, a paced replay started, turn 1's history; a search over 100 sessions under
-# 100 ms (review STO-17); the hook under 500 ms (PLAN 7.8). The wall-clock budgets live
+# 100 ms (review STO-17); the hook under 50 ms (SPEC 7.8). The wall-clock budgets live
 # here only, `--ignored` in the suites: `make test` never depends on the clock. Run after
 # changing the adapter, the
 # follower, the state or the watchers; CI runs it when they change. One at a time: two
@@ -88,7 +88,7 @@ measure:
 bench:
 	cargo test --release -p ccboard-core --test replay_speed -- --ignored --nocapture --test-threads=1
 	cargo test --release -p ccboard-core --test store search_over_a_hundred_sessions_is_fast -- --ignored --nocapture
-	cargo test --release -p ccboard --test cli the_hook_answers_in_under_500_ms -- --ignored --nocapture
+	cargo test --release -p ccboard --test cli the_hook_answers_in_under_50_ms -- --ignored --nocapture
 
 # The example panes need the SDK in their folders (examples/panes/README.md).
 examples:

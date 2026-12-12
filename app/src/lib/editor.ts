@@ -3,6 +3,7 @@
 // below are ever opened (the server refuses any other one too).
 import { notify } from "./notice";
 import { useBoard } from "../store/store";
+import { getSub } from "../store/sub";
 import { useUi } from "../store/ui";
 import type { BoardApi } from "../shell/context";
 import { inApp } from "../transport/live";
@@ -26,9 +27,17 @@ export const EDITOR_SCHEMES = [
   "jetbrains",
 ];
 
-/** A path for a URL: each part percent-encoded, the slashes kept. */
+/** A path for a URL: each part percent-encoded, the slashes kept. A Windows path
+ * (`C:\\Users\\…`) goes as the editors write it, `/C:/Users/…` (changes.md B14,
+ * 2026-12-11: it came out as `C%3A%5CUsers…`). */
 function encodePath(path: string): string {
-  return path.split("/").map(encodeURIComponent).join("/");
+  const drive = /^([A-Za-z]:)[\\/]/.exec(path);
+  const parts = drive
+    ? ["", drive[1], ...path.slice(3).split(/[\\/]/)]
+    : path.split("/");
+  return parts
+    .map((part, i) => (drive && i === 1 ? part : encodeURIComponent(part)))
+    .join("/");
 }
 
 /** The URL that opens `path` at `line`, or null when the template is empty or its
@@ -68,10 +77,16 @@ export function firstChanged(hunk: {
   return Math.max(1, hunk.new_start);
 }
 
-/** Open `path` at `line` in the editor the settings name; says how to set one if none. */
-export function openInEditor(api: BoardApi, path: string, line = 1): void {
+/** Open `path` at `line` in the editor the settings name; says how to set one if none.
+ * The project is subscription `sub`'s session's (note 17). */
+export function openInEditor(
+  api: BoardApi,
+  path: string,
+  line = 1,
+  sub = "main",
+): void {
   const template = String(useBoard.getState().settings.editor_url ?? "");
-  const cwd = String(useBoard.getState().session?.cwd ?? "");
+  const cwd = String(getSub(sub).session?.cwd ?? "");
   const project = cwd.split("/").filter(Boolean).pop() ?? "";
   const url = editorUrl(template, path, line, project);
   if (!url) {

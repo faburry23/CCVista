@@ -6,8 +6,9 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../tests/fixtures/frames/mixed.json";
 import "./panes";
+import { BoardContext } from "./shell/context";
 import { Shell, paneAction } from "./shell/Shell";
-import type { ServerFrame } from "./store/types";
+import type { ClientFrame, ServerFrame } from "./store/types";
 import { useUi } from "./store/ui";
 import { reset } from "./test/board";
 import { attach } from "./transport/connect";
@@ -16,6 +17,7 @@ import { FakeTransport } from "./transport/fake";
 afterEach(() => {
   vi.useRealTimers();
   reset();
+  window.history.replaceState(null, "", "/");
 });
 
 function commands() {
@@ -66,11 +68,14 @@ test("a filter keeps the pane paused past the countdown; f leaves it; Escape cle
   expect(screen.queryByText(/paused/)).toBeNull();
 });
 
-test("the strip counts paused panes; a click there follows them", () => {
+test("the strip says the board is paused, with no count; a click there catches up (note 38)", () => {
   commands();
   fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
   const strip = screen.getByTestId("strip");
-  expect(strip.textContent).toContain("⏸ 1 pane paused · f");
+  expect(strip.textContent).toContain(
+    "⏸ paused · catching up in 20 s · f to catch up",
+  );
+  expect(strip.textContent).not.toContain("pane");
   act(() => void fireEvent.click(strip.querySelector(".strip-paused")!));
   expect(strip.textContent).not.toContain("paused");
 });
@@ -175,4 +180,140 @@ test("entries that arrive while the window is in the background go under the div
   act(() => useUi.setState({ windowVisible: true }));
   // back in front, the divider stays while its row is on screen (additions 4; BRD-11)
   expect(document.querySelector(".new-divider")).not.toBeNull();
+});
+
+// Note 30: the app's window subscribes nothing until the hub's first list of running
+// sessions and the settings have come, then once, by id; `any` only when nothing runs.
+function appWindow() {
+  window.history.replaceState(null, "", "/?follow=any&app=1");
+  const t = new FakeTransport([]);
+  attach(t);
+  t.connect();
+  useUi.setState({ tree: { view: "commands" }, focused: "" });
+  const sent: ClientFrame[] = [];
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ "": { w: 900, h: 600 } }} />
+    </BoardContext.Provider>,
+  );
+  const subs = () => sent.filter((f) => f.type === "subscribe");
+  return { t, sent, subs };
+}
+const liveList = (sessions: unknown[]): ServerFrame =>
+  ({ type: "live", sessions }) as ServerFrame;
+const settingsOf = (values: Record<string, unknown>): ServerFrame =>
+  ({ type: "settings", values }) as ServerFrame;
+const twoRunning = liveList([
+  { id: "B", cwd: "/w/web", state: "working", started: 2_000 },
+  { id: "A", cwd: "/w/api", state: "your_turn", started: 1_000 },
+]);
+
+test("the_app_window_subscribes_nothing_before_the_list_and_the_settings", () => {
+  const { t, subs } = appWindow();
+  expect(subs()).toEqual([]);
+  act(() => t.push(twoRunning));
+  expect(subs()).toEqual([]);
+});
+
+test("the_first_subscribe_is_by_id_when_a_session_runs", () => {
+  const last = appWindow();
+  act(() => last.t.push(twoRunning));
+  act(() => last.t.push(settingsOf({ "follow.last": "A" })));
+  expect(last.subs()).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "A",
+      history: "all",
+    },
+  ]);
+  expect(last.sent).toContainEqual({
+    type: "log",
+    what: "first subscribe",
+    data: { how: "last", id: "A" },
+  });
+  reset();
+  const newest = appWindow();
+  act(() => newest.t.push(settingsOf({})));
+  act(() => newest.t.push(twoRunning));
+  expect(newest.subs()).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "B",
+      history: "all",
+    },
+  ]);
+  expect(newest.sent).toContainEqual({
+    type: "log",
+    what: "first subscribe",
+    data: { how: "newest", id: "B" },
+  });
+});
+
+test("the_first_subscribe_is_any_when_nothing_runs", () => {
+  const { t, sent, subs } = appWindow();
+  act(() => t.push(liveList([])));
+  act(() => t.push(settingsOf({})));
+  expect(subs()).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      any: true,
+      history: "all",
+    },
+  ]);
+  expect(sent).toContainEqual({
+    type: "log",
+    what: "first subscribe",
+    data: { how: "any", id: null },
+  });
+});
+
+test("a window opened on a session subscribes it first, once (note 10)", () => {
+  useUi.setState({ startSession: "A" });
+  const { t, sent, subs } = appWindow();
+  act(() => t.push(settingsOf({ "follow.pin": "B" })));
+  act(() => t.push(twoRunning));
+  expect(subs()).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "A",
+      history: "all",
+    },
+  ]);
+  expect(sent).toContainEqual({
+    type: "log",
+    what: "first subscribe",
+    data: { how: "window", id: "A" },
+  });
+  expect(useUi.getState().startSession).toBeNull();
+});
+
+test("a window's first session that no longer runs gives way to the pin (note 10)", () => {
+  useUi.setState({ startSession: "gone" });
+  const { t, subs } = appWindow();
+  act(() => t.push(settingsOf({ "follow.pin": "B" })));
+  act(() => t.push(twoRunning));
+  expect(subs()).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "B",
+      history: "all",
+    },
+  ]);
+  expect(useUi.getState().startSession).toBeNull();
 });

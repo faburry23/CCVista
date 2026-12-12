@@ -505,8 +505,9 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
     runs `claude`.
   - **The pin (built 2026-12-09):** with nothing pinned, the window stays where it is; Home cannot
     be pinned.
-  - **The menu-bar dot with several sessions** (today it shows one, the most recently
-    active followed): by default **the most urgent**, in the owner's order: orange (needs
+  - **The menu-bar dot with several sessions** (dropped by the owner on 2026-12-10: not
+    part of Home, the tray stays as it is; kept here for the record; today it shows one,
+    the most recently active followed): by default **the most urgent**, in the owner's order: orange (needs
     approval or input) > green (your turn: one finished) > blue (working) > grey; as an
     option in Settings, **one slice per session** (up to 3; more: the most urgent colour
     and a number), the icon drawn by the app instead of its five PNGs.
@@ -544,12 +545,9 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
     Code's logs and the log files' names are UTC too, a tester's zip from another zone
     stays unambiguous, and the gaps between lines are what is read. Local time would be
     `tracing-subscriber`'s `local-time` feature, with its caveat on Unix.
-  - **To do:** the zip from `debug send` holds macOS `._` files: `ditto -c -k
-    --keepParent` keeps resource forks and extended attributes; add `--norsrc` (it implies
-    `--noextattr` and `--noacl`) in `crates/cli/src/debug.rs`.
-  - `debug send` wanted in the menu (Help → "Gather debug logs…"), not only the command.
-    (The owner said "the export command"; File → Export… already exists, so this reading
-    is to confirm.)
+  - Done 2026-12-10: the zip from `debug send` held macOS `._` files (`ditto` kept
+    extended attributes); `--norsrc` in `crates/cli/src/debug.rs`, and a test lists the zip.
+  - `debug send` wanted in the menu: confirmed, done 2026-12-10 as note 39.
   - The countdown restarts on a click, a key or the wheel, not on moving the mouse: as
     built; the owner's call (2026-12-09): a move does not count. Closed.
   - A paused pane showed no "catching up in N s" marker: closed, it was a tile (tiles show
@@ -617,11 +615,10 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
 - **Wanted:** what `ccboard debug send` does, from the app's Help menu, with a save dialog
   to pick where the zip goes (the command keeps the Desktop). The owner first called it
   "the export command"; confirmed to mean this.
-- **How (to do):** the app gathers the same files as `crates/cli/src/debug.rs`'s `gather`
-  (the debug logs, the run marks, the legacy `debug.log`), zips them (`ditto --norsrc` on
-  macOS, note 37) and saves through the dialog (the Shell's `save_file`). SECURITY.md's
-  row for the zip names the place chosen. Gathering moves to the core or a shared crate so
-  the command and the app do the same.
+- **Done 2026-12-10:** Help → Save debug logs… asks where (`ccboard-debug-<time>.zip`
+  suggested), gathers what `debug send` gathers (now `ccboard_core::diag::gather`, shared
+  by both) in a temporary folder of its own, zips it there with `ditto --norsrc` and
+  notifies; a folder off macOS (Decisions log). Left: the owner's check in the app.
 
 ## 40. macOS asks for access to the user's files at each new install (owner, 2026-12-09)
 

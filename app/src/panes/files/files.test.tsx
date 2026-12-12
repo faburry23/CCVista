@@ -1,5 +1,5 @@
-import { act, fireEvent, render } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../../tests/fixtures/frames/mixed.json";
 import { BoardContext } from "../../shell/context";
@@ -112,9 +112,9 @@ test("full: a preview read by the server; v for changes, h for versions", () => 
   ]);
   act(() => paneAction("files_history", ""));
   // an untouched file: its preview, no selection of a turn
-  const before = useBoard.getState().selection;
+  const before = useBoard.getState().subs.main.selection;
   fireEvent.click(document.querySelector(`[data-path="${D}/README.md"]`)!);
-  expect(useBoard.getState().selection).toBe(before);
+  expect(useBoard.getState().subs.main.selection).toBe(before);
   expect(sent.filter((f) => f.type === "file_read").pop()?.path).toBe(
     `${D}/README.md`,
   );
@@ -129,7 +129,7 @@ test("a click shows the file's last change in the other panes; double-click copi
   act(() => t.push(project));
   fireEvent.click(document.querySelector(`[data-path="${D}/hello.py"]`)!);
   // its last change is the sed in turn 3
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 3,
     file: `${D}/hello.py`,
     call: "toolu_sed",
@@ -165,11 +165,65 @@ test("g on the file the pane is on shows its last change, as a click does (PAN-2
   const { t } = board();
   act(() => t.push(project));
   // the pane is on the newest touched file without a click: hello.py
-  expect(useBoard.getState().selection).toBeNull();
+  expect(useBoard.getState().subs.main.selection).toBeNull();
   act(() => paneAction("sync", ""));
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 3,
     file: `${D}/hello.py`,
     call: "toolu_sed",
   });
+});
+
+test("Ctrl+O offers the file or the session's diff of it (note 11)", () => {
+  const { t, sent } = board();
+  act(() =>
+    useBoard.setState({
+      settings: { editor_url: "vscode://file/{path}:{line}" },
+    }),
+  );
+  act(() => t.push(project));
+  const row = document.querySelector(`[data-path="${D}/hello.py"]`)!;
+  act(() => void fireEvent.click(row));
+  act(() => void fireEvent.keyDown(window, { key: "o", ctrlKey: true }));
+  const menu = screen.getByRole("menu", { name: "open in editor" });
+  expect(row.contains(menu)).toBe(true);
+  expect(
+    Array.from(menu.querySelectorAll("[role=menuitem]")).map(
+      (e) => e.textContent,
+    ),
+  ).toEqual([
+    "1 Open the file",
+    "2 Diff of the session's changes to this file",
+  ]);
+  act(() => void fireEvent.keyDown(menu, { key: "2" }));
+  expect(sent.filter((f) => f.type === "file_diff")).toEqual([
+    {
+      type: "file_diff",
+      sub: "main",
+      path: `${D}/hello.py`,
+      scope: "session",
+      req: expect.any(String),
+    },
+  ]);
+  const asked = sent.find((f) => f.type === "file_diff") as unknown as {
+    req: string;
+  };
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  try {
+    act(() =>
+      t.push({
+        type: "file_diff",
+        sub: "main",
+        path: `${D}/hello.py`,
+        file: "/app/diffs/s1-_Users_dev_demo_hello.py.diff",
+        note: "",
+        req: asked.req,
+      }),
+    );
+    expect(open).toHaveBeenCalledWith(
+      "vscode://file/app/diffs/s1-_Users_dev_demo_hello.py.diff:1",
+    );
+  } finally {
+    open.mockRestore();
+  }
 });

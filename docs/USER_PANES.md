@@ -202,6 +202,11 @@ In practice:
 
 ## The SDK
 
+A user pane gets the session of its own pane: when the user puts another session in that
+pane (Show another session here… in the pane menu), its `init`, slices, events, status
+and props are that session's, with nothing to change in the pane. The API is the same;
+`selection.soft` (SDK 0.2.1) is the only addition of the linked board.
+
 `sdk/pane-sdk`. Build it (`pnpm build`) and copy `dist/index.js` into your pane's folder,
 or bundle it with your own tools; a pane may load only its own files.
 
@@ -260,7 +265,7 @@ From the board:
 | type | fields | |
 |---|---|---|
 | `init` | `pane`, `props`, `slices`, `events`, `status`, `session` | the answer to `hello`, and again when the board shows another session: start over from it (the SDK does, and calls your listeners) |
-| `props` | `props: {mode, size: {w, h}, visible, focused, zoomed, selection, filter, atLatest}` | when any changes (`size`: the pane's CSS px, title row included; `atLatest`: the pane is not paused, `following` before SDK 0.2.0) |
+| `props` | `props: {mode, size: {w, h}, visible, focused, zoomed, selection, filter, atLatest}` | when any changes (`size`: the pane's CSS px, title row included; `atLatest`: the board is not paused (the board's, not the pane's: one place in time, owner's note 38; a manifest with `"timeline": false` says the pane shows one current state, so a selection elsewhere never pauses the board for it), `following` before SDK 0.2.0; `selection.soft`: the board's place, set by a user's scroll in a reading pane rather than a click, since SDK 0.2.1) |
 | `slice` | `name`, `value` | a slice whenever it changes: a list slice as `{entries: [...], ...its other fields}`, the others as they are |
 | `events` | `events` | new events (when `slices` has `events`) |
 | `status` | `status` | Claude's state (when `slices` has `status`) |

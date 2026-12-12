@@ -17,12 +17,13 @@ import {
 import { hint } from "../../lib/keys";
 import { useNewDivider } from "../../lib/follow";
 import { usePaneKey } from "../../lib/paneKeys";
-import { currentOf, useJump } from "../../lib/jump";
+import { currentOf, useJump, userTop } from "../../lib/jump";
 import { OlderNote, useDropped, useTooOld } from "../../lib/older";
 import { useEntries, useRest } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
 import { entries as entriesOf } from "../../store/slices";
-import { useBoard, type BoardState } from "../../store/store";
+import type { SubState } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
@@ -230,8 +231,8 @@ function Full(props: PaneProps) {
   const counts = useMemo(() => countKinds(unseen), [unseen]);
   const keys = useUi((s) => s.keys);
   const [open, setOpen] = useState<Map<number, boolean>>(new Map());
-  const skipped = useBoard((s) => s.skipped);
-  const shapes = useBoard((s) => s.skippedShapes);
+  const skipped = useSub((s) => s.skipped);
+  const shapes = useSub((s) => s.skippedShapes);
   const [shapesOpen, setShapesOpen] = useState(false);
   const [cursor, setCursor] = useState<number | null>(null);
   const filter = props.filter.toLowerCase();
@@ -367,6 +368,7 @@ function Full(props: PaneProps) {
         atLatest={props.atLatest}
         dividerAt={divider}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         reveal={find.reveal ?? reveal ?? goto}
         revealKey={props.selection}
         revealAlign={find.reveal == null && reveal != null ? "start" : "auto"}
@@ -405,7 +407,7 @@ function Full(props: PaneProps) {
 }
 
 /** Red edge: a dangerous command or a secret is on the list. */
-function alert(s: BoardState): boolean {
+function alert(s: SubState): boolean {
   return entriesOf<ErrorEntry>(s.slices.errors ?? null).some(
     (x) => x.kind === "danger" || x.kind === "secret",
   );

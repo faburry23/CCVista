@@ -2,7 +2,14 @@
 // change as a unified diff, coloured by line, under a bar per turn; collapsed blocks
 // show the first 24 lines (8 for further files), Enter or a double-click expands;
 // running, not applied, and "you changed this file".
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 
 import {
   Marked,
@@ -15,16 +22,17 @@ import {
 import { duration } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
 import { firstChanged, openInEditor } from "../../lib/editor";
+import { OpenMenu, useFileDiff } from "../../lib/OpenMenu";
 import { LeafArgs, usePaneKey } from "../../lib/paneKeys";
 import { sideBySide, type Side, type SideRow } from "./side";
-import { currentOf, isSelected, useJump } from "../../lib/jump";
+import { currentOf, isSelected, useJump, userTop } from "../../lib/jump";
 import { TurnBar, TurnHead, usePreview } from "../../lib/TurnBar";
 import { notify } from "../../lib/notice";
 import { OlderNote, olderThanKept, tooOld, useDropped } from "../../lib/older";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
 import { useBoardApi } from "../../shell/context";
-import { useBoard } from "../../store/store";
+import { useSub, useSubName } from "../../store/sub";
 import { entries } from "../../store/slices";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
@@ -85,7 +93,7 @@ export function shortPath(p: string, keep = 4): string {
 const useDiffs = () => useEntries<DiffEntry>("diffs");
 
 function useCallsById(): Record<string, Call> {
-  const calls = useBoard((s) => s.slices.calls ?? null);
+  const calls = useSub((s) => s.slices.calls ?? null);
   return useMemo(() => {
     const out: Record<string, Call> = {};
     for (const c of entries<Call>(calls)) out[c.id] = c;
@@ -112,7 +120,7 @@ function matchRow(
   shown: string[],
   hidden: string[],
   needle: string,
-): JSX.Element | null {
+): ReactElement | null {
   const p = previewWith(shown, hidden, needle);
   return p.swapped ? (
     <div key="match" className="dl match-line">
@@ -131,7 +139,7 @@ export function sideRows(
   d: FileDiff,
   budget: number | null,
   needle = "",
-): [JSX.Element[], number, boolean] {
+): [ReactElement[], number, boolean] {
   const all: SideRow[] =
     d.content != null && d.hunks.length === 0
       ? d.content
@@ -176,8 +184,8 @@ export function fileRows(
   d: FileDiff,
   budget: number | null,
   needle = "",
-): [JSX.Element[], number, boolean] {
-  const rows: JSX.Element[] = [];
+): [ReactElement[], number, boolean] {
+  const rows: ReactElement[] = [];
   const swapLast = (shown: string[], hidden: string[]) => {
     const swap =
       budget != null && needle && hidden.length
@@ -256,6 +264,7 @@ function Block({
   open,
   side,
   selected,
+  menu,
   onSelect,
   onToggle,
 }: {
@@ -264,6 +273,8 @@ function Block({
   open: boolean;
   side: boolean;
   selected: boolean;
+  /** Ctrl+O's menu, when it is open on this entry (owner's note 11). */
+  menu?: ReactElement | null;
   onSelect(): void;
   onToggle(): void;
 }) {
@@ -287,6 +298,7 @@ function Block({
       onClick={onSelect}
       onDoubleClick={onToggle}
     >
+      {menu}
       {d.files.map((f, i) => {
         const [rows, left] = built[i];
         return (
@@ -389,7 +401,7 @@ function Full(props: PaneProps) {
   const diffs = useDiffs();
   const dropped = useDropped("diffs");
   const calls = useCallsById();
-  const turns = useBoard((s) => s.slices.turns ?? null);
+  const turns = useSub((s) => s.slices.turns ?? null);
   // every block open or closed (the button), with per-block exceptions (Enter)
   const [openAll, setOpenAll] = useState(false);
   const [open, setOpen] = useState<Map<number, boolean>>(new Map());
@@ -487,12 +499,44 @@ function Full(props: PaneProps) {
   usePaneKey("diff_side", () =>
     props.setArgs({ ...props.args, side: !props.args.side }),
   );
-  // phase 9.4b: the change's file at its first changed line
+  // phase 9.4b, note 11: the change's file at its first changed line, or its diff in the
+  // editor, picked in a menu at the entry
   const api = useBoardApi();
+  const sub = useSubName();
+  const askDiff = useFileDiff();
+  const [choosing, setChoosing] = useState<string | null>(null);
   usePaneKey("open_editor", () => {
-    const f = current?.files[0];
-    if (f) openInEditor(api, f.path, f.hunks[0] ? firstChanged(f.hunks[0]) : 1);
+    if (current?.files[0]) setChoosing(current.call_id);
   });
+  const menuFor = (d: DiffEntry) => {
+    const f = d.files[0];
+    if (choosing !== d.call_id || !f) return null;
+    return (
+      <OpenMenu
+        onClose={() => setChoosing(null)}
+        choices={[
+          {
+            label: "Open the file at this line",
+            run: () =>
+              openInEditor(
+                api,
+                f.path,
+                f.hunks[0] ? firstChanged(f.hunks[0]) : 1,
+                sub,
+              ),
+          },
+          {
+            label: "Diff of this change",
+            run: () => askDiff(f.path, "turn", d.turn),
+          },
+          {
+            label: "Diff of the session's changes to this file",
+            run: () => askDiff(f.path, "session"),
+          },
+        ]}
+      />
+    );
+  };
   usePaneKey(
     "copy",
     () => current && props.copy(current.files.map((f) => f.path).join("\n")),
@@ -556,6 +600,7 @@ function Full(props: PaneProps) {
         onScrollUp={props.pause}
         onBottom={props.follow}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         estimate={160}
         render={(d, i) => (
           <>
@@ -580,6 +625,7 @@ function Full(props: PaneProps) {
                 d.call_id,
                 d.files.map((f) => f.path),
               )}
+              menu={menuFor(d)}
               onToggle={() => toggle(d)}
               onSelect={() => {
                 setCursor(d.call_id);

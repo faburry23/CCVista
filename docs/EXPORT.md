@@ -63,3 +63,10 @@ are left out of every format.
 
 `CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test export` rewrites this app's
 expected files (`tests/expected/<fixture>.<format>`) after an intended change.
+
+## The same diff outside an export
+
+The review's net diff of a file (`export/review.rs` `unified`, over `state/versions.rs`
+`versions`) is also what Ctrl+O on a change opens in the editor (owner's note 11):
+`file_diff` gives a file's diff over one turn or the whole session, with `a/<path>` and
+`b/<path>` as its headers (`unified_named`); the review keeps one name on both lines.

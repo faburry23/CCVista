@@ -75,6 +75,7 @@ export const DEFAULT_KEYS: KeyDef[] = [
     what: "follow the newest session (and unpin)",
     scope: "board",
   },
+  { id: "home", key: "h", what: "Home: every session", scope: "board" },
   {
     id: "filter",
     key: "/",
@@ -127,6 +128,18 @@ export const DEFAULT_KEYS: KeyDef[] = [
     id: "replay_pause",
     key: " ",
     what: "replay: pause or resume",
+    scope: "board",
+  },
+  {
+    id: "replay_step",
+    key: ".",
+    what: "replay: to the next turn",
+    scope: "board",
+  },
+  {
+    id: "replay_end",
+    key: ">",
+    what: "replay: to the end",
     scope: "board",
   },
   {
@@ -221,7 +234,7 @@ export const DEFAULT_KEYS: KeyDef[] = [
   {
     id: "open_editor",
     key: "Ctrl+o",
-    what: "open the file in your editor (files, diffs, commands)",
+    what: "open the file in your editor (files, diffs, commands); in diffs and files, or its diff",
     scope: "entries",
   },
   {

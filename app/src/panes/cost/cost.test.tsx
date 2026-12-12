@@ -130,3 +130,69 @@ test("by priority, as many blocks as fit; '…' when one is left out (9.8c)", ()
     more: true,
   });
 });
+
+test("the title row shows today's share of the daily budget, only with one set (9.10c)", async () => {
+  const { useBoard } = await import("../../store/store");
+  showPane("cost", FULL, [live]);
+  const counters = () =>
+    document.querySelector(".pane-counters")?.textContent ?? "";
+  act(() => useBoard.setState({ spend: { day: 1.5, week: 3 } }));
+  expect(counters()).not.toContain("of today");
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, "budget.day_usd": 6 },
+    })),
+  );
+  expect(counters()).toContain("25 % of today");
+});
+
+test("the context bar marks the warning's threshold; the forecast turns amber past it (9.11)", async () => {
+  const { useBoard } = await import("../../store/store");
+  showPane("cost", FULL, [live]);
+  const gauge = () =>
+    document.querySelector(".context-now .gauge")!.getAttribute("data-marks");
+  const forecast = () =>
+    Array.from(document.querySelectorAll(".context-now div")).find((d) =>
+      d.textContent?.includes("to auto-compact"),
+    )!;
+  // the default threshold, 85 %; the context is at 62 %
+  expect(gauge()).toBe("0.85 0.92");
+  expect(forecast().className).toBe("dim");
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, "notify.compaction_share": 0.6 },
+    })),
+  );
+  expect(gauge()).toBe("0.6 0.92");
+  expect(forecast().className).toBe("status-input");
+  // 0: no warning, no tick
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, "notify.compaction_share": 0 },
+    })),
+  );
+  expect(gauge()).toBe("0.92");
+  expect(forecast().className).toBe("dim");
+});
+
+test("the per-turn table marks a costly turn (9.12)", async () => {
+  const { costlyTurns } = await import("../../test/costly");
+  const perTurn = Object.fromEntries(
+    Array.from({ length: 6 }, (_, i) => [
+      String(11 + i),
+      { input: 1, output: 100, cache_read: 0, cache_create: 10, calls: 1 },
+    ]),
+  );
+  const withTurns = structuredClone(live) as typeof live & {
+    delta: { value: { per_turn: unknown } };
+  };
+  withTurns.delta.value.per_turn = perTurn;
+  showPane("cost", FULL, [withTurns, ...costlyTurns]);
+  const row = (n: number) =>
+    Array.from(document.querySelectorAll(".cost-turns tbody tr")).find((r) =>
+      r.querySelector("td")?.textContent?.startsWith(String(n)),
+    )!;
+  expect(row(16).className).toBe("costly");
+  expect(row(16).querySelector("td")?.textContent).toBe("16 ⬆");
+  expect(row(15).className).toBe("");
+});

@@ -74,8 +74,8 @@ If a step seems to need one of these, stop and ask the owner.
 | **Layout** | The tree of splits and leaves. Saved by name. |
 | **Strip** | The bar across the top of the board that shows the session's state. |
 | **Selection** | The turn (or tool call, or file) the user clicked. Every pane highlights it. |
-| **Following** | A pane that scrolls to the newest entry by itself. |
-| **Paused** | A pane that stopped following because the user is looking at something. |
+| **Following** | The reading panes scroll to the newest entry by themselves. |
+| **Paused** | The board stopped following because the user is reading back: one place in time for every reading pane (owner's note 38). |
 | **Passive pane** | A pane that only redraws when new data arrives. |
 | **Active pane** | A pane that has its own loop (a game, an animated chart, a web page). |
 | **Finding** | Something a watcher noticed: a dangerous command, a secret in an output, an unverified claim. |
@@ -116,11 +116,19 @@ If a step seems to need one of these, stop and ask the owner.
 - **The strip** (top, full width, large type): a state icon and word in the state's
   colour, how long in that state, what Claude is doing right now (the running
   command, the file being edited, or "thinking"), the project name, the turn number.
-  While a running session is not the one on the board, one row per running session, the
-  oldest on the left, each once it has a conversation (a log: `claude --resume`'s picker never
-  gets one, note 34); clicking a row puts that session on the board. A session that ends
-  keeps its row, marked ended, until closed with × (owner's note 24). A restart reopens on
-  the session shown last while it runs. One tab can be pinned (📌 before the project,
+  Under it, always, a row of tabs: **🏠 Home** first (a view of every session as a card in
+  place of the panes: the running ones with state, turn and cost, those ended today, older
+  ones by search; key `h`, View → Home; owner's note 35), then one tab per running
+  session, the oldest on the left, each once it has a conversation (a log: `claude
+  --resume`'s picker never gets one, note 34), and **+** last, which goes to Home; clicking
+  a tab puts that session on the board. A pane may show another session than the strip's
+  (owner's note 17): **Show another session here…** in its pane menu (a running one, or a
+  replay of an archived one), **Back to the main session** to undo; its title names that
+  session's project, dimmed, and the strip, the tabs, Home and the screens stay the main
+  one's. A session that ends
+  keeps its row, marked ended, until closed with × (owner's note 24). × on a running session's
+  tab hides it; Home still lists the session and opening it there brings the tab back (note 35). A restart reopens on
+  the session shown last while it runs, subscribed once, by id (note 30). One tab can be pinned (📌 before the project,
   and on its tab): after `follow.return_seconds` (60) on another tab with no click, key or
   scroll on the board, the window goes back to it (not during a replay or with a screen
   open), the strip counting down ("📌 back to <project> in 45 s"; a click opens a pop-up:
@@ -130,7 +138,8 @@ If a step seems to need one of these, stop and ask the owner.
   the session on the board ends, the strip says "This session ended · go to <project> ·
   stay" (the running session most recently active), or "This session ended" alone. What the
   window does by itself on a new session or an end is two settings (section 12, FLW-5): a
-  new session asks "New session in <project> · Switch · Stay" by default; a `/clear` or
+  new session asks "New session in <project> · Switch · Stay · New window" by default (New
+  window: a window of its own on that session, this one stays; owner's note 10); a `/clear` or
   `claude` again in the same folder is followed at once.
 - **The panes** fill the rest in a fixed layout of splits. Each pane has a frame: a
   3 px coloured edge on the left and a title row with the pane's name and its own
@@ -152,14 +161,23 @@ If a step seems to need one of these, stop and ask the owner.
   timer. The strip says "YOUR TURN" or "NOT RUNNING" and stays still.
 
 ### 3.3 Inside a full view
-These behaviours come from the reference and must be kept the same:
+These behaviours come from the reference and must be kept the same, except following, which
+the owner changed to one place in time for the board on 2026-12-09 (note 38, below):
 
-- **Following.** The pane scrolls to the newest entry while Claude works. It pauses
-  when the user scrolls up, clicks, expands an entry, filters, or when a selection
-  arrives from another pane. A "paused" marker appears at the bottom: "⏸ paused ·
-  catching up in 20 s · click or press f". It catches up after 20 s without
-  interaction, on `End` or `f`, on a click on the marker, or when scrolled to the
-  bottom. Entries that arrive while paused start under a thin "── new ──" divider.
+- **Following.** The board has one place in time, per subscription (panes on another
+  session than the strip's have their own, owner's note 17; the strip shows the main
+  one's). While Claude works every reading pane
+  shows its newest entry. Scrolling up in one reading pane (a wheel, a touch, a key, the
+  scrollbar) pauses the board: the other
+  reading panes go to the turn it shows and stay with it as it scrolls; a click on an entry
+  does the same, exactly (the selection). The strip says "⏸ paused · catching up in 20 s ·
+  f to catch up". The board catches up after 20 s without interaction, on `End` or `f`, on
+  a click on the strip's words, or when the pane being read is scrolled to its bottom; then
+  every reading pane is at its newest entry again. Entries that arrive while paused start
+  under a thin "── new ──" divider in each pane. A filter pauses nothing: the filtered
+  pane shows what matches, nearest the board's place. Tiles and the panes of one current
+  state (cost, to-dos, git…) never pause. (Until 2026-12, panes paused one by one, as the
+  reference did; the owner chose one place in time on 2026-12-09.)
 - **History.** A list pane shows what its slice keeps, the newest 5,000 entries
   (Appendix E.9.2; the board's first page holds the newest 2,000 events, 9.7b). Selecting
   an older turn asks the
@@ -187,7 +205,7 @@ and every hint in the interface shows the current key. Defaults:
 | `zoom` | `z` | zoom the focused pane / back | board |
 | `back` | `Escape` | leave zoom, clear filter, close dialogs | board (fixed, not changeable) |
 | `prev_turn` / `next_turn` | `[` / `]` | move the selection one turn | board |
-| `catch_up` | `f` | catch up: every paused pane back to the latest | board |
+| `catch_up` | `f` | catch up: the board back to the latest | board |
 | `follow_newest` | `F` | follow the newest session, and unpin (owner, 2026-12-09) | board |
 | `filter` | `/` | filter box in the focused pane | board |
 | `copy` / `copy_more` | `y` / `Y` | copy the entry / its output or diff | board |
@@ -211,7 +229,7 @@ and every hint in the interface shows the current key. Defaults:
 | `help` | `?` | the help screen (phase 9) | board |
 | `search` | `S` | the search screen (phase 9) | board |
 | `copy_board` | `Ctrl+y` | copy the board as text (phase 9) | board |
-| `open_editor` | `Ctrl+o` | files, diffs: open the file in your editor (phase 9) | entries |
+| `open_editor` | `Ctrl+o` | files, diffs: open the file in your editor (phase 9); in diffs a menu at the entry offers the file, this turn's diff of it or the session's (in files, the file or the session's diff), written to `<app dir>/diffs/`, one file per scope (`file_diff`, owner's note 11) | entries |
 | `diff_side` | `v` | diffs: side by side or unified (phase 9) | pane |
 | `find_next` / `find_prev` | `Ctrl+g` / `Ctrl+Shift+g` | commands, diffs, messages, errors, turns: the next / previous match of the filter (step 9.9) | pane |
 
@@ -238,9 +256,8 @@ fixes the review of 2026-11-26 asked for):
 - Games: the runner (port of `ref:src/ccview/ui/play.py`) and snake. Keys reach the game
   only while it has focus.
 - A **web pane** shows a web page (documentation, a video) inside the app. It is an
-  active pane: unloaded when hidden. It never receives session data. **Turned off by the
-  owner on 2026-12-08** (Decisions log): built and tested, not offered in the pane menu; a
-  saved layout that has it shows a notice in its place.
+  active pane: unloaded when hidden. It never receives session data. Turned off by the
+  owner on 2026-12-08, back on 2026-12-10 for v1 (Decisions log; phase 5.6).
 
 ### 3.6 Other screens
 - **Settings** (`,`): theme (system, dark, light), density (comfortable, compact),
@@ -250,7 +267,18 @@ fixes the review of 2026-11-26 asked for):
   size) with a search box. Opening one shows it on the board, read-only, replayed at
   a chosen speed. A "back to live" button returns to the live session. A session still
   running is marked and opens live instead (**Follow**, which puts it on the board);
-  **Replay** is there for every row.
+  **Replay** is there for every row. A replay opens as a tab (▶) in the strip's row; your
+  live session's tab is a click away and back; coming back to the replay starts it over at
+  once; × closes it (owner's note 35). The replay bar's controls (owner's note 15): ⏮
+  starts it again, ⏸/▶ pauses and resumes, ⏭ (`.`) goes to the next turn's prompt, ⏩
+  (`>`) to the end, a speed menu changes the speed from where it is, and "turn N of M"
+  with a field goes to a later turn (a replay only goes forward; M from the archive's
+  meta.json, left out when unknown). A paused replay stays paused after a jump.
+  Keep and delete (owner's note 16): a row's menu (right-click or ⋯) keeps the session
+  from the retention (`<id>.keep`), keeps its folder's sessions (`archive.keep_projects`),
+  or deletes it after asking (its notes and bookmarks only when ticked); a checkbox column
+  picks rows (Shift+click a range) for the menu to act on all; never a session running,
+  followed or recorded; under the table the archive's and the index's sizes.
 - **Export** (`e`): format (Markdown, HTML, JSON, review), redact secrets (on), full
   outputs (off). Saves through the system dialog. In a browser tab it downloads. Phase 9:
   "only turn N" when a turn is selected.
@@ -263,11 +291,12 @@ fixes the review of 2026-11-26 asked for):
   per day, coloured by working time (or cost, turns, test pass rate); a click filters the
   table to that day.
 - **The menu bar** (phase 9, desktop app): ccboard (About, Settings…, Quit), File
-  (Export…, Sessions…, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
-  Layouts, Catch up (every pane), Follow newest session, Theme, Density), Window (the system's), Help (ccboard Help, Keys,
-  Open data folder, Open debug log, Install hook… — step 9.6, optional; Check for
-  updates…, which opens the releases page in the browser: ccboard itself asks nothing). Every item does
-  what the key does.
+  (Export…, Sessions…, New Window ⌘N, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
+  Layouts (Save layout as…, Saved layouts…, the presets), Catch up (every pane), Follow newest session, Home, Copy board as text, Search…, Theme, Density), Window (the system's), Help (ccboard Help, Keys,
+  Open the board in your browser (owner's note 36: the server's address with its token,
+  without `app=1`), Open data folder, Open debug log, Save debug logs…, Install hook… — step 9.6, optional; Check for
+  updates…, which opens the releases page in the browser: ccboard itself asks nothing; Debug log
+  (from the next start)). Every item does what the key does.
 
 ### 3.7 Tray and notifications (desktop app only)
 - The tray icon shows the state with one of five icons: working, your turn, needs
@@ -278,7 +307,8 @@ fixes the review of 2026-11-26 asked for):
   a question; Claude finished (your turn); a finding (danger, secret). Unverified claims do
   not notify (Appendix E.9.5): they stay in the errors pane and colour its edge.
   The text is the state and the pane name, **never the content** of the session.
-  Clicking a notification brings the board to the front on that session (Appendix E.2.2).
+  Clicking a notification brings the board to the front (the window focused last; the
+  session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
 
 ---
 
@@ -484,7 +514,7 @@ One struct per slice, each with `fn apply(&mut self, e: &Event) -> Vec<Delta>` a
 | `todos` | the to-do list from both mechanisms | `ref:NOTES.md` §7, `ref:src/ccview/ui/todos.py` |
 | `cost` | totals, per model, context size, estimate since the last `cost-state`, compaction forecast | `ref:src/ccview/costs.py`, `ref:src/ccview/ui/cost.py` |
 | `context` | model, modes, MCP servers, skills, instructions, agents | `ref:src/ccview/ui/context.py` |
-| `questions` | open AskUserQuestion, permission prompt, dialog; past answers | `ref:src/ccview/ui/questions.py` |
+| `questions` | open AskUserQuestion and the risks awaiting approval; past answers (the permission prompt and a dialog come from the live status, not the log: `state/questions.rs`; changes.md B16) | `ref:src/ccview/ui/questions.py` |
 | `background` | background tasks and monitors | `ref:src/ccview/ui/tasks.py` |
 | `errors` | everything that needed the user, by kind; plus the drift entry from Skipped | `ref:src/ccview/ui/errors.py` |
 | `web` | WebFetch and WebSearch calls | `ref:src/ccview/ui/web.py` |
@@ -589,6 +619,10 @@ with a `kind` field equal to the variant name.
   (bounded ring buffer of 5,000), `status`, `session`, `selection`, `layout`,
   `settings`, `keys`, `ui` (zoomed pane, focused pane, filters per pane).
   `store/apply.ts` applies each frame type to the store. No pane touches the transport.
+  A session's part of the store (its slices, events, status, selection…) is kept per
+  subscription in `subs` (`main`, the strip's, and `s2`, `s3`… a leaf names; owner's note
+  17): a frame with a `sub` changes that subscription's only, and a pane reads its leaf's
+  through `useSub`.
 - `layout/`: the tree model (section 9.3), `Split` and `Leaf` components, draggable
   dividers (8 px hit area, min leaf 120×80 px), zoom.
 - `shell/`: `Strip`, `PaneFrame` (edge, title, counters, tile/full switch, error
@@ -618,7 +652,8 @@ export interface PaneProps {
   copy(text: string): void;
   requestHistory(turn: number): Promise<Event[]>;
   filter: string;                  // current filter text for this pane ("" when none)
-  following: boolean; pause(): void; follow(): void;
+  atLatest: boolean; pause(): void; follow(): void; // the board's (note 38)
+  place(turn: number): void;       // a user's scroll set the board's turn (soft)
 }
 ```
 Rules for a pane:
@@ -630,8 +665,9 @@ Rules for a pane:
 - An active pane starts its loop in an effect that depends on
   `visible && (focused || mode === "full" && zoomed)` and stops it in the cleanup.
 - Per-entry state (expanded, selected) lives in a `Map` keyed by the event's `seq`.
-- Every key the pane handles is declared in its manifest so the board can detect
-  clashes and show hints with the current key.
+- Every key a built-in pane handles is listed in the keys registry (`app/src/lib/keys.ts`,
+  each key's `panes`), the one place the clash rules and the hints read; a user pane's keys
+  are its own and the registry does not see them (changes.md B9).
 - A pane that throws is caught by `PaneFrame`'s error boundary: the frame shows
   "failed · reload" and the other panes keep running. The error goes to the browser's
   console (Decisions log, review B.1).
@@ -652,7 +688,10 @@ The reference's format, unchanged, so the owner's saved layouts keep working:
 ```
 `split` is `right` (first on the left) or `down` (first on top); `size` is the first
 child's share. Leaves name a pane with `view`. Unknown views render an empty frame
-titled "unknown pane: X". Layouts are stored by the core (`layouts` table) and fetched
+titled "unknown pane: X". A leaf may name the subscription it shows, `"sub": "s2"` (`s`
+and a number; absent: `main`, the strip's session; owner's note 17); a leaf whose
+subscription the board no longer follows says "Show another session here… in the pane
+menu". Layouts are stored by the core (`layouts` table) and fetched
 through frames; `last` is saved on every change. Presets ship: `one`, `two`, `four`,
 `eight`, `twelve`, `default` (commands, diffs, todos, messages, tests, cost).
 
@@ -671,7 +710,11 @@ What `app/src-tauri` does, and nothing more:
 1. Start the server from `ccboard-serve` in a thread on `127.0.0.1:0`, with a random
    32-byte token. Keep the port and token.
 2. Open the main window on `http://127.0.0.1:<port>/?token=<token>`. The page moves
-   the token to `sessionStorage` and strips it from the URL.
+   the token to `sessionStorage` and strips it from the URL. More windows (owner's note
+   10): File → New Window (⌘N) and the `shell` frame's `new_window` open `w2`, `w3`… (the
+   lowest free label) on the same address with `&window=<label>` and, when given,
+   `&session=<id>`; the menu bar and the tray act on the window focused last; closing the
+   last window on screen hides it to the tray, closing another closes it.
 3. Create the tray icon and menu (section 3.7). Update the icon when the server reports
    a state change (through `Shell::set_tray`).
 4. Implement `Shell`: notifications with `tauri-plugin-notification`, open URL with
@@ -705,6 +748,10 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 
 ## 12. Settings and defaults
 
+The defaults live twice: in the core (the reader of each setting) and in the board's
+`DEFAULTS` (`app/src/shell/Screens.tsx`), which the settings screen shows; a default changed
+in one must change in the other (changes.md B16, 2026-12-11).
+
 | setting | default | notes |
 |---|---|---|
 | `theme` | `system` | `dark`, `light` |
@@ -714,20 +761,34 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | `follow.on_session_end` | `ask` | `switch`, `ask`, `stay`: the session on the board ends while another runs (FLW-5) |
 | `follow.return` | on | come back to the pinned tab at all (the pin's pop-up, and here) |
 | `follow.return_seconds` | 60 | back to the pinned tab after this long elsewhere with no click, key or scroll |
-| `notify.approval`, `notify.question`, `notify.finished`, `notify.finding` | on, on, on, on | |
+| `follow.pin`, `follow.last` | none | the pinned session and the one shown last, the main window's; another window keeps its own as `follow.pin:<label>`, `follow.last:<label>` (`w2`, `w3`…; owner's note 10) |
+| `windows.open` | none | the desktop app's windows besides `main` on screen at quit (`["w2", …]`), opened again at start (owner's note 10) |
+| layout `last` | the `default` preset | the layout saved on every change (a saved layout, not a setting); another window's is `last:<label>` (note 10) |
+| `notify.approval`, `notify.question`, `notify.finished` | on, on, on | |
+| `notify.danger`, `notify.secret` | on, on | a dangerous command's finding, a secret's (owner's note 7; an older `notify.finding` stands for both while they are unset); a quiet finding (its rule's notify off) never notifies |
+| `rules.enabled` | on | the risk rules at all (owner's note 7); off, no command is marked |
+| `rules.<name>.level` | the rule's own | a built-in rule's level: `off`, `caution` or `danger` (`<name>` must be a built-in rule's; another is refused) |
+| `rules.<name>.notify` | on | off: the rule's findings are marked, never notified |
+| `secrets.enabled`, `claims.enabled`, `loops.enabled` | on, on, on | that watcher at all (owner's note 7); off, it finds nothing in the events read from then on |
 | `launch_at_login` | off | desktop only |
 | `recording` | on | the archive and index |
 | `archive_days`, `archive_max_mb` | 90, 2000 | retention |
+| `archive.keep_projects` | `[]` | the folders whose archived sessions the retention never removes (owner's note 16); a single session is kept by its `<id>.keep` file |
 | `keys` | section 3.4 | only changed keys are stored |
 | `webhook_url` | empty | phase 6, state only |
 | `tailscale` | off | phase 7 |
 | `notify.idle_minutes` | 0 (off) | phase 9: "Claude is waiting for you" after N minutes with the window hidden |
 | `notify.task` | on | phase 9: a background task finished or failed |
+| `budget.day_usd`, `budget.week_usd` | 0, 0 (off) | phase 9.10: a limit in US dollars on the local day's and week's (from Monday) spend, summed from the index's turns; one "Budget passed" notification per limit per day or week; needs recording on |
+| `notify.budget` | on | phase 9.10: the budget notification (the webhook's event `budget`) |
+| `outliers` | on | phase 9.12: mark a turn that cost at least 3× the session's median turn and at least $0.25 (5 costed turns at least) with ⬆ in the turns, recap and cost panes |
+| `notify.compaction_share`, `notify.compaction` | 0.85, on | phase 9.11: one "Context nearly full" notification when a session's context first passes that share of the window (0: never), again only after it fell 0.1 under it (a compaction or `/clear`); the cost pane's context bar has a tick there and its forecast turns amber past it (the webhook's event `compaction`) |
 | `notify.quiet_from`, `notify.quiet_to` | empty (off) | phase 9: local `HH:MM`; notifications held between them, one summary after |
 | `editor_url` | empty (off) | phase 9: `vscode://file/{path}:{line}` and the like; only the schemes listed in step 9.4 |
 | `font_sans`, `font_mono` | empty (the bundled Inter, JetBrains Mono) | CSS font-family lists; a bare name is quoted and the bundled font follows it |
 | `ui_scale` | 1 | the board's text size (Cmd+ and Cmd- in the app) |
 | `games.<game>.best` | none | the game panes' best scores |
+| `debug.keep_days`, `debug.keep_mb` | 7, 50 | the debug log's files: runs older than that, and beyond that many MB, are removed at start (note 20) |
 | `ack:<pane>:<session>` | none | the entries cleared in errors and tasks; not in the settings file; removed with the session by retention |
 | `pane:<id>` | none | a user pane's own settings, 64 KB at most; not in the settings file |
 
@@ -986,7 +1047,7 @@ The reference's `src` (which pane it was clicked in) decides the finer jumps; ca
 `origin` (already in the frame).
 
 How a selection is made (reference `Linked.on_click`, `TurnRule`, `app.jump_from`):
-- **single click** on an entry: pause that pane, focus the entry, flash it for 1.5 s, then
+- **single click** on an entry: pause the board (note 38), focus the entry, flash it for 1.5 s, then
   select `{turn, seq, call?, file?, origin: this pane}`;
 - **`g`** on the focused entry: the same, from the keyboard;
 - **double-click or Enter**: expand or collapse the entry (not a selection);
@@ -1010,7 +1071,7 @@ General rule (`EventPane.goto`): show the **last entry of that turn at or before
 that the pane accepts, scrolled into view and flashed for 1.5 s; with no `seq`, or when the
 selection came from the turns pane, the **start of the turn** (its turn bar). If nothing of
 that turn is on screen and the pane is a timeline pane, load the turn's history
-(section 3) and try again. The pane pauses (section 4). The pane that made the selection
+(section 3) and try again. The board pauses (3.3, note 38). The pane that made the selection
 does not move.
 
 | pane | on a selection from another pane |
@@ -1097,8 +1158,9 @@ plan's own requirement; there is nothing to port.
   "that session" is the one the notification was about unless another session started in
   between; then the strip's session rows (PLAN 3.2) let the user switch.
 - Map the reference's bells onto the four settings (PLAN 12): `notify.finished` is the
-  stop bell; `notify.approval` and `notify.finding` together are the risk bell
-  (`notify.finding` fires for danger and secret findings as they happen, `notify.approval`
+  stop bell; `notify.approval` and `notify.danger` together are the risk bell
+  (`notify.danger` and `notify.secret` fire for danger and secret findings as they happen,
+  owner's note 7, `notify.approval`
   when the prompt opens, risky or not; a risky prompt sends one notification, not two:
   the approval one with the finding's reason as its body); `notify.question` is new. The
   text is the state and the pane name, never session content (PLAN 3.7): a danger
@@ -1135,7 +1197,10 @@ Open in TODO.md as "not yet built". The reference's exact behaviour:
 
 ### E.4 Following and pausing, the exact rules (reference `EventPane`, NOTES "Following")
 
-PLAN 3.3 has the list; these are the details the reference settled:
+PLAN 3.3 has the list; these are the details the reference settled. Since 2026-12-10 the
+paused state is the board's, not each pane's (3.3 "Following", owner's note 38): a pane's
+pause pauses the board, a filter pauses nothing, and the strip is the one marker; the rules
+below are kept as the reference's:
 - Following is an explicit state per pane, not read from the scroll position.
 - **Pause** on: scrolling up (wheel, PageUp, Home, arrow up), clicking or focusing an
   entry, expanding, a selection arriving from another pane, a filter being set, `[`/`]`.
@@ -1235,7 +1300,8 @@ PLAN 3.3 has the list; these are the details the reference settled:
   reserves arrows with any modifier, and dividers are dragged. Open for the owner.
 - **Click on the header while paused** follows every pane again (reference). The strip's
   paused indicator should do the same: show "⏸ N panes paused · f" in the strip while any
-  pane is paused; a click there is `f`.
+  pane is paused; a click there is `f`. (Since 2026-12-10, note 38: "⏸ paused · catching up
+  in N s · f to catch up", no count.)
 - **Reserved keys** in the reference also include arrows without modifiers and `Tab`;
   PLAN 3.4 rule 5 covers them.
 

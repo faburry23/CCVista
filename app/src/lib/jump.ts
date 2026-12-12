@@ -101,6 +101,24 @@ export function useJump<T extends Jumpable>(
   };
 }
 
+/** A VirtualList's `onUserTop` for a reading pane (owner's note 38): the user scrolled
+ * row `index` to the top, so the board's place goes to its turn; `mine` first, so this
+ * pane does not jump to its own place. A row without a turn, or a turn already the
+ * board's, places nothing. */
+export function userTop<T extends Jumpable>(
+  items: T[],
+  selection: Selection | null,
+  mine: Jump["mine"],
+  place: (turn: number) => void,
+): (index: number) => void {
+  return (index) => {
+    const turn = items[index]?.turn;
+    if (turn == null || selection?.turn === turn) return;
+    mine({ turn });
+    place(turn);
+  };
+}
+
 /** The entry a pane's keys act on (`g`, Enter, `y`): the one it landed on for a selection
  * made elsewhere, else the one clicked here, else the newest. (Found 2026-12-01: `g` after
  * a click in the turns pane selected the newest entry, not the landed one.) */

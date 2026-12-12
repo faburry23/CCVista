@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Core and command line
+- The hook writes a session pointer only for a `SessionStart`; a history row's change is
+  read without holding up the other boards.
+- A risk rule turned off in Settings → Advanced (or a watcher switched off) stays off after
+  Claude Code truncates or replaces the session's log.
+- An HTML export shows an image's address as text instead of loading the image when opened.
+- `ccboard clean --archive-days 0` (or `--archive-max-mb 0`) means no limit, as the settings
+  do; it removed every session older than a day.
 - Reads Claude Code's session logs as they grow: prompts, answers, tool calls and their
   results, to-dos, background tasks, context, usage and cost; counts what it does not
   understand instead of failing.
@@ -21,6 +28,64 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Copy resume command quotes the folder so that no folder name can run a command when the line
+  is pasted into Terminal.
+- Ctrl+O's turn diff and session diff are two files, so opening one no longer rewrites the
+  other in your editor.
+- A setting changed in one window shows in the other window's Settings screen at once.
+- Your own panes follow the board's pause like the built-in ones (a manifest with
+  `"timeline": false` opts out), and the SDK tells every listener when the session changes.
+- Open in editor builds a Windows path the editors accept (`vscode://file/C:/…`).
+- Small pane fixes: a click in agents pauses the board; Enter in tasks opens the task a
+  selection landed on; `y` in turns copies the prompt; the files pane lists the project once
+  per burst of new files instead of once per file; the tests pane reads its own session's
+  output when shown beside another.
+- A connection the server accepts and closes at once backs off like any other instead of
+  retrying every second.
+- × on the pinned session's tab unpins it, so the return to the pin no longer brings the
+  hidden tab back.
+- Following keeps the end in view when the last entry grows (a running command's output), and
+  dragging a pane's scrollbar pauses the board like a wheel scroll does.
+- Home, the sessions screen and the pane menu each keep their own list of archived
+  sessions: a search typed in one no longer changes the others.
+- A refused replay (an archived session that is gone) says so and goes back to the live
+  session instead of leaving a dead ▶ tab; "Edit rules…", "Delete" in Sessions and Ctrl+O's
+  diff each act only on their own answer.
+- "New window" (on a new session) and Settings → Advanced → Edit rules… work in the app again:
+  the server's shell wrapper did not pass the two on to the app.
+- Help → Open the board in your browser: the same board as a browser tab on this Mac.
+- The help screen loads when first opened, as a file of its own.
+- The Web page pane is back in the pane menu.
+- Costly turns: a turn that cost far more than the session's usual one is marked ⬆ in the
+  turns, recap and cost panes (Settings → Mark costly turns).
+- A "Context nearly full" notification when a session's context passes 85 % of the window,
+  once until it falls back; the cost pane's context bar marks the point.
+- Budget alerts: a daily and a weekly limit in US dollars, with one notification when
+  passed; today's and this week's spend in Settings, and today's share in the cost pane.
+- Sessions: keep a session (or a whole project's) from the archive's retention, delete
+  sessions you no longer want (their notes too if you say so), pick several with the
+  checkboxes; the archive's and the index's sizes under the table.
+- Replay controls: start again, pause, the next turn (`.`), the end (`>`), the speed while
+  it plays, and "turn N of M" with a field to go to a later turn.
+- Ctrl+O on a change in the diffs pane offers three things: the file at the changed line,
+  the diff of that turn's changes to it, or the session's whole diff of it, opened in your
+  editor as a `.diff` file. In the files pane it offers the file or the session's diff.
+- Settings → Advanced: turn a risk rule off or down, or stop it notifying; your own rules in
+  rules.toml get a notify switch. The secrets, claims and loops watchers can each be turned
+  off there too.
+- Two sessions side by side: Show another session here… in a pane's menu puts a running or
+  archived session in that pane; the strip and the tabs stay the main one's.
+- The board has one place in time: scroll up in one pane and every reading pane goes to
+  that turn and pauses with it; the turns pane's highlight follows your scroll; catching up
+  brings them all back together. The strip says '⏸ paused · f to catch up' instead of
+  counting panes.
+- A Home tab: every session as a card (running, ended today, older by search); a click
+  shows it on the board; + goes there; `h` opens it.
+- × on a running session's tab hides it until Home opens it again.
+- A replay is a tab in the strip (▶) instead of taking the board over; the live session is
+  a click away.
+- Copy resume command on an ended session: the `cd … && claude --resume <id>` line, ready to
+  paste.
 - A local server (token, origin check, optional Tailscale with a login gate) sends the
   session to the board over one WebSocket.
 - The board: a strip with the state, a layout of panes you split, move, close and save
@@ -33,6 +98,17 @@
 - Settings, layouts, notes and bookmarks are kept with recording off too.
 
 ### Desktop app (macOS)
+- A saved window that cannot be opened no longer stops the app from starting; a failed save
+  after the file dialog is said; `ccboard ps --kill` waits up to 5 s for a clean exit.
+- The macOS app needs macOS 10.15 or newer.
+- More than one window: File → New Window (⌘N), and 'New window' when a session starts;
+  each window keeps its own layout and pinned session.
+- At start the app reads a session's log once, not twice for half a minute; the debug log
+  no longer says another follower records it.
+- The help puts the board over Tailscale before the webhook as the way to get alerts on
+  another device.
+- When macOS asks whether ccboard may read your Desktop, Documents or Downloads, the
+  question now says why (the project's files and git); the help explains it.
 - Menu bar icon in the state's colour; notifications for approval, a question, the end of
   a turn and a dangerous command or secret (state and pane name only, never the
   session's content); links and saving through the system; launch at login; a webhook.
@@ -86,7 +162,8 @@
   each session's log is read).
 - The debug log keeps one file per run, deleting runs older than 7 days and beyond 50 MB
   (Settings → Keep debug logs); `ccboard debug on | off | send` turns it on and gathers it
-  into a zip on the Desktop when the app does not open.
+  into a zip on the Desktop when the app does not open (without macOS's `._` files).
+- Help → Save debug logs… saves the same zip where you choose.
 - The debug log starts with the build (version and commit) and the machine, records a
   crash's backtrace, and says when an earlier run ended without quitting.
 - The debug log says why the window followed a session, asked, or let go, and lists the

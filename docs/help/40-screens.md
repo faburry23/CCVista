@@ -4,12 +4,23 @@
 
 {key:settings}: theme (system, dark, light), density, the fonts for text and for code (the
 bundled ones, the system's, or any font installed on your Mac by its name), how long a
-paused pane waits before
+paused board waits before
 catching up, what the window does when a new session starts or the one on the board
 ends (switch, ask, stay: [which session](10-start.md)), which notifications you get ([notifications](50-notifications.md)), a
 webhook, launch at login (off unless you turn it on; desktop app only; it acts at once and the tray's item follows), recording (it acts at once, the tray's Recording follows, and
 `ccboard serve` starts with it), how long the archive is kept (days and MB, 0 for no
-limit), and the keys.
+limit), a daily and a weekly budget with today's and this week's spend under them
+([budget](50-notifications.md#budget)), and the keys.
+
+**Advanced: risk rules.** The switch turns every risk rule off or on. Below it, each
+built-in rule with what it catches: its level (its own by default; off, caution or danger)
+and whether it notifies (off: the command is still marked ☠ or ⚠ in the panes, nothing
+pops up). Under the table, your own rules in `rules.toml` and **Edit rules…**, which
+creates the file (every built-in rule named in its comments, and two examples) if it is
+not there and opens it; in a browser tab it shows where the file is.
+
+**Advanced: the other watchers.** Secrets, claims and loops, each on or off (all on by
+default). One that is off marks nothing in what is read from then on.
 
 ### Settings and layouts as a file
 
@@ -34,12 +45,37 @@ needs:
 
 In a browser tab the browser asks once whether it may open the editor.
 
+In the diffs pane {key:open_editor} asks first, in a small menu at the change: **1** opens
+the file at the changed line; **2** the diff of this turn's changes to the file; **3** the
+diff of the whole session's changes to it, from before the first to after the last. Enter
+picks the highlighted line, Escape closes. A diff is written to a `.diff` file in
+ccboard's data folder (`diffs/`) and opened in the editor; it goes when the archive's
+retention removes the session. With no editor set, the menu says so. In the files pane
+the menu has two lines: **1** the file, **2** the session's diff of it.
+
 ## Sessions and replay
 
 {key:sessions}: every session ccboard recorded, newest first, with a search box. A session
 still running (marked ●) opens live: **Follow** keeps the window on it, as a strip row
 does. **Replay** shows any session again on the board at a speed you choose; {key:replay_pause} pauses and resumes; the
-bar's "back to live" returns to the live session.
+bar's "back to live" returns to the live session. A replay opens as a tab (▶) in the
+strip's row; your live session's tab is a click away and back; coming back to the replay
+starts it over at once; × closes it.
+
+**Keep and delete.** A right-click on a row, or its ⋯ button, opens its menu: **Keep**
+(the retention never removes it; 🔒 marks it), **Keep this project's sessions** (every
+session of that folder, now and later), and **Delete…**, which asks first, with "their
+notes and bookmarks too" unticked by default. Tick rows in the first column (Shift+click
+ticks a range) and the menu acts on all of them. A session still running, or on a board,
+is never deleted; you are told which. Under the table: the archive's size and the
+index's; a delete gives the space back.
+
+The replay bar's buttons: ⏮ starts the replay again, ⏸ and ▶ pause and resume, ⏭
+({key:replay_step}) goes to the next turn, ⏩ ({key:replay_end}) to the end. The speed menu
+changes the speed from where the replay is. "turn N of M" says where it is; type a later
+turn in the field and press Enter to go there. A replay only goes forward: to see an
+earlier turn, start it again. A paused replay stays paused after a jump, at the turn's
+prompt.
 
 ## The day view
 
@@ -73,12 +109,16 @@ browser tab downloads the file.
 
 ## The menu bar (desktop app)
 
-ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, Close Window), Edit, View (Zoom
-pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Copy board as text, Theme, Density), Window and Help (ccboard Help,
-Keys, Open data folder, Open debug log, Debug log (from the next start), Install hook…,
+ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, New Window (⌘N): another window on the board, with its own layout and pinned session, Close Window), Edit, View (Zoom
+pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
+Keys, Open the board in your browser, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
+Install hook…,
 Check for updates…). Every item does what its key does. Check for updates… opens the
 releases page in your browser, where the newest version is; ccboard itself never asks
-the internet.
+the internet. Open the board in your browser opens this board as a tab of your browser,
+on this Mac only (its address carries this run's key, so keep it to yourself; it changes
+at the next start). To see the board on your other devices, see
+[with only the desktop app](70-command-line.md#with-only-the-desktop-app).
 
 ## The menu bar icon (desktop app)
 

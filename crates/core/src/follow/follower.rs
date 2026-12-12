@@ -64,6 +64,8 @@ pub struct Follower {
     clock: Box<dyn Fn() -> Duration + Send>,
     next_status: Option<Duration>,
     replaying: bool,
+    /// A replay's seek under way: the turn it stops at (owner's note 15).
+    seek_to: Option<u32>,
     answered: bool,
     history: VecDeque<Event>,
     /// Each kept event's size as JSON, measured once when it is remembered.
@@ -79,6 +81,15 @@ pub struct Follower {
     turn_starts: Vec<TurnStart>,
     /// The turn of each call still waiting for its result, by id.
     call_turns: HashMap<String, u32>,
+}
+
+/// Where a replay's seek goes (owner's note 15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeekTo {
+    /// To that turn's prompt.
+    Turn(u32),
+    /// To the log's end.
+    End,
 }
 
 /// Where a turn starts in the log: its first line's byte offset and how many lines came
@@ -190,6 +201,7 @@ impl Follower {
             },
             next_status: None,
             replaying: true,
+            seek_to: None,
             answered: false,
             history: VecDeque::new(),
             sizes: VecDeque::new(),
@@ -273,6 +285,14 @@ impl Follower {
                 at += line.len() as u64;
             }
             drop(chunk);
+            // a seek stops at its turn's prompt (a rush gives one line per chunk)
+            if self
+                .seek_to
+                .is_some_and(|turn| self.adapter.meta().turns >= turn)
+            {
+                self.seek_to = None;
+                self.tailer.settle();
+            }
             let cwd = self.adapter.meta().cwd.clone();
             new.extend(self.watchers.feed(&new, cwd.as_deref()));
             if !new.is_empty() {
@@ -432,9 +452,16 @@ impl Follower {
         self.bytes = 0;
         self.dropped = 0;
         self.state = State::default();
+        // the watchers start over (a replaced log is a new log), but what the user set stays:
+        // the rules file, the settings' rule overrides and the three switches (changes.md A5,
+        // 2026-12-11: a rule turned off fired again after Claude Code truncated the log)
         let rules = self.watchers.risk.rules.take();
+        let overrides = std::mem::take(&mut self.watchers.risk.overrides);
+        let on = self.watchers.on;
         self.watchers = Watchers::default();
         self.watchers.risk.rules = rules;
+        self.watchers.risk.overrides = overrides;
+        self.watchers.on = on;
         self.announced.clear();
         self.answered = false;
         self.replaying = true;
@@ -533,9 +560,35 @@ impl Follower {
         self.tailer.set_paused(paused);
     }
 
+    /// A replay's speed from now on, from where it is (owner's note 15).
+    pub fn set_speed(&mut self, speed: f64) {
+        self.tailer.set_speed(speed);
+    }
+
+    /// Move a replay forward at once: to a turn's prompt or to the end; a turn already
+    /// reached changes nothing (owner's note 15). The lines come on the next polls.
+    pub fn seek(&mut self, to: SeekTo) {
+        match to {
+            SeekTo::Turn(turn) if turn <= self.replay_turn() => return,
+            SeekTo::Turn(turn) => self.seek_to = Some(turn),
+            SeekTo::End => self.seek_to = None,
+        }
+        self.tailer.rush();
+    }
+
+    /// The turns read so far (a replay's place).
+    pub fn replay_turn(&self) -> u32 {
+        self.adapter.meta().turns
+    }
+
     /// For a replay: (paused, done). None when following a live log.
     pub fn replay_state(&self) -> Option<(bool, bool)> {
         self.tailer.replay_state()
+    }
+
+    /// The watchers, to change what they look for (the risk rules' settings, note 7).
+    pub fn watchers_mut(&mut self) -> &mut crate::watch::Watchers {
+        &mut self.watchers
     }
 
     /// The derived state.

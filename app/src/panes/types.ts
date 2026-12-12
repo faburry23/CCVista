@@ -2,7 +2,7 @@
 import type { ComponentType } from "react";
 
 import type { Found } from "../lib/find";
-import type { BoardState, Selection } from "../store/store";
+import type { Selection, SubState } from "../store/store";
 import type { BoardEvent, SliceName } from "../store/types";
 
 export interface PaneManifest {
@@ -19,9 +19,6 @@ export interface PaneManifest {
   /** False for a pane that shows one current state (cost, to-dos, questions...): a selection
    * made elsewhere never pauses it (the reference's TIMELINE = False). Default true. */
   timeline?: boolean;
-  /** Built but turned off: not offered in the pane menu; a saved layout that has it
-   * shows the pane's notice (the Web page pane, 2026-12-08). */
-  off?: true;
 }
 
 export interface PaneProps {
@@ -38,6 +35,9 @@ export interface PaneProps {
   toggleZoom(): void;
   selection: Selection | null;
   select(sel: Omit<Selection, "origin">): void;
+  /** The user scrolled this pane to `turn`: the board's place in time goes there, a soft
+   * selection the server never hears of (owner's note 38). */
+  place(turn: number): void;
   copy(text: string): void;
   requestHistory(turn: number): Promise<BoardEvent[]>;
   /** The pane's filter text ("" when none). */
@@ -61,5 +61,5 @@ export interface PaneModule {
   /** Counters shown in the frame's title row ("3 ✗"). */
   Counters?: ComponentType;
   /** The pane holds danger or something that needs the user: its edge turns red. */
-  alert?: (s: BoardState) => boolean;
+  alert?: (s: SubState) => boolean;
 }

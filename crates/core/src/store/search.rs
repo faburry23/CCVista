@@ -303,6 +303,10 @@ pub struct SessionRow {
     pub cost: Option<f64>,
     /// Bytes of the archived log.
     pub size: i64,
+    /// The user keeps it from the retention (owner's note 16; [`crate::store::archive::mark_kept`]).
+    pub kept: bool,
+    /// Its folder's sessions are kept.
+    pub project_kept: bool,
 }
 
 /// Indexed sessions, newest first; `query` filters on title, project and id, `day` on the
@@ -348,6 +352,8 @@ pub fn sessions(
             turns: r.get(5)?,
             cost: r.get(6)?,
             size: r.get(7)?,
+            kept: false,
+            project_kept: false,
         })
     })?;
     rows.collect()
@@ -529,6 +535,55 @@ pub struct DayRow {
 pub fn local_day(ts: &str, offset: chrono::FixedOffset) -> Option<String> {
     let at = chrono::DateTime::from_timestamp_millis(parse_ms(ts)?)?;
     Some(at.with_timezone(&offset).format("%Y-%m-%d").to_string())
+}
+
+/// The start of `now`'s local day at `offset`, in seconds since 1970 (phase 9.10a).
+pub fn local_day_start(now: f64, offset: chrono::FixedOffset) -> f64 {
+    let Some(at) = chrono::DateTime::from_timestamp_millis((now * 1000.0) as i64) else {
+        return now;
+    };
+    let local = at.with_timezone(&offset).date_naive();
+    let midnight = local
+        .and_hms_opt(0, 0, 0)
+        .map_or(0, |m| m.and_utc().timestamp());
+    (midnight - i64::from(offset.local_minus_utc())) as f64
+}
+
+/// The start of `now`'s local week (Monday 00:00) at `offset`, in seconds since 1970.
+pub fn local_week_start(now: f64, offset: chrono::FixedOffset) -> f64 {
+    use chrono::Datelike;
+    let day = local_day_start(now, offset);
+    let Some(at) = chrono::DateTime::from_timestamp_millis((now * 1000.0) as i64) else {
+        return day;
+    };
+    let back = at.with_timezone(&offset).weekday().num_days_from_monday();
+    day - f64::from(back) * 86_400.0
+}
+
+/// The money spent in `[from, to)` (seconds since 1970): every indexed session's turns
+/// that started then, by their saved cost; a turn without one counts 0 (phase 9.10a).
+pub fn spend(conn: &Connection, from: f64, to: f64) -> rusqlite::Result<f64> {
+    // the times are as the log wrote them: compared as numbers, after a coarse cut on
+    // the text (a day either side covers any way of writing them)
+    let mut stmt = conn.prepare(
+        "SELECT started, cost FROM turns
+         WHERE cost IS NOT NULL AND started >= ?1 AND started < ?2",
+    )?;
+    let rows = stmt.query_map([iso(from - 86_400.0), iso(to + 86_400.0)], |r| {
+        Ok((r.get::<_, Option<String>>(0)?, r.get::<_, f64>(1)?))
+    })?;
+    let mut total = 0.0;
+    for row in rows {
+        let (started, cost) = row?;
+        let Some(ms) = started.as_deref().and_then(parse_ms) else {
+            continue;
+        };
+        let at = ms as f64 / 1000.0;
+        if at >= from && at < to {
+            total += cost;
+        }
+    }
+    Ok(total)
 }
 
 /// The day view (phase 9.3c): per local day (at `offset`), the sessions that started that

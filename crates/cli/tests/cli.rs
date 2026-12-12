@@ -143,6 +143,40 @@ fn debug_on_off_and_send_work_without_the_app() {
     assert!(!env.app().join("debug-log.on").exists());
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn debug_send_zips_no_macos_dot_underscore_files() {
+    // owner's note 37: a file with an extended attribute (as the Mac gives downloaded and
+    // quarantined files) came out as `__MACOSX/._<name>` in the zip; `ditto --norsrc`
+    let env = Env::new();
+    stdout(env.cmd().args(["debug", "on"]));
+    stdout(env.cmd().arg("status"));
+    let log = env.app().join("debug-logs/commands.log");
+    assert!(log.is_file());
+    let tagged = std::process::Command::new("xattr")
+        .args(["-w", "com.ccboard.test", "x"])
+        .arg(&log)
+        .status()
+        .unwrap();
+    assert!(tagged.success());
+    std::fs::create_dir_all(env.root.join("Desktop")).unwrap();
+    let (out, code) = stdout(env.cmd().args(["debug", "send"]));
+    assert_eq!(code, 0, "{out}");
+    let zip = std::fs::read_dir(env.root.join("Desktop"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "zip"))
+        .expect("a zip on the Desktop");
+    let listing = std::process::Command::new("unzip")
+        .arg("-l")
+        .arg(&zip)
+        .output()
+        .unwrap();
+    let listing = String::from_utf8_lossy(&listing.stdout);
+    assert!(listing.contains("debug-logs/commands.log"), "{listing}");
+    assert!(!listing.contains("._"), "{listing}");
+}
+
 #[test]
 fn the_debug_log_is_written_only_when_asked() {
     // review.md B.1: PLAN 11's debug log, only with CCBOARD_DEBUG=1; a short command
@@ -493,14 +527,22 @@ fn the_hook_is_silent_and_always_exits_zero() {
         (pointer["session_id"].clone(), pointer["source"].clone()),
         (json!("s1"), json!("startup"))
     );
+    // an event that is not a start writes no pointer (changes.md B18): a name Claude Code
+    // may add later, or none at all
+    for event in [json!("PreToolUse"), json!(null)] {
+        let mut p: Value = serde_json::from_str(&payload(&env, "s2", "startup")).unwrap();
+        p["hook_event_name"] = event;
+        hook(&env, &p);
+        assert!(!env.app().join("sessions/s2.json").exists(), "{p}");
+    }
 }
 
-/// PLAN 7.8: the hook answers fast (Claude Code waits for it). A wall-clock budget, so
-/// it runs in `make bench` only (--release, `--ignored`), never in `make test`: a loaded
-/// debug machine fails it for reasons that are not the hook's.
+/// SPEC 7.8: the hook finishes in under 50 ms (Claude Code waits for it). A wall-clock
+/// budget, so it runs in `make bench` only (--release, `--ignored`), never in `make test`:
+/// a loaded debug machine fails it for reasons that are not the hook's.
 #[test]
 #[ignore]
-fn the_hook_answers_in_under_500_ms() {
+fn the_hook_answers_in_under_50_ms() {
     let env = Env::new();
     // the first program a test starts costs most of a second on macOS whatever it is:
     // start one first, so the hook is what gets timed
@@ -513,7 +555,7 @@ fn the_hook_answers_in_under_500_ms() {
         let took = start.elapsed();
         assert_eq!(out.status.code(), Some(0));
         println!("hook: {took:?}");
-        assert!(took.as_secs_f64() < budget(0.5), "the hook took {took:?}");
+        assert!(took.as_secs_f64() < budget(0.05), "the hook took {took:?}");
     }
 }
 
@@ -875,6 +917,12 @@ fn sessions_grep_stats_history_reindex() {
             && code == 0,
         "{out}"
     );
+    assert!(!out.contains("kept"), "{out}");
+    // a kept session says so (owner's note 16)
+    std::fs::write(env.app().join("archive").join(format!("{MIXED}.keep")), "").unwrap();
+    let (out, _) = stdout(env.cmd().arg("sessions"));
+    let line = out.lines().find(|l| l.contains("11111111")).unwrap();
+    assert!(line.contains("kept"), "{out}");
     let (out, code) = stdout(env.cmd().args(["grep", "pytest"]));
     assert!(
         out.contains("11111111") && out.contains("python -m pytest -q") && code == 0,
@@ -957,6 +1005,20 @@ fn clean_removes_stale_locks_and_old_sessions_only_when_asked() {
         out.contains("removed 0 archived sessions"),
         "recent ones stay: {out}"
     );
+    // 0 is no limit (changes.md A2): nothing goes, not even a dry run's listing
+    let (out, code) = stdout(env.cmd().args([
+        "clean",
+        "--dry-run",
+        "--archive-days",
+        "0",
+        "--archive-max-mb",
+        "0",
+    ]));
+    assert!(
+        out.contains("would remove 0 archived sessions") && code == 0,
+        "{out}"
+    );
+    assert!(env.app().join("archive/old.jsonl").exists());
 }
 
 // ---- the rest -------------------------------------------------------------------------

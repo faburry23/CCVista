@@ -8,12 +8,13 @@ import { Marked, useFindCount } from "../../lib/find";
 import { duration } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
 import { usePaneKey } from "../../lib/paneKeys";
-import { currentOf, useJump } from "../../lib/jump";
+import { currentOf, useJump, userTop } from "../../lib/jump";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 import { fullOutput, useOldOutputs } from "../commands/data";
+import { useSubName } from "../../store/sub";
 
 export interface Run {
   call_id: string;
@@ -119,8 +120,8 @@ const commandLine = (r: Run): string =>
 
 /** The last lines of a run's output, which an open run draws: from the board's events,
  * else as read from the log for an old run (review PAN-9). */
-const tailOf = (r: Run, fetched?: string): string =>
-  (fullOutput(r.call_id) ?? fetched ?? "")
+const tailOf = (r: Run, sub: string, fetched?: string): string =>
+  (fullOutput(r.call_id, sub) ?? fetched ?? "")
     .replace(/\n+$/, "")
     .split("\n")
     .slice(-30)
@@ -151,7 +152,8 @@ function Block({
   const running = !r.parsed && !r.is_error && r.duration_ms == null;
   const cls = bad(r) ? " bad" : r.parsed ? " ok" : "";
   const names = open ? r.failing : r.failing.slice(0, FAILING_SHOWN);
-  const tail = open ? tailOf(r, fetched) : "";
+  const sub = useSubName();
+  const tail = open ? tailOf(r, sub, fetched) : "";
   return (
     <div
       className={`run-block${cls}${selected ? " selected" : ""}`}
@@ -218,6 +220,7 @@ function useClaim(): Claim | null {
 }
 
 function Full(props: PaneProps) {
+  const sub = useSubName();
   const runs = useRuns();
   const claim = useClaim();
   const [open, setOpen] = useState<Map<number, boolean>>(new Map());
@@ -245,10 +248,10 @@ function Full(props: PaneProps) {
           r.framework,
           commandLine(r),
           ...(o ? r.failing : r.failing.slice(0, FAILING_SHOWN)),
-          o ? tailOf(r, fetched.get(r.call_id)) : "",
+          o ? tailOf(r, sub, fetched.get(r.call_id)) : "",
         ].join("\n");
       }),
-    [shown, open, fetched],
+    [shown, open, fetched, sub],
   );
   useFindCount(findTexts, props);
   // the divider stays until it has scrolled off the top (additions 4; BRD-11)
@@ -280,7 +283,7 @@ function Full(props: PaneProps) {
     () =>
       current &&
       props.copy(
-        fullOutput(current.call_id) ?? fetched.get(current.call_id) ?? "",
+        fullOutput(current.call_id, sub) ?? fetched.get(current.call_id) ?? "",
       ),
   );
   return (
@@ -292,6 +295,7 @@ function Full(props: PaneProps) {
         atLatest={props.atLatest}
         dividerAt={divider}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         reveal={reveal}
         flash={flash}
         onScrollUp={props.pause}

@@ -9,7 +9,12 @@ The desktop app tells you, with a system notification, when:
 - **Background task finished** (or failed): a command Claude left running in the
   background ended; the tasks pane has it;
 - **Claude is waiting for you**, once, when it has been your turn (or waiting for an
-  approval or an answer) for longer than you chose (off by default).
+  approval or an answer) for longer than you chose (off by default);
+- **Context nearly full**, once, when a session's context passes 85 % of the window
+  ("85 % of the context · ≈ 3 turns to auto-compact"), before Claude Code compacts it on
+  its own at about 92 %; again only after the context fell back (a compaction or `/clear`);
+- **Budget passed**, once a day or a week, when today's or this week's spend passes the
+  limit you set ([budget](#budget)).
 
 None while the board's window is in front. Each says the state and which pane to look at,
 never anything from the session: no command, no file, no text. A click brings the board
@@ -17,9 +22,21 @@ forward.
 
 ## Turn them on or off
 
-Settings ({key:settings}) → Notify: needs approval, a question, finished, a finding, a
-background task ended. All on by default. "Remind me after Claude waited" sets the minutes for the reminder; 0 (the
+Settings ({key:settings}) → Notify: needs approval, a question, finished, a dangerous
+command, a secret in the log, a background task ended, a budget passed, context nearly
+full. The context warning's share is the setting `notify.compaction_share` (0.85; 0 for
+never), in the settings file ([as a file](40-screens.md#settings-and-layouts-as-a-file)). All on by default. "Remind me after Claude waited" sets the minutes for the reminder; 0 (the
 default) means never. macOS asks once whether ccboard may notify.
+
+## Budget
+
+Settings → Daily budget and Weekly budget, in US dollars (0, the default, for none).
+ccboard adds up every session's turns from its index: today's, and this week's from
+Monday, in your local time. When one passes its limit you get one "Budget passed"
+notification ("Today ≈ $12.40 of your $10 limit"), not again that day (or week). The
+amounts are an estimate, from Claude Code's own saved costs per turn. Under the two
+fields, today's and this week's spend so far. It needs Recording on: with it off nothing
+is indexed, and the fields say so.
 
 ## Quiet hours
 
@@ -27,6 +44,14 @@ Settings → Quiet hours: from and to, in your local time; the window may cross 
 (23:00 to 07:00). During it notifications are held, except a dangerous command or a secret,
 which always go through. When it ends you get one notification instead: "While you were
 away: 2 turns finished, 1 question". Leave either time empty for none.
+
+## On another device
+
+The surest way to get ccboard's alerts off this Mac is the board itself on another device
+over your tailnet: with Tailscale installed and logged in here, the command inside the app
+serves the board to your own devices ([with only the desktop app](70-command-line.md#with-only-the-desktop-app)),
+and the phone or laptop shows the same strip and states. The webhook below is the other
+way.
 
 ## A webhook
 

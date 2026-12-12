@@ -13,6 +13,7 @@ import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
+import { useSub, useSubName } from "../../store/sub";
 
 export interface Approval {
   rule: string;
@@ -43,9 +44,10 @@ export function allowBlock(rows: Approval[]): string {
 /** Ask on mount, on a new session and when the questions slice changes; 5 s apart. */
 function useApprovals(visible: boolean): Approval[] | null {
   const api = useBoardApi();
-  const reply = useBoard((s) => s.approvals);
-  const session = useBoard((s) => s.session?.id ?? null);
-  const questions = useBoard((s) => s.slices.questions ?? null);
+  const sub = useSubName();
+  const reply = useSub((s) => s.approvals);
+  const session = useSub((s) => s.session?.id ?? null);
+  const questions = useSub((s) => s.slices.questions ?? null);
   const connected = useBoard((s) => s.connection === "open");
   const last = useRef(0);
   const timer = useRef<number | null>(null);
@@ -59,13 +61,13 @@ function useApprovals(visible: boolean): Approval[] | null {
     const ask = () => {
       timer.current = null;
       last.current = Date.now();
-      api.send({ type: "approvals", sub: "main", days: 30 });
+      api.send({ type: "approvals", sub, days: 30 });
     };
     const wait = last.current + ASK_EVERY - Date.now();
     if (wait <= 0) ask();
     else if (timer.current == null)
       timer.current = window.setTimeout(ask, wait);
-  }, [api, visible, connected, session, questions]);
+  }, [api, sub, visible, connected, session, questions]);
   useEffect(
     () => () => {
       if (timer.current != null) window.clearTimeout(timer.current);

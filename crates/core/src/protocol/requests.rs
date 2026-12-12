@@ -8,6 +8,7 @@ use super::hub::{Inner, error, safe_id, value};
 use crate::export::redact::{Identity, Report};
 use crate::export::{Options, Transcript, export_name, render, render_redacted};
 use crate::paths::now_secs;
+use crate::store::archive::{Refused, archive_bytes, delete_session, mark_kept, set_kept};
 use crate::store::db::Connection;
 use crate::store::search::{SearchOptions, days, history, search, sessions, stats};
 use crate::store::{archive_dir, layouts, notes, settings};
@@ -37,6 +38,8 @@ pub const PANE_SETTINGS_MAX: usize = 64 * 1024;
 impl Inner {
     /// Answer a request frame.
     pub(super) fn request(&mut self, id: u64, frame: ClientFrame) {
+        // the answer, or the error, carries the request's id when it gave one (changes.md B5)
+        let req = frame.req().map(str::to_string);
         let reply = match self.db.as_ref() {
             Some(_) => self.answer(id, frame),
             None if matches!(frame, ClientFrame::Shell { .. }) => self.answer(id, frame),
@@ -47,7 +50,7 @@ impl Inner {
             )),
         };
         if let Some(reply) = reply {
-            self.send(id, &reply);
+            self.send(id, &reply.with_req(req.as_deref()));
         }
     }
 
@@ -134,6 +137,14 @@ impl Inner {
                 values: settings::get_all(self.db.as_ref()?).logged()?,
             },
             ClientFrame::SettingsPut { values } => {
+                // a rule's setting names a built-in rule (owner's note 7)
+                if let Some(k) = values.keys().find(|k| unknown_rule(k)) {
+                    return Some(error(
+                        "unknown_rule",
+                        &format!("{k}: no built-in rule has that name"),
+                        None,
+                    ));
+                }
                 // a user pane's settings are one value under `pane:<id>`, 64 KB at most
                 let big = values.iter().find(|(k, v)| {
                     k.starts_with(PANE_SETTINGS) && v.to_string().len() > PANE_SETTINGS_MAX
@@ -158,15 +169,101 @@ impl Inner {
                 if let Some(on) = settings::launch_at_login_change(&values) {
                     self.cfg.shell.launch_at_login(on);
                 }
-                ServerFrame::Settings {
-                    values: settings::get_all(self.db.as_ref()?).logged()?,
+                // the watchers' settings reach every followed log's watchers (note 7)
+                if values.keys().any(|k| crate::watch::WatchConfig::is_key(k)) {
+                    self.set_watch_config();
+                }
+                let values = settings::get_all(self.db.as_ref()?).logged()?;
+                // every other window's Settings screen follows (changes.md B12, 2026-12-11)
+                self.settings_to_others(id, &values);
+                ServerFrame::Settings { values }
+            }
+            ClientFrame::Sessions { query, day, .. } => self.sessions_reply(query, day)?,
+            ClientFrame::Spend => {
+                // the whole local day and week, as the budget alerts add them (9.10b)
+                use crate::store::search::{local_day_start, local_week_start, spend};
+                let (at, offset) = (now_secs(), local_offset());
+                let (day, week) = (local_day_start(at, offset), local_week_start(at, offset));
+                let db = self.db.as_ref()?;
+                ServerFrame::Spend {
+                    day: spend(db, day, day + 86_400.0).logged()?,
+                    week: spend(db, week, week + 7.0 * 86_400.0).logged()?,
                 }
             }
-            ClientFrame::Sessions { query, day } => {
-                // the local day, with the offset the day view used (phase 9.3c)
-                let day = day.as_deref().map(|d| (d, local_offset()));
-                let rows = sessions(self.db.as_ref()?, query.as_deref(), day, 500).logged()?;
-                ServerFrame::Sessions { rows: value(&rows) }
+            ClientFrame::SessionsDelete {
+                ids,
+                notes,
+                query,
+                day,
+                req,
+            } => {
+                let running = self.running_ids();
+                let dir = archive_dir(&self.cfg.dirs.app);
+                let mut removed = false;
+                for session in &ids {
+                    let refused = |code: &str, why: &str| {
+                        error(code, &format!("{session}: {why}"), None).with_req(req.as_deref())
+                    };
+                    let answer = if !safe_id(session) {
+                        Some(refused("bad_frame", "not a session id"))
+                    } else if running.contains(session) {
+                        Some(refused("session_running", "it is running or on a board"))
+                    } else {
+                        match delete_session(&dir, self.db.as_ref()?, session, notes) {
+                            Ok(()) => {
+                                removed = true;
+                                None
+                            }
+                            Err(Refused::Held) => {
+                                Some(refused("session_running", "it is being recorded"))
+                            }
+                            Err(Refused::Index(e)) => Some(refused("delete_failed", &e)),
+                        }
+                    };
+                    if let Some(answer) = answer {
+                        self.send(id, &answer);
+                    }
+                }
+                if removed {
+                    vacuum_later(crate::store::db_path(&self.cfg.dirs.app));
+                }
+                self.sessions_reply(query, day)?
+            }
+            ClientFrame::SessionsKeep {
+                ids,
+                keep,
+                query,
+                day,
+                ..
+            } => {
+                let dir = archive_dir(&self.cfg.dirs.app);
+                for session in ids.iter().filter(|s| safe_id(s)) {
+                    if let Err(e) = set_kept(&dir, session, keep) {
+                        tracing::warn!(error = %e, "a session's keep marker was not changed");
+                    }
+                }
+                self.sessions_reply(query, day)?
+            }
+            ClientFrame::SessionsKeepProject {
+                project,
+                keep,
+                query,
+                day,
+                ..
+            } => {
+                let db = self.db.as_ref()?;
+                let mut kept = settings::keep_projects(&settings::get_all(db).logged()?);
+                kept.retain(|p| *p != project);
+                if keep {
+                    kept.push(project);
+                }
+                let values = [(
+                    "archive.keep_projects".to_string(),
+                    serde_json::Value::from(kept),
+                )]
+                .into();
+                settings::put(db, &values).logged()?;
+                self.sessions_reply(query, day)?
             }
             ClientFrame::Days { since } => ServerFrame::Days {
                 rows: value(
@@ -195,6 +292,19 @@ impl Inner {
                     rows: value(&rows),
                 }
             }
+            ClientFrame::Rules => self.rules()?,
+            ClientFrame::RulesInit { .. } => {
+                let path = self.cfg.dirs.app.join(crate::watch::rules::FILE);
+                if !path.exists()
+                    && let Err(e) = crate::store::archive::write_atomic(
+                        &path,
+                        crate::watch::rules::template().as_bytes(),
+                    )
+                {
+                    tracing::warn!(error = %e, "the rules file was not written");
+                }
+                self.rules()?
+            }
             ClientFrame::Approvals { sub, days } => {
                 let found = settings::suggest(
                     self.db.as_ref()?,
@@ -222,6 +332,30 @@ impl Inner {
             // `search` and `export` are answered in `Hub::receive`, off the lock (off_lock)
             ClientFrame::Shell { action, args } => self.shell(&action, &args),
             _ => return None,
+        })
+    }
+
+    /// The sessions table: the rows for its filter, each marked kept or not (owner's note
+    /// 16), and the archive's and the database's sizes.
+    fn sessions_reply(&self, query: Option<String>, day: Option<String>) -> Option<ServerFrame> {
+        let db = self.db.as_ref()?;
+        // the local day, with the offset the day view used (phase 9.3c)
+        let day = day.as_deref().map(|d| (d, local_offset()));
+        let mut rows = sessions(db, query.as_deref(), day, 500).logged()?;
+        let dir = archive_dir(&self.cfg.dirs.app);
+        let keep = settings::keep_projects(&settings::get_all(db).logged()?);
+        mark_kept(&mut rows, &dir, &keep);
+        let db_path = crate::store::db_path(&self.cfg.dirs.app);
+        let wal = db_path.with_extension("sqlite-wal");
+        let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+        let total = serde_json::json!({
+            "archive_bytes": archive_bytes(&dir),
+            "db_bytes": size(&db_path) + size(&wal),
+        });
+        Some(ServerFrame::Sessions {
+            rows: value(&rows),
+            total,
+            req: None,
         })
     }
 
@@ -259,6 +393,20 @@ impl Inner {
                     tracing::warn!(error = %e, "shell: saving a file failed");
                 }
             }
+            "open_path" => match in_app_dir(&self.cfg.dirs.app, &s("path")) {
+                Some(path) => self.cfg.shell.open_path(&path),
+                None => return error("bad_shell", "refused open_path", None),
+            },
+            "new_window" => {
+                // a session id as Claude Code writes them, or none (changes.md B18): the
+                // host puts it into an address
+                let session = args.get("session").and_then(|v| v.as_str()).filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 64
+                        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                });
+                self.cfg.shell.new_window(session);
+            }
             "page" => match page_op(args) {
                 Some((id, op)) => self.cfg.shell.page(&id, op),
                 None => return error("bad_shell", "refused page action", None),
@@ -276,13 +424,21 @@ impl Inner {
     }
 }
 
-/// A web page pane's action from its frame's args: `{id, op, url?, x?, y?, w?, h?}`. None
-/// for a bad id, an unknown op, or an address that is not http or https.
+/// A web page pane's action from its frame's args: `{id, op, url?, x?, y?, w?, h?}`, the
+/// id `<window>/<page>`. None for a bad id, an unknown op, or an address that is not http
+/// or https.
 fn page_op(args: &serde_json::Value) -> Option<(String, crate::shell::PageOp)> {
     use crate::shell::PageOp;
     let id = args.get("id")?.as_str()?;
+    // `<window>/<page>` (owner's note 10): the board window's label, `main` or `wN`, then
+    // the page's own id in letters, digits, `-` and `_`
     let good = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-    if id.is_empty() || id.len() > 40 || !id.chars().all(good) {
+    let (window, page) = id.split_once('/')?;
+    let board = window == "main"
+        || window
+            .strip_prefix('w')
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    if !board || page.is_empty() || id.len() > 40 || !page.chars().all(good) {
         return None;
     }
     let n = |k: &str| {
@@ -438,6 +594,112 @@ pub(super) fn off_lock(app: &Path, frame: ClientFrame) -> Option<ServerFrame> {
     }
 }
 
+/// The answer to `file_diff` (owner's note 11): the file's diff over a turn or the
+/// session, from the session's log `log` read again, written to the diffs folder. The hub
+/// calls it without its lock: a long log takes time to read.
+pub(super) fn file_diff(
+    app: &Path,
+    log: &Path,
+    session: &str,
+    frame: ClientFrame,
+) -> Option<ServerFrame> {
+    use crate::export::review::{DiffScope, NoDiff, file_diff, rel};
+    let ClientFrame::FileDiff {
+        sub,
+        path,
+        scope,
+        turn,
+        ..
+    } = frame
+    else {
+        return None;
+    };
+    let scope = match (scope.as_str(), turn) {
+        ("turn", Some(turn)) => DiffScope::Turn(turn),
+        ("session", _) => DiffScope::Session,
+        _ => {
+            return Some(error(
+                "bad_frame",
+                "scope is \"turn\" with a turn, or \"session\"",
+                Some(&sub),
+            ));
+        }
+    };
+    let Ok(t) = Transcript::load(log) else {
+        return Some(error(
+            "no_session",
+            "the session's log cannot be read",
+            Some(&sub),
+        ));
+    };
+    let originals = crate::state::versions::originals_from_log(log, &path);
+    let name = rel(&path, t.meta.cwd.as_deref(), None);
+    let diff = file_diff(
+        &t.events,
+        &path,
+        scope,
+        &originals,
+        name.trim_start_matches('/'),
+    );
+    let note = |note: &str| ServerFrame::FileDiff {
+        sub: sub.clone(),
+        path: path.clone(),
+        file: None,
+        note: note.into(),
+        req: None,
+    };
+    let lines = match diff {
+        Ok(lines) => lines,
+        Err(NoDiff::NoSuchFile) => {
+            return Some(error(
+                "no_such_file",
+                "no change to that file there",
+                Some(&sub),
+            ));
+        }
+        Err(NoDiff::CannotRebuild) => {
+            return Some(note("the file could not be rebuilt from the log"));
+        }
+        Err(NoDiff::NoDifference) => {
+            return Some(note("no difference: the changes leave the file as it was"));
+        }
+    };
+    let dir = crate::store::diffs_dir(app);
+    let flat: String = path
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    // the scope in the name: the turn's diff and the session's are two files, so the one
+    // the editor has open is not rewritten by the other (changes.md B17, 2026-12-11)
+    let which = match scope {
+        DiffScope::Turn(turn) => format!("turn{turn}"),
+        DiffScope::Session => "session".to_string(),
+    };
+    let file = dir.join(format!("{session}-{flat}-{which}.diff"));
+    let written = std::fs::create_dir_all(&dir).and_then(|()| {
+        crate::store::archive::write_atomic(&file, format!("{}\n", lines.join("\n")).as_bytes())
+    });
+    Some(match written {
+        Ok(()) => ServerFrame::FileDiff {
+            sub,
+            path,
+            file: Some(file.to_string_lossy().into_owned()),
+            note: String::new(),
+            req: None,
+        },
+        Err(e) => {
+            tracing::warn!(error = %e, "cannot write a diff");
+            note(&format!("cannot write the diff: {e}"))
+        }
+    })
+}
+
 fn export(
     app: &Path,
     db: &Connection,
@@ -506,4 +768,115 @@ pub const OPEN_SCHEMES: [&str; 7] = [
 fn openable(url: &str) -> bool {
     url.split_once("://")
         .is_some_and(|(scheme, rest)| !rest.is_empty() && OPEN_SCHEMES.contains(&scheme))
+}
+
+/// A `rules.<name>.…` setting whose name is no built-in rule (owner's note 7).
+fn unknown_rule(key: &str) -> bool {
+    let Some(rest) = key.strip_prefix("rules.") else {
+        return false;
+    };
+    let Some((name, _)) = rest.rsplit_once('.') else {
+        return rest != "enabled";
+    };
+    let builtin = crate::watch::risk::RULES.iter().any(|(n, _, _)| *n == name)
+        || crate::watch::risk::RAW_RULES
+            .iter()
+            .any(|(n, ..)| *n == name);
+    !builtin
+}
+
+impl Inner {
+    /// The `rules` reply: the built-in rules, the user's file and its path (owner's note 7).
+    fn rules(&self) -> Option<ServerFrame> {
+        use crate::watch::{risk, rules};
+        let path = self.cfg.dirs.app.join(rules::FILE);
+        let mut builtin: Vec<serde_json::Value> = risk::RULES
+            .iter()
+            .map(|(name, reason, _)| serde_json::json!({"name": name, "reason": reason, "level": null}))
+            .collect();
+        builtin.extend(risk::RAW_RULES.iter().map(|(name, level, reason, _)| {
+            serde_json::json!({"name": name, "reason": reason, "level": rules::level_name(*level)})
+        }));
+        let file = rules::load(&path);
+        let user: Vec<serde_json::Value> = file
+            .rules
+            .iter()
+            .map(|r| serde_json::json!({"name": r.name, "level": rules::level_name(r.level), "notify": r.notify}))
+            .collect();
+        Some(ServerFrame::Rules {
+            builtin: serde_json::Value::Array(builtin),
+            user: serde_json::Value::Array(user),
+            error: file.error,
+            path: path.to_string_lossy().into_owned(),
+            req: None,
+        })
+    }
+}
+
+/// `path` when it is a file in ccboard's own folder (both resolved, so `..` and links
+/// cannot leave it; a path that does not exist is refused too).
+fn in_app_dir(app: &std::path::Path, path: &str) -> Option<std::path::PathBuf> {
+    let app = std::fs::canonicalize(app).ok()?;
+    let path = std::fs::canonicalize(path).ok()?;
+    (path.starts_with(&app) && path.is_file()).then_some(path)
+}
+
+/// Give the pages a delete freed back to the disk, on a thread: the hub never waits; its
+/// writes meanwhile wait for the database (owner's note 16).
+fn vacuum_later(path: std::path::PathBuf) {
+    let spawned = std::thread::Builder::new()
+        .name("ccboard-vacuum".into())
+        .spawn(move || {
+            if let Err(e) = crate::store::db::vacuum(&path) {
+                tracing::warn!(error = %e, "the database was not vacuumed");
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::warn!(error = %e, "cannot start a worker to vacuum the database");
+    }
+}
+
+/// The answer to `file_change` (the history pane's "show this change", additions 1.3): the
+/// change rebuilt from the archived log, read off the hub lock (changes.md B18).
+pub(super) fn file_change(app: &Path, frame: ClientFrame) -> ServerFrame {
+    let ClientFrame::FileChange {
+        sub,
+        session,
+        call_id,
+        path,
+    } = frame
+    else {
+        return error("bad_frame", "not a file_change", None);
+    };
+    let safe = safe_id(&session);
+    let log = archive_dir(app).join(format!("{session}.jsonl"));
+    let found = if safe {
+        crate::store::change::change(&log, &call_id, &path)
+    } else {
+        None
+    };
+    let note = match &found {
+        None => "the session's log is gone; only the index remembers this change",
+        Some(d) if d.is_empty() => "the change is not in the log any more",
+        Some(_) => "",
+    };
+    let files: Vec<serde_json::Value> = found
+        .unwrap_or_default()
+        .into_iter()
+        .map(|d| {
+            let (added, removed) = (d.added(), d.removed());
+            let mut v = value(&d);
+            v["added"] = added.into();
+            v["removed"] = removed.into();
+            v
+        })
+        .collect();
+    ServerFrame::FileChange {
+        sub,
+        session,
+        call_id,
+        path,
+        files: serde_json::Value::Array(files),
+        note: note.into(),
+    }
 }

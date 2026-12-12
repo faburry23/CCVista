@@ -22,9 +22,9 @@ import {
 import { definePane } from "../definePane";
 import type { Task } from "../tasks";
 import type { PaneManifest, PaneProps } from "../types";
+import { useSubName } from "../../store/sub";
 
 const manifest: PaneManifest = {
-  timeline: false,
   id: "agents",
   title: "Agents",
   kind: "passive",
@@ -114,6 +114,7 @@ function Counters() {
 }
 
 function Full(props: PaneProps) {
+  const sub = useSubName();
   const agents = useAgents();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [cursor, setCursor] = useState<string | null>(null);
@@ -122,6 +123,7 @@ function Full(props: PaneProps) {
   const pick = (a: Agent) => {
     setCursor(a.call.id);
     props.select({ turn: a.call.turn, seq: a.call.seq, call: a.call.id });
+    props.pause(); // a click pauses the board, as in every list pane (changes.md B10)
   };
   usePaneKey("expand", () => {
     if (!current) return;
@@ -146,7 +148,7 @@ function Full(props: PaneProps) {
       {agents.map((a) => {
         const c = a.call;
         const lines = open.has(c.id)
-          ? ((fullOutput(c.id) ?? fetched.get(c.id))?.split("\n") ??
+          ? ((fullOutput(c.id, sub) ?? fetched.get(c.id))?.split("\n") ??
             keptOutput(c))
           : [c.output_head[0], c.output_tail[c.output_tail.length - 1]].filter(
               (l, i, all) => l != null && all.indexOf(l) === i,

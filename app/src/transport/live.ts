@@ -30,6 +30,31 @@ export function liveSubscribe(
     : { type: "subscribe", sub: "main", project: null, history: "all" };
 }
 
+/** The page follows the newest session anywhere: the desktop app's window. */
+export function followsAny(loc: Location = window.location): boolean {
+  return new URL(loc.href).searchParams.get("follow") === "any";
+}
+
+/** What a new connection subscribes as it opens. A browser tab: its project, the hub's
+ * pick being what it wants. The app's window: nothing yet; the strip subscribes once, by
+ * id, when the running sessions and the settings have come (note 30). */
+export function openingSubscribe(
+  loc: Location = window.location,
+): ClientFrame | null {
+  return followsAny(loc) ? null : liveSubscribe(null, loc);
+}
+
+/** The session a window was opened on (`session` in its address, owner's note 10), taken
+ * out of the address so a reload or a reconnect goes where the user went since. */
+export function takeSession(loc: Location = window.location): string | null {
+  const url = new URL(loc.href);
+  const id = url.searchParams.get("session");
+  if (!id) return null;
+  url.searchParams.delete("session");
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return id;
+}
+
 /** The page is the desktop app's window. */
 export function inApp(loc: Location = window.location): boolean {
   return new URL(loc.href).searchParams.get("app") === "1";

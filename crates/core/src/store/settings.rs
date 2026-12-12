@@ -22,6 +22,12 @@ pub fn get_all(conn: &Connection) -> rusqlite::Result<BTreeMap<String, Value>> {
             serde_json::from_str(&text).unwrap_or(Value::String(text)),
         );
     }
+    // `notify.finding` (before owner's note 7) stands for the two switches it became
+    if let Some(old) = out.get("notify.finding").cloned() {
+        for key in ["notify.danger", "notify.secret"] {
+            out.entry(key.to_string()).or_insert_with(|| old.clone());
+        }
+    }
     Ok(out)
 }
 
@@ -33,6 +39,22 @@ pub fn recording(app_dir: &std::path::Path) -> bool {
         .and_then(|c| get_all(&c).ok())
         .and_then(|s| s.get("recording").and_then(Value::as_bool))
         .unwrap_or(true)
+}
+
+/// The desktop app's windows besides the first that were open at quit (`windows.open`,
+/// owner's note 10): opened again at start. Empty when unset, not a list, or the database
+/// cannot be read.
+pub fn windows_open(app_dir: &std::path::Path) -> Vec<String> {
+    crate::store::db::open(&crate::store::db_path(app_dir))
+        .ok()
+        .and_then(|c| get_all(&c).ok())
+        .and_then(|s| s.get("windows.open").and_then(Value::as_array).cloned())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// What a settings change says about recording: on or off, back to on when the setting
@@ -228,4 +250,18 @@ pub fn suggest(
         .collect();
     out.sort_by_key(|s| std::cmp::Reverse(s.count)); // stable: ties keep first-seen order
     Ok(out)
+}
+
+/// The setting `archive.keep_projects`: the folders whose sessions the retention keeps
+/// (owner's note 16); none when unset or not a list of strings.
+pub fn keep_projects(values: &BTreeMap<String, Value>) -> Vec<String> {
+    values
+        .get("archive.keep_projects")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }

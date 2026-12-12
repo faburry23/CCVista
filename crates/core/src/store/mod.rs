@@ -24,3 +24,9 @@ pub fn db_path(app_dir: &Path) -> PathBuf {
 pub fn archive_dir(app_dir: &Path) -> PathBuf {
     app_dir.join("archive")
 }
+
+/// The folder of the diffs Ctrl+O opens in the editor (owner's note 11), next to the
+/// archive: `<session>-<path with / as _>.diff`.
+pub fn diffs_dir(app_dir: &Path) -> PathBuf {
+    app_dir.join("diffs")
+}

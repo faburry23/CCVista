@@ -6,11 +6,12 @@ import { useMemo, useState } from "react";
 import { Marked, useFind } from "../../lib/find";
 import { duration, parseTs } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
-import { useJump } from "../../lib/jump";
+import { useJump, userTop } from "../../lib/jump";
+import { costlyTitle, useCostly } from "../../lib/outliers";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -27,6 +28,7 @@ export interface Turn {
   tools: number;
   errors: number;
   running: number;
+  cost_usd?: number | null;
 }
 
 const manifest: PaneManifest = {
@@ -64,11 +66,14 @@ function Line({
   t,
   marked,
   selected,
+  costly,
   onSelect,
 }: {
   t: Turn;
   marked: boolean;
   selected: boolean;
+  /** How many times the usual turn it cost, when it is an outlier (9.12). */
+  costly?: number;
   onSelect?: () => void;
 }) {
   return (
@@ -91,13 +96,22 @@ function Line({
       <em>
         <Marked text={t.preview} />
       </em>
+      {costly != null && t.cost_usd != null ? (
+        <>
+          {" "}
+          <span className="costly status-input" title={costlyTitle(costly)}>
+            ${t.cost_usd.toFixed(2)} ⬆
+          </span>
+        </>
+      ) : null}
     </div>
   );
 }
 
 function Full(props: PaneProps) {
   const turns = useTurns();
-  const marks = useBoard((s) => s.marks);
+  const costly = useCostly();
+  const marks = useSub((s) => s.marks);
   const filter = props.filter.toLowerCase();
   const shown = useMemo(
     () =>
@@ -126,6 +140,13 @@ function Full(props: PaneProps) {
   };
   usePaneKey("next_entry", () => stepEntry(1));
   usePaneKey("prev_entry", () => stepEntry(-1));
+  // y copies the selected turn's prompt (SPEC 3.3; changes.md B10), else the newest
+  usePaneKey("copy", () => {
+    const t =
+      shown.find((x) => x.turn === props.selection?.turn) ??
+      shown[shown.length - 1];
+    if (t) props.copy(t.prompt);
+  });
   // 9.9b: the filter's matches in turn, in the previews the lines draw (review PAN-6;
   // the filter tests the whole prompt, so a line can pass with nothing marked)
   const find = useFind({
@@ -144,6 +165,7 @@ function Full(props: PaneProps) {
         atLatest={props.atLatest}
         dividerAt={divider}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         reveal={find.reveal ?? reveal ?? goto}
         revealKey={props.selection}
         revealAlign={find.reveal == null && reveal != null ? "start" : "auto"}
@@ -156,6 +178,7 @@ function Full(props: PaneProps) {
             t={t}
             marked={marks.includes(t.turn)}
             selected={props.selection?.turn === t.turn}
+            costly={costly.get(t.turn)}
             onSelect={() => {
               const sel = { turn: t.turn };
               mine(sel);

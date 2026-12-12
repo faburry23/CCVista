@@ -185,3 +185,14 @@ test("keyboard resize: the focused pane grows on its axis (additions 9.3)", () =
     0.55,
   );
 });
+
+test("a leaf keeps the subscription it names; anything else is dropped (note 17)", () => {
+  expect(parse({ view: "commands", sub: "s2" })).toEqual({
+    view: "commands",
+    sub: "s2",
+  });
+  expect(parse({ view: "commands", sub: 3 })).toEqual({ view: "commands" });
+  expect(parse({ view: "commands", sub: "main" })).toEqual({
+    view: "commands",
+  });
+});

@@ -151,6 +151,12 @@ pub fn remove_session(conn: &Connection, session_id: &str) -> rusqlite::Result<(
     Ok(())
 }
 
+/// Give the pages freed by deletes back to the disk (owner's note 16), on a connection of
+/// its own: another one may stay open meanwhile (WAL); its writes wait for this one.
+pub fn vacuum(path: &Path) -> rusqlite::Result<()> {
+    open(path)?.execute_batch("VACUUM")
+}
+
 /// `PRAGMA quick_check` says the file is sound.
 pub fn quick_check(conn: &Connection) -> bool {
     let ok: rusqlite::Result<String> = conn.query_row("PRAGMA quick_check", [], |r| r.get(0));

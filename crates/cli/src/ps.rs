@@ -109,12 +109,22 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
                 let _ = p.kill_with(Signal::Term);
             }
         }
-        std::thread::sleep(Duration::from_secs(1)); // give them a moment to exit cleanly
-        system.refresh_processes(ProcessesToUpdate::All, true);
-        let left: Vec<u32> = pids
-            .into_iter()
-            .filter(|p| system.process(Pid::from_u32(*p)).is_some())
-            .collect();
+        // up to 5 s for a clean exit (the app's own quit waits 2 s for its server): a hard
+        // kill in the middle of it lost `windows.open` and left `server.json` behind
+        // (changes.md B13, 2026-12-11)
+        let mut left: Vec<u32> = pids.clone();
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(500));
+            system.refresh_processes(ProcessesToUpdate::All, true);
+            left = pids
+                .iter()
+                .copied()
+                .filter(|p| system.process(Pid::from_u32(*p)).is_some())
+                .collect();
+            if left.is_empty() {
+                break;
+            }
+        }
         for pid in &left {
             if let Some(p) = system.process(Pid::from_u32(*pid)) {
                 p.kill();

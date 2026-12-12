@@ -30,6 +30,27 @@ impl Default for HistorySpec {
     }
 }
 
+/// Where `replay_seek` goes: `"end"` or `{"turn": N}` (owner's note 15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ReplayTo {
+    /// That turn's prompt.
+    Turn {
+        /// The turn.
+        turn: u32,
+    },
+    /// A named place.
+    Place(ReplayPlace),
+}
+
+/// The named places of `replay_seek`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayPlace {
+    /// The log's end.
+    End,
+}
+
 /// A frame from a client.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -170,6 +191,10 @@ pub enum ClientFrame {
         /// Only those that started on this local day, `YYYY-MM-DD` (phase 9.3c).
         #[serde(default)]
         day: Option<String>,
+        /// A request id that comes back on the `sessions` answer and on any `error`
+        /// (changes.md B5/B6, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The day view: per local day, sessions, turns, cost, time and tests (phase 9.3c).
     Days {
@@ -284,6 +309,10 @@ pub enum ClientFrame {
         /// Times the original pace (0 = as fast as possible).
         #[serde(default)]
         speed: f64,
+        /// A request id that comes back on the answer and on any `error` for it
+        /// (changes.md B5, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The last lines of a background task's output (the tasks pane, while expanded).
     TaskOutput {
@@ -337,6 +366,107 @@ pub enum ClientFrame {
     WebhookTest {
         /// The address to try (the one typed, saved or not).
         url: String,
+    },
+    /// The risk rules, built-in and the user's (owner's note 7); the answer is `rules`.
+    Rules,
+    /// Create the user's rules file from a template when it is missing, never over one;
+    /// the answer is `rules`.
+    RulesInit {
+        /// A request id that comes back on the answer and on any `error` for it
+        /// (changes.md B5, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
+    },
+    /// A file's diff over a turn or the session, written to a `.diff` file the board opens
+    /// in the editor (owner's note 11).
+    FileDiff {
+        /// The subscription whose session changed the file.
+        sub: String,
+        /// The file.
+        path: String,
+        /// `turn` or `session`.
+        scope: String,
+        /// The turn, for `scope: "turn"`.
+        #[serde(default)]
+        turn: Option<u32>,
+        /// A request id that comes back on the answer and on any `error` for it
+        /// (changes.md B5, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
+    },
+    /// A replay's speed from now on (owner's note 15).
+    ReplaySpeed {
+        /// The subscription showing the replay.
+        sub: String,
+        /// Times the original pace (0 = at once).
+        speed: f64,
+    },
+    /// Move a replay forward at once: to a turn's prompt or to its end (owner's note 15).
+    ReplaySeek {
+        /// The subscription showing the replay.
+        sub: String,
+        /// `"end"` or `{"turn": N}`.
+        to: ReplayTo,
+    },
+    /// Move a replay to the next turn's prompt (owner's note 15).
+    ReplayStep {
+        /// The subscription showing the replay.
+        sub: String,
+    },
+    /// Delete archived sessions (owner's note 16); the answer is `sessions`, after an
+    /// `error` for each one refused.
+    SessionsDelete {
+        /// The session ids.
+        ids: Vec<String>,
+        /// Their notes and bookmarks too.
+        #[serde(default)]
+        notes: bool,
+        /// The sessions table's filter, for the answer.
+        #[serde(default)]
+        query: Option<String>,
+        /// The sessions table's day, for the answer.
+        #[serde(default)]
+        day: Option<String>,
+        /// A request id that comes back on the answer and on any `error` for it
+        /// (changes.md B5, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
+    },
+    /// Keep archived sessions from the retention, or no longer (owner's note 16).
+    SessionsKeep {
+        /// The session ids.
+        ids: Vec<String>,
+        /// Keep (true) or no longer.
+        keep: bool,
+        /// The sessions table's filter, for the answer.
+        #[serde(default)]
+        query: Option<String>,
+        /// The sessions table's day, for the answer.
+        #[serde(default)]
+        day: Option<String>,
+        /// A request id that comes back on the `sessions` answer and on any `error`
+        /// (changes.md B5/B6, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
+    },
+    /// The local day's and week's spend (phase 9.10c); the answer is `spend`.
+    Spend,
+    /// Keep a folder's archived sessions from the retention, or no longer (owner's note 16).
+    SessionsKeepProject {
+        /// The folder.
+        project: String,
+        /// Keep (true) or no longer.
+        keep: bool,
+        /// The sessions table's filter, for the answer.
+        #[serde(default)]
+        query: Option<String>,
+        /// The sessions table's day, for the answer.
+        #[serde(default)]
+        day: Option<String>,
+        /// A request id that comes back on the `sessions` answer and on any `error`
+        /// (changes.md B5/B6, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// A frame type this server does not know (ignored).
     #[serde(other)]
@@ -563,6 +693,12 @@ pub enum ServerFrame {
     Sessions {
         /// The rows.
         rows: Value,
+        /// The archive's and the database's sizes: `{archive_bytes, db_bytes}` (note 16).
+        #[serde(default)]
+        total: Value,
+        /// The request's id, when the request gave one (changes.md B5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Search hits.
     Search {
@@ -590,6 +726,10 @@ pub enum ServerFrame {
         paused: bool,
         /// Every line was given out.
         done: bool,
+        /// The turns read so far (owner's note 15).
+        turn: u32,
+        /// The session's turns, from the archive's meta.json; null when unknown.
+        turns_total: Option<u32>,
     },
     /// Reply to `project_files`.
     ProjectFiles {
@@ -697,6 +837,9 @@ pub enum ServerFrame {
         /// The subscription, when it is about one.
         #[serde(skip_serializing_if = "Option::is_none")]
         sub: Option<String>,
+        /// The request's id, when the request gave one (changes.md B5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The answer to `ping`.
     Pong,
@@ -713,6 +856,44 @@ pub enum ServerFrame {
         ok: bool,
         /// What to show: "sent (200)", or the error.
         message: String,
+    },
+    /// Reply to `rules` and `rules_init` (owner's note 7).
+    Rules {
+        /// The built-in rules: `[{name, reason, level}]`, `level` null when the rule's
+        /// check decides it per command.
+        builtin: Value,
+        /// The user's rules from the file: `[{name, level, notify}]`.
+        user: Value,
+        /// What is wrong with the file, when it cannot be used.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+        /// The file's path.
+        path: String,
+        /// The request's id, when the request gave one (changes.md B5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
+    },
+    /// Reply to `spend`: the local day's and week's spend in US dollars, from the index
+    /// (phase 9.10c).
+    Spend {
+        /// Today's.
+        day: f64,
+        /// This week's, from Monday.
+        week: f64,
+    },
+    /// Reply to `file_diff`: the `.diff` file written, or none and why.
+    FileDiff {
+        /// The subscription.
+        sub: String,
+        /// The file diffed.
+        path: String,
+        /// The `.diff` file, when there is a diff.
+        file: Option<String>,
+        /// Why there is none ("" when there is one).
+        note: String,
+        /// The request's id, when the request gave one (changes.md B5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// A frame type this client does not know (ignored).
     #[serde(other)]
@@ -751,7 +932,7 @@ fn main_sub() -> String {
 }
 
 /// The `type` names of every client frame.
-pub const CLIENT_TYPES: [&str; 37] = [
+pub const CLIENT_TYPES: [&str; 47] = [
     "hello",
     "subscribe",
     "unsubscribe",
@@ -789,10 +970,20 @@ pub const CLIENT_TYPES: [&str; 37] = [
     "ping",
     "log",
     "webhook_test",
+    "rules",
+    "rules_init",
+    "file_diff",
+    "replay_speed",
+    "replay_seek",
+    "replay_step",
+    "sessions_delete",
+    "sessions_keep",
+    "sessions_keep_project",
+    "spend",
 ];
 
 /// The `type` names of every server frame.
-pub const SERVER_TYPES: [&str; 35] = [
+pub const SERVER_TYPES: [&str; 38] = [
     "welcome",
     "session",
     "none",
@@ -828,4 +1019,42 @@ pub const SERVER_TYPES: [&str; 35] = [
     "pong",
     "live",
     "webhook_test",
+    "rules",
+    "file_diff",
+    "spend",
 ];
+
+impl ClientFrame {
+    /// The request id a client gave, for the frames that take one (`replay`, `rules_init`,
+    /// `file_diff`, `sessions_delete`; changes.md B5): the board pairs the answer, or the
+    /// `error`, with its ask by it.
+    pub fn req(&self) -> Option<&str> {
+        match self {
+            ClientFrame::Replay { req, .. }
+            | ClientFrame::RulesInit { req }
+            | ClientFrame::FileDiff { req, .. }
+            | ClientFrame::Sessions { req, .. }
+            | ClientFrame::SessionsKeep { req, .. }
+            | ClientFrame::SessionsKeepProject { req, .. }
+            | ClientFrame::SessionsDelete { req, .. } => req.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+impl ServerFrame {
+    /// The frame with the request's id on it, for the kinds that carry one (`error`,
+    /// `sessions`, `rules`, `file_diff`); any other frame is returned as it was.
+    pub fn with_req(mut self, req: Option<&str>) -> Self {
+        if let Some(r) = req {
+            match &mut self {
+                ServerFrame::Error { req, .. }
+                | ServerFrame::Sessions { req, .. }
+                | ServerFrame::Rules { req, .. }
+                | ServerFrame::FileDiff { req, .. } => *req = Some(r.to_string()),
+                _ => {}
+            }
+        }
+        self
+    }
+}

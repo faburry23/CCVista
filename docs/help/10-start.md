@@ -8,11 +8,16 @@ anything back to Claude.
 
 The line at the top says Claude's state in a word you can read from across the room:
 **WORKING**, **YOUR TURN**, **NEEDS APPROVAL**, **NEEDS INPUT** or **NOT RUNNING** (no
-session running), with how long it has been so. Next to it: the project, the turn, and the panes you paused.
+session running), with how long it has been so. Next to it: the project, the turn, and whether the board is paused ([catching up](#catching-up)).
 
-While a Claude Code session runs that is not the one on the board, a row below lists each
-running session: its state, how long a working one has worked, and its project. The one on
-the board says so; click another to put it on the board instead (see "Which session the board shows" below).
+A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
+ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
+card: the running ones with their state, turn and cost, the ones that ended today, and a
+search over older ones; a click on a card shows that session on the board. {key:home}
+opens Home (except in a focused files pane, where {key:files_history} is the file's
+versions); press it again, or Escape, to go back. A session's tab shows its state, how long
+a working one has worked, and its project; click it to put that session on the board (see
+"Which session the board shows" below).
 
 ## Panes, tiles and full views
 
@@ -50,10 +55,14 @@ same with the mouse). A turn the pane has nothing of lands on the last entry bef
 
 ## Catching up
 
-While Claude works each pane stays at the latest entry. Scroll up and the pane pauses; the
-strip says how many are paused. {key:catch_up} catches up everywhere (View → Catch up
-(every pane)), `End` in the focused pane. After a while without a key or a scroll the
-panes catch up by themselves (Settings → Catch up after). "Follow" is the word for the
+The board has one place in time. Scroll up in messages (or any reading pane) and the whole
+board pauses: the other panes go to the turn you are reading and follow your scroll; the
+turns pane's highlight shows where you are. The strip says "⏸ paused · catching up in
+20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`,
+or scrolling the pane you read back to its bottom. After a while without a key or a scroll
+the board catches up by itself (Settings → Catch up after). A filter in a pane pauses
+nothing. Notifications, the strip's state and the menu bar icon stay live while you read.
+"Follow" is the word for the
 session the board shows ([which session](#which-session-the-board-shows)).
 
 ## Which session the board shows
@@ -65,8 +74,12 @@ first prompt (so `claude --resume`'s list of sessions leaves nothing behind). Th
 oldest on the left, a new
 session added on the right. When a session ends its row stays, marked **ENDED**, until you
 close it with **×**: a click on it shows its conversation; closing the one on the board
-puts the newest running session there. After a replay, "back to live" returns to the
-session you were on.
+puts the newest running session there. × on a running session's tab hides the tab; Home
+still lists the session and a click there brings it back. **Copy resume command** on an
+ended session's tab (⧉) or card puts `cd '<folder>' && claude --resume <id>` in your
+clipboard; paste it in any Terminal (`--resume` finds a session only from its own folder).
+ccboard never runs it. After a replay, "back to live"
+returns to the session you were on.
 
 **The pinned tab** is the session you keep watching. **📌** before the project's name pins
 the session on the board (its tab shows 📌 too); click it again to unpin. Look at another
@@ -85,7 +98,8 @@ Two settings say what the window does by itself (Settings, each **switch**, **as
 **stay**; both **ask** unless you change them):
 
 - **When a new session starts** (in another folder, while the window shows one): *ask* puts
-  "New session in <project> · Switch · Stay" in the strip, and Switch shows it;
+  "New session in <project> · Switch · Stay · New window" in the strip: Switch shows it,
+  New window opens it in a window of its own and leaves this one where it is;
   *switch* moves the window there; *stay* leaves only its row.
 - **When the session on the board ends** while another runs: *ask* says "This session
   ended · go to <project> · stay" (the running session most recently active); *switch* moves there and the strip says "<old> ended, now <new>" for a moment;
@@ -114,9 +128,18 @@ commands, diffs, messages, errors and turns; the other panes count only.
 ## The pane menu
 
 {key:pane_menu}, or a right-click on a pane's title, opens the pane menu: add a pane on a
-side, change what a pane shows, move it, close it ({key:close_pane}), zoom, and save, load
-or reset layouts. Drag a divider, or use {key:resize_left} {key:resize_right}
+side, change what a pane shows, move it, close it ({key:close_pane}), zoom, show another
+session in it and back to the main one ([two sessions side by side](#two-sessions-side-by-side)),
+and save, load or reset layouts. Drag a divider, or use {key:resize_left} {key:resize_right}
 {key:resize_up} {key:resize_down}, to resize.
+
+## Two sessions side by side
+
+**Show another session here…** in a pane's menu ({key:pane_menu}) puts another session in
+that pane: one running now, or, through **Replay an archived session…**, one from the
+archive, replayed from its start. The pane's title names that session's project, dimmed.
+The other panes, the strip and its tabs stay on the main session. **Back to the main
+session** in the same menu puts the pane back. The choice is saved with the layout.
 
 ## Layouts
 

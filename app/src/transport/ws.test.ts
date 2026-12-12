@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 
-import type { ServerFrame } from "../store/types";
+import type { ClientFrame, ServerFrame } from "../store/types";
 import { BACKOFF, WsTransport, takeToken } from "./ws";
 
 // the token test changes the address and the session's storage
@@ -34,18 +34,22 @@ class FakeSocket {
   }
 }
 
-function setup() {
+function setup(
+  subscribe: ClientFrame | null = {
+    type: "subscribe",
+    sub: "main",
+    project: null,
+    history: "all",
+  },
+  then: ClientFrame[] = [],
+) {
   FakeSocket.made = [];
   const timers: { fn: () => void; ms: number }[] = [];
   const t = new WsTransport({
     url: "ws://127.0.0.1:1/ws",
     token: "tok",
-    subscribe: {
-      type: "subscribe",
-      sub: "main",
-      project: null,
-      history: "all",
-    },
+    subscribe,
+    then,
     socket: FakeSocket as unknown as typeof WebSocket,
     setTimer: (fn, ms) => timers.push({ fn, ms }),
     clearTimer: () => {},
@@ -75,6 +79,14 @@ test("hello and subscribe go first; frames come through", () => {
   expect(got).toEqual([{ type: "pong" }]);
 });
 
+test("with no subscribe at open (the app's window, note 30): hello, then the other frames", () => {
+  const { t } = setup(null, [{ type: "ping" }]);
+  t.connect();
+  const ws = FakeSocket.made[0];
+  ws.open();
+  expect(ws.sent.map((s) => JSON.parse(s).type)).toEqual(["hello", "ping"]);
+});
+
 test("a closed socket reconnects with backoff", () => {
   const { t, timers } = setup();
   const states: string[] = [];
@@ -100,6 +112,35 @@ test("a closed socket reconnects with backoff", () => {
   ]);
   t.close();
   expect(FakeSocket.made.length).toBe(3);
+});
+
+test("a socket closed before any frame keeps backing off (changes.md B8)", () => {
+  const { t, timers } = setup();
+  t.connect();
+  FakeSocket.made[0].open();
+  FakeSocket.made[0].close(); // accepted, then closed with nothing said
+  expect(timers.filter((x) => x.ms !== 20_000).map((x) => x.ms)).toEqual([
+    BACKOFF[0],
+  ]);
+  timers[timers.length - 1].fn();
+  FakeSocket.made[1].open();
+  FakeSocket.made[1].close();
+  expect(timers.filter((x) => x.ms !== 20_000).map((x) => x.ms)).toEqual([
+    BACKOFF[0],
+    BACKOFF[1],
+  ]);
+  // a frame heard: the count starts over
+  timers[timers.length - 1].fn();
+  FakeSocket.made[2].open();
+  FakeSocket.made[2].onmessage?.({ data: JSON.stringify({ type: "welcome" }) });
+  FakeSocket.made[2].close();
+  expect(
+    timers
+      .filter((x) => x.ms !== 20_000)
+      .map((x) => x.ms)
+      .pop(),
+  ).toBe(BACKOFF[0]);
+  t.close();
 });
 
 test("a refused token (4403) stops reconnecting", () => {

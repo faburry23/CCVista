@@ -11,9 +11,9 @@ import { useAck } from "../../lib/ack";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useEntries } from "../../lib/slice";
 import { useBoardApi } from "../../shell/context";
-import { useBoard } from "../../store/store";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
+import { useSub, useSubName } from "../../store/sub";
 
 export interface Task {
   task_id: string;
@@ -60,7 +60,7 @@ const useTasks = () => useEntries<Task>("background");
 
 /** Now, ticking once a second only while Claude works (idle looks idle). */
 function useNow(): number {
-  const working = useBoard((s) => s.status?.state === "working");
+  const working = useSub((s) => s.status?.state === "working");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!working) return;
@@ -140,25 +140,21 @@ function Full(props: PaneProps) {
   // Enter or a double-click shows a task's output, read again every second while it is
   // open and the pane is on screen (additions.md 6; the reference's tasks pane)
   const api = useBoardApi();
-  const outputs = useBoard((s) => s.taskOutput);
+  const sub = useSubName();
+  const outputs = useSub((s) => s.taskOutput);
   const [open, setOpen] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   useEffect(() => {
     if (!open || !props.visible) return;
-    const ask = () =>
-      api.send({ type: "task_output", sub: "main", task_id: open });
+    const ask = () => api.send({ type: "task_output", sub, task_id: open });
     ask();
     const t = setInterval(ask, 1000);
     return () => clearInterval(t);
-  }, [api, open, props.visible]);
+  }, [api, sub, open, props.visible]);
   const toggle = (id: string) => {
     setOpen((o) => (o === id ? null : id));
     props.pause();
   };
-  usePaneKey("expand", () => {
-    const id = cursor ?? tasks[tasks.length - 1]?.task_id;
-    if (id) toggle(id);
-  });
   // a selection elsewhere (additions 1.3): the task the clicked line started or ended,
   // shown even if d or x hide it; else every task running during that turn. Flashed.
   const sel = props.selection;
@@ -171,6 +167,12 @@ function Full(props: PaneProps) {
             .map((t) => t.task_id),
     [tasks, sel],
   );
+  // Enter: the task a selection landed on first, else the one clicked, else the newest
+  // (changes.md B10: after a jump from commands it opened the newest)
+  usePaneKey("expand", () => {
+    const id = exact[0] ?? cursor ?? tasks[tasks.length - 1]?.task_id;
+    if (id) toggle(id);
+  });
   const during = (t: Task, turn: number) =>
     t.turn <= turn && (t.end_turn == null || t.end_turn >= turn);
   const [flashing, setFlashing] = useState<Set<string>>(new Set());

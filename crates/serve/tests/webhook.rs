@@ -119,6 +119,12 @@ impl Shell for Recording {
     fn page(&self, _: &str, _: ccboard_core::shell::PageOp) {
         self.got("page");
     }
+    fn new_window(&self, _: Option<&str>) {
+        self.got("new_window");
+    }
+    fn open_path(&self, _: &std::path::Path) {
+        self.got("open_path");
+    }
     fn alert(&self, _: &Alert) {
         self.got("alert");
     }
@@ -143,6 +149,10 @@ fn every_shell_method_reaches_the_host() {
     ));
     let _ = shell.save_file("x.md", b"x");
     shell.page("p1", ccboard_core::shell::PageOp::Hide);
+    // 2026-12-11: `new_window` and `open_path` were not forwarded, so the app's "New
+    // window" and Edit rules… ran the trait's empty default
+    shell.new_window(Some("s1"));
+    shell.open_path(std::path::Path::new("/tmp/rules.toml"));
     shell.alert(&alert(String::new()));
     shell.recording(false);
     shell.launch_at_login(true);
@@ -154,6 +164,8 @@ fn every_shell_method_reaches_the_host() {
             "set_tray",
             "save_file",
             "page",
+            "new_window",
+            "open_path",
             "alert",
             "recording",
             "launch_at_login"

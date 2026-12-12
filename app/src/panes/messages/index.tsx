@@ -22,10 +22,11 @@ import { useNewDivider } from "../../lib/follow";
 import { hint } from "../../lib/keys";
 import { usePaneKey } from "../../lib/paneKeys";
 import { TurnHead, usePreview } from "../../lib/TurnBar";
-import { landing, useJump } from "../../lib/jump";
+import { landing, useJump, userTop } from "../../lib/jump";
 import { linkProps, webLink } from "../../lib/links";
 import { VirtualList } from "../../lib/VirtualList";
-import { EVENTS_MAX, useBoard } from "../../store/store";
+import { EVENTS_MAX } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { useUi } from "../../store/ui";
 import type { BoardEvent } from "../../store/types";
 import { useBoardApi } from "../../shell/context";
@@ -274,7 +275,7 @@ function Full(props: PaneProps) {
   // while notes are hidden (additions.md 1.3); it stays shown until the pane rebuilds
   // history on demand (additions.md 3): a selected turn older than the events kept is
   // asked for and shown alone ("detached") until the pane follows again
-  const live = useBoard((s) => s.events);
+  const live = useSub((s) => s.events);
   const [history, setHistory] = useState<{
     turn: number;
     events: BoardEvent[];
@@ -305,7 +306,7 @@ function Full(props: PaneProps) {
   const keys = useUi((s) => s.keys);
   // older events than the board holds: dropped by its own ring, or left out of the
   // server's first page (9.7b); [ and ] or a click in turns bring a turn back
-  const olderEvents = useBoard((s) => s.olderEvents);
+  const olderEvents = useSub((s) => s.olderEvents);
   const cut = (live.length >= EVENTS_MAX && oldest > 1) || olderEvents > 0;
   useEffect(() => {
     if (!sel || notes || sel.src !== "commands") return;
@@ -428,6 +429,7 @@ function Full(props: PaneProps) {
         onScrollUp={props.pause}
         onBottom={props.follow}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         estimate={80}
         render={(r) => (
           <Message

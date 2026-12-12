@@ -11,6 +11,8 @@ import { resetUi, useUi } from "../store/ui";
 import { attach } from "../transport/connect";
 import { FakeTransport } from "../transport/fake";
 import "../panes";
+import { resetFollow } from "../lib/follow";
+import { resetReq } from "../lib/req";
 
 export const TILE = { w: 300, h: 150 };
 export const FULL = { w: 1000, h: 700 };
@@ -31,6 +33,8 @@ export function showPane(
 
 export function reset(): void {
   cleanup();
+  resetFollow();
+  resetReq();
   useNotice.setState(null, true);
   resetBoard();
   resetUi();

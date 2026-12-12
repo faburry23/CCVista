@@ -1,11 +1,11 @@
 // The rule between turns in a list pane (the reference's TurnRule): "turn N" and the
 // prompt's first words, so a long list says where one turn ends and the next starts.
 import { entries } from "../store/slices";
-import { useBoard } from "../store/store";
+import { useSub } from "../store/sub";
 
 /** The first words of a turn's prompt, from the turns slice. */
 export function usePreview(): (turn: number) => string {
-  const turns = useBoard((s) => s.slices.turns ?? null);
+  const turns = useSub((s) => s.slices.turns ?? null);
   return (turn) =>
     String(
       entries<{ turn: number; preview?: string }>(turns).find(

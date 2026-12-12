@@ -1,4 +1,5 @@
 import {
+  within,
   act,
   fireEvent,
   render,
@@ -18,6 +19,7 @@ import { FakeTransport } from "../transport/fake";
 import { BoardContext } from "./context";
 import { EXPORT_WAIT_MS } from "./Screens";
 import { Shell } from "./Shell";
+import { setSub } from "../store/sub";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -149,6 +151,7 @@ test("sessions: the table filters through the server; a row opens a replay", () 
   expect(sent.filter((f) => f.type === "sessions").pop()).toEqual({
     type: "sessions",
     query: null,
+    req: expect.stringMatching(/^sessions-/),
   });
   fireEvent.change(screen.getByLabelText("search sessions"), {
     target: { value: "demo" },
@@ -156,6 +159,7 @@ test("sessions: the table filters through the server; a row opens a replay", () 
   expect(sent.filter((f) => f.type === "sessions").pop()).toEqual({
     type: "sessions",
     query: "demo",
+    req: expect.stringMatching(/^sessions-/),
   });
   act(() =>
     t.push({
@@ -177,7 +181,7 @@ test("sessions: the table filters through the server; a row opens a replay", () 
   const row = document.querySelector('[data-session="abc123456"]')!;
   expect(row.textContent).toBe(
     // the local day and time (review BRD-8), whatever zone the test runs in
-    `${localTime(Date.parse("2026-11-24T10:00:01Z"))}demoFix the greeting3$0.5020.0KBReplay`,
+    `${localTime(Date.parse("2026-11-24T10:00:01Z"))}demoFix the greeting3$0.5020.0KBReplay⋯`,
   );
   fireEvent.click(row);
   expect(sent.filter((f) => f.type === "replay").pop()).toEqual({
@@ -185,6 +189,7 @@ test("sessions: the table filters through the server; a row opens a replay", () 
     sub: "main",
     session: "abc123456",
     speed: 10,
+    req: expect.any(String),
   });
   expect(document.querySelector(".replay-bar")?.textContent).toContain(
     "▶ replay abc12345 at 10× · read-only · space pauses",
@@ -203,6 +208,8 @@ test("sessions: the table filters through the server; a row opens a replay", () 
       speed: 10,
       paused: true,
       done: false,
+      turn: 0,
+      turns_total: null,
     }),
   );
   expect(document.querySelector(".replay-bar")?.textContent).toContain(
@@ -219,6 +226,8 @@ test("sessions: the table filters through the server; a row opens a replay", () 
       speed: 10,
       paused: false,
       done: true,
+      turn: 0,
+      turns_total: null,
     }),
   );
   expect(document.querySelector(".replay-bar")?.textContent).toContain(
@@ -251,7 +260,7 @@ test("export: asks the server, then downloads the file in the browser", () => {
     target: { value: "md" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
-  const session = useBoard.getState().session!.id;
+  const session = useBoard.getState().subs.main.session!.id;
   expect(sent.pop()).toEqual({
     type: "export",
     session,
@@ -359,6 +368,7 @@ test("search: Enter on a hit replays its session, then selects its turn once the
     sub: "main",
     session: "abc123456",
     speed: 0,
+    req: expect.any(String),
   });
   expect(sent.some((f) => f.type === "select")).toBe(false); // not before the session
   act(() =>
@@ -376,7 +386,7 @@ test("search: Enter on a hit replays its session, then selects its turn once the
     turn: 2,
     src: "search",
   });
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
 test("sessions: the day view shows a year of days; a click filters the table to one (phase 9.3c)", () => {
@@ -428,12 +438,14 @@ test("sessions: the day view shows a year of days; a click filters the table to 
     type: "sessions",
     query: null,
     day: "2026-11-10",
+    req: expect.stringMatching(/^sessions-/),
   });
   expect(tenth.className).toContain("picked");
   fireEvent.click(tenth); // a second click clears
   expect(sent.filter((f) => f.type === "sessions").pop()).toEqual({
     type: "sessions",
     query: null,
+    req: expect.stringMatching(/^sessions-/),
   });
   vi.useRealTimers();
 });
@@ -469,14 +481,14 @@ test("export: an error answer or a lost connection ends the wait", () => {
 test("export: only the selected turn when ticked (phase 9.3d)", () => {
   const { sent } = board();
   act(() =>
-    useBoard.setState({ selection: { turn: 2, src: "turns", origin: "here" } }),
+    setSub("main", { selection: { turn: 2, src: "turns", origin: "here" } }),
   );
   key("e");
   const box = screen.getByLabelText("only this turn") as HTMLInputElement;
   expect(box.checked).toBe(true); // on by default when a turn is selected
   expect(screen.getByText("Only turn 2")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
-  const session = useBoard.getState().session!.id;
+  const session = useBoard.getState().subs.main.session!.id;
   expect(sent.pop()).toEqual({
     type: "export",
     session,
@@ -747,8 +759,8 @@ test("sessions: a running session is followed, not replayed; Replay stays (FLW-4
       ),
     ).map((b) => b.textContent);
   open();
-  expect(buttons("run1")).toEqual(["Follow", "Replay"]);
-  expect(buttons("old1")).toEqual(["Replay"]);
+  expect(buttons("run1")).toEqual(["Follow", "Replay", "⋯"]);
+  expect(buttons("old1")).toEqual(["Replay", "⋯"]);
   // the row itself, or Follow: a live subscribe that locks, no replay
   // (the strip has a row for it too: the table's row here)
   fireEvent.click(document.querySelector('tr[data-session="run1"]')!);
@@ -770,5 +782,338 @@ test("sessions: a running session is followed, not replayed; Replay stays (FLW-4
     sub: "main",
     session: "run1",
     speed: 10,
+    req: expect.any(String),
   });
+});
+
+const rulesReply = {
+  type: "rules",
+  builtin: [
+    {
+      name: "rm-recursive",
+      reason: "recursive delete outside the project",
+      level: null,
+    },
+    { name: "sql-drop", reason: "drops a table", level: "danger" },
+  ],
+  user: [{ name: "tf", level: "danger", notify: false }],
+  path: "/app/rules.toml",
+} as ServerFrame;
+
+test("settings → Advanced: the risk rules come from the server; a level and a notify switch are saved (note 7)", () => {
+  const { t, sent } = board();
+  key(",");
+  expect(sent).toContainEqual({ type: "rules" });
+  act(() => t.push(rulesReply));
+  const puts = () => sent.filter((f) => f.type === "settings_put");
+  fireEvent.change(screen.getByLabelText("rules.rm-recursive.level"), {
+    target: { value: "caution" },
+  });
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "rules.rm-recursive.level": "caution" },
+  });
+  fireEvent.click(screen.getByLabelText("rules.sql-drop.notify"));
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "rules.sql-drop.notify": false },
+  });
+  // the user's own rules are listed
+  expect(screen.getByLabelText("your rules").textContent).toContain("tf");
+});
+
+test("settings → Advanced: the secrets, claims and loops watchers each have a switch (note 7)", () => {
+  const { sent } = board();
+  key(",");
+  const puts = () => sent.filter((f) => f.type === "settings_put");
+  for (const k of ["secrets.enabled", "claims.enabled", "loops.enabled"]) {
+    const box = screen.getByLabelText(k) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(puts().pop()).toEqual({
+      type: "settings_put",
+      values: { [k]: false },
+    });
+  }
+});
+
+test("settings → Advanced: Edit rules… creates the file, then opens it (note 7)", () => {
+  window.history.replaceState(null, "", "/?app=1");
+  try {
+    const { t, sent } = board();
+    key(",");
+    act(() => t.push(rulesReply));
+    fireEvent.click(screen.getByRole("button", { name: "Edit rules…" }));
+    const asked = sent.find((f) => f.type === "rules_init") as unknown as {
+      req: string;
+    };
+    expect(asked.req).toEqual(expect.any(String));
+    expect(sent.filter((f) => f.type === "shell")).toEqual([]);
+    // another screen's `rules` reply opens nothing; the ask's own does (changes.md B5)
+    act(() => t.push(rulesReply));
+    expect(sent.filter((f) => f.type === "shell")).toEqual([]);
+    act(() => t.push({ ...rulesReply, req: asked.req } as never));
+    expect(sent).toContainEqual({
+      type: "shell",
+      action: "open_path",
+      args: { path: "/app/rules.toml" },
+    });
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("the replay bar: start again, pause, step, to the end, the speed and a turn to go to (note 15)", async () => {
+  const { startReplay } = await import("../lib/replay");
+  const { useNotice } = await import("../lib/notice");
+  const { t, sent } = board();
+  const of = (type: string) => sent.filter((f) => f.type === type);
+  // not replaying: the keys are not the board's
+  key(".");
+  key(">");
+  expect([...of("replay_step"), ...of("replay_seek")]).toEqual([]);
+  act(() => startReplay("abc123456", 1, (f) => void sent.push(f), "demo"));
+  act(() =>
+    t.push({
+      type: "replay_state",
+      sub: "main",
+      speed: 1,
+      paused: false,
+      done: false,
+      turn: 1,
+      turns_total: 3,
+    }),
+  );
+  const bar = () => document.querySelector(".replay-bar")!;
+  expect(bar().textContent).toContain("turn 1 of 3");
+  const press = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  press("start again");
+  expect(of("replay").pop()).toEqual({
+    type: "replay",
+    sub: "main",
+    session: "abc123456",
+    speed: 1,
+  });
+  press("pause");
+  expect(of("replay_pause").pop()).toEqual({
+    type: "replay_pause",
+    sub: "main",
+    paused: true,
+  });
+  press("next turn");
+  expect(of("replay_step").pop()).toEqual({ type: "replay_step", sub: "main" });
+  press("to the end");
+  expect(of("replay_seek").pop()).toEqual({
+    type: "replay_seek",
+    sub: "main",
+    to: "end",
+  });
+  fireEvent.change(screen.getByLabelText("replay speed"), {
+    target: { value: "10" },
+  });
+  expect(of("replay_speed").pop()).toEqual({
+    type: "replay_speed",
+    sub: "main",
+    speed: 10,
+  });
+  // a turn after the current one is gone to; one before is refused
+  const field = screen.getByLabelText("go to turn");
+  fireEvent.change(field, { target: { value: "3" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(of("replay_seek").pop()).toEqual({
+    type: "replay_seek",
+    sub: "main",
+    to: { turn: 3 },
+  });
+  const seeks = of("replay_seek").length;
+  fireEvent.change(field, { target: { value: "1" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(of("replay_seek").length).toBe(seeks);
+  expect(useNotice.getState()?.text).toBe(
+    "replay only goes forward · ⏮ restarts",
+  );
+  // the keys, while replaying
+  key(".");
+  expect(of("replay_step").length).toBe(2);
+  key(">");
+  expect(of("replay_seek").pop()).toMatchObject({ to: "end" });
+  // a turn count the server does not know: the turn alone
+  act(() =>
+    t.push({
+      type: "replay_state",
+      sub: "main",
+      speed: 10,
+      paused: false,
+      done: false,
+      turn: 2,
+      turns_total: null,
+    }),
+  );
+  expect(bar().textContent).toContain("turn 2");
+  expect(bar().textContent).not.toContain("turn 2 of");
+});
+
+test("sessions: rows are picked, kept and deleted from their menu; the sizes under the table (note 16)", async () => {
+  const { useNotice } = await import("../lib/notice");
+  const { t, sent } = board();
+  key("s");
+  fireEvent.change(screen.getByLabelText("search sessions"), {
+    target: { value: "demo" },
+  });
+  const row = (id: string, kept = false) => ({
+    id,
+    started: "2026-11-24T10:00:01Z",
+    last_update: null,
+    project: "/Users/dev/demo",
+    title: `session ${id}`,
+    turns: 1,
+    cost: null,
+    size: 1024,
+    kept,
+    project_kept: false,
+  });
+  act(() =>
+    t.push({
+      type: "sessions",
+      rows: [row("a"), row("b", true), row("c")],
+      total: { archive_bytes: 1.2 * 1024 ** 3, db_bytes: 180 * 1024 ** 2 },
+    }),
+  );
+  expect(screen.getByLabelText("sizes").textContent).toBe(
+    "archive 1.2GB · index 180.0MB",
+  );
+  const tr = (id: string) =>
+    document.querySelector(`[data-session="${id}"]`) as HTMLElement;
+  expect(tr("b").textContent).toContain("🔒");
+  expect(tr("a").textContent).not.toContain("🔒");
+  const of = (type: string) => sent.filter((f) => f.type === type);
+  const menu = () => screen.getByRole("menu", { name: "session menu" });
+  const lines = () =>
+    Array.from(menu().querySelectorAll("[role=menuitem]")).map(
+      (e) => e.textContent,
+    );
+  // a right-click: the row's menu, on that row
+  fireEvent.contextMenu(tr("a"));
+  expect(lines()).toEqual([
+    "1 Keep",
+    "2 Keep this project's sessions",
+    "3 Delete…",
+  ]);
+  fireEvent.keyDown(menu(), { key: "1" });
+  expect(of("sessions_keep").pop()).toEqual({
+    type: "sessions_keep",
+    ids: ["a"],
+    keep: true,
+    query: "demo",
+    req: expect.stringMatching(/^sessions-/),
+  });
+  expect(of("replay")).toEqual([]);
+  fireEvent.contextMenu(tr("b"));
+  expect(lines()[0]).toBe("1 Unkeep");
+  fireEvent.keyDown(menu(), { key: "2" });
+  expect(of("sessions_keep_project").pop()).toEqual({
+    type: "sessions_keep_project",
+    project: "/Users/dev/demo",
+    keep: true,
+    query: "demo",
+    req: expect.stringMatching(/^sessions-/),
+  });
+  // a range: a, then Shift+click on c picks a, b and c; the menu acts on all three
+  fireEvent.click(screen.getByLabelText("pick a"));
+  fireEvent.click(screen.getByLabelText("pick c"), { shiftKey: true });
+  expect(
+    ["a", "b", "c"].map(
+      (id) => (screen.getByLabelText(`pick ${id}`) as HTMLInputElement).checked,
+    ),
+  ).toEqual([true, true, true]);
+  expect(of("replay")).toEqual([]);
+  fireEvent.click(within(tr("c")).getByRole("button", { name: "more" }));
+  expect(lines()).toEqual([
+    "1 Keep 3 sessions",
+    "2 Keep this project's sessions",
+    "3 Delete 3 sessions…",
+  ]);
+  // Delete… asks first
+  fireEvent.keyDown(menu(), { key: "3" });
+  expect(of("sessions_delete")).toEqual([]);
+  const ask = screen.getByRole("alertdialog", { name: "delete sessions" });
+  expect(ask.textContent).toContain("Delete 3 sessions");
+  fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  fireEvent.contextMenu(tr("c"));
+  fireEvent.keyDown(menu(), { key: "3" });
+  fireEvent.click(screen.getByLabelText("their notes and bookmarks too"));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(of("sessions_delete")).toEqual([
+    {
+      type: "sessions_delete",
+      ids: ["a", "b", "c"],
+      notes: true,
+      query: "demo",
+      req: expect.any(String),
+    },
+  ]);
+  // a session refused says why; an error of another ask says nothing (changes.md B5)
+  const asked = of("sessions_delete")[0] as unknown as { req: string };
+  act(() =>
+    t.push({
+      type: "error",
+      code: "session_running",
+      message: "x: other",
+      req: "zz",
+    }),
+  );
+  expect(useNotice.getState()?.text ?? "").not.toContain("x: other");
+  act(() =>
+    t.push({
+      type: "error",
+      code: "session_running",
+      message: "b: it is running or on a board",
+      req: asked.req,
+    }),
+  );
+  expect(useNotice.getState()?.text).toBe(
+    "not deleted: b: it is running or on a board",
+  );
+});
+
+test("settings: the daily and weekly budgets save; today's and this week's spend; off without recording (9.10c)", () => {
+  const { t, sent } = board();
+  key(",");
+  expect(sent).toContainEqual({ type: "spend" });
+  act(() => t.push({ type: "spend", day: 4.2, week: 18.9 }));
+  expect(screen.getByLabelText("spend").textContent).toBe(
+    "today ≈ $4.20 · this week ≈ $18.90",
+  );
+  const puts = () => sent.filter((f) => f.type === "settings_put");
+  const day = screen.getByLabelText("budget.day_usd") as HTMLInputElement;
+  fireEvent.change(day, { target: { value: "10.5" } });
+  fireEvent.blur(day);
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "budget.day_usd": 10.5 },
+  });
+  const week = screen.getByLabelText("budget.week_usd") as HTMLInputElement;
+  fireEvent.change(week, { target: { value: "50" } });
+  fireEvent.blur(week);
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "budget.week_usd": 50 },
+  });
+  fireEvent.click(screen.getByLabelText("notify.budget"));
+  expect(puts().pop()).toEqual({
+    type: "settings_put",
+    values: { "notify.budget": false },
+  });
+  // recording off: nothing is indexed, so no spend to add up
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, recording: false },
+    })),
+  );
+  expect(
+    (screen.getByLabelText("budget.day_usd") as HTMLInputElement).disabled,
+  ).toBe(true);
+  expect(screen.getByLabelText("spend").textContent).toBe("needs Recording on");
 });

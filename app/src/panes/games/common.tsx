@@ -15,6 +15,7 @@ import { useBoardApi } from "../../shell/context";
 import { useBoard } from "../../store/store";
 import type { LiveState } from "../../store/types";
 import type { PaneProps } from "../types";
+import { useSub } from "../../store/sub";
 
 /** What a paused game shows in large type, by Claude's state (the reference's words). */
 export function stateMessage(state: LiveState | undefined): string {
@@ -34,7 +35,7 @@ export function stateMessage(state: LiveState | undefined): string {
 
 /** Calls `stop` once each time Claude goes from working to anything else. */
 export function useClaudeStops(stop: () => void): LiveState | undefined {
-  const state = useBoard((s) => s.status?.state);
+  const state = useSub((s) => s.status?.state);
   const was = useRef(state);
   const stopRef = useRef(stop);
   stopRef.current = stop;
@@ -96,7 +97,7 @@ export function useFixedStep(
 
 /** The tile: the game's name, the high score, and an invitation while Claude works. */
 export function GameTile({ name, best }: { name: string; best: number }) {
-  const working = useBoard((s) => s.status?.state === "working");
+  const working = useSub((s) => s.status?.state === "working");
   return (
     <div className="game-tile">
       <div>
@@ -160,7 +161,7 @@ export function GameFrame({
  * and the size in CSS px. Nothing is drawn where there is no 2D context (tests). */
 export function useCanvas(
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
-): React.RefObject<HTMLCanvasElement> {
+): React.RefObject<HTMLCanvasElement | null> {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;

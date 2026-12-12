@@ -29,6 +29,7 @@ import { resetUi, setLayout, useUi } from "./store/ui";
 import { attach } from "./transport/connect";
 import { FakeTransport } from "./transport/fake";
 import type { PaneProps } from "./panes/types";
+import { setSub } from "./store/sub";
 
 afterEach(() => {
   cleanup();
@@ -276,7 +277,7 @@ test("a selection reaches every pane", () => {
   register(quiet("commands", { w: 0, h: 0 }));
   register(quiet("diffs", { w: 0, h: 0 }));
   render(<Shell />);
-  act(() => useBoard.setState({ selection: { turn: 2, origin: "c3" } }));
+  act(() => setSub("main", { selection: { turn: 2, origin: "c3" } }));
   expect(screen.getByTestId("commands-full").textContent).toBe("turn 2");
   expect(screen.getByTestId("diffs-full").textContent).toBe("turn 2");
 });
@@ -410,7 +411,7 @@ test("the edge: accent for 5 s after live data, red on alert, unread dot", () =>
     act(() => void vi.advanceTimersByTime(5001));
     expect(pane().className).toContain("edge-quiet");
     alarm = true;
-    act(() => useBoard.setState({ status: null }));
+    act(() => setSub("main", { status: null }));
     expect(pane().className).toContain("edge-alert");
     // the pane is focused at the start, so nothing is unread; focus another one
     act(() => useUi.setState({ focused: "sf" }));
@@ -476,12 +477,12 @@ test("[ and ] move the selection and tell the server", () => {
   );
   // with no selection, [ goes to the last turn (the reference)
   act(() => void fireEvent.keyDown(window, { key: "[" }));
-  expect(useBoard.getState().selection?.turn).toBe(3);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(3);
   act(() => void fireEvent.keyDown(window, { key: "[" }));
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
   act(() => void fireEvent.keyDown(window, { key: "]" }));
   act(() => void fireEvent.keyDown(window, { key: "]" }));
-  expect(useBoard.getState().selection?.turn).toBe(3);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(3);
   expect(sent.filter((f) => (f as { type: string }).type === "select")).toEqual(
     [3, 2, 3, 3].map((turn) => ({
       type: "select",
@@ -497,7 +498,7 @@ test("a turn the session does not have says so", () => {
   attach(t);
   t.connect();
   render(<Shell />);
-  act(() => useBoard.setState({ selection: { turn: 12, origin: "c2" } }));
+  act(() => setSub("main", { selection: { turn: 12, origin: "c2" } }));
   expect(screen.getByTestId("strip").textContent).toContain(
     "turn 12 is not in this session",
   );
@@ -532,12 +533,12 @@ test("b bookmarks the selected entry with a label, B lands on the next one", () 
   act(() => t.push({ type: "marks", sub: "main", turns: [], marks: [] }));
   // the sed command (line 42) selected, then turn 1 with no entry
   act(() =>
-    useBoard.setState({ selection: { turn: 3, seq: 42, origin: "here" } }),
+    setSub("main", { selection: { turn: 3, seq: 42, origin: "here" } }),
   );
   act(() => void fireEvent.keyDown(window, { key: "b" }));
-  act(() => useBoard.setState({ selection: { turn: 1, origin: "here" } }));
+  act(() => setSub("main", { selection: { turn: 1, origin: "here" } }));
   act(() => void fireEvent.keyDown(window, { key: "b" }));
-  expect(useBoard.getState().marks).toEqual([1, 3]);
+  expect(useBoard.getState().subs.main.marks).toEqual([1, 3]);
   expect(sent.filter((f) => f.type === "marks_set").pop()).toEqual({
     type: "marks_set",
     sub: "main",
@@ -553,13 +554,13 @@ test("b bookmarks the selected entry with a label, B lands on the next one", () 
   );
   // B after turn 1: the sed command's bookmark, with its line
   act(() => void fireEvent.keyDown(window, { key: "B", shiftKey: true }));
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 3,
     seq: 42,
     src: "marks",
   });
   act(() => void fireEvent.keyDown(window, { key: "b" }));
-  expect(useBoard.getState().marks).toEqual([1]);
+  expect(useBoard.getState().subs.main.marks).toEqual([1]);
 });
 
 test("after a session switch, b waits for that session's bookmarks (review PAN-27)", () => {
@@ -596,8 +597,8 @@ test("after a session switch, b waits for that session's bookmarks (review PAN-2
       switched: true,
     } as unknown as ServerFrame),
   );
-  expect(useBoard.getState().marks).toEqual([]);
-  act(() => useBoard.setState({ selection: { turn: 1, origin: "here" } }));
+  expect(useBoard.getState().subs.main.marks).toEqual([]);
+  act(() => setSub("main", { selection: { turn: 1, origin: "here" } }));
   act(() => void fireEvent.keyDown(window, { key: "b" }));
   expect(sent.filter((f) => f.type === "marks_set")).toEqual([]);
   expect(screen.getByTestId("strip").textContent).toContain(
@@ -605,7 +606,7 @@ test("after a session switch, b waits for that session's bookmarks (review PAN-2
   );
   // they arrive: b adds to them, for that session, never with the old session's turn 2
   act(() => t.push(marks(3)));
-  act(() => useBoard.setState({ selection: { turn: 1, origin: "here" } }));
+  act(() => setSub("main", { selection: { turn: 1, origin: "here" } }));
   act(() => void fireEvent.keyDown(window, { key: "b" }));
   expect(sent.filter((f) => f.type === "marks_set").pop()).toMatchObject({
     session: "other",
@@ -802,4 +803,44 @@ test("a click on a tile never zooms; a double-click on its title row does", () =
       ),
   );
   expect(useUi.getState().zoomed).toBe(leaves(useUi.getState().tree)[0].path);
+});
+
+test("a second window reads and saves its own layout, last:w2 (note 10)", () => {
+  vi.useFakeTimers();
+  window.history.replaceState(null, "", "/?window=w2");
+  try {
+    const sent: { type: string; name?: string; tree?: unknown }[] = [];
+    render(
+      <BoardContext.Provider
+        value={{
+          send: (f) => void sent.push(f as { type: string }),
+          copy: () => {},
+          history: async () => [],
+        }}
+      >
+        <Shell />
+      </BoardContext.Provider>,
+    );
+    act(() => useBoard.setState({ connection: "open" }));
+    expect(sent.find((f) => f.type === "layout_get")?.name).toBe("last:w2");
+    const saved = {
+      split: "right",
+      size: 0.5,
+      first: { view: "commands" },
+      second: { view: "cost" },
+    };
+    // the main window's layout is not this one's
+    act(() => useBoard.setState({ layout: { name: "last", tree: saved } }));
+    expect(frameViews()).not.toEqual(["commands", "cost"]);
+    act(() => useBoard.setState({ layout: { name: "last:w2", tree: saved } }));
+    expect(frameViews()).toEqual(["commands", "cost"]);
+    act(() => useUi.setState({ focused: "s" }));
+    act(() => void vi.advanceTimersByTime(600));
+    expect(sent.filter((f) => f.type === "layout_put").pop()?.name).toBe(
+      "last:w2",
+    );
+  } finally {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  }
 });

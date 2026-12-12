@@ -4,6 +4,7 @@ import {
   SYSTEM_MAX,
   type BoardState,
   type LiveChange,
+  type SubState,
 } from "./store";
 import { applyDelta, fromSnapshot } from "./slices";
 import {
@@ -17,6 +18,29 @@ import {
 
 const isSlice = (name: string): name is SliceName =>
   (SLICES as readonly string[]).includes(name);
+
+/** The frames that name a subscription: they change that subscription's session. */
+const PER_SUB = new Set<string>([
+  "session",
+  "none",
+  "snapshot",
+  "events",
+  "state",
+  "status",
+  "select",
+  "recorder",
+  "skipped",
+  "notes",
+  "marks",
+  "task_output",
+  "replay_state",
+  "project_files",
+  "file",
+  "file_change",
+  "file_diff",
+  "file_history",
+  "approvals",
+]);
 
 function withEvents(events: BoardEvent[], more: BoardEvent[]): BoardEvent[] {
   const all = events.concat(more);
@@ -34,138 +58,36 @@ export function applyFrame(
   now: number,
 ): Partial<BoardState> {
   const touched = { lastUpdate: now };
+  // a frame for one subscription changes that subscription's session (owner's note 17);
+  // one for a subscription gone (a late frame after it closed) changes nothing
+  if (PER_SUB.has(f.type) && "sub" in f && typeof f.sub === "string") {
+    const cur = s.subs[f.sub];
+    if (!cur) return touched;
+    const sub = applySub(cur, f, now);
+    // a new session on the strip's subscription: the board's ended banner and question
+    const board =
+      f.type === "session" &&
+      f.sub === "main" &&
+      (f.switched || cur.session?.id !== f.session.id)
+        ? {
+            ended: endedOnArrival(s, f.session.id),
+            asking: s.asking === f.session.id ? null : s.asking,
+          }
+        : {};
+    return {
+      ...touched,
+      ...board,
+      subs: { ...s.subs, [f.sub]: { ...cur, ...sub } },
+    };
+  }
   switch (f.type) {
-    case "session":
-      if (f.switched || s.session?.id !== f.session.id) {
-        return {
-          ...touched,
-          session: f.session,
-          meta: f.meta,
-          none: null,
-          slices: {},
-          changed: {},
-          project: null,
-          file: null,
-          events: [],
-          tailSeq: 0,
-          olderEvents: 0,
-          loading: true,
-          selection: null,
-          taskOutput: {},
-          // the new session's counts and recorder come after its greeting (review PRO-1)
-          skipped: {},
-          skippedShapes: {},
-          recording: null,
-          // the old session's bookmarks, sent as this one's, would replace them (PAN-27)
-          marks: [],
-          markList: [],
-          marksLoaded: false,
-          generation: s.generation + 1,
-          ended: endedOnArrival(s, f.session.id),
-          asking: s.asking === f.session.id ? null : s.asking,
-        };
-      }
-      return {
-        ...touched,
-        session: f.session,
-        meta: f.meta,
-        none: null,
-        loading: true,
-        events: [],
-        tailSeq: 0,
-        olderEvents: 0,
-      };
-    case "none":
-      return {
-        ...touched,
-        none: { project: f.project, recent: f.recent },
-        session: null,
-        status: null, // no session: the strip says NOT RUNNING, not the last state
-        slices: {},
-        events: [],
-        loading: false,
-      };
-    case "snapshot":
-      return {
-        ...touched,
-        events: withEvents(s.events, f.events),
-        tailSeq: Math.max(f.tail_seq, tail(f.events, s.tailSeq)),
-        // the last chunk says how many older events the first page left out (9.7b)
-        olderEvents: f.before ?? s.olderEvents,
-        loading: f.more,
-      };
-    case "events":
-      if (f.history) return touched; // a history answer goes to the pane that asked
-      return {
-        ...touched,
-        events: withEvents(s.events, f.events),
-        tailSeq: tail(f.events, s.tailSeq),
-        changed: f.replay ? s.changed : { ...s.changed, events: now },
-      };
-    case "state": {
-      if (!isSlice(f.slice)) return touched;
-      // one change (`delta`), or a tick's changes to the slice in order (`deltas`)
-      const ops = f.deltas ?? (f.delta ? [f.delta] : null);
-      const slice = f.slice;
-      const next = ops
-        ? ops.reduce(
-            (v, op) => applyDelta(slice, v, op),
-            s.slices[slice] ?? null,
-          )
-        : fromSnapshot(slice, f.snapshot);
-      return {
-        ...touched,
-        slices: { ...s.slices, [slice]: next },
-        // a snapshot is the past; only a delta is something that just arrived
-        changed: ops ? { ...s.changed, [slice]: now } : s.changed,
-      };
-    }
-    case "status": {
-      const status = {
-        state: f.state,
-        detail: f.detail,
-        since: f.since,
-        doing: f.doing,
-      };
-      // the server repeats the status every 5 s: an unchanged one re-renders nothing
-      const same =
-        s.status != null &&
-        (Object.keys(status) as (keyof typeof status)[]).every(
-          (k) => s.status?.[k] === status[k],
-        );
-      return same ? touched : { ...touched, status };
-    }
-    case "select":
-      return {
-        ...touched,
-        selection: {
-          turn: f.turn,
-          call: f.call,
-          file: f.file,
-          seq: f.seq,
-          src: f.src,
-          origin: f.origin,
-        },
-      };
-    case "recorder":
-      return { ...touched, recording: { on: f.on, stopped: f.stopped } };
-    case "skipped":
-      return { ...touched, skipped: f.counts, skippedShapes: f.shapes ?? {} };
     case "system":
+      // the machine's sample, whichever subscription asked for it (note 17)
       return {
         ...touched,
         system: f.sample,
         systemHistory: [...s.systemHistory, f.sample].slice(-SYSTEM_MAX),
         // a sample a second is not news: no accent edge, no unread dot for it
-      };
-    case "notes":
-      return { ...touched, notes: f.text };
-    case "marks":
-      return {
-        ...touched,
-        marks: f.turns,
-        markList: f.marks ?? f.turns.map((turn) => ({ turn })),
-        marksLoaded: true,
       };
     case "settings":
       return { ...touched, settings: f.values, settingsLoaded: true };
@@ -187,32 +109,24 @@ export function applyFrame(
           [`${f.pane}:${f.req}`]: { result: f.result, error: f.error },
         },
       };
-    case "task_output":
+    case "spend":
+      return { ...touched, spend: { day: f.day, week: f.week } };
+    case "sessions": {
+      // the asker is the req's prefix (changes.md B6); a reply without one is everyone's
+      const asker = f.req?.split("-")[0];
+      const home = !asker || asker === "home";
+      const menu = !asker || asker === "menu";
+      const screen = !asker || (asker !== "home" && asker !== "menu");
       return {
         ...touched,
-        taskOutput: {
-          ...s.taskOutput,
-          [f.task_id]: { lines: f.lines, note: f.note },
-        },
+        ...(home ? { homeSessions: f.rows } : {}),
+        ...(menu ? { menuSessions: f.rows } : {}),
+        ...(screen ? { sessions: f.rows, sessionsTotal: f.total ?? null } : {}),
+        sessionsReq: f.req ?? null,
       };
-    case "replay_state":
-      return s.replaying
-        ? {
-            ...touched,
-            replaying: {
-              ...s.replaying,
-              speed: f.speed,
-              paused: f.paused,
-              done: f.done,
-            },
-          }
-        : touched;
-    case "sessions":
-      return { ...touched, sessions: f.rows };
+    }
     case "search":
       return { ...touched, searchHits: f.hits };
-    case "approvals":
-      return { ...touched, approvals: f.rows };
     case "days":
       return { ...touched, days: f.rows };
     case "export":
@@ -225,38 +139,33 @@ export function applyFrame(
           content: f.content,
         },
       };
-    case "project_files":
-      return {
-        ...touched,
-        project: { root: f.root, paths: f.paths, truncated: f.truncated },
-      };
-    case "file":
-      return {
-        ...touched,
-        file: { path: f.path, content: f.content, note: f.note },
-      };
-    case "file_change":
-      return {
-        ...touched,
-        fileChange: {
-          session: f.session,
-          call_id: f.call_id,
-          path: f.path,
-          files: f.files,
-          note: f.note,
-        },
-      };
-    case "file_history":
-      return { ...touched, fileHistory: { path: f.path, rows: f.rows } };
     case "layouts":
       return { ...touched, layouts: f.names };
     case "layout":
       return { ...touched, layout: { name: f.name, tree: f.tree } };
-    case "error":
-      return {
-        ...touched,
-        errors: [...s.errors.slice(-19), { code: f.code, message: f.message }],
-      };
+    case "error": {
+      const errors = [
+        ...s.errors.slice(-19),
+        { code: f.code, message: f.message, ...(f.req ? { req: f.req } : {}) },
+      ];
+      // the strip's replay refused (changes.md B5): back to the session shown before,
+      // the tab gone, the shell says why
+      if (s.replayReq && f.req === s.replayReq.req) {
+        const { session } = s.replayReq;
+        return {
+          ...touched,
+          errors,
+          replayReq: null,
+          replayError: { session, message: f.message },
+          replayTabs: s.replayTabs.filter((r) => r.session !== session),
+          subs: {
+            ...s.subs,
+            main: { ...s.subs.main, replaying: null, returnTo: null },
+          },
+        };
+      }
+      return { ...touched, errors };
+    }
     case "live": {
       const change = liveChange(s, f.sessions);
       // a continuation is not an end: the window moves on (FLW-5b)
@@ -279,8 +188,23 @@ export function applyFrame(
         asking: f.sessions.some((r) => r.id === s.asking) ? s.asking : null,
         ended,
         endedTabs: keptTabs(s, f.sessions, change),
+        // a hidden session that ended is gone: hidden stays hidden (no ENDED tab)
+        hiddenTabs: s.hiddenTabs.filter((id) =>
+          f.sessions.some((r) => r.id === id),
+        ),
       };
     }
+    case "rules":
+      return {
+        ...touched,
+        rules: {
+          builtin: f.builtin,
+          user: f.user,
+          error: f.error,
+          path: f.path,
+          ...(f.req ? { req: f.req } : {}),
+        },
+      };
     case "webhook_test":
       return { ...touched, webhookTest: { ok: f.ok, message: f.message } };
     default:
@@ -288,14 +212,185 @@ export function applyFrame(
   }
 }
 
-/** The session on the board ended when the list named it and this one does not (a
- * replay is not live); it stops being ended when it runs again (a resume; FLW-4b). The
- * list emptied on a reconnect is not a frame, so it never counts. */
+/** The changes a frame makes to one subscription's session. */
+function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
+  switch (f.type) {
+    case "session":
+      if (f.switched || s.session?.id !== f.session.id) {
+        return {
+          session: f.session,
+          meta: f.meta,
+          none: null,
+          slices: {},
+          changed: {},
+          project: null,
+          file: null,
+          events: [],
+          tailSeq: 0,
+          olderEvents: 0,
+          loading: true,
+          selection: null,
+          taskOutput: {},
+          // the new session's counts and recorder come after its greeting (review PRO-1)
+          skipped: {},
+          skippedShapes: {},
+          recording: null,
+          // the old session's bookmarks, sent as this one's, would replace them (PAN-27)
+          marks: [],
+          markList: [],
+          marksLoaded: false,
+          generation: s.generation + 1,
+        };
+      }
+      return {
+        session: f.session,
+        meta: f.meta,
+        none: null,
+        loading: true,
+        events: [],
+        tailSeq: 0,
+        olderEvents: 0,
+      };
+    case "none":
+      return {
+        none: { project: f.project, recent: f.recent },
+        session: null,
+        status: null, // no session: the strip says NOT RUNNING, not the last state
+        slices: {},
+        events: [],
+        loading: false,
+        selection: null, // the old session's turn is nobody's now (changes.md B11)
+      };
+    case "snapshot":
+      return {
+        events: withEvents(s.events, f.events),
+        tailSeq: Math.max(f.tail_seq, tail(f.events, s.tailSeq)),
+        // the last chunk says how many older events the first page left out (9.7b)
+        olderEvents: f.before ?? s.olderEvents,
+        loading: f.more,
+      };
+    case "events":
+      if (f.history) return {}; // a history answer goes to the pane that asked
+      return {
+        events: withEvents(s.events, f.events),
+        tailSeq: tail(f.events, s.tailSeq),
+        changed: f.replay ? s.changed : { ...s.changed, events: now },
+      };
+    case "state": {
+      if (!isSlice(f.slice)) return {};
+      // one change (`delta`), or a tick's changes to the slice in order (`deltas`)
+      const ops = f.deltas ?? (f.delta ? [f.delta] : null);
+      const slice = f.slice;
+      const next = ops
+        ? ops.reduce(
+            (v, op) => applyDelta(slice, v, op),
+            s.slices[slice] ?? null,
+          )
+        : fromSnapshot(slice, f.snapshot);
+      return {
+        slices: { ...s.slices, [slice]: next },
+        // a snapshot is the past; only a delta is something that just arrived
+        changed: ops ? { ...s.changed, [slice]: now } : s.changed,
+      };
+    }
+    case "status": {
+      const status = {
+        state: f.state,
+        detail: f.detail,
+        since: f.since,
+        doing: f.doing,
+      };
+      // the server repeats the status every 5 s: an unchanged one re-renders nothing
+      const same =
+        s.status != null &&
+        (Object.keys(status) as (keyof typeof status)[]).every(
+          (k) => s.status?.[k] === status[k],
+        );
+      return same ? {} : { status };
+    }
+    case "select":
+      return {
+        selection: {
+          turn: f.turn,
+          call: f.call,
+          file: f.file,
+          seq: f.seq,
+          src: f.src,
+          origin: f.origin,
+        },
+      };
+    case "recorder":
+      return { recording: { on: f.on, stopped: f.stopped } };
+    case "skipped":
+      return { skipped: f.counts, skippedShapes: f.shapes ?? {} };
+    case "notes":
+      return { notes: f.text };
+    case "marks":
+      return {
+        marks: f.turns,
+        markList: f.marks ?? f.turns.map((turn) => ({ turn })),
+        marksLoaded: true,
+      };
+    case "task_output":
+      return {
+        taskOutput: {
+          ...s.taskOutput,
+          [f.task_id]: { lines: f.lines, note: f.note },
+        },
+      };
+    case "replay_state":
+      return s.replaying
+        ? {
+            replaying: {
+              ...s.replaying,
+              speed: f.speed,
+              paused: f.paused,
+              done: f.done,
+              turn: f.turn,
+              turns_total: f.turns_total,
+            },
+          }
+        : {};
+    case "approvals":
+      return { approvals: f.rows };
+    case "project_files":
+      return {
+        project: { root: f.root, paths: f.paths, truncated: f.truncated },
+      };
+    case "file":
+      return {
+        file: { path: f.path, content: f.content, note: f.note },
+      };
+    case "file_change":
+      return {
+        fileChange: {
+          session: f.session,
+          call_id: f.call_id,
+          path: f.path,
+          files: f.files,
+          note: f.note,
+        },
+      };
+    case "file_diff":
+      return {
+        fileDiff: { path: f.path, file: f.file, note: f.note, req: f.req },
+      };
+    case "file_history":
+      return { fileHistory: { path: f.path, rows: f.rows } };
+    default:
+      return {};
+  }
+}
+
+/** The session on the board (the strip's, `main`'s: note 17) ended when the list named
+ * it and this one does not (a replay is not live); it stops being ended when it runs
+ * again (a resume; FLW-4b). The list emptied on a reconnect is not a frame, so it never
+ * counts. */
 function endedNow(s: BoardState, now: LiveSession[]): string | null {
-  const id = s.session?.id ?? null;
+  const id = s.subs.main.session?.id ?? null;
   const runs = (list: LiveSession[], x: string | null) =>
     x != null && list.some((r) => r.id === x);
-  if (!s.replaying && runs(s.live, id) && !runs(now, id)) return id;
+  if (!s.subs.main.replaying && runs(s.live, id) && !runs(now, id)) return id;
   return runs(now, s.ended) ? null : s.ended;
 }
 
@@ -304,7 +399,7 @@ function endedNow(s: BoardState, now: LiveSession[]): string | null {
  * replay's own session, nor before the running sessions are known (an older Claude Code
  * writes no live files). */
 function endedOnArrival(s: BoardState, id: string): string | null {
-  if (s.replaying || !s.liveKnown) return null;
+  if (s.subs.main.replaying || !s.liveKnown) return null;
   return s.live.some((r) => r.id === id) ? null : id;
 }
 
@@ -322,10 +417,14 @@ function liveChange(s: BoardState, now: LiveSession[]): LiveChange | null {
     s.live.some((p) => p.id === id && hasLog(p));
   const freshLogged = now.filter((r) => hasLog(r) && !wasLogged(r.id));
   if (freshAll.length === 0 && freshLogged.length === 0) return null;
-  const mine = s.replaying ? s.pinned : (s.session?.id ?? null);
+  const mine = s.subs.main.replaying
+    ? s.pinned
+    : (s.subs.main.session?.id ?? null);
   const before = s.live.find((r) => r.id === mine);
   const running = mine != null && now.some((r) => r.id === mine);
-  const cwd = before?.cwd ?? (s.session?.id === mine ? s.session?.cwd : null);
+  const cwd =
+    before?.cwd ??
+    (s.subs.main.session?.id === mine ? s.subs.main.session?.cwd : null);
   const byPid =
     before?.pid != null
       ? freshAll.find((r) => r.pid === before.pid)
@@ -338,7 +437,7 @@ function liveChange(s: BoardState, now: LiveSession[]): LiveChange | null {
   return {
     added: freshLogged
       .map((r) => r.id)
-      .filter((id) => id !== continued && id !== s.session?.id),
+      .filter((id) => id !== continued && id !== s.subs.main.session?.id),
     continued,
     ended: null,
     why: {
@@ -366,7 +465,14 @@ function keptTabs(
   const goesOn = (r: LiveSession) =>
     r.pid != null && now.some((n) => n.pid === r.pid);
   const left = s.live
-    .filter((r) => !runs(r.id) && r.id !== carried && hasLog(r) && !goesOn(r))
+    .filter(
+      (r) =>
+        !runs(r.id) &&
+        r.id !== carried &&
+        hasLog(r) &&
+        !goesOn(r) &&
+        !s.hiddenTabs.includes(r.id),
+    )
     .map((r) => ({ ...r, state: "not_running" as const }));
   const kept = s.endedTabs.filter(
     (t) => !runs(t.id) && !left.some((r) => r.id === t.id),

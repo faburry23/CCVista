@@ -2,12 +2,12 @@
 // documentation or a video. An active pane: the page is unloaded while the pane is hidden
 // and never receives session data. In the desktop app the page is a child webview the app
 // places over the pane (the `shell` frame's `page` action), so sites that refuse to be
-// framed still load; in a browser tab it is a sandboxed iframe. Tile: the address.
+// framed still load; in a browser tab it is a sandboxed iframe. Tile: the address, and
+// "open ⤢" zooms the pane to show the page (phase 5.6).
 // Full: an address field, back, reload, open in the system browser, and the page.
 //
-// Turned off by the owner on 2026-12-08 (Decisions log): YouTube no longer plays in an
-// embedded webview, and a whole site in a small pane is not usable. The code stays and
-// its tests still run; PAGE_PANE = true brings it back (and with it TODO's 4.3, B.15).
+// Turned off by the owner on 2026-12-08 (YouTube did not play; a whole site in a small
+// pane is not usable), back on 2026-12-10 for v1 (Decisions log; phase 5.6).
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { openUrl } from "../../lib/links";
@@ -15,11 +15,9 @@ import { useBoardApi, type BoardApi } from "../../shell/context";
 import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { inApp } from "../../transport/live";
+import { windowLabel } from "../../lib/window";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneModule, PaneProps } from "../types";
-
-/** The Web page pane is offered and works; false: a notice only, no webview. */
-export const PAGE_PANE = false;
 
 const manifest: PaneManifest = {
   timeline: false,
@@ -82,7 +80,12 @@ function Tile(props: PaneProps) {
       {url ? (
         <>
           <div>{hostOf(url)}</div>
-          <div className="dim">not loaded at this size · z to show it</div>
+          <div className="dim">
+            not loaded at this size ·{" "}
+            <button type="button" onClick={props.toggleZoom}>
+              open ⤢
+            </button>
+          </div>
         </>
       ) : (
         <div className="dim">
@@ -105,6 +108,10 @@ function usePageId(props: PaneProps): string {
   }, [saved, fresh, args, setArgs]);
   return saved ?? fresh;
 }
+
+/** The webview's id as the app knows it: this board window's label, then the page's id
+ * (`main/p1`, `w2/p1`; owner's note 10), so it goes on the right window. */
+const shellId = (id: string) => `${windowLabel()}/${id}`;
 
 /** Webviews whose close is waiting one tick: a tile or a full view that mounts for the
  * same id in between keeps the page loaded (review B.15c: zoom in and out switches the
@@ -134,7 +141,7 @@ function useKeptPage(props: PaneProps, url: string): void {
   const id = usePageId(props);
   const app = inApp() && url !== "";
   const send = (op: string) =>
-    api.send({ type: "shell", action: "page", args: { id, op } });
+    api.send({ type: "shell", action: "page", args: { id: shellId(id), op } });
   const sendRef = useRef(send);
   sendRef.current = send;
   useEffect(() => {
@@ -150,7 +157,7 @@ function useKeptPage(props: PaneProps, url: string): void {
 function useNativePage(
   api: BoardApi,
   id: string,
-  slot: React.RefObject<HTMLDivElement>,
+  slot: React.RefObject<HTMLDivElement | null>,
   url: string,
   visible: boolean,
 ): void {
@@ -158,7 +165,11 @@ function useNativePage(
   // the transport closes every page webview on each new connection: show it again then
   const connection = useBoard((s) => s.connection);
   const send = (args: Record<string, unknown>) =>
-    api.send({ type: "shell", action: "page", args: { id, ...args } });
+    api.send({
+      type: "shell",
+      action: "page",
+      args: { id: shellId(id), ...args },
+    });
   const sendRef = useRef(send);
   sendRef.current = send;
   useEffect(() => keep(id), [id]);
@@ -240,7 +251,11 @@ function Full(props: PaneProps) {
   };
   const back = () => {
     if (app) {
-      api.send({ type: "shell", action: "page", args: { id, op: "back" } });
+      api.send({
+        type: "shell",
+        action: "page",
+        args: { id: shellId(id), op: "back" },
+      });
       return;
     }
     const prev = earlier[earlier.length - 1];
@@ -260,7 +275,11 @@ function Full(props: PaneProps) {
   };
   const reload = () => {
     if (app)
-      api.send({ type: "shell", action: "page", args: { id, op: "reload" } });
+      api.send({
+        type: "shell",
+        action: "page",
+        args: { id: shellId(id), op: "reload" },
+      });
     else setReloads((n) => n + 1);
   };
   return (
@@ -366,24 +385,7 @@ function Full(props: PaneProps) {
   );
 }
 
-/** The pane itself, registered when PAGE_PANE is on (its tests register it). */
+/** The pane itself. */
 export const pagePane: PaneModule = { manifest, Tile, Full };
 
-function Off() {
-  return (
-    <div className="page-tile dim">
-      The Web page pane is turned off. Pane menu → Change pane to… puts another
-      here.
-    </div>
-  );
-}
-
-/** While it is off: the same id and title, so a saved layout that has it still opens,
- * with a notice in its place and no page loaded. */
-const offPane: PaneModule = {
-  manifest: { ...manifest, off: true },
-  Tile: Off,
-  Full: Off,
-};
-
-export default definePane(PAGE_PANE ? pagePane : offPane);
+export default definePane(pagePane);

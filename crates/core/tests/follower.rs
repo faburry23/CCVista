@@ -774,3 +774,46 @@ fn catching_up_leaves_the_follower_as_polling_does() {
         assert_eq!(caught.turn_start(2), polled.turn_start(2), "{fixture}");
     }
 }
+
+#[test]
+fn a_paused_replay_seeks_to_a_turn_then_to_its_end_and_never_back() {
+    // owner's note 15: a seek gives the lines at once until the turn's prompt is read
+    use ccboard_core::follow::SeekTo;
+    let s = setup();
+    let session = s.session("mixed.jsonl");
+    let mut whole = Follower::new(session.clone(), &s.dirs, Options::default());
+    drain(&mut whole);
+    let total = whole.adapter().meta().turns;
+    assert_eq!(total, 3);
+    let paced = |path: &Path, _| Tailer::paced(path, 1.0);
+    let mut f = Follower::with_tailer(session, &s.dirs, Options::default(), paced);
+    f.set_paused(true);
+    f.poll();
+    assert_eq!(f.replay_turn(), 0, "paused: nothing given");
+    f.seek(SeekTo::Turn(3));
+    for _ in 0..1000 {
+        if f.replay_turn() >= 3 {
+            break;
+        }
+        f.poll();
+    }
+    assert_eq!(f.replay_turn(), 3);
+    // still paused: the seek ends at turn 3's prompt
+    let at = f.read_bytes();
+    f.poll();
+    assert_eq!((f.read_bytes(), f.replay_turn()), (at, 3));
+    assert_eq!(f.replay_state(), Some((true, false)));
+    f.seek(SeekTo::End);
+    for _ in 0..1000 {
+        if f.replay_state() == Some((true, true)) {
+            break;
+        }
+        f.poll();
+    }
+    assert_eq!(f.replay_state(), Some((true, true)));
+    assert_eq!(f.replay_turn(), total);
+    // never back
+    f.seek(SeekTo::Turn(2));
+    f.poll();
+    assert_eq!(f.replay_turn(), total);
+}

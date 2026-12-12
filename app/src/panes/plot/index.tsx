@@ -10,7 +10,7 @@ import { loadUPlot } from "./chartLib";
 
 import { money } from "../../lib/format";
 import { useEntries, useWhole } from "../../lib/slice";
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import { token } from "../games/common";
 import type { PaneManifest, PaneProps } from "../types";
@@ -86,16 +86,16 @@ export function points(
 /** The context size by turn, sampled while the board is open (the slices keep only the
  * current size): the newest sample of each turn. */
 function useContextSamples(): [number, number][] {
-  const context = useBoard(
+  const context = useSub(
     (s) => (s.slices.cost as Cost | undefined)?.context ?? 0,
   );
-  const turn = useBoard((s) =>
+  const turn = useSub((s) =>
     Object.keys(
       ((s.slices.turns as { byKey?: object } | undefined)?.byKey ??
         {}) as object,
     ).reduce((m, k) => Math.max(m, Number(k)), 0),
   );
-  const generation = useBoard((s) => s.generation);
+  const generation = useSub((s) => s.generation);
   const samples = useRef(new Map<number, number>());
   const seen = useRef(generation);
   if (seen.current !== generation) {
@@ -159,21 +159,6 @@ function Chart({ data, pick }: { data: [number[], number[]]; pick: Series }) {
   const chart = useRef<uPlot | null>(null);
   const latest = useRef(data);
   latest.current = data;
-  // a new chart when the series changes; new points only update it. uPlot is loaded
-  // when a plot is first shown (it is the board's only chart, and needs a real screen)
-  useEffect(() => {
-    let stop: (() => void) | null = null;
-    let gone = false;
-    void loadUPlot().then((UPlot) => {
-      if (!gone) stop = draw(UPlot);
-    });
-    return () => {
-      gone = true;
-      stop?.();
-    };
-    // draw only reads refs and `pick`
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pick]);
   function draw(UPlot: typeof uPlot): (() => void) | null {
     const el = box.current;
     if (!el) return null;
@@ -228,6 +213,21 @@ function Chart({ data, pick }: { data: [number[], number[]]; pick: Series }) {
       chart.current = null;
     };
   }
+  // a new chart when the series changes; new points only update it. uPlot is loaded
+  // when a plot is first shown (it is the board's only chart, and needs a real screen)
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    void loadUPlot().then((UPlot) => {
+      if (!gone) stop = draw(UPlot);
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+    // draw only reads refs and `pick`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick]);
   useEffect(() => {
     chart.current?.setData(data);
   }, [data, pick]);

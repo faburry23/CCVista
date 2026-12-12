@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use super::frames::{
-    ClientFrame, HistorySpec, ServerFrame, ServerInfo, SessionInfo, VERSION, WireDelta,
-    parse_client,
+    ClientFrame, HistorySpec, ReplayPlace, ReplayTo, ServerFrame, ServerInfo, SessionInfo, VERSION,
+    WireDelta, parse_client,
 };
 use super::notify::{Notice, Notifier};
 use crate::adapter::Adapter;
@@ -24,7 +24,7 @@ use crate::follow::follower::json_size;
 use crate::follow::locator::recent_projects;
 use crate::follow::tailer::Tailer;
 use crate::follow::watch::watch_into;
-use crate::follow::{Follower, Locator, Options, RereadPlan, Target};
+use crate::follow::{Follower, Locator, Options, RereadPlan, SeekTo, Target};
 use crate::model::{Event, EventBody};
 use crate::paths::{Dirs, now_secs};
 use crate::shell::Shell;
@@ -201,7 +201,9 @@ struct Entry {
     /// A replay of an archived log at this speed (PLAN 3.6); never recorded again.
     pace: Option<f64>,
     /// The replay state last sent: (paused, done).
-    replay_sent: Option<(bool, bool)>,
+    replay_sent: Option<(bool, bool, u32)>,
+    /// A replay's turns, from the archive's meta.json (owner's note 15).
+    turns_total: Option<u32>,
     git_at: Option<Instant>,
     /// A follower is being built for it on a worker (review PRO-6).
     building: bool,
@@ -219,6 +221,9 @@ pub const GIT_EVERY: Duration = Duration::from_secs(2);
 pub const CLEAN_EVERY: Duration = Duration::from_secs(3600);
 /// ...the first time this long after the hub's first tick, so starting stays fast.
 pub const CLEAN_FIRST: Duration = Duration::from_secs(120);
+
+/// How often the day's and the week's spend are checked against the budget (9.10b).
+pub const BUDGET_EVERY: Duration = Duration::from_secs(60);
 /// PLAN 12's defaults for `archive_days` and `archive_max_mb`.
 pub const ARCHIVE_DAYS: f64 = 90.0;
 /// See [`ARCHIVE_DAYS`].
@@ -250,6 +255,10 @@ pub(super) struct Inner {
     /// Each session's notifier, by session id: one however many entries follow it, so an
     /// event is posted once (review PRO-10).
     notifiers: BTreeMap<String, Notifier>,
+    /// The budget alerts' notifier: one for the hub, not per session (phase 9.10b).
+    budget: Notifier,
+    /// When the budget is next checked.
+    next_budget: Option<Instant>,
     /// The Claude Code sessions running, as last sent (3.2).
     live: Vec<crate::follow::LiveSession>,
     /// When they are looked at next.
@@ -292,6 +301,8 @@ impl Hub {
             wake_tx: wake_tx.clone(),
             next_clean: None,
             notifiers: BTreeMap::new(),
+            budget: Notifier::default(),
+            next_budget: None,
             live: Vec::new(),
             next_live: None,
             next_heartbeat: None,
@@ -312,10 +323,16 @@ impl Hub {
     }
 
     /// A new client: its id and the queue of frames (JSON text) to send it. `welcome`
-    /// is already queued.
+    /// and `live` are already queued.
     pub fn connect(&self) -> (u64, Receiver<String>) {
         let (tx, rx) = sync_channel(QUEUE_MAX);
         let mut inner = self.lock();
+        // the board reads this first list as "none run" when it is empty (note 30): a hub
+        // that has not looked yet (its first tick is up to a second away) looks now.
+        // Before the client is added, so the change goes only to the others.
+        if inner.next_live.is_none() {
+            inner.live_sessions(Instant::now());
+        }
         let id = inner.next_id;
         inner.next_id += 1;
         let client = Client {
@@ -331,12 +348,10 @@ impl Hub {
             started: inner.started.clone(),
         };
         inner.send(id, &ServerFrame::Welcome { v: VERSION, server });
-        if !inner.live.is_empty() {
-            let frame = ServerFrame::Live {
-                sessions: inner.live.clone(),
-            };
-            inner.send(id, &frame);
-        }
+        let frame = ServerFrame::Live {
+            sessions: inner.live.clone(),
+        };
+        inner.send(id, &frame);
         (id, rx)
     }
 
@@ -436,14 +451,46 @@ impl Hub {
             }
             return;
         }
+        // a history row's change reads a whole archived log: not under the lock
+        // (changes.md B18, 2026-12-11; note 11 named it)
+        if let ClientFrame::FileChange { .. } = &frame {
+            let app = inner.cfg.dirs.app.clone();
+            drop(inner);
+            self.lock()
+                .send(id, &super::requests::file_change(&app, frame));
+            return;
+        }
+        // a file's diff reads the session's log again: only its path is taken under the
+        // lock (owner's note 11); a subscription with no session is not answered
+        if let ClientFrame::FileDiff { sub, .. } = &frame {
+            let Some((log, session)) = inner
+                .follower_for(id, sub)
+                .map(|f| (f.session().path.clone(), f.session().session_id.clone()))
+            else {
+                return;
+            };
+            let app = inner.cfg.dirs.app.clone();
+            drop(inner);
+            let req = frame.req().map(str::to_string);
+            if let Some(answer) = super::requests::file_diff(&app, &log, &session, frame) {
+                self.lock().send(id, &answer.with_req(req.as_deref()));
+            }
+            return;
+        }
         // a new subscription's session is read to its end off the lock: the other clients
         // and the ticks go on meanwhile (review PRO-6)
         if let Some(build) = inner.prepare(id, &frame) {
             let wake = inner.wake_tx.clone();
             drop(inner);
             let built = build.run(wake);
+            let key = built.key.clone();
             inner = self.lock();
-            inner.install(built);
+            // the subscribers that had `none` meanwhile learn of the session now, not on
+            // the next tick (changes.md A6, 2026-12-11); with nobody on the entry yet the
+            // greeting below says it all (`switched` would mark the skipped counts sent)
+            if inner.install(built) && !inner.subscribers(&key).is_empty() {
+                inner.switched(&key);
+            }
         }
         inner.handle(id, frame);
     }
@@ -555,6 +602,16 @@ impl Hub {
             .count()
     }
 
+    /// The number of entries, followed or not (tests).
+    pub fn entries(&self) -> usize {
+        self.lock().entries.len()
+    }
+
+    /// The number of sessions with a notifier (tests).
+    pub fn notifiers(&self) -> usize {
+        self.lock().notifiers.len()
+    }
+
     /// Git is being read for some session; its frame comes on a later tick (review PRO-6).
     pub fn git_pending(&self) -> bool {
         self.lock().entries.values().any(|e| e.git_job.is_some())
@@ -569,6 +626,34 @@ impl Hub {
     pub fn beat(&self) -> Beat {
         self.lock().beat()
     }
+}
+
+/// The context warning's threshold (`notify.compaction_share`, phase 9.11): a share of the
+/// window, 0.85 when unset, 0 for off.
+fn compaction_share(db: Option<&rusqlite::Connection>) -> f64 {
+    db.and_then(|c| crate::store::settings::get_all(c).ok())
+        .and_then(|s| s.get(COMPACTION_SHARE).and_then(Value::as_f64))
+        .unwrap_or(COMPACTION_DEFAULT)
+        .max(0.0)
+}
+
+/// The setting of the context warning's threshold.
+pub const COMPACTION_SHARE: &str = "notify.compaction_share";
+/// Its default.
+pub const COMPACTION_DEFAULT: f64 = 0.85;
+
+/// An archived log's turns, from its meta.json next to it (owner's note 15).
+fn archived_turns(log: &Path) -> Option<u32> {
+    let meta = log.with_extension("meta.json");
+    let value: Value = serde_json::from_slice(&std::fs::read(meta).ok()?).ok()?;
+    u32::try_from(value.get("turns")?.as_u64()?).ok()
+}
+
+/// The settings' changes to the watchers (owner's note 7); none without a database.
+fn watch_config(db: Option<&rusqlite::Connection>) -> crate::watch::WatchConfig {
+    db.and_then(|c| crate::store::settings::get_all(c).ok())
+        .map(|values| crate::watch::WatchConfig::from_settings(&values))
+        .unwrap_or_default()
 }
 
 /// The entry key for a subscription target.
@@ -608,6 +693,9 @@ struct Build {
     dirs: Dirs,
     pace: Option<f64>,
     record: bool,
+    /// The settings' changes to the watchers, set before the log is read (owner's note
+    /// 7): the catch-up runs the watchers.
+    config: crate::watch::WatchConfig,
 }
 
 /// A follower caught up with its log, its watcher, and its recorder holding the archive.
@@ -628,6 +716,7 @@ impl Build {
             dirs,
             pace,
             record,
+            config,
         } = self;
         let log_dir = session.path.parent().map(PathBuf::from).unwrap_or_default();
         let sessions_dir = dirs.claude.join("sessions");
@@ -657,6 +746,7 @@ impl Build {
             }),
             None => Follower::new(session, &dirs, Options::default()),
         };
+        follower.watchers_mut().configure(&config);
         follower.catch_up(); // before anyone is greeted, keeping no batch (9.7)
         Built {
             key,
@@ -668,6 +758,36 @@ impl Build {
 }
 
 impl Inner {
+    /// The settings' changes to the watchers, on every followed log's watchers now (owner's
+    /// note 7): a `settings_put` touched a watcher's key.
+    pub(super) fn set_watch_config(&mut self) {
+        let config = watch_config(self.db.as_ref());
+        for entry in self.entries.values_mut() {
+            if let Some(f) = entry.follower.as_mut() {
+                f.watchers_mut().configure(&config);
+            }
+        }
+    }
+
+    /// The settings as they are now to every client but `except`: a `settings_put` from one
+    /// window reaches the other windows' Settings screens (changes.md B12, 2026-12-11).
+    pub(super) fn settings_to_others(&mut self, except: u64, values: &BTreeMap<String, Value>) {
+        let ids: Vec<u64> = self
+            .clients
+            .keys()
+            .copied()
+            .filter(|c| *c != except)
+            .collect();
+        for c in ids {
+            self.send(
+                c,
+                &ServerFrame::Settings {
+                    values: values.clone(),
+                },
+            );
+        }
+    }
+
     /// Recording on or off for every session followed now and later (the tray, and the
     /// board's settings since 3.6). Replays are never recorded.
     pub(super) fn set_record(&mut self, on: bool) {
@@ -837,47 +957,10 @@ impl Inner {
                 sub,
                 session,
                 speed,
-            } => self.replay(id, sub, &session, speed),
-            ClientFrame::FileChange {
-                sub,
-                session,
-                call_id,
-                path,
-            } => {
-                let safe = safe_id(&session);
-                let log =
-                    crate::store::archive_dir(&self.cfg.dirs.app).join(format!("{session}.jsonl"));
-                let found = if safe {
-                    crate::store::change::change(&log, &call_id, &path)
-                } else {
-                    None
-                };
-                let note = match &found {
-                    None => "the session's log is gone; only the index remembers this change",
-                    Some(d) if d.is_empty() => "the change is not in the log any more",
-                    Some(_) => "",
-                };
-                let files: Vec<Value> = found
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|d| {
-                        let (added, removed) = (d.added(), d.removed());
-                        let mut v = value(&d);
-                        v["added"] = added.into();
-                        v["removed"] = removed.into();
-                        v
-                    })
-                    .collect();
-                let frame = ServerFrame::FileChange {
-                    sub,
-                    session,
-                    call_id,
-                    path,
-                    files: Value::Array(files),
-                    note: note.into(),
-                };
-                self.send(id, &frame);
-            }
+                req,
+            } => self.replay(id, sub, &session, speed, req.as_deref()),
+            // answered in `Hub::receive`, off the lock (changes.md B18)
+            ClientFrame::FileChange { .. } => {}
             ClientFrame::TaskOutput { sub, task_id } => {
                 // only a task of this session, from the path its log line named
                 let Some(f) = self.follower_for(id, &sub) else {
@@ -916,6 +999,33 @@ impl Inner {
                     f.set_paused(paused);
                 }
                 self.send_replay_state(&key);
+            }
+            ClientFrame::ReplaySpeed { sub, speed } => {
+                let speed = speed.max(0.0);
+                self.replay_control(id, &sub, |entry| {
+                    entry.pace = Some(speed);
+                    if let Some(f) = entry.follower.as_mut() {
+                        f.set_speed(speed);
+                    }
+                });
+            }
+            ClientFrame::ReplaySeek { sub, to } => {
+                let to = match to {
+                    ReplayTo::Turn { turn } => SeekTo::Turn(turn),
+                    ReplayTo::Place(ReplayPlace::End) => SeekTo::End,
+                };
+                self.replay_control(id, &sub, |entry| {
+                    if let Some(f) = entry.follower.as_mut() {
+                        f.seek(to);
+                    }
+                });
+            }
+            ClientFrame::ReplayStep { sub } => {
+                self.replay_control(id, &sub, |entry| {
+                    if let Some(f) = entry.follower.as_mut() {
+                        f.seek(SeekTo::Turn(f.replay_turn() + 1));
+                    }
+                });
             }
             ClientFrame::History { sub, turn } => self.history(id, &sub, turn),
             ClientFrame::StateGet { sub, slice } => self.state_get(id, &sub, &slice),
@@ -1011,6 +1121,9 @@ impl Inner {
             self.entries.insert(key.clone(), entry);
         }
         let Some(client) = self.clients.get_mut(&id) else {
+            // gone while its session was read off the lock: the entry made for it must not
+            // stay open with no subscriber (changes.md A6, 2026-12-11)
+            self.release(&key);
             return;
         };
         if let Some(old) = client.subs.insert(sub.clone(), key.clone())
@@ -1028,10 +1141,11 @@ impl Inner {
 
     /// Point a client's subscription at an archived session played back at `speed`
     /// (0 = at once). Its own entry: another client's replay keeps its own pace.
-    fn replay(&mut self, id: u64, sub: String, session: &str, speed: f64) {
+    fn replay(&mut self, id: u64, sub: String, session: &str, speed: f64, req: Option<&str>) {
         let path = crate::store::archive_dir(&self.cfg.dirs.app).join(format!("{session}.jsonl"));
         if !safe_id(session) || !path.is_file() {
-            let e = error("no_archive", "no archived session with that id", Some(&sub));
+            let e =
+                error("no_archive", "no archived session with that id", Some(&sub)).with_req(req);
             self.send(id, &e);
             return;
         }
@@ -1042,6 +1156,9 @@ impl Inner {
             self.entries.insert(key.clone(), entry);
         }
         let Some(client) = self.clients.get_mut(&id) else {
+            // gone while its session was read off the lock: the entry made for it must not
+            // stay open with no subscriber (changes.md A6, 2026-12-11)
+            self.release(&key);
             return;
         };
         if let Some(old) = client.subs.insert(sub.clone(), key.clone())
@@ -1059,6 +1176,7 @@ impl Inner {
     fn replay_entry(&self, path: &Path, speed: f64) -> Entry {
         let mut entry = self.new_entry(Target::Explicit(path.to_string_lossy().into_owned()));
         entry.pace = Some(speed.max(0.0));
+        entry.turns_total = archived_turns(path);
         entry
     }
 
@@ -1146,6 +1264,7 @@ impl Inner {
             recorder_job: None,
             pace: None,
             replay_sent: None,
+            turns_total: None,
             asked: None,
         }
     }
@@ -1166,6 +1285,7 @@ impl Inner {
     /// entry counts as building until [`Inner::install`].
     fn find(&mut self, key: &str, now: Instant) -> Option<Build> {
         let (dirs, record) = (self.cfg.dirs.clone(), self.cfg.record);
+        let config = watch_config(self.db.as_ref());
         let entry = self.entries.get_mut(key)?;
         entry.next_locate = Some(now + LOCATE_EVERY);
         if entry.building {
@@ -1186,6 +1306,7 @@ impl Inner {
             dirs,
             pace: entry.pace,
             record: record && entry.pace.is_none(),
+            config,
         })
     }
 
@@ -1223,10 +1344,16 @@ impl Inner {
             "following a session"
         );
         entry._watcher = built.watcher;
+        // the settings' changes to the watchers (owner's note 7), as they are now: they may
+        // have changed while the worker read
+        let mut follower = built.follower;
+        follower
+            .watchers_mut()
+            .configure(&watch_config(self.db.as_ref()));
         // recording may have been turned off while the worker read
         entry.recorder = built.recorder.filter(|_| self.cfg.record);
         entry.recorder_job = None;
-        entry.follower = Some(built.follower);
+        entry.follower = Some(follower);
         entry.git_job = None;
         entry.last_status = None;
         entry.skipped_sent = 0;
@@ -1361,7 +1488,26 @@ impl Inner {
             .map(|(k, _)| k.clone())
             .collect();
         for key in idle {
-            self.entries.remove(&key);
+            let Some(gone) = self.entries.remove(&key) else {
+                continue;
+            };
+            // the session's notifier goes with its last entry, unless it holds notices for
+            // the quiet hours' summary (changes.md B12, 2026-12-11: they were kept for ever)
+            let Some(session) = gone
+                .follower
+                .as_ref()
+                .map(|f| f.session().session_id.clone())
+            else {
+                continue;
+            };
+            let followed = self.entries.values().any(|e| {
+                e.follower
+                    .as_ref()
+                    .is_some_and(|f| f.session().session_id == session)
+            });
+            if !followed && self.notifiers.get(&session).is_some_and(|n| !n.holding()) {
+                self.notifiers.remove(&session);
+            }
         }
         let built: Vec<Built> = self.built_rx.try_iter().collect();
         for b in built {
@@ -1377,6 +1523,7 @@ impl Inner {
         self.system_sample(now);
         self.live_sessions(now);
         self.heartbeat(now);
+        self.check_budget(now);
         match self.next_clean {
             None => self.next_clean = Some(now + CLEAN_FIRST),
             Some(t) if now >= t => {
@@ -1442,7 +1589,10 @@ impl Inner {
             return;
         }
         self.next_live = Some(now + LOCATE_EVERY);
-        let live = crate::follow::live_sessions(&self.cfg.dirs);
+        let mut live = crate::follow::live_sessions(&self.cfg.dirs);
+        for s in &mut live {
+            self.fill_followed(s);
+        }
         if live == self.live {
             return;
         }
@@ -1459,6 +1609,24 @@ impl Inner {
         for id in ids {
             self.send(id, &frame);
         }
+    }
+
+    /// The turn, cost and title of a running session this hub follows live, not replayed
+    /// (Home's cards, note 35); a session nobody follows keeps none of them.
+    fn fill_followed(&self, s: &mut crate::follow::LiveSession) {
+        let Some(f) = self
+            .entries
+            .values()
+            .filter(|e| e.pace.is_none())
+            .filter_map(|e| e.follower.as_ref())
+            .find(|f| f.session().session_id == s.id)
+        else {
+            return;
+        };
+        let meta = f.adapter().meta();
+        s.turns = Some(meta.turns);
+        s.cost_usd = Some(f.state().cost.total_usd);
+        s.title = meta.title.clone();
     }
 
     /// Remove archived sessions past the retention settings. Only while recording (with
@@ -1480,8 +1648,17 @@ impl Inner {
             limit("archive_max_mb", ARCHIVE_MAX_MB),
         );
         let dir = crate::store::archive_dir(&self.cfg.dirs.app);
-        let gone =
-            crate::store::archive::clean_archive(&dir, Some(db), days, max_mb, false, now_secs());
+        // the folders the user keeps (owner's note 16)
+        let keep = crate::store::settings::keep_projects(&settings);
+        let gone = crate::store::archive::clean_archive(
+            &dir,
+            Some(db),
+            days,
+            max_mb,
+            &keep,
+            false,
+            now_secs(),
+        );
         if !gone.is_empty() {
             let bytes: u64 = gone.iter().map(|a| a.size).sum();
             tracing::info!(
@@ -1530,8 +1707,29 @@ impl Inner {
         }
         // one entry per session counts approvals and notifies (review PRO-10)
         let approved = Self::approved(entry, &batch.events).filter(|_| first);
-        let notices = notifier(&mut self.notifiers, entry, first)
+        let cost = batch
+            .deltas
+            .iter()
+            .any(|d| d.slice == "cost")
+            .then_some(entry.follower.as_ref())
+            .flatten()
+            .map(|f| {
+                let c = &f.state().cost;
+                (
+                    c.context_share,
+                    c.turns_to_compact,
+                    f.adapter().meta().turns,
+                )
+            });
+        let mut notices = notifier(&mut self.notifiers, entry, first)
             .map_or_else(Vec::new, |n| n.events(&batch.events));
+        // the context warning when the cost slice moved (phase 9.11)
+        if let Some((share, left, turn)) = cost
+            && let Some(n) = notifier(&mut self.notifiers, entry, first)
+        {
+            let threshold = compaction_share(self.db.as_ref());
+            notices.extend(n.context(share, left, threshold, turn));
+        }
         self.send_batch(key, batch.events, batch.replay, batch.deltas);
         self.notify(key, notices);
         if let (Some((project, command)), true, Some(db)) =
@@ -1596,6 +1794,34 @@ impl Inner {
         }
     }
 
+    /// The sessions a hub entry follows (live or replayed) or the live list names: never
+    /// deleted (owner's note 16).
+    pub(super) fn running_ids(&self) -> std::collections::HashSet<String> {
+        let followed = self
+            .entries
+            .values()
+            .filter_map(|e| e.follower.as_ref())
+            .map(|f| f.session().session_id.clone());
+        followed
+            .chain(self.live.iter().map(|s| s.id.clone()))
+            .collect()
+    }
+
+    /// A replay control (owner's note 15) on a client's replay: `change` the entry, send its
+    /// state again whatever changed, and wake the run loop to read what a seek gives out.
+    fn replay_control(&mut self, id: u64, sub: &str, change: impl FnOnce(&mut Entry)) {
+        let Some(key) = self.key_for(id, sub) else {
+            return;
+        };
+        let Some(entry) = self.entries.get_mut(&key).filter(|e| e.pace.is_some()) else {
+            return;
+        };
+        change(entry);
+        entry.replay_sent = None;
+        self.send_replay_state(&key);
+        let _ = self.wake_tx.send(());
+    }
+
     /// A replay's state to its subscribers, when it changed (never for a live entry).
     fn send_replay_state(&mut self, key: &str) {
         let Some(entry) = self.entries.get_mut(key) else {
@@ -1607,16 +1833,20 @@ impl Inner {
         ) else {
             return;
         };
-        if entry.replay_sent == Some(state) {
+        let (paused, done) = state;
+        let turn = entry.follower.as_ref().map_or(0, |f| f.replay_turn());
+        if entry.replay_sent == Some((paused, done, turn)) {
             return;
         }
-        entry.replay_sent = Some(state);
-        let (paused, done) = state;
+        entry.replay_sent = Some((paused, done, turn));
+        let turns_total = entry.turns_total;
         self.broadcast(key, None, |sub| ServerFrame::ReplayState {
             sub: sub.into(),
             speed,
             paused,
             done,
+            turn,
+            turns_total,
         });
     }
 
@@ -1892,34 +2122,57 @@ impl Inner {
         if notices.is_empty() && !holding {
             return;
         }
-        let settings = self
-            .db
-            .as_ref()
-            .and_then(|c| crate::store::settings::get_all(c).ok())
-            .unwrap_or_default();
-        let webhook = settings
-            .get("webhook_url")
-            .and_then(|v| v.as_str())
-            .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
         let state = entry
             .follower
             .as_ref()
             .and_then(|f| f.live())
             .map(|l| serde_json::to_value(l.state).ok())
             .and_then(|v| v.and_then(|v| v.as_str().map(str::to_string)));
+        let settings = self.all_settings();
+        let (shown, quiet) = self.deliver(&settings, &session, state, notices);
+        let Some(n) = self.notifiers.get_mut(&session) else {
+            return;
+        };
+        for n in n.quiet(shown, quiet, local_minute()) {
+            self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+        }
+    }
+
+    /// Every setting, none without a database.
+    fn all_settings(&self) -> BTreeMap<String, Value> {
+        self.db
+            .as_ref()
+            .and_then(|c| crate::store::settings::get_all(c).ok())
+            .unwrap_or_default()
+    }
+
+    /// Each notice to the webhook, which gets every event (step 6.2); then the ones whose
+    /// `notify.*` setting is on, and the quiet hours, for the system notifications.
+    fn deliver(
+        &self,
+        settings: &BTreeMap<String, Value>,
+        session: &str,
+        state: Option<String>,
+        notices: Vec<Notice>,
+    ) -> (Vec<Notice>, Option<super::notify::Quiet>) {
+        let webhook = settings
+            .get("webhook_url")
+            .and_then(|v| v.as_str())
+            .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
         for n in &notices {
-            // the webhook gets every event (step 6.2); the notify.* settings are the
-            // system notifications' own
             if let Some(url) = webhook {
                 self.cfg.shell.alert(&crate::shell::Alert {
                     event: n.kind.event(),
-                    session: session.clone(),
+                    session: session.to_string(),
                     turn: n.turn,
                     state: match n.kind {
                         super::notify::Kind::Approval => "needs_approval".into(),
                         super::notify::Kind::Question => "needs_input".into(),
                         super::notify::Kind::Finished => "your_turn".into(),
+                        // no session's: the day's or the week's spend
+                        super::notify::Kind::Budget => "budget".into(),
                         super::notify::Kind::Finding
+                        | super::notify::Kind::Compaction
                         | super::notify::Kind::Idle
                         | super::notify::Kind::Task
                         | super::notify::Kind::Away => {
@@ -1933,18 +2186,58 @@ impl Inner {
         }
         let shown: Vec<Notice> = notices
             .into_iter()
-            .filter(|n| settings.get(n.kind.setting()) != Some(&Value::Bool(false)))
+            .filter(|n| settings.get(n.setting()) != Some(&Value::Bool(false)))
             .collect();
         let text = |k: &str| settings.get(k).and_then(Value::as_str).unwrap_or("");
         let quiet = super::notify::Quiet::parse(
             text(super::notify::QUIET_FROM),
             text(super::notify::QUIET_TO),
         );
-        let Some(n) = self.notifiers.get_mut(&session) else {
+        (shown, quiet)
+    }
+
+    /// The budget alerts (phase 9.10b): at most every [`BUDGET_EVERY`], the local day's
+    /// and week's spend from the index against `budget.day_usd` and `budget.week_usd`.
+    /// Nothing while recording is off (no spend is indexed then) or no limit is set.
+    fn check_budget(&mut self, now: Instant) {
+        if self.next_budget.is_some_and(|t| now < t) {
+            return;
+        }
+        self.next_budget = Some(now + BUDGET_EVERY);
+        let Some(db) = self.db.as_ref().filter(|_| self.cfg.record) else {
             return;
         };
-        for n in n.quiet(shown, quiet, local_minute()) {
-            self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+        let settings = self.all_settings();
+        let limit = |key: &str| {
+            settings
+                .get(key)
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                .max(0.0)
+        };
+        let limits = (limit("budget.day_usd"), limit("budget.week_usd"));
+        let notices = if limits == (0.0, 0.0) {
+            Vec::new()
+        } else {
+            use crate::store::search::{local_day_start, local_week_start, spend};
+            use chrono::Offset;
+            let offset = chrono::Local::now().offset().fix();
+            let at = now_secs();
+            let (day, week) = (local_day_start(at, offset), local_week_start(at, offset));
+            // the whole local day and week, so a turn written a moment ago counts
+            let day_spend = spend(db, day, day + 86_400.0).unwrap_or(0.0);
+            let week_spend = spend(db, week, week + 7.0 * 86_400.0).unwrap_or(0.0);
+            let key = |secs: f64| crate::store::search::iso(secs)[..10].to_string();
+            self.budget
+                .budget(day_spend, week_spend, limits, &key(day), &key(week))
+        };
+        if notices.is_empty() && !self.budget.holding() {
+            return;
+        }
+        let (shown, quiet) = self.deliver(&settings, "", None, notices);
+        let notices = self.budget.quiet(shown, quiet, local_minute());
+        for n in notices {
+            self.cfg.shell.notify(&n.title, &n.body, "", n.turn);
         }
     }
 
@@ -2262,6 +2555,7 @@ pub fn error(code: &str, message: &str, sub: Option<&str>) -> ServerFrame {
         code: code.into(),
         message: message.into(),
         sub: sub.map(str::to_string),
+        req: None,
     }
 }
 

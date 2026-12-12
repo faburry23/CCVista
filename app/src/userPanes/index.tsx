@@ -26,7 +26,8 @@ import { register, PANES } from "../panes/registry";
 import type { PaneModule, PaneProps } from "../panes/types";
 import { useBoardApi } from "../shell/context";
 import { entries, type Keyed } from "../store/slices";
-import { useBoard, type BoardState } from "../store/store";
+import { useBoard, type SubState } from "../store/store";
+import { getSub, subOf, useSubName } from "../store/sub";
 import type { BoardEvent, SliceName, UserPaneInfo } from "../store/types";
 
 export const PING_MS = 5000;
@@ -53,14 +54,14 @@ function propsData(p: PaneProps) {
 
 /** A slice as a pane gets it: a keyed slice as `{entries, ...its other fields}`, a whole
  * slice as it is. */
-function sliceData(s: BoardState, name: string): unknown {
+function sliceData(s: SubState, name: string): unknown {
   const v = s.slices[name as SliceName];
   if (v == null) return null;
   const k = v as Keyed;
   return k.order ? { ...k.rest, entries: entries(v) } : v;
 }
 
-function readSlices(s: BoardState, names: string[]): Record<string, unknown> {
+function readSlices(s: SubState, names: string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const n of names)
     if (n !== "events" && n !== "status" && n !== "session")
@@ -74,15 +75,17 @@ type Msg = { ccboard?: number; type?: string; [k: string]: unknown };
 export function useBridge(
   info: UserPaneInfo,
   props: PaneProps,
-  frame: React.RefObject<HTMLIFrameElement>,
+  frame: React.RefObject<HTMLIFrameElement | null>,
 ): { failed: boolean; reload(): void; key: number } {
   const api = useBoardApi();
   const { id, slices } = info.manifest;
   const [key, setKey] = useState(0);
   const [failed, setFailed] = useState(false);
   const ready = useRef(false);
-  const lastPong = useRef(Date.now());
+  const lastPong = useRef(0); // set when the ping effect starts
   const sentSeq = useRef(0);
+  // the leaf's subscription (owner's note 17): its session is what the pane gets
+  const sub = useSubName();
   const post = (m: Record<string, unknown>) =>
     frame.current?.contentWindow?.postMessage({ ccboard: 1, ...m }, "*");
   const postRef = useRef(post);
@@ -93,7 +96,7 @@ export function useBridge(
   // PAN-3: `sentSeq` kept the old session's last seq, so the new one's events, starting
   // low again, were dropped, and the pane never learned of the switch)
   const init = () => {
-    const s = useBoard.getState();
+    const s = getSub(sub);
     sentSeq.current = s.events.length ? s.events[s.events.length - 1].seq : 0;
     postRef.current({
       type: "init",
@@ -255,8 +258,10 @@ export function useBridge(
   }, [dataKey]);
   useEffect(
     () =>
-      useBoard.subscribe((s, before) => {
+      useBoard.subscribe((all, beforeAll) => {
         if (!ready.current) return;
+        const s = subOf(all, sub);
+        const before = subOf(beforeAll, sub);
         // another session: the pane starts again from it (the SDK resets on an init)
         if (s.generation !== before.generation) {
           initRef.current();
@@ -284,7 +289,7 @@ export function useBridge(
           }
         }
       }),
-    [slices],
+    [slices, sub],
   );
 
   // ping; no answer for DEAD_MS: failed
@@ -368,7 +373,10 @@ export function registerUserPanes(list: UserPaneInfo[]): string[] {
         // what it reads: its edge lights up and its unread dot shows like a built-in's
         slices: m.slices as PaneModule["manifest"]["slices"],
         tileThreshold: m.tileThreshold ?? { w: 0, h: 0 },
-        timeline: false,
+        // a reading pane is linked to the board's place in time like a built-in one;
+        // `timeline: false` in its manifest says it shows one current state (changes.md
+        // B9, 2026-12-11: every user pane was unlinked, though the SDK hands it `atLatest`)
+        timeline: m.timeline !== false,
       },
       Tile: View,
       Full: View,

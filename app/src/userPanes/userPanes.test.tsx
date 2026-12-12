@@ -11,6 +11,7 @@ import { useUi } from "../store/ui";
 import { reset } from "../test/board";
 import { attach } from "../transport/connect";
 import { FakeTransport } from "../transport/fake";
+import { registerUserPanes } from "./index";
 import "../panes";
 
 afterEach(() => {
@@ -113,7 +114,7 @@ test("an installed pane runs sandboxed from its own address, and gets its slices
   );
   // a click in the pane selects in every pane
   say({ type: "select", sel: { turn: 2 } });
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
 test("a query with a req the server cannot read is answered, never left waiting", () => {
@@ -321,4 +322,14 @@ test("a user pane's found message is the filter box's count (PAN-25)", () => {
   );
   say({ type: "found", found: null }); // no count
   expect(document.querySelector('[aria-label="matches"]')).toBeNull();
+});
+
+test("a user pane is linked to the board's place unless its manifest says timeline false (changes.md B9)", () => {
+  registerUserPanes([info()]);
+  expect(PANES["letters"].manifest.timeline).toBe(true);
+  delete PANES["letters"];
+  const still = info();
+  still.manifest.timeline = false;
+  registerUserPanes([still]);
+  expect(PANES["letters"].manifest.timeline).toBe(false);
 });

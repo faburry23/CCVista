@@ -17,7 +17,7 @@ prints the same list with the real paths on your machine and the port in use.
 | `<app dir>/sessions/<session-id>.ended` | its modification time and the process ids in it: the hook saw that session end in one of those processes, so that process's run of it is not running |
 | `<app dir>/debug-log.on` | at every start: only whether it exists |
 | `<app dir>/debug-runs/<pid>.json` | while the debug log is on, at start: the marks of earlier runs, to say which ended without quitting |
-| `<app dir>/debug-logs/` | while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits; `ccboard debug send` copies them |
+| `<app dir>/debug-logs/` | while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits; `ccboard debug send` and Help → Save debug logs… copy them |
 | `~/.claude/settings.json` | the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where |
 | `<app dir>/panes/<id>/` | your installed panes' files, served to the board under a strict Content-Security-Policy (step 8.1) |
 | a settings file you name | only `ccboard config import <file>` or the settings screen's Import…: the file you pick, nothing else |
@@ -25,6 +25,7 @@ prints the same list with the real paths on your machine and the port in use.
 | the session's project folder | only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link |
 | a background task's output file, as Claude Code named it in the log (or the archive's copy) | while that task is open in the tasks pane: its last 40 lines, read from its last 256 KB once a second; and, while recording is on, every 5 s when it grew, to copy it into the archive (only files whose name ends in `.output`) |
 | a previous version's folder under `~/.claude` | only when you run the import command for it and say yes: its archived sessions, notes, bookmarks, layouts and keys |
+| the machine's host name (the `hostname` program, run once per export) | so your user name and host name can be replaced in the text; the only program ccboard runs besides read-only `git` commands |
 
 If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.claude`.
 
@@ -34,18 +35,21 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 |---|---|---|
 | `~/.claude/settings.json` | only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` | the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions) |
 | `~/.claude/.settings.json.<pid>.tmp` | for a moment, while settings.json is written | the new file before it replaces the old one; removed if the write fails |
-| `<app dir>/ccboard.sqlite` | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
+| `<app dir>/rules.toml` | only when you press Settings → Advanced → Edit rules… and there is none | a template: every built-in rule named, as comments, and two example rules, commented out; never over your file |
+| `<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it) | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
 | `<app dir>/archive/<session-id>.jsonl` and `<app dir>/archive/<session-id>/tool-results/` | while recording is on | copies of the session logs |
 | `<app dir>/archive/<session-id>.meta.json` | while recording is on, after each copy | the session's id, folder, title, Claude Code version, times, turns, the original log's path and the archived size |
 | `<app dir>/archive/<session-id>.lock` | while recording is on | an empty file one process holds locked, so only one records a session (`ccboard clean` removes one nobody holds) |
+| `<app dir>/archive/<session-id>.keep` | when you keep a session in the sessions screen; removed when you stop keeping it | an empty file: the retention never removes that session |
 | `<app dir>/archive/<session-id>/tasks/` | while recording is on, every 5 s | copies of the background tasks' `.output` files the log names, when they grew |
+| `<app dir>/diffs/<session-id>-<path>-turn<N>.diff` or `…-session.diff` | only when you pick a diff from Ctrl+O on a change (the path with `/`, `\` and `:` as `_`; written again each time) | a file's diff over a turn or the session, rebuilt from the log, for your editor to open |
 | `<app dir>/sessions/<session-id>.json` | when the hook runs at a session's start, or at its next turn when it has none (a session started before the hook; never rewritten then); the app removes one whose log is gone once it is a day old | which log belongs to the live session |
 | `<app dir>/sessions/<session-id>.ended` | when the hook runs at a session's end (`/exit`, `/clear`, logout); removed when that session resumes, with its pointer, or once it is a week old | the time the session ended, and the ids of the processes above the hook (numbers only; one is the Claude Code process that ended) |
 | `<app dir>/wake` | when the hook runs | touched so the board refreshes at once |
 | `<app dir>/debug-logs/<start time>-<pid>.log` (the app, `serve`) and `<app dir>/debug-logs/commands.log` (the other commands) | only when `CCBOARD_DEBUG=1`, or Help → Debug log is ticked (or `ccboard debug on`); at each start, runs older than 7 days and then the oldest beyond 50 MB are deleted (Settings → Keep debug logs), never the current one; `commands.log` keeps its last 1 MB | debug messages: ids, paths, counts and errors, never session content; at start the build's version and commit and the machine (system, processor, cores, memory); a crash's panic and backtrace |
 | `<app dir>/debug-runs/<pid>.json` | the desktop app and `ccboard serve`, while the debug log is on: at start, removed at a clean quit; an earlier run's is removed once reported | this run's process id, start time, version, commit and command |
 | `<app dir>/debug-log.on` | when you tick the app's Help → Debug log, or run `ccboard debug on` (removed when you untick it, or `ccboard debug off`) | turns the debug log on at the next start |
-| `~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS) | only `ccboard debug send` | a copy of the debug logs and the run marks, to send with a report; never the archive nor anything under `~/.claude` |
+| `~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS), or where you choose | only `ccboard debug send` (the Desktop) or the app's Help → Save debug logs… (the place chosen in its dialog; on macOS made first in the system's temporary folder, removed once zipped) | a copy of the debug logs and the run marks, to send with a report; never the archive nor anything under `~/.claude` |
 | `<app dir>/server.json` | while a server runs (removed when it stops) | its port and process id, for `ccboard audit` |
 | `<app dir>/panes/<id>/` and its `ccboard-install.json` | `ccboard panes install` or the board's install | a copy of the pane's folder, and the permissions you accepted for it |
 | the file you name (or `ccboard-<time>-<id>.<format>` in the current folder) and `<that file>.redact.txt` | `ccboard export` | the export; with `--redact`, also the report of what was replaced (never the secrets) |
@@ -62,7 +66,8 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 
 | Path | When | What |
 |---|---|---|
-| `<app dir>/archive/<session-id>…` (old archived sessions) and their rows in the database | while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N` | ccboard's own copies past "Keep the archive" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours or being recorded, never your notes and bookmarks |
+| `<app dir>/archive/<session-id>…` (old archived sessions), their rows in the database and their `<app dir>/diffs/<session-id>-…` files | while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N` | ccboard's own copies past "Keep the archive" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours, being recorded or kept, never your notes and bookmarks |
+| `<app dir>/archive/<session-id>…`, its `<app dir>/diffs/<session-id>-…` files and its rows in the database; with your choice, its notes and bookmarks | only when you delete it in the sessions screen | one archived session (kept or not; never one running, followed by a board or being recorded); then the database is compacted (`VACUUM`) |
 | `<app dir>/panes/<id>/` | `ccboard panes remove <id>` or the board's remove | an installed pane |
 | its own temporary and lock files | when they are done with | nothing of yours |
 <!-- end of the generated part -->

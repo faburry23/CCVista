@@ -6,6 +6,7 @@ import type { Transport } from "./transport";
 export function requestHistory(
   transport: Transport,
   turn: number,
+  sub = "main",
   wait = 10_000,
 ): Promise<BoardEvent[]> {
   return new Promise<BoardEvent[]>((resolve) => {
@@ -20,7 +21,7 @@ export function requestHistory(
       resolve(events);
     };
     const off = transport.onFrame((f) => {
-      if (f.type !== "events" || !f.history) return;
+      if (f.type !== "events" || !f.history || f.sub !== sub) return;
       // the answer names its turn (review PRO-9); a server from before that is matched by
       // its events' turn, and an empty answer from it by luck
       if (f.turn !== undefined && f.turn !== turn) return; // another turn's answer
@@ -31,6 +32,6 @@ export function requestHistory(
       if (!f.more) done(gathered);
     });
     const timer = setTimeout(() => done([]), wait);
-    transport.send({ type: "history", sub: "main", turn });
+    transport.send({ type: "history", sub, turn });
   });
 }

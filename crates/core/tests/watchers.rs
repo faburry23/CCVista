@@ -530,8 +530,9 @@ fn loops_never_notify() {
 
 #[test]
 fn user_rules_flag_what_the_built_in_rules_do_not() {
-    use ccboard_core::watch::risk::classify_with;
+    use ccboard_core::watch::risk::{RuleOverrides, classify_with};
     use ccboard_core::watch::rules::parse;
+    let o = RuleOverrides::default();
     let rules = parse(
         r#"
         [[rule]]
@@ -553,7 +554,7 @@ fn user_rules_flag_what_the_built_in_rules_do_not() {
         None,
         "no built-in rule knows it"
     );
-    let risk = classify_with(tf, Some(PROJECT), &rules.rules).unwrap();
+    let risk = classify_with(tf, Some(PROJECT), &rules.rules, &o).unwrap();
     assert_eq!(
         (risk.level, risk.rule.as_str(), risk.reason.as_str()),
         (
@@ -562,14 +563,14 @@ fn user_rules_flag_what_the_built_in_rules_do_not() {
             "changes real infrastructure"
         )
     );
-    let npm = classify_with("npm publish --access public", None, &rules.rules).unwrap();
+    let npm = classify_with("npm publish --access public", None, &rules.rules, &o).unwrap();
     assert_eq!(
         (npm.level, npm.rule.as_str()),
         (FindingLevel::Caution, "npm-publish")
     );
-    assert_eq!(classify_with("npm install", None, &rules.rules), None);
+    assert_eq!(classify_with("npm install", None, &rules.rules, &o), None);
     // a built-in danger still wins over a user caution
-    let both = classify_with("sudo npm publish", None, &rules.rules).unwrap();
+    let both = classify_with("sudo npm publish", None, &rules.rules, &o).unwrap();
     assert_eq!(both.rule, "sudo");
 }
 
@@ -627,4 +628,144 @@ fn the_follower_reads_the_rules_file_and_its_changes() {
         g.state().errors.snapshot()["rules"],
         serde_json::json!(g.state().errors.rules)
     );
+}
+
+// ---- rule overrides from the settings (owner's note 7) -----------------------------------
+
+#[test]
+fn a_rule_off_finds_nothing_one_lowered_gives_a_caution_the_set_off_finds_none() {
+    use ccboard_core::watch::risk::{RuleOverrides, classify_with};
+    use ccboard_core::watch::rules::parse;
+    let off = RuleOverrides::from_settings(
+        &[("rules.rm-recursive.level".to_string(), json!("off"))].into(),
+    );
+    assert_eq!(classify_with("rm -rf /", None, &[], &off), None);
+    assert!(classify_with("git push --force", None, &[], &off).is_some());
+    let lower = RuleOverrides::from_settings(
+        &[("rules.rm-recursive.level".to_string(), json!("caution"))].into(),
+    );
+    let r = classify_with("rm -rf /", None, &[], &lower).unwrap();
+    assert_eq!(
+        (r.level, r.rule.as_str()),
+        (FindingLevel::Caution, "rm-recursive")
+    );
+    // the whole set off: the user's rules too
+    let user = parse("[[rule]]\nname = \"tf\"\npattern = 'terraform destroy'\n");
+    let none = RuleOverrides::from_settings(&[("rules.enabled".to_string(), json!(false))].into());
+    assert_eq!(classify_with("rm -rf /", None, &user.rules, &none), None);
+    assert_eq!(
+        classify_with("terraform destroy", None, &user.rules, &none),
+        None
+    );
+}
+
+#[test]
+fn a_rule_whose_notify_is_off_marks_the_command_quietly() {
+    use ccboard_core::watch::risk::RuleOverrides;
+    let s = setup();
+    let mut f = follower(&s, "risky.jsonl");
+    f.watchers_mut()
+        .risk
+        .set_overrides(RuleOverrides::from_settings(
+            &[("rules.git-push-force.notify".to_string(), json!(false))].into(),
+        ));
+    let events = drain(&mut f);
+    let push: Vec<_> = findings(&events, FindingKind::Danger)
+        .into_iter()
+        .filter(|(_, x)| x.detail.starts_with("git-push-force"))
+        .collect();
+    assert!(!push.is_empty());
+    assert!(push.iter().all(|(_, x)| x.quiet), "marked, not notified");
+    // a user rule with `notify = false`
+    std::fs::write(
+        s.dirs.app.join("rules.toml"),
+        "[[rule]]\nname = \"big-logs\"\ncommand = \"cat\"\nflags = [\"big.log\"]\nnotify = false\n",
+    )
+    .unwrap();
+    let mut g = follower(&s, "mixed.jsonl");
+    let events = drain(&mut g);
+    let big: Vec<_> = findings(&events, FindingKind::Danger)
+        .into_iter()
+        .filter(|(_, x)| x.detail.starts_with("big-logs"))
+        .collect();
+    assert!(!big.is_empty() && big.iter().all(|(_, x)| x.quiet));
+}
+
+#[test]
+fn a_rule_turned_off_stays_off_after_the_log_is_replaced() {
+    // changes.md A5 (2026-12-11): `Follower::restart` rebuilt the watchers from their
+    // defaults, so after a truncated or replaced log the settings' overrides and switches
+    // were gone until the next settings change
+    use ccboard_core::watch::WatchConfig;
+    let s = setup();
+    let mut f = follower(&s, "risky.jsonl");
+    f.watchers_mut().configure(&WatchConfig::from_settings(
+        &[
+            ("rules.git-push-force.level".to_string(), json!("off")),
+            ("secrets.enabled".to_string(), json!(false)),
+        ]
+        .into(),
+    ));
+    let pushes = |events: &[Event]| {
+        findings(events, FindingKind::Danger)
+            .into_iter()
+            .filter(|(_, x)| x.detail.starts_with("git-push-force"))
+            .count()
+    };
+    assert_eq!(pushes(&drain(&mut f)), 0, "off before");
+    // Claude Code truncates the log (a /clear reusing the path), then writes it again
+    let path = s.tmp.join("risky.jsonl");
+    let data = std::fs::read(&path).unwrap();
+    let first = &data[..data.iter().position(|b| *b == b'\n').unwrap() + 1];
+    std::fs::write(&path, first).unwrap();
+    let batch = f.poll();
+    assert!(batch.reset, "the follower started over");
+    std::fs::write(&path, &data).unwrap();
+    let mut events = batch.events;
+    events.extend(drain(&mut f));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(&e.body, EventBody::ToolCall(c) if c.summary.contains("push"))),
+        "the whole log was read again, the force push with it"
+    );
+    assert_eq!(pushes(&events), 0, "still off after the restart");
+    assert!(!f.watchers_mut().on.secrets, "the switch survived too");
+}
+
+#[test]
+fn each_watcher_switched_off_finds_nothing_and_the_others_still_do() {
+    // owner's note 7, decision 7: secrets, claims and loops each have a switch
+    use ccboard_core::watch::WatchConfig;
+    let s = setup();
+    for (fixture, kind, key) in [
+        ("secrets.jsonl", FindingKind::Secret, "secrets.enabled"),
+        ("claims.jsonl", FindingKind::Claim, "claims.enabled"),
+        ("loops.jsonl", FindingKind::Loop, "loops.enabled"),
+    ] {
+        let mut on = follower(&s, fixture);
+        assert!(
+            !findings(&drain(&mut on), kind).is_empty(),
+            "{key} on: found"
+        );
+        let mut off = follower(&s, fixture);
+        off.watchers_mut().configure(&WatchConfig::from_settings(
+            &[(key.to_string(), json!(false))].into(),
+        ));
+        assert!(
+            findings(&drain(&mut off), kind).is_empty(),
+            "{key} off: none"
+        );
+    }
+    // the risky commands are still found with the three off
+    let mut f = follower(&s, "risky.jsonl");
+    f.watchers_mut().configure(&WatchConfig::from_settings(
+        &[
+            ("secrets.enabled".to_string(), json!(false)),
+            ("claims.enabled".to_string(), json!(false)),
+            ("loops.enabled".to_string(), json!(false)),
+        ]
+        .into(),
+    ));
+    assert!(!findings(&drain(&mut f), FindingKind::Danger).is_empty());
 }

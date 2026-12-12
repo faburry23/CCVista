@@ -20,9 +20,9 @@ import { notify } from "../../lib/notice";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useBoardApi } from "../../shell/context";
 import { entries } from "../../store/slices";
-import { useBoard } from "../../store/store";
+import { getSub, useSubName } from "../../store/sub";
 import type { DiffEntry } from "../diffs";
-import { currentOf, useJump } from "../../lib/jump";
+import { currentOf, useJump, userTop } from "../../lib/jump";
 import { OlderNote, useDropped, useTooOld } from "../../lib/older";
 import { TurnBar, TurnHead, usePreview } from "../../lib/TurnBar";
 import { VirtualList } from "../../lib/VirtualList";
@@ -64,6 +64,7 @@ function Entry({
   onToggle(): void;
 }) {
   const needle = useNeedle();
+  const sub = useSubName();
   const mark = c.risk === "Danger" ? "☠ " : c.risk === "Caution" ? "⚠ " : "";
   const lines = (c.command ?? c.summary).split("\n");
   let command = open ? lines : lines.slice(0, COMMAND_LINES);
@@ -73,7 +74,7 @@ function Entry({
     if (open && !wholeOutput(c)) onFetch(c);
   }, [open, c, onFetch]);
   let output = open
-    ? ((fullOutput(c.id) ?? fetched)?.split("\n") ?? keptOutput(c))
+    ? ((fullOutput(c.id, sub) ?? fetched)?.split("\n") ?? keptOutput(c))
     : foldedOutput(c);
   const hidden = c.output_lines - foldedOutput(c).length;
   // 9.9a: collapsed, with no match in what shows, the first matching line takes the
@@ -90,7 +91,7 @@ function Entry({
     if (!shown.some((l) => holds(l, needle))) {
       if (inCommand.swapped) command = inCommand.lines;
       else if (inOutput.swapped) output = inOutput.lines;
-      count = occurrences(drawnText(c, fetched), needle).length;
+      count = occurrences(drawnText(c, fetched, sub), needle).length;
     }
   }
   return (
@@ -176,12 +177,13 @@ export function Full(props: PaneProps) {
   );
   // the full output of a call whose result is older than the board's events (the first
   // page is the newest 2,000, 9.7b): read from the log through history, once per call
+  const sub = useSubName();
   const { fetched, fetch: fetchOutput } = useOldOutputs(props.requestHistory);
   // 9.9b: Enter / Shift+Enter in the filter box, Ctrl+g / Ctrl+Shift+g: the matches in
   // turn, counted over what the entries draw (review PAN-5)
   const textOf = useCallback(
-    (c: Call) => drawnText(c, fetched.get(c.id)),
-    [fetched],
+    (c: Call) => drawnText(c, fetched.get(c.id), sub),
+    [fetched, sub],
   );
   const find = useFind({
     shown,
@@ -237,9 +239,10 @@ export function Full(props: PaneProps) {
   const api = useBoardApi();
   usePaneKey("open_editor", () => {
     if (!current) return;
-    const diffs = entries<DiffEntry>(useBoard.getState().slices.diffs ?? null);
+    const diffs = entries<DiffEntry>(getSub(sub).slices.diffs ?? null);
     const f = diffs.find((d) => d.call_id === current.id)?.files[0];
-    if (f) openInEditor(api, f.path, f.hunks[0] ? firstChanged(f.hunks[0]) : 1);
+    if (f)
+      openInEditor(api, f.path, f.hunks[0] ? firstChanged(f.hunks[0]) : 1, sub);
     else notify("not a file edit");
   });
   usePaneKey(
@@ -251,7 +254,7 @@ export function Full(props: PaneProps) {
     () =>
       current &&
       props.copy(
-        fullOutput(current.id) ??
+        fullOutput(current.id, sub) ??
           fetched.get(current.id) ??
           [...current.output_head, ...current.output_tail].join("\n"),
       ),
@@ -295,6 +298,7 @@ export function Full(props: PaneProps) {
         onScrollUp={props.pause}
         onBottom={props.follow}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         render={(c, i) => (
           <>
             {i === 0 || shown[i - 1].turn !== c.turn ? (

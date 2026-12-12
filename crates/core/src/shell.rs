@@ -55,7 +55,9 @@ pub struct Alert {
     pub url: String,
 }
 
-/// What the host can do that a web page cannot.
+/// What the host can do that a web page cannot. The methods with a default body are
+/// optional for a host; a wrapper around a host (`ccboard_serve::webhook::WebhookShell`)
+/// must forward every one of them, or the host's never runs (changes.md A1, 2026-12-11).
 pub trait Shell: Send + Sync {
     /// Show a system notification; clicking it opens the board on that session and turn.
     fn notify(&self, title: &str, body: &str, session: &str, turn: u32);
@@ -66,9 +68,18 @@ pub trait Shell: Send + Sync {
     fn set_tray(&self, info: &TrayInfo);
     /// Ask where to save a file and save it; `None` when the user cancelled.
     fn save_file(&self, suggested_name: &str, content: &[u8]) -> std::io::Result<Option<PathBuf>>;
-    /// A web page pane's webview (`id`: letters, digits, `-` and `_`). Hosts without
+    /// A web page pane's webview (`id`: `<window>/<page>`, the board window's label, `main`
+    /// or `wN`, then letters, digits, `-` and `_`; owner's note 10). Hosts without
     /// webviews do nothing.
     fn page(&self, _id: &str, _op: PageOp) {}
+    /// Open another window on the board, on `session` when given (owner's note 10): the
+    /// board never opens one itself. Hosts without windows do nothing (a browser tab opens
+    /// its own address instead).
+    fn new_window(&self, _session: Option<&str>) {}
+    /// Open a file of ccboard's own folder in the system's app for it (Edit rules…, owner's
+    /// note 7); the hub has checked it is there. Hosts without one do nothing (the board
+    /// shows the path).
+    fn open_path(&self, _path: &std::path::Path) {}
     /// A notification event while the `webhook_url` setting is set. Hosts without network
     /// code do nothing.
     fn alert(&self, _alert: &Alert) {}

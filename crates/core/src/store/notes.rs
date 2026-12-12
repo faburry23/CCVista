@@ -132,3 +132,14 @@ pub fn next_mark(marks: &[Mark], after_turn: Option<i64>) -> Option<&Mark> {
     };
     Some(marks.iter().find(|m| m.turn > after).unwrap_or(first))
 }
+
+/// Remove a session's notes and bookmarks (owner's note 16: deleted with it when asked).
+pub fn drop_session(conn: &Connection, session_id: &str) -> rusqlite::Result<()> {
+    for table in ["notes", "fts_notes", "bookmarks"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE session_id = ?1"),
+            [session_id],
+        )?;
+    }
+    Ok(())
+}

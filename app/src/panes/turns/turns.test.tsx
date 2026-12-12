@@ -1,8 +1,14 @@
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
+import frames from "../../../../tests/fixtures/frames/mixed.json";
+import { BoardContext } from "../../shell/context";
+import { Shell } from "../../shell/Shell";
 import { useBoard } from "../../store/store";
 import type { ServerFrame } from "../../store/types";
+import { useUi } from "../../store/ui";
+import { attach } from "../../transport/connect";
+import { FakeTransport } from "../../transport/fake";
 import { FULL, TILE, counted, reset, showPane } from "../../test/board";
 
 afterEach(reset);
@@ -19,7 +25,7 @@ test("at tile size: the full view; a click on a turn selects it", () => {
   );
   expect(counts('.turn-line[data-turn="1"]')).toEqual(["$5", "✎2", "✗2"]);
   fireEvent.click(document.querySelector('.turn-line[data-turn="2"]')!);
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
 test("full: one line per turn with the reference's counts; bookmarks; click selects", () => {
@@ -34,7 +40,7 @@ test("full: one line per turn with the reference's counts; bookmarks; click sele
   act(() => t.push({ type: "marks", sub: "main", turns: [2] }));
   expect(document.querySelector(`${line(2)} .star`)?.textContent).toBe("★");
   fireEvent.click(document.querySelector(line(1))!);
-  expect(useBoard.getState().selection?.turn).toBe(1);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(1);
 });
 
 test("the counter counts the marks: the preview, not the whole prompt (PAN-6)", () => {
@@ -63,4 +69,45 @@ test("the counter counts the marks: the preview, not the whole prompt (PAN-6)", 
   const c = counted("zork");
   expect(c.box).toBe("1 match");
   expect(c.box).toBe(c.marks);
+});
+
+test("a costly turn ends with its cost and ⬆; none with the setting off (9.12)", async () => {
+  const { costlyTurns } = await import("../../test/costly");
+  showPane("turns", FULL, costlyTurns);
+  const mark = (n: number) =>
+    document.querySelector(`.turn-line[data-turn="${n}"] .costly`);
+  expect(mark(16)?.textContent).toBe("$1.84 ⬆");
+  expect(mark(16)?.getAttribute("title")).toBe(
+    "about 9× this session's usual turn",
+  );
+  expect(mark(15)).toBeNull();
+  act(() =>
+    useBoard.setState((s) => ({
+      settings: { ...s.settings, outliers: false },
+    })),
+  );
+  expect(mark(16)).toBeNull();
+});
+
+test("y copies the selected turn's prompt (SPEC 3.3; changes.md B10)", () => {
+  const copied: string[] = [];
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useUi.setState({ tree: { view: "turns" }, focused: "" });
+  render(
+    <BoardContext.Provider
+      value={{
+        send: () => {},
+        copy: (text) => void copied.push(text),
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ "": FULL }} />
+    </BoardContext.Provider>,
+  );
+  const line = document.querySelector('.turn-line[data-turn="2"]')!;
+  fireEvent.click(line);
+  fireEvent.keyDown(window, { key: "y" });
+  expect(copied).toEqual([line.querySelector("em")?.textContent]);
 });

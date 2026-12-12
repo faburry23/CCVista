@@ -73,6 +73,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
         ClientFrame::Sessions {
             query: Some("demo".into()),
             day: Some("2026-11-24".into()),
+            req: None,
         },
         ClientFrame::Search {
             query: "pytest".into(),
@@ -123,6 +124,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
             sub: sub(),
             session: "s".into(),
             speed: 10.0,
+            req: Some("r1".into()),
         },
         ClientFrame::TaskOutput {
             sub: sub(),
@@ -149,6 +151,46 @@ fn every_client_frame() -> Vec<ClientFrame> {
         ClientFrame::WebhookTest {
             url: "https://ntfy.sh/x".into(),
         },
+        ClientFrame::Rules,
+        ClientFrame::RulesInit { req: None },
+        ClientFrame::FileDiff {
+            sub: "main".into(),
+            path: "/p/a.py".into(),
+            scope: "turn".into(),
+            turn: Some(2),
+            req: Some("r2".into()),
+        },
+        ClientFrame::ReplaySpeed {
+            sub: sub(),
+            speed: 10.0,
+        },
+        ClientFrame::ReplaySeek {
+            sub: sub(),
+            to: ReplayTo::Turn { turn: 3 },
+        },
+        ClientFrame::ReplayStep { sub: sub() },
+        ClientFrame::SessionsDelete {
+            ids: vec!["s1".into()],
+            notes: true,
+            query: Some("demo".into()),
+            day: None,
+            req: None,
+        },
+        ClientFrame::SessionsKeep {
+            ids: vec!["s1".into()],
+            keep: true,
+            query: None,
+            day: Some("2026-12-11".into()),
+            req: None,
+        },
+        ClientFrame::SessionsKeepProject {
+            project: "/p".into(),
+            keep: false,
+            query: None,
+            day: None,
+            req: Some("sessions-r4".into()),
+        },
+        ClientFrame::Spend,
     ]
 }
 
@@ -276,7 +318,11 @@ fn every_server_frame() -> Vec<ServerFrame> {
         ServerFrame::Settings {
             values: BTreeMap::new(),
         },
-        ServerFrame::Sessions { rows: json!([]) },
+        ServerFrame::Sessions {
+            rows: json!([]),
+            total: json!({"archive_bytes": 0, "db_bytes": 0}),
+            req: Some("r3".into()),
+        },
         ServerFrame::Search { hits: json!([]) },
         ServerFrame::TaskOutput {
             sub: sub(),
@@ -289,6 +335,8 @@ fn every_server_frame() -> Vec<ServerFrame> {
             speed: 10.0,
             paused: false,
             done: true,
+            turn: 3,
+            turns_total: Some(12),
         },
         ServerFrame::ProjectFiles {
             sub: sub(),
@@ -343,6 +391,7 @@ fn every_server_frame() -> Vec<ServerFrame> {
             code: "bad_frame".into(),
             message: "?".into(),
             sub: None,
+            req: None,
         },
         ServerFrame::Pong,
         ServerFrame::Live {
@@ -354,11 +403,32 @@ fn every_server_frame() -> Vec<ServerFrame> {
                 started: Some(0),
                 pid: Some(42),
                 has_log: true,
+                turns: Some(3),
+                cost_usd: Some(1.5),
+                title: Some("t".into()),
             }],
         },
         ServerFrame::WebhookTest {
             ok: true,
             message: "sent (200)".into(),
+        },
+        ServerFrame::Rules {
+            builtin: json!([{"name": "rm-recursive", "reason": "x", "level": null}]),
+            user: json!([]),
+            error: Some("rules.toml: x".into()),
+            path: "/app/rules.toml".into(),
+            req: None,
+        },
+        ServerFrame::FileDiff {
+            sub: "main".into(),
+            path: "/p/a.py".into(),
+            file: Some("/app/diffs/s1-_p_a.py.diff".into()),
+            note: String::new(),
+            req: None,
+        },
+        ServerFrame::Spend {
+            day: 4.2,
+            week: 18.9,
         },
     ]
 }
@@ -421,6 +491,9 @@ fn place(frame: &ServerFrame) -> Option<usize> {
         ServerFrame::Pong => 32,
         ServerFrame::Live { .. } => 33,
         ServerFrame::WebhookTest { .. } => 34,
+        ServerFrame::Rules { .. } => 35,
+        ServerFrame::FileDiff { .. } => 36,
+        ServerFrame::Spend { .. } => 37,
         ServerFrame::Unknown => return None,
     })
 }
@@ -669,4 +742,63 @@ fn the_live_frame_carries_the_pid() {
         .unwrap();
     let v = serde_json::to_value(&live).unwrap();
     assert_eq!(v["sessions"][0]["pid"], 42);
+}
+
+#[test]
+fn a_replay_seek_goes_to_the_end_or_to_a_turn() {
+    // owner's note 15: `to` is "end" or {"turn": N}
+    assert_eq!(
+        parse_client(r#"{"type": "replay_seek", "sub": "main", "to": "end"}"#),
+        Some(ClientFrame::ReplaySeek {
+            sub: "main".into(),
+            to: ReplayTo::Place(ReplayPlace::End),
+        })
+    );
+    assert_eq!(
+        parse_client(r#"{"type": "replay_seek", "sub": "main", "to": {"turn": 4}}"#),
+        Some(ClientFrame::ReplaySeek {
+            sub: "main".into(),
+            to: ReplayTo::Turn { turn: 4 },
+        })
+    );
+    // an unknown turn count is null
+    let state = ServerFrame::ReplayState {
+        sub: "main".into(),
+        speed: 1.0,
+        paused: false,
+        done: false,
+        turn: 0,
+        turns_total: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&state).unwrap()["turns_total"],
+        Value::Null
+    );
+}
+
+#[test]
+fn a_request_id_rides_on_the_frames_that_take_one() {
+    // changes.md B5 (2026-12-11): the board pairs an answer or an error with its ask by it
+    let asked = parse_client(
+        r#"{"type": "file_diff", "sub": "main", "path": "/p", "scope": "session", "req": "r7"}"#,
+    )
+    .unwrap();
+    assert_eq!(asked.req(), Some("r7"));
+    assert_eq!(
+        parse_client(r#"{"type": "rules_init"}"#).unwrap().req(),
+        None
+    );
+    assert_eq!(parse_client(r#"{"type": "ping"}"#).unwrap().req(), None);
+    let err = ServerFrame::Error {
+        code: "no_such_file".into(),
+        message: "x".into(),
+        sub: None,
+        req: None,
+    }
+    .with_req(asked.req());
+    assert_eq!(serde_json::to_value(&err).unwrap()["req"], "r7");
+    // a frame kind without the field is left alone; none given leaves none
+    assert_eq!(ServerFrame::Pong.with_req(Some("r7")), ServerFrame::Pong);
+    let plain = serde_json::to_value(ServerFrame::Pong.with_req(None)).unwrap();
+    assert!(plain.get("req").is_none());
 }

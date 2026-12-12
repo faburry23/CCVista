@@ -558,6 +558,53 @@ fn layouts_and_settings() {
 }
 
 #[test]
+fn the_old_finding_switch_reads_as_both_new_ones() {
+    // owner's note 7: `notify.finding` (an older config) stands for `notify.danger` and
+    // `notify.secret` while they are unset; a new one set wins
+    let s = store();
+    settings::put(
+        &s.conn,
+        &[("notify.finding".to_string(), json!(false))].into(),
+    )
+    .unwrap();
+    let all = settings::get_all(&s.conn).unwrap();
+    assert_eq!(
+        (all.get("notify.danger"), all.get("notify.secret")),
+        (Some(&json!(false)), Some(&json!(false)))
+    );
+    settings::put(
+        &s.conn,
+        &[("notify.secret".to_string(), json!(true))].into(),
+    )
+    .unwrap();
+    let all = settings::get_all(&s.conn).unwrap();
+    assert_eq!(all.get("notify.secret"), Some(&json!(true)));
+    assert_eq!(all.get("notify.danger"), Some(&json!(false)));
+}
+
+#[test]
+fn the_windows_open_at_quit_are_read_back() {
+    // owner's note 10: the app saves the labels at quit and opens them again at start
+    let dir = TempDir::new();
+    assert!(
+        settings::windows_open(&dir.join("")).is_empty(),
+        "no database yet"
+    );
+    let conn = db::open(&ccboard_core::store::db_path(&dir.join(""))).unwrap();
+    settings::put(
+        &conn,
+        &[("windows.open".to_string(), json!(["w2", "w4"]))].into(),
+    )
+    .unwrap();
+    assert_eq!(settings::windows_open(&dir.join("")), ["w2", "w4"]);
+    settings::put(&conn, &[("windows.open".to_string(), json!("w2"))].into()).unwrap();
+    assert!(
+        settings::windows_open(&dir.join("")).is_empty(),
+        "not a list"
+    );
+}
+
+#[test]
 fn approvals_become_allow_rules() {
     let s = store();
     let now = LATER;
@@ -599,19 +646,50 @@ fn retention_removes_only_what_it_should() {
     index::ensure(&s.conn, &s.archive).unwrap();
     notes::notes_set(&s.conn, TASKS, "keep me").unwrap();
     set_mtime(&tasks, LATER - 40.0 * 86400.0); // no meta: the mtime is its age
-    let dry = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, true, LATER);
+    // the diffs Ctrl+O wrote for each session (owner's note 11)
+    let diffs = s.archive.parent().unwrap().join("diffs");
+    std::fs::create_dir_all(&diffs).unwrap();
+    let tasks_diff = diffs.join(format!("{TASKS}-_x_a.py.diff"));
+    let mixed_diff = diffs.join(format!("{MIXED}-_x_a.py.diff"));
+    for f in [&tasks_diff, &mixed_diff] {
+        std::fs::write(f, "--- a/a.py\n").unwrap();
+    }
+    let dry = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        true,
+        LATER,
+    );
     assert_eq!(
         dry.iter()
             .map(|a| a.session_id.as_str())
             .collect::<Vec<_>>(),
         [TASKS]
     );
-    assert!(tasks.exists(), "a dry run removes nothing");
-    let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, false, LATER);
+    assert!(
+        tasks.exists() && tasks_diff.exists(),
+        "a dry run removes nothing"
+    );
+    let gone = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        false,
+        LATER,
+    );
     assert_eq!(gone.len(), 1);
     assert!(
         !tasks.exists() && s.archive.join(format!("{MIXED}.jsonl")).exists(),
         "the recent one stays"
+    );
+    assert!(
+        !tasks_diff.exists() && mixed_diff.exists(),
+        "a removed session's diffs go with it"
     );
     assert_eq!(
         s.count(&format!(
@@ -629,11 +707,196 @@ fn retention_removes_only_what_it_should() {
     index::reindex(&s.conn, &s.archive).unwrap();
     let keep = search(&s.conn, "keep", &opts()).unwrap();
     assert_eq!(keep.len(), 1, "reindex keeps them too");
-    let all = clean_archive(&s.archive, Some(&s.conn), None, Some(0.0), false, LATER);
+    let all = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        None,
+        Some(0.0),
+        &[],
+        false,
+        LATER,
+    );
     assert!(
         all.is_empty(),
         "nothing updated in the last 24 hours goes, even over the size limit"
     );
+}
+
+#[test]
+fn a_limit_of_zero_is_no_limit_for_every_caller() {
+    // changes.md A2 (2026-12-11): `ccboard clean --archive-days 0` passed Some(0.0) through
+    // and removed every old session, while the hub mapped 0 to None; the rule is the
+    // function's now, so SECURITY's "0 for no limit" holds for both
+    let s = store();
+    let old = LATER - 40.0 * 86400.0;
+    for (fixture, id) in [("tasks.jsonl", TASKS), ("mixed.jsonl", MIXED)] {
+        let log = s.add(fixture, id);
+        set_mtime(&log, old);
+    }
+    for (days, max_mb) in [
+        (Some(0.0), None),
+        (None, Some(0.0)),
+        (Some(0.0), Some(0.0)),
+        (Some(-1.0), Some(-5.0)),
+    ] {
+        let gone = clean_archive(&s.archive, None, days, max_mb, &[], true, LATER);
+        assert!(gone.is_empty(), "{days:?} {max_mb:?}: {gone:?}");
+    }
+    let gone = clean_archive(&s.archive, None, Some(30.0), None, &[], true, LATER);
+    assert_eq!(gone.len(), 2, "a real limit still removes the old ones");
+}
+
+#[test]
+fn a_kept_session_and_a_kept_project_survive_the_retention() {
+    // owner's note 16: keep stops the retention, for one session or a whole folder
+    use ccboard_core::store::archive::{mark_kept, set_kept};
+    use ccboard_core::store::search::SessionRow;
+    let s = store();
+    let old = LATER - 40.0 * 86400.0;
+    for (fixture, id) in [
+        ("tasks.jsonl", TASKS),
+        ("mixed.jsonl", MIXED),
+        ("claims.jsonl", "claims"),
+    ] {
+        let log = s.add(fixture, id);
+        set_mtime(&log, old);
+    }
+    set_kept(&s.archive, TASKS, true).unwrap();
+    assert!(s.archive.join(format!("{TASKS}.keep")).exists());
+    // a meta.json without a time: the log's mtime stays its age
+    std::fs::write(
+        s.archive.join(format!("{MIXED}.meta.json")),
+        json!({"project": "/p/keep"}).to_string(),
+    )
+    .unwrap();
+    let keep = ["/p/keep".to_string()];
+    let gone = clean_archive(&s.archive, None, Some(30.0), None, &keep, false, LATER);
+    let ids: Vec<&str> = gone.iter().map(|a| a.session_id.as_str()).collect();
+    assert_eq!(ids, ["claims"]);
+    assert!(s.archive.join(format!("{TASKS}.jsonl")).exists());
+    assert!(s.archive.join(format!("{MIXED}.jsonl")).exists());
+    // no longer kept: it goes
+    set_kept(&s.archive, TASKS, false).unwrap();
+    let gone = clean_archive(&s.archive, None, Some(30.0), None, &keep, false, LATER);
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].session_id, TASKS);
+    // the sessions list's marks
+    set_kept(&s.archive, MIXED, true).unwrap();
+    let row = |id: &str, project: &str| SessionRow {
+        id: id.into(),
+        started: None,
+        last_update: None,
+        project: Some(project.into()),
+        title: None,
+        turns: 0,
+        cost: None,
+        size: 0,
+        kept: false,
+        project_kept: false,
+    };
+    let mut rows = vec![row(MIXED, "/p/keep"), row("other", "/p/other")];
+    mark_kept(&mut rows, &s.archive, &keep);
+    let marks: Vec<(bool, bool)> = rows.iter().map(|r| (r.kept, r.project_kept)).collect();
+    assert_eq!(marks, [(true, true), (false, false)]);
+}
+
+#[test]
+fn deleting_an_archived_session_removes_its_files_and_rows_and_its_notes_when_asked() {
+    // owner's note 16: the user deletes a session from the sessions screen
+    use ccboard_core::store::archive::{Refused, delete_session, set_kept};
+    let s = store();
+    s.add("mixed.jsonl", MIXED);
+    s.add("tasks.jsonl", TASKS);
+    index::ensure(&s.conn, &s.archive).unwrap();
+    notes::notes_set(&s.conn, MIXED, "keep me").unwrap();
+    notes::notes_set(&s.conn, TASKS, "and me").unwrap();
+    notes::replace_marks(&s.conn, TASKS, &[(1, None, "here".into())]).unwrap();
+    set_kept(&s.archive, MIXED, true).unwrap(); // kept: the retention's, not the user's
+    std::fs::write(s.archive.join(format!("{MIXED}.meta.json")), "{}").unwrap();
+    std::fs::create_dir_all(s.archive.join(MIXED).join("tool-results")).unwrap();
+    std::fs::write(s.archive.join(MIXED).join("tool-results/a.txt"), "x").unwrap();
+    let diffs = s.archive.parent().unwrap().join("diffs");
+    std::fs::create_dir_all(&diffs).unwrap();
+    std::fs::write(diffs.join(format!("{MIXED}-_x_a.py.diff")), "").unwrap();
+    assert_eq!(delete_session(&s.archive, &s.conn, MIXED, false), Ok(()));
+    for gone in [
+        format!("{MIXED}.jsonl"),
+        format!("{MIXED}.meta.json"),
+        format!("{MIXED}.keep"),
+        MIXED.to_string(),
+    ] {
+        assert!(!s.archive.join(&gone).exists(), "{gone}");
+    }
+    assert!(!diffs.join(format!("{MIXED}-_x_a.py.diff")).exists());
+    assert_eq!(
+        s.count(&format!(
+            "SELECT count(*) FROM sessions WHERE id = '{MIXED}'"
+        )),
+        0
+    );
+    assert_eq!(
+        s.count(&format!(
+            "SELECT count(*) FROM fts_commands WHERE session_id = '{MIXED}'"
+        )),
+        0
+    );
+    assert_eq!(notes::notes_get(&s.conn, MIXED).unwrap(), "keep me");
+    assert!(
+        s.archive.join(format!("{TASKS}.jsonl")).exists(),
+        "the other stays"
+    );
+    // with its notes and bookmarks
+    assert_eq!(delete_session(&s.archive, &s.conn, TASKS, true), Ok(()));
+    assert_eq!(notes::notes_get(&s.conn, TASKS).unwrap(), "");
+    assert_eq!(
+        s.count(&format!(
+            "SELECT count(*) FROM bookmarks WHERE session_id = '{TASKS}'"
+        )),
+        0
+    );
+    assert_eq!(
+        s.count(&format!(
+            "SELECT count(*) FROM fts_notes WHERE session_id = '{TASKS}'"
+        )),
+        0
+    );
+    // one a recorder holds is refused
+    let log = s._tmp.join("live.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "live", &s.archive);
+    assert!(r.poll(None) > 0);
+    assert_eq!(
+        delete_session(&s.archive, &s.conn, "live", false),
+        Err(Refused::Held)
+    );
+    assert!(s.archive.join("live.jsonl").exists());
+}
+
+#[test]
+fn the_vacuum_runs_beside_a_connection_in_a_read_and_frees_the_pages() {
+    // owner's note 16: after a delete, on its own connection, the hub's left open
+    use ccboard_core::store::archive::delete_session;
+    let s = store();
+    s.add("mixed.jsonl", MIXED);
+    index::ensure(&s.conn, &s.archive).unwrap();
+    // pages enough to free: a fixture's rows fit in each table's first page
+    let text = "note ".repeat(1000);
+    for i in 0..50 {
+        notes::notes_set(&s.conn, &format!("gone-{i}"), &text).unwrap();
+    }
+    delete_session(&s.archive, &s.conn, MIXED, true).unwrap();
+    for i in 0..50 {
+        delete_session(&s.archive, &s.conn, &format!("gone-{i}"), true).unwrap();
+    }
+    assert!(
+        s.count("PRAGMA freelist_count") > 0,
+        "the deletes freed pages"
+    );
+    s.conn.execute_batch("BEGIN").unwrap();
+    assert_eq!(s.count("SELECT count(*) FROM sessions"), 0);
+    db::vacuum(&s._tmp.join("ccboard.sqlite")).unwrap();
+    s.conn.execute_batch("COMMIT").unwrap();
+    assert_eq!(s.count("PRAGMA freelist_count"), 0);
 }
 
 #[test]
@@ -930,7 +1193,7 @@ fn retention_drops_the_seen_lists_of_the_sessions_it_removes() {
         .into(),
     )
     .unwrap();
-    let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, false, now);
+    let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, &[], false, now);
     assert_eq!(gone.len(), 1);
     let keys: Vec<String> = settings::get_all(&s.conn).unwrap().into_keys().collect();
     assert_eq!(keys, [format!("ack:errors:{MIXED}"), "theme".to_string()]);
@@ -947,7 +1210,15 @@ fn retention_never_removes_a_session_a_recorder_holds() {
     assert!(r.owner);
     let free = s.add("tasks.jsonl", "free-one");
     set_mtime(&free, LATER - 60.0 * 86_400.0);
-    let gone = clean_archive(&s.archive, Some(&s.conn), Some(30.0), None, false, LATER);
+    let gone = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        false,
+        LATER,
+    );
     let ids: Vec<&str> = gone.iter().map(|a| a.session_id.as_str()).collect();
     assert_eq!(ids, ["free-one"]);
     assert!(s.archive.join("held-one.jsonl").exists());
@@ -973,7 +1244,7 @@ fn retention_by_size_removes_the_oldest_until_under_the_limit() {
     }
     let newest = std::fs::metadata(&paths[2]).unwrap().len() as f64;
     let mb = newest / (1024.0 * 1024.0);
-    let gone = clean_archive(&s.archive, Some(&s.conn), None, Some(mb), false, LATER);
+    let gone = clean_archive(&s.archive, Some(&s.conn), None, Some(mb), &[], false, LATER);
     let ids: Vec<&str> = gone.iter().map(|a| a.session_id.as_str()).collect();
     assert_eq!(
         ids,
@@ -1083,5 +1354,55 @@ fn an_atomic_write_never_follows_a_link_put_at_its_temp_name() {
             .unwrap()
             .file_type()
             .is_symlink()
+    );
+}
+
+#[test]
+fn the_spend_of_a_local_day_and_week() {
+    // phase 9.10a: turns' costs summed by their start, at the day view's offset
+    use ccboard_core::store::search::{local_day_start, local_week_start, spend};
+    let s = store();
+    let secs = |ts: &str| parse_ms(ts).unwrap() as f64 / 1000.0;
+    // at +02:00: Sunday 23:30, Monday 00:10, Tuesday 12:00 (twice: one without a cost)
+    for (session, turn, started, cost) in [
+        ("sun", 1, "2026-12-06T21:30:00.000Z", Some(1.0)),
+        ("mon", 1, "2026-12-06T22:10:00Z", Some(2.0)),
+        ("tue", 1, "2026-12-08T10:00:00.000Z", Some(4.0)),
+        ("tue", 2, "2026-12-08T10:30:00.000Z", None),
+    ] {
+        s.conn
+            .execute(
+                "INSERT INTO turns(session_id, turn, started, cost) VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![session, turn, started, cost],
+            )
+            .unwrap();
+    }
+    let plus2 = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+    let now = secs("2026-12-08T11:00:00Z"); // Tuesday 13:00 local
+    let today = local_day_start(now, plus2);
+    let week = local_week_start(now, plus2);
+    assert_eq!(today, secs("2026-12-07T22:00:00Z"), "Tuesday 00:00 local");
+    assert_eq!(week, secs("2026-12-06T22:00:00Z"), "Monday 00:00 local");
+    assert_eq!(spend(&s.conn, week, today).unwrap(), 2.0, "Monday only");
+    assert_eq!(
+        spend(&s.conn, today, now).unwrap(),
+        4.0,
+        "a turn with no cost adds 0"
+    );
+    assert_eq!(spend(&s.conn, week, now).unwrap(), 6.0, "the week's two");
+    // at -05:00 the week starts on Monday too, from any day of it
+    let minus5 = chrono::FixedOffset::west_opt(5 * 3600).unwrap();
+    let monday = secs("2026-12-07T05:00:00Z");
+    for now in [
+        "2026-12-07T05:30:00Z", // Monday 00:30
+        "2026-12-08T18:00:00Z", // Tuesday 13:00
+        "2026-12-14T04:00:00Z", // Sunday 23:00
+    ] {
+        assert_eq!(local_week_start(secs(now), minus5), monday, "{now}");
+    }
+    assert_eq!(
+        local_week_start(secs("2026-12-14T05:00:00Z"), minus5),
+        secs("2026-12-14T05:00:00Z"),
+        "the next Monday"
     );
 }

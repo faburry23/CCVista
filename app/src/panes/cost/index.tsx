@@ -4,10 +4,15 @@
 // added and removed), the per-model table, the gauge, tokens per turn as a sparkline,
 // and the newest turns' tokens. Both show their blocks by priority, as many as fit
 // (9.8c): total; context; models; tokens per turn; API and wall time; lines; turns.
+import { useEffect } from "react";
+
 import { duration, money } from "../../lib/format";
 import { Gauge, Sparkline } from "../../lib/instruments";
 import { fit, present, ShowsMore } from "../../lib/fit";
 import { useEntries, useWhole } from "../../lib/slice";
+import { useCostly } from "../../lib/outliers";
+import { useBoardApi } from "../../shell/context";
+import { useBoard } from "../../store/store";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -67,19 +72,33 @@ function total(c: Cost): string {
     : money(c.total_usd);
 }
 
+/** The context warning's threshold (`notify.compaction_share`, phase 9.11); 0 is off. */
+function useWarnAt(): number {
+  return useBoard((s) =>
+    Number(s.settings["notify.compaction_share"] ?? COMPACTION_SHARE),
+  );
+}
+
+/** The context warning's default threshold (crates/core hub.rs COMPACTION_DEFAULT). */
+export const COMPACTION_SHARE = 0.85;
+
 function Forecast({ c }: { c: Cost }) {
+  const warnAt = useWarnAt();
   if (c.turns_to_compact == null) return null;
   if (c.turns_to_compact === 0)
     return <div className="status-input">compaction is close</div>;
   const n = c.turns_to_compact;
+  // amber once the context is past the warning's threshold
+  const past = warnAt > 0 && c.context_share >= warnAt;
   return (
-    <div className="dim">
+    <div className={past ? "status-input" : "dim"}>
       ≈ {n} turn{n === 1 ? "" : "s"} to auto-compact at this rate
     </div>
   );
 }
 
 function Context({ c }: { c: Cost }) {
+  const warnAt = useWarnAt();
   if (!c.context) return null;
   return (
     <div className="context-now">
@@ -91,7 +110,10 @@ function Context({ c }: { c: Cost }) {
           {c.window > 200_000 ? " · assuming a 1M window" : ""}
         </span>
       </div>
-      <Gauge share={c.context_share} mark={AUTOCOMPACT_SHARE} />
+      <Gauge
+        share={c.context_share}
+        marks={warnAt > 0 ? [warnAt, AUTOCOMPACT_SHARE] : [AUTOCOMPACT_SHARE]}
+      />
       <Forecast c={c} />
     </div>
   );
@@ -99,11 +121,25 @@ function Context({ c }: { c: Cost }) {
 
 function Counters() {
   const c = useCost();
+  // phase 9.10c: today's share of the daily budget, when one is set
+  const limit = useBoard((s) => Number(s.settings["budget.day_usd"] ?? 0));
+  const spent = useBoard((s) => s.spend);
+  const api = useBoardApi();
+  const usd = c?.total_usd;
+  useEffect(() => {
+    // asked again as this session's cost moves
+    if (limit > 0) api.send({ type: "spend" });
+  }, [api, limit, usd]);
   if (!c || (!c.saved && !c.context)) return null;
+  const share =
+    limit > 0 && spent
+      ? ` · ${Math.round((spent.day / limit) * 100)} % of today`
+      : "";
   return (
     <span>
       {total(c)}
       {c.context ? ` · ${Math.round(c.context_share * 100)} %` : ""}
+      {share}
     </span>
   );
 }
@@ -142,6 +178,7 @@ function Tile(props: PaneProps) {
 function Full(props: PaneProps) {
   const c = useCost();
   const turns = useEntries<{ turn: number; preview: string }>("turns");
+  const costly = useCostly();
   if (!c || (!c.saved && !c.context))
     return (
       <div className="dim">
@@ -274,8 +311,11 @@ function Full(props: PaneProps) {
           </thead>
           <tbody>
             {recent.map(([t, u]) => (
-              <tr key={t}>
-                <td>{t}</td>
+              <tr key={t} className={costly.has(Number(t)) ? "costly" : ""}>
+                <td>
+                  {t}
+                  {costly.has(Number(t)) ? " ⬆" : ""}
+                </td>
                 <td>{u.calls}</td>
                 <td>{tokens(u.output)}</td>
                 <td>{tokens(u.cache_create + u.input)}</td>

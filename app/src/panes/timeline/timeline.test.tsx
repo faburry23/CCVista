@@ -32,5 +32,5 @@ test("full: totals, a legend, one bar per turn scaled to the longest; click sele
   expect(Math.round(sum(1))).toBe(100);
   expect(Math.round(sum(3))).toBe(25);
   fireEvent.click(document.querySelector('[data-turn="2"]')!);
-  expect(useBoard.getState().selection?.turn).toBe(2);
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });

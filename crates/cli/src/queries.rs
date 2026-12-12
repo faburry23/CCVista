@@ -55,8 +55,13 @@ pub struct SessionsArgs {
 }
 
 pub fn sessions(a: &SessionsArgs) -> anyhow::Result<u8> {
-    let (_, conn) = store()?;
-    let rows = list_sessions(&conn, a.query.as_deref(), None, a.limit)?;
+    let (dirs, conn) = store()?;
+    let mut rows = list_sessions(&conn, a.query.as_deref(), None, a.limit)?;
+    // kept from the retention, the session or its folder (owner's note 16)
+    let keep = ccboard_core::store::settings::get_all(&conn)
+        .map(|values| ccboard_core::store::settings::keep_projects(&values))
+        .unwrap_or_default();
+    ccboard_core::store::archive::mark_kept(&mut rows, &archive_dir(&dirs.app), &keep);
     let home = std::env::var("HOME").unwrap_or_default();
     for r in &rows {
         let project = r.project.clone().unwrap_or_else(|| "?".into());
@@ -66,8 +71,9 @@ pub fn sessions(a: &SessionsArgs) -> anyhow::Result<u8> {
             project.replacen(&home, "~", 1)
         };
         let id: String = r.id.chars().take(8).collect();
+        let kept = if r.kept || r.project_kept { "kept" } else { "" };
         println!(
-            "{:16}  {:>4}  {:>9}  {id}  {project}  {}",
+            "{:16}  {:>4}  {:>9}  {kept:4}  {id}  {project}  {}",
             day(r.started.as_deref()),
             r.turns,
             human_size(r.size),
@@ -401,10 +407,10 @@ pub struct CleanArgs {
     /// Only list what would be removed.
     #[arg(long)]
     dry_run: bool,
-    /// Also remove archived sessions not updated for N days.
+    /// Also remove archived sessions not updated for N days (0: no limit).
     #[arg(long, value_name = "N")]
     archive_days: Option<f64>,
-    /// Also remove the oldest archived sessions until the archive is under M MB.
+    /// Also remove the oldest archived sessions until the archive is under M MB (0: no limit).
     #[arg(long, value_name = "M")]
     archive_max_mb: Option<f64>,
 }
@@ -437,11 +443,16 @@ pub fn clean(a: &CleanArgs) -> anyhow::Result<u8> {
         return Ok(0);
     }
     let conn = db::open(&db_path(&dirs.app))?;
+    // the folders the user keeps (owner's note 16)
+    let keep = ccboard_core::store::settings::get_all(&conn)
+        .map(|values| ccboard_core::store::settings::keep_projects(&values))
+        .unwrap_or_default();
     let gone = clean_archive(
         &archive,
         Some(&conn),
         a.archive_days,
         a.archive_max_mb,
+        &keep,
         a.dry_run,
         now_secs(),
     );

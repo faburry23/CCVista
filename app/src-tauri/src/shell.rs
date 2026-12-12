@@ -30,11 +30,12 @@ impl AppShell {
     }
 }
 
-/// The board window is on screen and in front: the strip and the pane edges already say
-/// it, so no notification (additions.md 2.2).
+/// A board window is on screen and in front: the strip and the pane edges already say
+/// it, so no notification (additions.md 2.2); any of them (owner's note 10).
 fn board_in_front(app: &AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|w| {
-        w.is_visible().unwrap_or(false)
+    app.webview_windows().iter().any(|(label, w)| {
+        crate::windows::is_board(label)
+            && w.is_visible().unwrap_or(false)
             && w.is_focused().unwrap_or(false)
             && !w.is_minimized().unwrap_or(false)
     })
@@ -91,15 +92,21 @@ impl Shell for AppShell {
     fn save_file(&self, name: &str, content: &[u8]) -> std::io::Result<Option<PathBuf>> {
         let content = content.to_vec();
         let mut dialog = self.app.dialog().file().set_file_name(name);
-        if let Some(window) = self.app.get_webview_window("main") {
+        if let Some(window) = crate::windows::focused(&self.app) {
             dialog = dialog.set_parent(&window);
         }
+        let app = self.app.clone();
         dialog.save_file(move |path| {
-            if let Some(path) = path.and_then(|p| p.into_path().ok())
-                && let Err(e) = std::fs::write(&path, content)
-            {
-                tracing::warn!(path = %path.display(), error = %e, "saving the export failed");
-            }
+            let Some(path) = path.and_then(|p| p.into_path().ok()) else {
+                return;
+            };
+            // off the main thread, and the user hears of a failure (changes.md B13)
+            std::thread::spawn(move || {
+                if let Err(e) = std::fs::write(&path, content) {
+                    tracing::warn!(path = %path.display(), error = %e, "saving the export failed");
+                    crate::menu::notify(&app, &format!("the file could not be saved ({e})"));
+                }
+            });
         });
         Ok(None)
     }
@@ -127,10 +134,37 @@ impl Shell for AppShell {
         });
     }
 
+    /// A file of ccboard's folder in the system's app for it (Edit rules…, owner's note 7),
+    /// on the main thread without waiting for it.
+    fn open_path(&self, path: &std::path::Path) {
+        let app = self.app.clone();
+        let path = path.to_path_buf();
+        let _ = self.app.run_on_main_thread(move || {
+            if let Err(e) = app.opener().open_path(path.to_string_lossy(), None::<&str>) {
+                tracing::warn!(error = %e, "a file of ccboard's folder did not open");
+            }
+        });
+    }
+
+    /// Another board window, on `session` when given (owner's note 10), on the main thread
+    /// without waiting for it (the hub holds its lock here).
+    fn new_window(&self, session: Option<&str>) {
+        let app = self.app.clone();
+        let session = session.map(String::from);
+        let _ = self.app.run_on_main_thread(move || {
+            crate::windows::open(&app, session.as_deref());
+        });
+    }
+
     /// A web page pane's child webview over its leaf (step 4.3). Its label is
     /// `page-<id>`; it gets no IPC (no capability names it, and its pages are remote).
     fn page(&self, id: &str, op: PageOp) {
         let app = self.app.clone();
+        // `<window>/<page>`: the webview goes on that board window (owner's note 10)
+        let Some((window, _)) = split_page_id(id) else {
+            return;
+        };
+        let window = window.to_string();
         let label = format!("{PAGE}{id}");
         // review B.15c: which op precedes a freeze, and how long each takes on the main
         // thread (the debug log, CCBOARD_DEBUG=1); the op's name only, never its address
@@ -139,7 +173,7 @@ impl Shell for AppShell {
         tracing::debug!(id, op = what, at_ms = since_start(), "page op asked");
         let _ = self.app.run_on_main_thread(move || {
             let started = std::time::Instant::now();
-            page_on_main(&app, &label, op);
+            page_on(&app, &window, &label, op);
             tracing::debug!(
                 label,
                 op = what,
@@ -175,8 +209,16 @@ fn since_start() -> u64 {
 /// The label prefix of the web page panes' webviews.
 const PAGE: &str = "page-";
 
-/// On the main thread, where `add_child` runs at once instead of waiting for it.
-fn page_on_main(app: &AppHandle, label: &str, op: PageOp) {
+/// A page id's window and page: `main/p1` is `("main", "p1")`; None without a board
+/// window's label (the server refuses those already).
+fn split_page_id(id: &str) -> Option<(&str, &str)> {
+    id.split_once('/')
+        .filter(|(w, p)| crate::windows::is_board(w) && !p.is_empty())
+}
+
+/// On the main thread, where `add_child` runs at once instead of waiting for it. `window`
+/// is the board window the page belongs to; `label` the page webview's own.
+fn page_on(app: &AppHandle, window: &str, label: &str, op: PageOp) {
     let existing = app.get_webview(label);
     match op {
         PageOp::Show { url, x, y, w, h } => {
@@ -190,7 +232,7 @@ fn page_on_main(app: &AppHandle, label: &str, op: PageOp) {
                     let _ = view.navigate(parsed);
                 }
                 let _ = view.show();
-            } else if let Some(window) = app.get_window("main") {
+            } else if let Some(window) = app.get_window(window) {
                 asked(label, Some(&url));
                 let builder = WebviewBuilder::new(label, WebviewUrl::External(parsed));
                 if let Err(e) =
@@ -222,8 +264,10 @@ fn page_on_main(app: &AppHandle, label: &str, op: PageOp) {
             }
         }
         PageOp::CloseAll => {
+            // this window's pages only: another window's board keeps its own
+            let mine = format!("{PAGE}{window}/");
             for (name, view) in app.webviews() {
-                if name.starts_with(PAGE) {
+                if name.starts_with(&mine) {
                     asked(&name, None);
                     let _ = view.close();
                 }
@@ -249,4 +293,18 @@ fn asked(label: &str, url: Option<&str>) -> bool {
             None => m.remove(label).is_some(),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_id_names_its_window_and_its_page() {
+        assert_eq!(split_page_id("main/p1"), Some(("main", "p1")));
+        assert_eq!(split_page_id("w2/all"), Some(("w2", "all")));
+        for bad in ["p1", "/p1", "w2/", "page-x/p1"] {
+            assert_eq!(split_page_id(bad), None, "{bad}");
+        }
+    }
 }

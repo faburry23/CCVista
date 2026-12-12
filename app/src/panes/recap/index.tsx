@@ -2,15 +2,16 @@
 // (additions 9.1): one card per turn, newest at the bottom: the prompt, start time and
 // duration, commands and failures, files touched with +/−, the last test run, output
 // tokens and cost, questions, and the watchers' flags. A click selects the turn.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 
 import { Marked, useFindCount } from "../../lib/find";
 import { duration, parseTs } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
-import { useJump } from "../../lib/jump";
+import { useJump, userTop } from "../../lib/jump";
+import { costlyTitle, useCostly } from "../../lib/outliers";
 import { useEntries } from "../../lib/slice";
 import { VirtualList } from "../../lib/VirtualList";
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -76,16 +77,19 @@ function Card({
   flags,
   root,
   selected,
+  costly,
   onSelect,
 }: {
   t: TurnCard;
   flags: Flag[];
   root: string;
   selected: boolean;
+  /** How many times the usual turn it cost, when it is an outlier (9.12). */
+  costly?: number;
   onSelect?: () => void;
 }) {
   const files = Object.entries(t.files ?? {});
-  const bits: JSX.Element[] = [];
+  const bits: ReactElement[] = [];
   if (t.commands)
     bits.push(
       <span key="c">
@@ -128,9 +132,18 @@ function Card({
     bits.push(
       <span key="o" className="dim">
         {tokens(t.output_tokens)} out
-        {t.cost_usd != null && t.cost_usd >= 0.005
-          ? ` · ≈$${t.cost_usd.toFixed(2)}`
-          : ""}
+        {costly != null && t.cost_usd != null ? (
+          <>
+            {" · "}
+            <span className="costly status-input" title={costlyTitle(costly)}>
+              ≈${t.cost_usd.toFixed(2)} ⬆
+            </span>
+          </>
+        ) : t.cost_usd != null && t.cost_usd >= 0.005 ? (
+          ` · ≈$${t.cost_usd.toFixed(2)}`
+        ) : (
+          ""
+        )}
       </span>,
     );
   if (t.questions)
@@ -182,7 +195,7 @@ function Card({
 function useCards() {
   const turns = useEntries<TurnCard>("turns");
   const findings = useEntries<Flag>("findings");
-  const root = useBoard((s) => s.session?.cwd ?? "");
+  const root = useSub((s) => s.session?.cwd ?? "");
   const flags = useMemo(() => {
     const by = new Map<number, Flag[]>();
     for (const f of findings) by.set(f.turn, [...(by.get(f.turn) ?? []), f]);
@@ -193,6 +206,7 @@ function useCards() {
 
 function Full(props: PaneProps) {
   const { turns, flags, root } = useCards();
+  const costly = useCostly();
   const filter = props.filter.toLowerCase();
   const shown = useMemo(
     () =>
@@ -233,6 +247,7 @@ function Full(props: PaneProps) {
         atLatest={props.atLatest}
         dividerAt={divider}
         onTop={setTop}
+        onUserTop={userTop(shown, props.selection, mine, props.place)}
         reveal={reveal}
         revealKey={props.selection}
         flash={flash}
@@ -245,6 +260,7 @@ function Full(props: PaneProps) {
             flags={flags.get(t.turn) ?? []}
             root={root}
             selected={props.selection?.turn === t.turn}
+            costly={costly.get(t.turn)}
             onSelect={() => {
               const sel = { turn: t.turn };
               mine(sel);

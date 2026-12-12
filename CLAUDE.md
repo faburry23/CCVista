@@ -16,6 +16,8 @@ One question, one place. If you are about to write the same fact in two files, l
 | `docs/plans/*.md` | The detail of open work: `next.md` (the current order of work, how each phase is done), `steps.md` (open steps), `owner-notes.md` (backlog), `issues.md` | When the plan changes; delete a section when its work is done |
 | `docs/archive/*.md` | History: steps done (`phases.md`), finished reviews, `PARITY.md` | **Never.** Read for history and for a done step's "Done when"; never edit it |
 | `docs/help/` | The in-app help screen (bundled into the board) | A commit that changes what the user sees or presses (SPEC 13, rule 13) |
+| `docs/FEATURES.md` | The features map: per feature, its promise (a pointer), the code, the tests that prove it, what it shares with other features, what the tests do not reach. Read its entry before changing a feature. | A commit that adds or changes a feature, or its tests |
+| `docs/plans/changes.md` | Suggested changes from the whole-codebase read of 2026-12-11, for the owner to triage (never a status: numbered, not ticked) | The owner, when picking or dropping an item |
 | `docs/*.md` (others) | Reference for strangers: LOG_FORMAT, SCHEMA, PROTOCOL, SECURITY, EXPORT, MEASURE, PANES, USER_PANES | When the thing they describe changes |
 | `README.md`, `CHANGELOG.md` | For users: what it is, how to install; what changed | CHANGELOG with every user-visible change |
 
@@ -72,6 +74,13 @@ The stack is final: Rust core, Tauri 2 shell, React board, one WebSocket transpo
   user's permission). Git commands in the code are read-only.
 - **Do not redesign.** If SPEC does not say how, do the simplest thing that meets the
   item's "Done when" list and append one line to `docs/DECISIONS.md`.
+- **The executing session decides nothing (owner, 2026-12-10).** The plan files under
+  `docs/plans/` (next.md §0 and `phase-N-*.md`) say what to do, step by step. Where a step
+  leaves a choice, or the code differs from what the step says in a way that changes its
+  meaning, ask the advisor with the step's text and the exact lines or error pasted in; if
+  the advisor cannot settle it from the plan, ask the owner. Never fill a gap with a guess,
+  never invent a fact about a library (facts marked "verify first" are confirmed before
+  use), never report as done, checked or passing what you did not do, check or see pass.
 - **Stop and ask the owner** when a "Done when" item cannot be met, a test is flaky,
   a real log differs from `docs/LOG_FORMAT.md`, or you need something only the owner
   has. Report the exact command and the exact error.
@@ -83,8 +92,10 @@ The stack is final: Rust core, Tauri 2 shell, React board, one WebSocket transpo
 
 ## Environment (checked 2026-11-28 on the owner's Mac)
 - Rust 1.100 stable via rustup; `cargo-deny` installed (`cargo deny check bans`).
-- Node 22, pnpm 9 (via corepack). The Tauri CLI is a project dependency: use
-  `pnpm -C app tauri dev` / `pnpm -C app tauri build`, never a global install.
+- Node 22.24 via nvm (checked 2026-12-10; jsdom 31 needs 22.22 or newer: if
+  `node --version` is older, `nvm install 22`), pnpm 9 (via corepack). The Tauri CLI is
+  a project dependency: use `pnpm -C app tauri dev` / `pnpm -C app tauri build`, never a
+  global install.
 - Xcode command line tools present.
 - `make dev | test | lint | fmt | build | measure` are the only commands you need.
   `make test` prints a line per test binary or file and names what was ignored or failed;

@@ -7,6 +7,7 @@ import { useCallback, useMemo } from "react";
 
 import { useBoardApi } from "../shell/context";
 import { useBoard } from "../store/store";
+import { useSub } from "../store/sub";
 
 /** The settings key for a pane's seen entries in a session. */
 export const ackKey = (pane: string, session: string) =>
@@ -18,7 +19,7 @@ export function useAck(pane: string): {
   unack(): void;
 } {
   const api = useBoardApi();
-  const session = useBoard((s) => s.session?.id ?? "");
+  const session = useSub((s) => s.session?.id ?? "");
   const key = ackKey(pane, session);
   const raw = useBoard((s) => s.settings[key]);
   const seen = useMemo(

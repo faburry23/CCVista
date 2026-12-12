@@ -123,6 +123,21 @@ fn html_answers_keep_no_script_links() {
 }
 
 #[test]
+fn html_exports_load_no_image() {
+    // changes.md A3 (2026-12-11): an image in an answer or a note was written as <img src>,
+    // fetched from the network when the file opened; the export is self-contained
+    use ccboard_core::export::html::markdown;
+    let out =
+        markdown("see ![a pixel](https://host.example/p.png) and ![](data:image/png;base64,AAAA)");
+    assert!(!out.contains("<img"), "{out}");
+    assert!(!out.contains("src="), "{out}");
+    assert!(
+        out.contains("[image https://host.example/p.png: a pixel]"),
+        "{out}"
+    );
+}
+
+#[test]
 fn only_streams_and_thinking() {
     let md = |only: Option<&str>, thinking| {
         let o = Options {

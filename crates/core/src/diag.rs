@@ -198,6 +198,60 @@ pub fn close_run(app: &Path) {
     let _ = std::fs::remove_file(mark(app, std::process::id()));
 }
 
+/// The name of a set of gathered debug logs: `ccboard-debug-<UTC time>`, `:` as `-` so
+/// every system takes it as a file name.
+pub fn bundle_name(now: f64) -> String {
+    let stamp: String = crate::store::search::iso(now)
+        .chars()
+        .take(19)
+        .map(|c| if c == ':' { '-' } else { c })
+        .collect();
+    format!("ccboard-debug-{stamp}")
+}
+
+/// Copy the debug logs (whatever the retention left), the run marks and an old
+/// `debug.log` into the folder `out`, made here: what `ccboard debug send` and Help → Save
+/// debug logs… hand over (owner's notes 20, 39). Never the archive nor anything else.
+pub fn gather(app: &Path, out: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(out)?;
+    for folder in [LOGS, RUNS] {
+        copy_files(&app.join(folder), &out.join(folder))?;
+    }
+    let old = app.join(crate::paths::DEBUG_LOG);
+    if old.is_file() {
+        std::fs::copy(&old, out.join(crate::paths::DEBUG_LOG))?;
+    }
+    Ok(())
+}
+
+fn copy_files(from: &Path, to: &Path) -> std::io::Result<()> {
+    let Ok(entries) = std::fs::read_dir(from) else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(to)?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() {
+            std::fs::copy(&path, to.join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Zip `folder` into `zip` (replaced if there), the folder as the zip's top entry, with
+/// the system's `ditto` on macOS (no zip library). `--norsrc` (and so no extended
+/// attributes nor ACLs): no `._` file beside each one (note 37). False elsewhere or if it
+/// failed.
+pub fn zip(folder: &Path, zip: &Path) -> bool {
+    cfg!(target_os = "macos")
+        && std::process::Command::new("ditto")
+            .args(["-c", "-k", "--norsrc", "--keepParent"])
+            .arg(folder)
+            .arg(zip)
+            .status()
+            .is_ok_and(|s| s.success())
+}
+
 /// The machine, for the debug log's header: the system, the processor, the memory.
 pub fn machine() -> Vec<(&'static str, String)> {
     use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
@@ -243,6 +297,55 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn gathering_copies_the_debug_logs_and_marks_and_nothing_else() {
+        // owner's notes 20, 39: what `debug send` and Save debug logs… hand over
+        let app = dir("gather");
+        for (path, text) in [
+            ("debug-logs/2026-12-10T10-00-00Z-42.log", "a run"),
+            ("debug-logs/commands.log", "commands"),
+            ("debug-runs/42.json", "{}"),
+            ("debug.log", "old"),
+            ("archive/s.jsonl", "a session"),
+            ("ccboard.db", "the index"),
+        ] {
+            let path = app.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let out = dir("gathered").join(bundle_name(1_765_360_800.0));
+        gather(&app, &out).unwrap();
+        assert_eq!(
+            out.file_name().unwrap(),
+            "ccboard-debug-2025-12-10T10-00-00"
+        );
+        let mut got: Vec<String> = walk(&out);
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                "debug-logs/2026-12-10T10-00-00Z-42.log",
+                "debug-logs/commands.log",
+                "debug-runs/42.json",
+                "debug.log"
+            ]
+        );
+    }
+
+    fn walk(root: &Path) -> Vec<String> {
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir(root).unwrap().flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                out.extend(walk(&path).into_iter().map(|n| format!("{name}/{n}")));
+            } else {
+                out.push(name);
+            }
+        }
+        out
     }
 
     #[test]

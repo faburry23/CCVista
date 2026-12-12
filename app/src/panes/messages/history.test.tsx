@@ -14,6 +14,7 @@ import { useUi } from "../../store/ui";
 import { reset } from "../../test/board";
 import { attach } from "../../transport/connect";
 import { FakeTransport } from "../../transport/fake";
+import { setSub } from "../../store/sub";
 
 afterEach(reset);
 
@@ -21,9 +22,9 @@ test("an older turn is loaded, shown detached, and End goes back to live", async
   const t = new FakeTransport(frames as ServerFrame[]);
   attach(t);
   t.connect();
-  const all = useBoard.getState().events;
+  const all = useBoard.getState().subs.main.events;
   // the board kept only turn 3 (older events fell out of the ring)
-  act(() => useBoard.setState({ events: all.filter((e) => e.turn === 3) }));
+  act(() => setSub("main", { events: all.filter((e) => e.turn === 3) }));
   const asked: number[] = [];
   const history = async (turn: number): Promise<BoardEvent[]> => {
     asked.push(turn);
@@ -37,7 +38,7 @@ test("an older turn is loaded, shown detached, and End goes back to live", async
   );
   expect(screen.queryByText(/Fix the greeting/)).toBeNull();
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       selection: { turn: 1, origin: "leaf:x", src: "turns" },
     }),
   );

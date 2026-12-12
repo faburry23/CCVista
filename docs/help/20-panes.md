@@ -25,7 +25,8 @@ prompt and what it asks for, and your last answers.
 
 Every file change as a diff, coloured by line, with a mark when you edited the change
 yourself before accepting it. {key:expand} opens or closes a change; {key:open_editor}
-opens the file in your editor at the first changed line. {key:diff_side} shows the changes
+opens the file in your editor at the first changed line, or this turn's or the session's
+diff of it ([open in editor](40-screens.md#open-in-editor)). {key:diff_side} shows the changes
 side by side (old on the left, new on the right) and back; the pane keeps the choice with
 the layout, and its title says "side by side".
 
@@ -33,6 +34,8 @@ the layout, and its title says "side by side".
 
 One line per turn: the prompt, the time, how many commands and files. Bookmarked turns
 have a star. A click selects the turn everywhere.
+A turn that cost far more than the session's usual one (3× its median turn and at least
+$0.25) is marked ⬆ with its cost; Settings → Mark costly turns turns the mark off.
 
 ## To-dos (`todos`)
 
@@ -42,6 +45,8 @@ Claude's to-do list as it keeps it. {key:toggle_done} shows finished items,
 ## Recap (`recap`)
 
 One card per turn: time, commands, files changed, tests, cost and anything flagged.
+A turn that cost far more than the session's usual one (3× its median turn and at least
+$0.25) is marked ⬆ with its cost; Settings → Mark costly turns turns the mark off.
 
 ## Errors (`errors`)
 
@@ -53,7 +58,10 @@ and, when the log has lines ccboard does not understand, one "log format" entry.
 own risk rules live in `rules.toml` in the data folder (Help → Open data folder), one
 `[[rule]]` each: a `name`, a `level` (`danger`, the default, or `caution`), an optional
 `reason`, and either a `pattern` (a regular expression on the command) or a `command`
-with `flags` (every one present, as in `command = "npm"`, `flags = ["publish"]`). They
+with `flags` (every one present, as in `command = "npm"`, `flags = ["publish"]`), and
+`notify = false` to mark without notifying (Settings → Advanced does the same for the
+built-in rules, and turns one off or changes its level). A finding that does not notify is
+still marked here, as any other. They
 are read again when the file changes. When it has a mistake, a "⚠ your rules" line at
 the top says what: your rules are off until it is fixed, the built-in ones still run. Grouped by kind, the worst first (danger, secrets, failures, denials…), each line
 with its turn. {key:ack} clears what is on screen: the pane empties, and from then on
@@ -71,6 +79,10 @@ failing tests.
 
 What `/cost` shows, live: total cost, tokens per model, the context's use with a forecast,
 API and wall time, lines added and removed.
+With a daily budget set (Settings), the title row also shows today's share of it ("62 %
+of today"). A costly turn's row in the turns table is marked ⬆. The context bar has two
+ticks: where ccboard warns you (85 %) and where Claude
+Code compacts (92 %); past the first, the "≈ N turns to auto-compact" line turns amber.
 
 ## Web (`web`)
 
@@ -111,7 +123,7 @@ Bookmarks are listed here too.
 The project's files, marked with what Claude read and changed. Select one to read it.
 {key:files_touched} shows touched files only, {key:files_view} switches between the file
 and its changes, {key:files_history} lists its versions in this session. {key:open_editor}
-opens the file in your editor ([open in editor](40-screens.md#open-in-editor)).
+opens the file in your editor, or the session's diff of it ([open in editor](40-screens.md#open-in-editor)).
 
 ## History (`history`)
 
@@ -127,8 +139,13 @@ turn back.
 
 ## Web page (`page`)
 
-Turned off for now, and not in the pane menu. A layout saved with it shows a short notice
-in its place: the pane menu's Change pane to… puts another pane there.
+A web page inside the board, for documentation or a video: type an address in its bar;
+back, reload, open in your browser, ⤢ to zoom it and ⤡ back, ✕ to close the page. The
+page is unloaded while the pane is hidden and never sees your session. In the desktop app
+it is a real browser view placed over the pane, so sites that refuse to be framed still
+load; in a browser tab it is a framed page (some sites refuse that). A YouTube embed
+address opens as its watch page. A pane too small for the page shows its address and
+**open ⤢**, which zooms the pane to show it.
 
 ## Runner (`runner`)
 

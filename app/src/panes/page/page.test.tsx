@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { BoardContext } from "../../shell/context";
 import { Shell } from "../../shell/Shell";
@@ -8,13 +8,7 @@ import type { ClientFrame } from "../../store/types";
 import { useUi } from "../../store/ui";
 import { FULL, TILE, reset } from "../../test/board";
 import "..";
-import { register } from "../registry";
-import registered, { PAGE_PANE, pageUrl, pagePane } from ".";
-
-// the pane is turned off (2026-12-08): its own tests run on the real one, so it does not
-// rot while off; the stand-in is tested at the end of the file
-beforeAll(() => register(pagePane));
-afterAll(() => register(registered));
+import { pageUrl } from ".";
 
 afterEach(() => {
   reset();
@@ -114,6 +108,26 @@ test("a small pane shows the address and loads nothing", () => {
     "example.com",
   );
   expect(document.querySelector("iframe")).toBeNull();
+});
+
+test("a small pane offers to open the page: open ⤢ zooms this leaf (4.3b)", () => {
+  board(TILE, { url: "https://example.com/" });
+  act(() => useUi.setState({ focused: "elsewhere" }));
+  const open = screen.getByRole("button", { name: "open ⤢" });
+  act(() => {
+    fireEvent.mouseDown(open);
+    fireEvent.click(open);
+  });
+  expect(useUi.getState().zoomed).toBe("");
+  expect(useUi.getState().focused).toBe("");
+});
+
+test("a small pane with no address has nothing to open (4.3b)", () => {
+  board(TILE);
+  expect(screen.queryByRole("button", { name: "open ⤢" })).toBeNull();
+  expect(document.querySelector(".page-tile")?.textContent).toContain(
+    "No page",
+  );
 });
 
 test("desktop app: the app's webview is shown over the pane, hidden under the menu, closed when hidden", () => {
@@ -221,16 +235,16 @@ test("in the app, a switch to the tile and back keeps the page loaded (review B.
   expect(pages(sent).slice(-1)[0]).toBe("close");
 });
 
-test("turned off: a saved leaf shows the notice, loads no page and asks for no webview (2026-12-08)", () => {
-  expect(PAGE_PANE).toBe(false);
-  register(registered);
-  try {
-    window.history.replaceState(null, "", "/?app=1");
-    const sent = board(FULL, { url: "https://example.com", page: "p1" });
-    expect(screen.getByText(/The Web page pane is turned off/)).toBeTruthy();
-    expect(document.querySelector("iframe")).toBeNull();
-    expect(pages(sent)).toEqual([]);
-  } finally {
-    register(pagePane);
-  }
-});
+for (const [address, label] of [
+  ["/?app=1", "main"],
+  ["/?app=1&window=w2", "w2"],
+] as const)
+  test(`a page's webview names its window: ${label}/ (note 10)`, () => {
+    window.history.replaceState(null, "", address);
+    const sent = board(FULL, { url: "https://example.com/" });
+    const ids = sent
+      .filter((f) => f.type === "shell" && f.action === "page")
+      .map((f) => (f.args as { id: string }).id);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(id).toMatch(new RegExp(`^${label}/p`));
+  });

@@ -5,7 +5,9 @@
 //! and newlines, quotes respected: `echo "rm -rf /"` is an echo) and checks each against
 //! [`RULES`]. A heuristic: it flags, it never blocks.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use serde_json::Value;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -489,17 +491,72 @@ fn order(level: FindingLevel) -> u8 {
 
 /// The worst risk in a shell command, or None.
 pub fn classify(command: &str, project: Option<&str>) -> Option<Risk> {
-    classify_with(command, project, &[])
+    classify_with(command, project, &[], &RuleOverrides::default())
 }
 
-/// The worst risk in a shell command by the built-in rules and the user's (step 6.1).
-/// At the same level a built-in rule wins.
+/// What the settings change of the rules (owner's note 7): the whole set on or off, a
+/// rule's level (None: off), and the rules whose findings do not notify.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleOverrides {
+    /// The rules at all (`rules.enabled`); off, nothing is found.
+    pub enabled: bool,
+    /// A rule's level by name (`rules.<name>.level`); None: the rule is off.
+    pub levels: HashMap<String, Option<FindingLevel>>,
+    /// The rules whose findings are marked only (`rules.<name>.notify` false).
+    pub quiet: HashSet<String>,
+}
+
+impl Default for RuleOverrides {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            levels: HashMap::new(),
+            quiet: HashSet::new(),
+        }
+    }
+}
+
+impl RuleOverrides {
+    /// From the settings: `rules.enabled`, `rules.<name>.level` (`off`, `caution`,
+    /// `danger`), `rules.<name>.notify`. Anything else is left as the rule has it.
+    pub fn from_settings(values: &std::collections::BTreeMap<String, Value>) -> Self {
+        let mut o = Self::default();
+        for (key, value) in values {
+            let Some(rest) = key.strip_prefix("rules.") else {
+                continue;
+            };
+            if rest == "enabled" {
+                o.enabled = value.as_bool() != Some(false);
+            } else if let Some(name) = rest.strip_suffix(".level") {
+                let level = match value.as_str() {
+                    Some("off") => None,
+                    Some("caution") => Some(FindingLevel::Caution),
+                    Some("danger") => Some(FindingLevel::Danger),
+                    _ => continue,
+                };
+                o.levels.insert(name.to_string(), level);
+            } else if let Some(name) = rest.strip_suffix(".notify")
+                && value.as_bool() == Some(false)
+            {
+                o.quiet.insert(name.to_string());
+            }
+        }
+        o
+    }
+}
+
+/// The worst risk in a shell command by the built-in rules and the user's (step 6.1),
+/// as the settings change them (owner's note 7). At the same level a built-in rule wins.
 pub fn classify_with(
     command: &str,
     project: Option<&str>,
     user: &[super::rules::UserRule],
+    overrides: &RuleOverrides,
 ) -> Option<Risk> {
-    classify_depth(command, project, user, 0)
+    if !overrides.enabled {
+        return None;
+    }
+    classify_depth(command, project, user, overrides, 0)
 }
 
 /// The command a shell's `-c` or `eval` runs (review STA-4); classified again, two levels
@@ -523,10 +580,16 @@ fn classify_depth(
     command: &str,
     project: Option<&str>,
     user: &[super::rules::UserRule],
+    overrides: &RuleOverrides,
     depth: u8,
 ) -> Option<Risk> {
     let mut best: Option<Risk> = None;
     let mut offer = |level: Option<FindingLevel>, reason: &str, rule: &str| {
+        // the settings turn a rule off or give it another level (owner's note 7)
+        let level = match overrides.levels.get(rule) {
+            Some(changed) => level.and(*changed),
+            None => level,
+        };
         if let Some(level) = level
             && best.as_ref().is_none_or(|b| order(level) > order(b.level))
         {
@@ -548,7 +611,7 @@ fn classify_depth(
             offer(check(c, project), reason, name);
         }
         if let Some(inner) = inner(c).filter(|_| depth < 2)
-            && let Some(r) = classify_depth(&inner, project, user, depth + 1)
+            && let Some(r) = classify_depth(&inner, project, user, overrides, depth + 1)
         {
             offer(Some(r.level), &r.reason, &r.rule);
         }
@@ -570,9 +633,16 @@ pub struct RiskWatch {
     order: std::collections::VecDeque<String>,
     /// The user's rules file (`<app dir>/rules.toml`), when this watcher reads one.
     pub rules: Option<std::path::PathBuf>,
+    /// What the settings change of the rules (owner's note 7).
+    pub overrides: RuleOverrides,
 }
 
 impl RiskWatch {
+    /// The settings' changes to the rules, from now on.
+    pub fn set_overrides(&mut self, overrides: RuleOverrides) {
+        self.overrides = overrides;
+    }
+
     /// Findings for the risky Bash calls among `events`.
     pub fn feed(&mut self, events: &[Event], project: Option<&str>) -> Vec<Event> {
         let mut out = Vec::new();
@@ -596,9 +666,12 @@ impl RiskWatch {
                 .get("command")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            let Some(risk) = classify_with(command, project, &user.rules) else {
+            let Some(risk) = classify_with(command, project, &user.rules, &self.overrides) else {
                 continue;
             };
+            // marked, not notified: its rule's notify is off (owner's note 7)
+            let quiet = self.overrides.quiet.contains(&risk.rule)
+                || user.rules.iter().any(|r| r.name == risk.rule && !r.notify);
             let first: String = crate::state::first_line(command)
                 .chars()
                 .take(200)
@@ -609,6 +682,7 @@ impl RiskWatch {
                 text: risk.reason.clone(),
                 detail: format!("{} · $ {first}", risk.rule),
                 call_id: Some(c.id.clone()),
+                quiet,
             };
             self.remember(&c.id, finding.clone());
             out.push(Event {

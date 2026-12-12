@@ -32,7 +32,9 @@ the next start. From a terminal, `CCBOARD_DEBUG=1` in the environment does the s
 run. The logs are in `debug-logs` in the data folder (on macOS `~/Library/Application
 Support/ccboard/debug-logs`): one file per run of the app or `ccboard serve`, and
 `commands.log` for the other commands. They hold ids, paths, counts and errors, never your
-session's content, so they are safe to send with a problem report.
+session's content, so they are safe to send with a problem report. **Help → Save debug
+logs…** asks where to put them and saves them there as one zip (a folder on Linux and
+Windows): that is the file to send.
 
 **What is kept:** at each start, runs older than **7 days** are deleted, and then the oldest
 until the folder is under **50 MB**; the run that is starting is never deleted.
@@ -56,6 +58,15 @@ next start: "an earlier run ended without quitting". Lines starting `board:` say
 did what it did: the running sessions it saw, whether a new one counted as a continuation
 (same process, same folder: yes or no, never the folder), whether it asked, switched or
 stayed, the pin put back or let go (`F`).
+
+## macOS asks about your Desktop, Documents or Downloads
+
+macOS guards those folders per app. ccboard reads the project folder Claude Code works in
+(the files pane, git), so it asks once for each folder your projects are under. Until
+ccboard is signed with an Apple developer identity, every new build is a new app to macOS
+and it asks again after an install. Allow it, or change it later in System Settings →
+Privacy & Security → Files and Folders. ccboard never reads outside the project folders
+and its own data folder (see Privacy).
 
 ## Testing ccboard for someone else
 

@@ -12,6 +12,7 @@ import { attach } from "../transport/connect";
 import { FakeTransport } from "../transport/fake";
 import { reset } from "../test/board";
 import "../panes/index";
+import { setSub, subPatch } from "../store/sub";
 
 afterEach(() => {
   reset();
@@ -44,7 +45,7 @@ function board() {
 const live = (sessions: unknown[]): ServerFrame =>
   ({ type: "live", sessions }) as ServerFrame;
 
-test("one running session: no rows; several: one row each, a click follows it (3.2)", () => {
+test("one running session: its tab alone; several: one tab each, a click follows it (3.2, note 35)", () => {
   vi.useFakeTimers({
     now: NOW,
     toFake: ["Date", "setInterval", "clearInterval"],
@@ -53,7 +54,12 @@ test("one running session: no rows; several: one row each, a click follows it (3
   act(() =>
     t.push(live([{ id: "mixed", cwd: "/Users/dev/demo", state: "your_turn" }])),
   );
-  expect(screen.queryByLabelText("running sessions")).toBeNull();
+  // the row of tabs always shows (owner's note 35): this one tab, on the board
+  expect(
+    Array.from(document.querySelectorAll(".strip-row[data-session]")).map((r) =>
+      r.className.includes("current"),
+    ),
+  ).toEqual([true]);
   act(() =>
     t.push(
       live([
@@ -67,7 +73,9 @@ test("one running session: no rows; several: one row each, a click follows it (3
       ]),
     ),
   );
-  const rows = Array.from(document.querySelectorAll(".strip-row"));
+  const rows = Array.from(
+    document.querySelectorAll(".strip-row[data-session]"),
+  );
   expect(rows.map((r) => r.getAttribute("data-session"))).toEqual([
     "other",
     "mixed",
@@ -105,7 +113,9 @@ test("a row for one running session that is not the one on the board (FLW-4)", (
   act(() =>
     t.push(live([{ id: "other", cwd: "/Users/dev/api", state: "working" }])),
   );
-  const rows = Array.from(document.querySelectorAll(".strip-row"));
+  const rows = Array.from(
+    document.querySelectorAll(".strip-row[data-session]"),
+  );
   expect(rows.map((r) => r.getAttribute("data-session"))).toEqual(["other"]);
 });
 
@@ -207,13 +217,11 @@ test("at start, a pin whose session does not run is forgotten (owner, 2026-12-09
 
 test("a saved pin does not end a replay (owner, 2026-12-09)", () => {
   const { t, sent } = board();
-  act(() =>
-    useBoard.setState({ replaying: { session: "archived1", speed: 1 } }),
-  );
+  act(() => setSub("main", { replaying: { session: "archived1", speed: 1 } }));
   act(() => t.push(settings({ "follow.pin": "other" })));
   act(() => t.push(two));
   expect(subs(sent)).toEqual([]);
-  expect(useBoard.getState().replaying).not.toBeNull();
+  expect(useBoard.getState().subs.main.replaying).not.toBeNull();
 });
 
 test("follow newest (F, the menu's item) follows the running session started last and unpins, never the hub's pick (owner, 2026-12-09)", () => {
@@ -250,13 +258,13 @@ const two = live([
 test("a reconnect forgets the running sessions until the server lists them (BRD-12)", () => {
   const { t } = board();
   act(() => t.push(two));
-  expect(document.querySelectorAll(".strip-row").length).toBe(2);
+  expect(document.querySelectorAll(".strip-row[data-session]").length).toBe(2);
   // the server comes back with nothing running: it sends no `live` at all
   // through the transport, as the app reconnects: closed, then open
   act(() => t.close());
   act(() => t.connect());
   expect(useBoard.getState().live).toEqual([]);
-  expect(document.querySelectorAll(".strip-row").length).toBe(0);
+  expect(document.querySelectorAll(".strip-row[data-session]").length).toBe(0);
 });
 
 const archived = {
@@ -294,7 +302,7 @@ for (const from of ["search", "sessions"] as const) {
     }
     // back to live returns to the session shown when the replay opened (owner,
     // 2026-12-09); here "mixed", "other"'s session frame not having come
-    expect(useBoard.getState().returnTo).toBe("mixed");
+    expect(useBoard.getState().subs.main.returnTo).toBe("mixed");
     const before = sent.length;
     // the session pinned before the replay ends: nothing to do with the replay
     act(() =>
@@ -302,7 +310,7 @@ for (const from of ["search", "sessions"] as const) {
         live([{ id: "mixed", cwd: "/Users/dev/demo", state: "your_turn" }]),
       ),
     );
-    expect(useBoard.getState().replaying).toMatchObject({
+    expect(useBoard.getState().subs.main.replaying).toMatchObject({
       session: "archived1",
     });
     expect(sent.slice(before).filter((f) => f.type === "subscribe")).toEqual(
@@ -324,15 +332,17 @@ test("back to live returns to the session shown before the replay, the pin kept 
   const { t, sent } = board();
   act(() => t.push(two));
   act(() =>
-    useBoard.setState({
+    useBoard.setState((s) => ({
       pinned: "other",
-      returnTo: "other",
-      replaying: { session: "archived1", speed: 1 },
-    }),
+      ...subPatch(s, "main", {
+        returnTo: "other",
+        replaying: { session: "archived1", speed: 1 },
+      }),
+    })),
   );
   fireEvent.click(screen.getByText("back to live"));
-  expect(useBoard.getState()).toMatchObject({
-    pinned: "other",
+  expect(useBoard.getState().pinned).toBe("other");
+  expect(useBoard.getState().subs.main).toMatchObject({
     replaying: null,
     returnTo: null,
   });
@@ -355,9 +365,7 @@ test("back to live with nothing to return to follows the newest running session,
       ]),
     ),
   );
-  act(() =>
-    useBoard.setState({ replaying: { session: "archived1", speed: 1 } }),
-  );
+  act(() => setSub("main", { replaying: { session: "archived1", speed: 1 } }));
   fireEvent.click(screen.getByText("back to live"));
   expect(subs(sent)).toEqual([
     {
@@ -394,7 +402,7 @@ test("note 13: a session picked in Sessions, it ends during a replay, back to li
   fireEvent.click(screen.getByText("back to live"));
   expect(subs(sent).pop()).toMatchObject({ session: "other" });
   act(() => t.push(sessionFrame("other", "/Users/dev/api")));
-  expect(useBoard.getState().session?.id).toBe("other");
+  expect(useBoard.getState().subs.main.session?.id).toBe("other");
   // the banner says it ended and offers the one running
   expect(banner()?.textContent).toBe("This session ended · go to demo · stay");
 });
@@ -402,9 +410,9 @@ test("note 13: a session picked in Sessions, it ends during a replay, back to li
 test("a row clicked during a replay ends the replay (BRD-12)", () => {
   const { t, sent } = board();
   act(() => t.push(two));
-  act(() => useBoard.setState({ replaying: { session: "mixed", speed: 1 } }));
+  act(() => setSub("main", { replaying: { session: "mixed", speed: 1 } }));
   fireEvent.click(document.querySelector('.strip-row[data-session="other"]')!);
-  expect(useBoard.getState().replaying).toBeNull();
+  expect(useBoard.getState().subs.main.replaying).toBeNull();
   expect(subs(sent).pop()).toMatchObject({ session: "other" });
 });
 
@@ -457,7 +465,7 @@ test("stay keeps the board on the ended session (FLW-4b)", () => {
   fireEvent.click(screen.getByText("stay"));
   expect(banner()).toBeNull();
   expect(subs(sent)).toEqual([]);
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
 });
 
 test("nothing else running: the words alone (FLW-4b)", () => {
@@ -481,7 +489,7 @@ test("a reconnect or a replay is not a session ending (FLW-4b)", () => {
   );
   expect(banner()).toBeNull();
   act(() => t.push(two));
-  act(() => useBoard.setState({ replaying: { session: "mixed", speed: 1 } }));
+  act(() => setSub("main", { replaying: { session: "mixed", speed: 1 } }));
   act(() =>
     t.push(live([{ id: "other", cwd: "/Users/dev/api", state: "working" }])),
   );
@@ -607,9 +615,10 @@ function started(values: Record<string, unknown>) {
 
 test("ask, the default: one question, Switch follows it (FLW-5c; no lock since 2026-12-09)", () => {
   const { sent } = started({});
-  expect(question()?.textContent).toBe("New session in api · Switch · Stay");
-  // "New window" waits for note 10
-  expect(screen.queryByText("New window")).toBeNull();
+  // the third answer since note 10
+  expect(question()?.textContent).toBe(
+    "New session in api · Switch · Stay · New window",
+  );
   expect(subs(sent)).toEqual([]);
   fireEvent.click(screen.getByText("Switch"));
   expect(subs(sent)).toEqual([
@@ -630,7 +639,7 @@ test("Stay clears the question; a later new session asks again, replacing it (FL
   fireEvent.click(screen.getByText("Stay"));
   expect(question()).toBeNull();
   expect(subs(sent)).toEqual([]);
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
   act(() => t.push(live([demo, api1, web1])));
   expect(question()?.textContent).toContain("New session in web");
   const third = { id: "x1", cwd: "/Users/dev/x", state: "working" };
@@ -689,9 +698,9 @@ test("rows run oldest on the left, a new session added on the right (owner, 2026
       ]),
     ),
   );
-  const order = Array.from(document.querySelectorAll(".strip-row")).map((r) =>
-    r.getAttribute("data-session"),
-  );
+  const order = Array.from(
+    document.querySelectorAll(".strip-row[data-session]"),
+  ).map((r) => r.getAttribute("data-session"));
   expect(order).toEqual(["mixed", "web1", "api1"]);
 });
 
@@ -736,9 +745,9 @@ test("ask, the default: the banner asks and Stay keeps the ended session (FLW-5d
   expect(banner()?.textContent).toBe("This session ended · go to api · stay");
   fireEvent.click(screen.getByText("stay"));
   expect(subs(sent)).toEqual([]);
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
   // its conversation is still on the board
-  expect(useBoard.getState().events.length).toBeGreaterThan(0);
+  expect(useBoard.getState().subs.main.events.length).toBeGreaterThan(0);
 });
 
 test("switch: the window moves to the most recently active, saying so; a pin stays where it is (FLW-5d, owner 2026-12-09)", () => {
@@ -800,7 +809,9 @@ test("the running sessions sent with the welcome are kept, so a session started 
   });
   expect(useBoard.getState().live.map((r) => r.id)).toEqual(["mixed"]);
   act(() => t.push(live([demo, api1])));
-  expect(question()?.textContent).toBe("New session in api · Switch · Stay");
+  expect(question()?.textContent).toBe(
+    "New session in api · Switch · Stay · New window",
+  );
 });
 
 // ---- note 20: the following decisions in the debug log ------------------------------
@@ -929,7 +940,7 @@ test("stay on an ended session is not asked again when its tab is shown again (o
   act(() => t.push(sessionFrame("api1", "/Users/dev/api")));
   fireEvent.click(tab("mixed")!);
   act(() => t.push(sessionFrame("mixed", "/Users/dev/demo")));
-  expect(useBoard.getState().session?.id).toBe("mixed");
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
   expect(banner()).toBeNull();
 });
 
@@ -1062,9 +1073,7 @@ test("no return during a replay or while a screen is open", () => {
   act(() => void vi.advanceTimersByTime(120_000));
   expect(subs(sent)).toEqual([]);
   act(() => useUi.setState({ screen: null }));
-  act(() =>
-    useBoard.setState({ replaying: { session: "archived1", speed: 1 } }),
-  );
+  act(() => setSub("main", { replaying: { session: "archived1", speed: 1 } }));
   act(() => void vi.advanceTimersByTime(120_000));
   expect(subs(sent)).toEqual([]);
 });
@@ -1123,4 +1132,223 @@ test("the return turned off in the pop-up: no countdown, no return; the pin stay
   act(() => void vi.advanceTimersByTime(120_000));
   expect(subs(sent)).toEqual([]);
   expect(useBoard.getState().pinned).toBe("mixed");
+});
+
+test("the row of tabs: 🏠 Home first and + last, with no session running (note 35)", () => {
+  board();
+  const row = document.querySelector(".strip-rows")!;
+  expect(row.firstElementChild!.className).toContain("strip-row home");
+  expect(row.lastElementChild!.className).toBe("strip-plus");
+  fireEvent.click(row.lastElementChild!);
+  expect(useUi.getState().home).toBe(true);
+  expect(screen.getByTestId("home")).toBeTruthy();
+  expect(row.firstElementChild!.className).toContain("current");
+});
+
+test("h opens Home and again closes it; Escape leaves it; #key/home opens it (note 35)", () => {
+  board();
+  act(() => void fireEvent.keyDown(window, { key: "h" }));
+  expect(useUi.getState().home).toBe(true);
+  act(() => void fireEvent.keyDown(window, { key: "h" }));
+  expect(useUi.getState().home).toBe(false);
+  act(() => void fireEvent.keyDown(window, { key: "h" }));
+  act(() => void fireEvent.keyDown(window, { key: "Escape" }));
+  expect(useUi.getState().home).toBe(false);
+  act(() => {
+    window.location.hash = "key/home";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(useUi.getState().home).toBe(true);
+});
+
+test("in a focused files pane h is the file's versions, not Home (note 35)", () => {
+  board();
+  act(() => useUi.setState({ tree: { view: "files" }, focused: "" }));
+  act(() => void fireEvent.keyDown(window, { key: "h" }));
+  expect(useUi.getState().home).toBe(false);
+});
+
+const tabIds = () =>
+  Array.from(document.querySelectorAll(".strip-row[data-session]")).map((r) =>
+    r.getAttribute("data-session"),
+  );
+
+test("× on a running tab hides it; the board follows the other; Home brings it back (note 35)", () => {
+  const { t, sent } = board();
+  act(() => t.push(two));
+  expect(tabIds()).toEqual(["other", "mixed"]);
+  fireEvent.click(screen.getByLabelText("hide demo"));
+  expect(tabIds()).toEqual(["other"]);
+  expect(subs(sent).pop()).toMatchObject({ session: "other" });
+  // Home still lists it, and a click there brings the tab back
+  act(() => useUi.setState({ home: true }));
+  const card = document.querySelector('.home-card[data-session="mixed"]')!;
+  expect(card.textContent).toContain("tab hidden");
+  fireEvent.click(card);
+  expect(tabIds()).toEqual(["other", "mixed"]);
+  expect(subs(sent).pop()).toMatchObject({ session: "mixed" });
+});
+
+test("× on the pinned tab unpins before hiding it (changes.md B3)", () => {
+  const { t, sent } = board();
+  act(() => t.push(two));
+  act(() =>
+    useBoard.setState({ pinned: "mixed", settings: { "follow.pin": "mixed" } }),
+  );
+  fireEvent.click(screen.getByLabelText("hide demo"));
+  expect(tabIds()).toEqual(["other"]);
+  expect(useBoard.getState().pinned).toBeNull();
+  expect(
+    sent.find(
+      (f) =>
+        f.type === "settings_put" &&
+        "follow.pin" in
+          (f as unknown as { values: Record<string, unknown> }).values,
+    ),
+  ).toBeTruthy();
+});
+
+test("a hidden session that ends leaves no ENDED tab (note 35)", () => {
+  const { t } = board();
+  act(() => t.push(two));
+  fireEvent.click(screen.getByLabelText("hide api"));
+  act(() =>
+    t.push(live([{ id: "mixed", cwd: "/Users/dev/demo", state: "your_turn" }])),
+  );
+  expect(tabIds()).toEqual(["mixed"]);
+  expect(useBoard.getState().hiddenTabs).toEqual([]);
+});
+
+const replays = (sent: ClientFrame[]) =>
+  sent.filter((f) => f.type === "replay");
+const replayTab = () =>
+  document.querySelector('.strip-row.replay[data-replay="archived1"]');
+
+function replayFromSessions() {
+  const b = board();
+  act(() => b.t.push(two));
+  act(() => void fireEvent.keyDown(window, { key: "s" }));
+  act(() => b.t.push({ type: "sessions", rows: [archived] } as ServerFrame));
+  fireEvent.click(document.querySelector('[data-session="archived1"]')!);
+  return b;
+}
+
+test("a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab brings it back at once (note 35)", () => {
+  const { sent } = replayFromSessions();
+  expect(replayTab()!.textContent).toMatch(/^▶ old · /);
+  expect(replayTab()!.className).toContain("current");
+  fireEvent.click(document.querySelector('.strip-row[data-session="other"]')!);
+  expect(useBoard.getState().subs.main.replaying).toBeNull();
+  expect(replayTab()!.className).not.toContain("current");
+  fireEvent.click(replayTab()!);
+  expect(replays(sent).pop()).toEqual({
+    type: "replay",
+    sub: "main",
+    session: "archived1",
+    speed: 0,
+    req: expect.any(String),
+  });
+  expect(useBoard.getState().subs.main.replaying).toMatchObject({
+    session: "archived1",
+  });
+});
+
+test("× on a replay tab closes it; on the current one it goes back to live (note 35)", () => {
+  const { sent } = replayFromSessions();
+  const before = subs(sent).length;
+  fireEvent.click(screen.getByLabelText("close the replay of old"));
+  expect(replayTab()).toBeNull();
+  expect(useBoard.getState().subs.main.replaying).toBeNull();
+  // back to live: the session shown when the replay began
+  expect(subs(sent).slice(before)).toEqual([
+    {
+      type: "subscribe",
+      sub: "main",
+      project: null,
+      session: "mixed",
+      history: "all",
+    },
+  ]);
+});
+
+test("paused, the strip says when the board catches up and how, with no count; a click catches up (note 38)", () => {
+  board();
+  // a click on an entry pauses the board
+  fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
+  const words = screen.getByTestId("strip").querySelector(".strip-paused")!;
+  expect(words.textContent).toBe(
+    "⏸ paused · catching up in 20 s · f to catch up",
+  );
+  act(() => void fireEvent.click(words));
+  expect(useUi.getState().follow.main?.paused ?? false).toBe(false);
+});
+
+test("a second window keeps its own pin and last session, follow.pin:w2 (note 10)", () => {
+  window.history.replaceState(null, "", "/?window=w2");
+  try {
+    const { t, sent } = board();
+    act(() => t.push(two));
+    fireEvent.click(document.querySelector(".strip-lock")!); // pin "mixed" here
+    expect(puts(sent)).toEqual([{ "follow.pin:w2": "mixed" }]);
+    fireEvent.click(
+      document.querySelector('.strip-row[data-session="other"]')!,
+    );
+    expect(puts(sent).pop()).toEqual({ "follow.last:w2": "other" });
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("at start a second window restores its own pin, not main's (note 10)", () => {
+  window.history.replaceState(null, "", "/?window=w2");
+  try {
+    const { t } = board();
+    act(() =>
+      t.push(settings({ "follow.pin": "mixed", "follow.pin:w2": "other" })),
+    );
+    act(() => t.push(two));
+    expect(useBoard.getState().pinned).toBe("other");
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("New window, in the app: the server is asked for a window on that session; this one stays (note 10)", () => {
+  window.history.replaceState(null, "", "/?app=1");
+  try {
+    const { sent } = started({});
+    fireEvent.click(screen.getByText("New window"));
+    expect(sent).toContainEqual({
+      type: "shell",
+      action: "new_window",
+      args: { session: "api1" },
+    });
+    expect(subs(sent)).toEqual([]);
+    expect(question()).toBeNull();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("New window, in a browser tab: a tab on the board's own address, on that session (note 10)", () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  // the tab's token, taken from the address at load, and a label the new tab must not keep
+  window.history.replaceState(null, "", "/?window=w2");
+  window.sessionStorage.setItem("ccboard-token", "tok123");
+  try {
+    const { sent } = started({});
+    fireEvent.click(screen.getByText("New window"));
+    expect(open).toHaveBeenCalledTimes(1);
+    const url = new URL(String(open.mock.calls[0][0]));
+    expect(url.searchParams.get("session")).toBe("api1");
+    // changes.md B17: the token travels, the opener's window label does not
+    expect(url.searchParams.get("token")).toBe("tok123");
+    expect(url.searchParams.get("window")).toBeNull();
+    expect(sent.filter((f) => f.type === "shell")).toEqual([]);
+    expect(subs(sent)).toEqual([]);
+  } finally {
+    open.mockRestore();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
+  }
 });

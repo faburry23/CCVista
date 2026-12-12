@@ -13,6 +13,7 @@ import {
 import { actionFor, hint, keyName } from "../lib/keys";
 import { notify } from "../lib/notice";
 import { boardText } from "../lib/summary";
+import { scoped } from "../lib/window";
 import { sendPaneKey } from "../lib/paneKeys";
 import { applyFonts, applyTheme } from "../lib/theme";
 import { PANES } from "../panes/registry";
@@ -27,6 +28,7 @@ import { type HashAction, parseHash } from "./hash";
 import { PaneMenu } from "./PaneMenu";
 import { ReplayBar, Screens, applySettings, clampScale } from "./Screens";
 import { Strip, followNewest } from "./Strip";
+import { setSub } from "../store/sub";
 
 /** How long the board waits at startup for the saved layout before it draws the
  * default one (no server yet, or a slow one). */
@@ -37,10 +39,11 @@ function moveTurn(step: number, send: (f: ClientFrame) => void): void {
   if (!last) return;
   // with no selection yet, [ goes to the last turn and ] stays there (the reference)
   const cur =
-    useBoard.getState().selection?.turn ?? (step < 0 ? last + 1 : last);
+    useBoard.getState().subs.main.selection?.turn ??
+    (step < 0 ? last + 1 : last);
   const turn = Math.min(Math.max(1, cur + step), last);
   // the start of the turn in every pane, like a click on a turn line
-  useBoard.setState({ selection: { turn, src: "turns", origin: "here" } });
+  setSub("main", { selection: { turn, src: "turns", origin: "here" } });
   send({ type: "select", sub: "main", turn, src: "turns" }); // other clients follow
 }
 
@@ -48,7 +51,7 @@ function moveTurn(step: number, send: (f: ClientFrame) => void): void {
  * prompt, the answer), read from the events the board holds. */
 function labelOf(seq: number | null | undefined): string {
   if (seq == null) return "";
-  const e = useBoard.getState().events.find((x) => x.seq === seq);
+  const e = useBoard.getState().subs.main.events.find((x) => x.seq === seq);
   const text = String(e?.summary ?? e?.text ?? "");
   return text.trim().split("\n")[0].slice(0, 120);
 }
@@ -57,24 +60,26 @@ function labelOf(seq: number | null | undefined): string {
  * nothing is selected), or remove the turn's bookmark (additions.md 5). */
 function toggleMark(send: (f: ClientFrame) => void): void {
   const s = useBoard.getState();
-  const session = s.session?.id;
-  const turn = s.selection?.turn ?? lastTurn();
+  const session = s.subs.main.session?.id;
+  const turn = s.subs.main.selection?.turn ?? lastTurn();
   if (!session || !turn) return;
   // the list sent replaces every bookmark: made before this session's arrive, it would
   // wipe them (review PAN-27)
-  if (!s.marksLoaded) {
+  if (!s.subs.main.marksLoaded) {
     notify("bookmarks are still loading");
     return;
   }
-  const had = s.markList.some((m) => m.turn === turn);
-  const seq = s.selection?.turn === turn ? s.selection.seq : null;
+  const had = s.subs.main.markList.some((m) => m.turn === turn);
+  const seq =
+    s.subs.main.selection?.turn === turn ? s.subs.main.selection.seq : null;
   const markList = had
-    ? s.markList.filter((m) => m.turn !== turn)
-    : [...s.markList, { turn, line: seq ?? null, label: labelOf(seq) }].sort(
-        (a, b) => a.turn - b.turn,
-      );
+    ? s.subs.main.markList.filter((m) => m.turn !== turn)
+    : [
+        ...s.subs.main.markList,
+        { turn, line: seq ?? null, label: labelOf(seq) },
+      ].sort((a, b) => a.turn - b.turn);
   const marks = [...new Set(markList.map((m) => m.turn))];
-  useBoard.setState({ marks, markList });
+  setSub("main", { marks, markList });
   send({
     type: "marks_set",
     sub: "main",
@@ -91,7 +96,7 @@ function toggleMark(send: (f: ClientFrame) => void): void {
 
 /** `B`: the first bookmark after the selected turn, wrapping; the panes land on its entry. */
 function nextMark(send: (f: ClientFrame) => void): void {
-  const { markList, selection } = useBoard.getState();
+  const { markList, selection } = useBoard.getState().subs.main;
   if (markList.length === 0) {
     const keys = useUi.getState().keys;
     notify(`no bookmarks yet: ${hint("mark", keys)} marks the selected entry`);
@@ -100,16 +105,16 @@ function nextMark(send: (f: ClientFrame) => void): void {
   const cur = selection?.turn ?? 0;
   const m = markList.find((x) => x.turn > cur) ?? markList[0];
   const sel = { turn: m.turn, seq: m.line ?? null, src: "marks" };
-  useBoard.setState({ selection: { ...sel, origin: "here" } });
+  setSub("main", { selection: { ...sel, origin: "here" } });
   send({ type: "select", sub: "main", ...sel });
 }
 
 /** The newest turn: the turns slice grows live, the session meta does not. */
 function lastTurn(): number {
   const s = useBoard.getState();
-  return entries<{ turn?: number }>(s.slices.turns ?? null).reduce(
+  return entries<{ turn?: number }>(s.subs.main.slices.turns ?? null).reduce(
     (m, t) => Math.max(m, t.turn ?? 0),
-    Number(s.meta.turns ?? 0),
+    Number(s.subs.main.meta.turns ?? 0),
   );
 }
 
@@ -158,6 +163,7 @@ export function boardKey(
       if (ui.pinPop) useUi.setState({ pinPop: false });
       else if (ui.menu) useUi.setState({ menu: false });
       else if (ui.screen != null) useUi.setState({ screen: null });
+      else if (ui.home) useUi.setState({ home: false });
       else if (ui.zoomed != null) useUi.setState({ zoomed: null });
       else useUi.setState({ filters: { ...ui.filters, [ui.focused]: "" } });
       return true;
@@ -179,9 +185,21 @@ export function boardKey(
       return true;
     case "replay_pause": {
       // only while a replay is on the board; otherwise space is not the board's
-      const r = useBoard.getState().replaying;
+      const r = useBoard.getState().subs.main.replaying;
       if (!r || r.done) return false;
       send({ type: "replay_pause", sub: "main", paused: !r.paused });
+      return true;
+    }
+    case "replay_step":
+    case "replay_end": {
+      // only while a replay is on the board and not done (owner's note 15)
+      const r = useBoard.getState().subs.main.replaying;
+      if (!r || r.done) return false;
+      send(
+        action === "replay_step"
+          ? { type: "replay_step", sub: "main" }
+          : { type: "replay_seek", sub: "main", to: "end" },
+      );
       return true;
     }
     case "mark":
@@ -189,6 +207,9 @@ export function boardKey(
       return true;
     case "follow_newest":
       followNewest(send);
+      return true;
+    case "home":
+      useUi.setState({ home: !ui.home });
       return true;
     case "copy_board": {
       // phase 9.4d: the board as plain text, for a chat
@@ -307,8 +328,8 @@ export function Shell({
     // which the board does not use)
     document.documentElement.style.zoom = scale === 1 ? "" : String(scale);
   }, [scale]);
-  const sessionId = useBoard((s) => s.session?.id ?? null);
-  const selection = useBoard((s) => s.selection);
+  const sessionId = useBoard((s) => s.subs.main.session?.id ?? null);
+  const selection = useBoard((s) => s.subs.main.selection);
   useEffect(() => {
     // a turn this session does not have (another client, an old bookmark)
     const last = lastTurn();
@@ -325,7 +346,7 @@ export function Shell({
     const dev = devPane();
     if (dev)
       useUi.setState({ tree: { view: dev }, focused: "", layoutWait: false });
-    else api.send({ type: "layout_get", name: "last" });
+    else api.send({ type: "layout_get", name: scoped("last") });
     api.send({ type: "settings_get" });
     // the layout read is this connection's answer, not the frame kept from the last
     // save's echo, applied at once (review BRD-13: the focus moved, a change made in
@@ -346,8 +367,10 @@ export function Shell({
   // system samples only while a pane that shows them is on screen (PLAN 2.2)
   const zoomed = useUi((s) => s.zoomed);
   const windowVisible = useUi((s) => s.windowVisible);
+  const home = useUi((s) => s.home);
   const wantSystem =
     windowVisible &&
+    !home &&
     leaves(tree).some(
       ({ path, leaf }) =>
         (zoomed == null || zoomed === path) &&
@@ -364,7 +387,7 @@ export function Shell({
     api.send({ type: wantSystem ? "system_on" : "system_off", sub: "main" });
   }, [api, connection, wantSystem]);
   useEffect(() => {
-    if (layoutRead || layout?.name !== "last") return;
+    if (layoutRead || layout?.name !== scoped("last")) return;
     setLayoutRead(true);
     const saved = parse(layout.tree);
     // the board draws now: the saved layout, or the default when there is none
@@ -400,7 +423,7 @@ export function Shell({
   useEffect(() => {
     if (!layoutRead || devPane()) return;
     const t = setTimeout(
-      () => api.send({ type: "layout_put", name: "last", tree }),
+      () => api.send({ type: "layout_put", name: scoped("last"), tree }),
       500,
     );
     return () => clearTimeout(t);
@@ -479,9 +502,20 @@ export function Shell({
   // every pane lands there (phase 9.3a); its own session frame, not the session the
   // board already showed (review BRD-6)
   const jump = useUi((s) => s.jumpTo);
-  const onBoard = useBoard((s) => s.session?.id);
-  const replayed = useBoard((s) => s.replaying?.session);
-  const generation = useBoard((s) => s.generation);
+  // a replay the server refused (changes.md B5): say why once; a search hit waiting for
+  // it stops waiting
+  const refused = useBoard((s) => s.replayError);
+  useEffect(() => {
+    if (!refused) return;
+    notify(`replay refused: ${refused.message}`);
+    useBoard.setState({ replayError: null });
+    useUi.setState((u) =>
+      u.jumpTo?.session === refused.session ? { jumpTo: null } : {},
+    );
+  }, [refused]);
+  const onBoard = useBoard((s) => s.subs.main.session?.id);
+  const replayed = useBoard((s) => s.subs.main.replaying?.session);
+  const generation = useBoard((s) => s.subs.main.generation);
   useEffect(() => {
     if (
       !jump ||
@@ -490,7 +524,7 @@ export function Shell({
       replayed !== jump.session
     )
       return;
-    useBoard.setState({
+    setSub("main", {
       selection: { turn: jump.turn, src: "search", origin: "here" },
     });
     api.send({ type: "select", sub: "main", turn: jump.turn, src: "search" });

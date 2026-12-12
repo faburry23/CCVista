@@ -27,6 +27,10 @@ function woff2Only(): Plugin {
 export default defineConfig(() => ({
   plugins: [woff2Only(), react()],
 
+  // The board runs in the app's WebKit, which is the system's Safari. The app's minimum
+  // is macOS 10.15 (tauri.conf.json minimumSystemVersion), whose last Safari is 15.
+  build: { target: "safari15" },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

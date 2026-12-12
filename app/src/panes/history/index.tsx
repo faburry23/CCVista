@@ -13,6 +13,7 @@ import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 import type { Touched } from "../files";
 import { fileRows, type FileDiff } from "../diffs";
+import { useSub, useSubName } from "../../store/sub";
 
 export interface Change {
   session_id: string;
@@ -38,7 +39,7 @@ const manifest: PaneManifest = {
 
 /** The file the pane is about: the selected one, else the newest changed one. */
 function useFile(): string | null {
-  const selected = useBoard((s) => s.selection?.file ?? null);
+  const selected = useSub((s) => s.selection?.file ?? null);
   const files = useEntries<Touched>("files");
   const newest = useMemo(
     () =>
@@ -53,12 +54,13 @@ function useFile(): string | null {
 /** Ask the server for the file's history when the file changes (while on screen). */
 function useHistory(file: string | null, visible: boolean): Change[] | null {
   const api = useBoardApi();
-  const reply = useBoard((s) => s.fileHistory);
+  const sub = useSubName();
+  const reply = useSub((s) => s.fileHistory);
   const connected = useBoard((s) => s.connection === "open");
   useEffect(() => {
     if (file && visible && connected)
-      api.send({ type: "file_history", sub: "main", path: file, limit: 50 });
-  }, [api, file, visible, connected]);
+      api.send({ type: "file_history", sub, path: file, limit: 50 });
+  }, [api, sub, file, visible, connected]);
   return reply && reply.path === file ? (reply.rows as Change[]) : null;
 }
 
@@ -75,8 +77,9 @@ function Full(props: PaneProps) {
   // Enter or a click on a row shows that change's diff under the list, rebuilt from that
   // session's archived log (additions.md 1.3, the reference's show_diff)
   const api = useBoardApi();
-  const change = useBoard((s) => s.fileChange);
-  const root = useBoard((s) => s.session?.cwd ?? "");
+  const sub = useSubName();
+  const change = useSub((s) => s.fileChange);
+  const root = useSub((s) => s.session?.cwd ?? "");
   const rel = (p: string) =>
     root && p.startsWith(root + "/") ? p.slice(root.length + 1) : p;
   const [picked, setPicked] = useState<string | null>(null);
@@ -84,7 +87,7 @@ function Full(props: PaneProps) {
     setPicked(`${r.session_id}:${r.call_id}`);
     api.send({
       type: "file_change",
-      sub: "main",
+      sub,
       session: r.session_id,
       call_id: r.call_id,
       path: r.path,

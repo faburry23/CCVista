@@ -10,11 +10,11 @@ import {
 
 import { useEdge } from "../lib/edge";
 import { foundText, Needle, type Found } from "../lib/find";
-import { useFollowState } from "../lib/follow";
+import { driveSub, drivesSub, followSub, pauseSub } from "../lib/follow";
 import { copied, notify } from "../lib/notice";
-import { hint } from "../lib/keys";
 import { LeafArgs, LeafContext, PANE_KEY, sendPaneKey } from "../lib/paneKeys";
 import { PANES } from "../panes/registry";
+import { Home } from "../shell/Home";
 import { PaneFrame, modeFor } from "../shell/PaneFrame";
 import { useBoardApi } from "../shell/context";
 import { useBoard, type Selection } from "../store/store";
@@ -27,6 +27,7 @@ import {
   type LayoutNode,
   type Path,
 } from "./tree";
+import { SubContext, getSub, setSub, subOf } from "../store/sub";
 
 export const MIN_LEAF = { w: 120, h: 80 };
 
@@ -45,7 +46,7 @@ export function splitMin(at: Path, axis: "right" | "down"): number {
  * element (a leaf zoomed away, `display: none`) measures 0 × 0: that is not a size, so
  * the last real one is kept and the pane does not fall to its tile and back. */
 export function useSize<T extends HTMLElement>(): [
-  React.RefObject<T>,
+  React.RefObject<T | null>,
   { w: number; h: number },
 ] {
   const ref = useRef<T>(null);
@@ -73,49 +74,39 @@ function Leaf({
   path,
   view,
   args = NO_ARGS,
+  sub,
   sizeOverride,
 }: {
   path: Path;
   view: string;
   args?: Record<string, unknown>;
+  /** The subscription the leaf shows (note 17): its pane reads that session. */
+  sub: string;
   sizeOverride?: { w: number; h: number };
 }) {
   const [ref, measured] = useSize<HTMLDivElement>();
   const size = sizeOverride ?? measured;
   const focused = useUi((s) => s.focused === path);
   const zoomed = useUi((s) => s.zoomed === path);
-  const hidden = useUi((s) => s.zoomed != null && s.zoomed !== path);
+  // under a zoom, or while Home shows: hidden, still mounted (owner's note 35)
+  const hidden = useUi(
+    (s) => (s.zoomed != null && s.zoomed !== path) || s.home,
+  );
   const windowVisible = useUi((s) => s.windowVisible);
   // a session switch starts every pane afresh, as the reference does (additions 6
   // "Session switch"; review PAN-7): no entry stays open by a seq of the old session
-  const generation = useBoard((s) => s.generation);
+  // the leaf names its subscription: read here by name (the provider is below)
+  const generation = useBoard((s) => subOf(s, sub).generation);
   const filterOpen = useUi((s) => s.filterOpen === path);
-  const seconds = useUi((s) => s.followAgainSeconds);
-  const keys = useUi((s) => s.keys);
-  const selection = useBoard((s) => s.selection);
+  const selection = useBoard((s) => subOf(s, sub).selection);
+  const targeted = useBoard((s) => sub === "main" || sub in s.subTargets);
   const api = useBoardApi();
   const filter = useUi((s) => s.filters[path] ?? "");
   // the filter box's counter, as the pane reports it (9.9b)
   const [found, setFound] = useState<Found | null>(null);
-  const { atLatest, left, pause, follow } = useFollowState(
-    seconds,
-    filter !== "",
-  );
-  useEffect(() => {
-    // the strip counts the paused panes ("⏸ 2 panes paused · f")
-    useUi.setState((s) => {
-      const paused = new Set(s.paused);
-      if (atLatest) paused.delete(path);
-      else paused.add(path);
-      return { paused };
-    });
-    return () =>
-      useUi.setState((s) => {
-        const paused = new Set(s.paused);
-        paused.delete(path);
-        return { paused };
-      });
-  }, [atLatest, path]);
+  // the leaf's subscription's following (notes 38 and 17): every reading pane on it pauses
+  // and catches up together
+  const paused = useUi((s) => s.follow[sub]?.paused ?? false);
   const [target] = useState(() => new EventTarget());
   const filtering = useRef(false);
   filtering.current = filter !== "";
@@ -133,31 +124,52 @@ function Leaf({
   const me = `leaf:${path}`;
   const timeline = PANES[view]?.manifest.timeline !== false;
   const tile = modeFor(view, size) === "tile";
+  // tiles and the panes of one current state stay at the latest (owner's note 38)
+  const linked = timeline && !tile;
+  const atLatest = linked ? !paused : true;
+  // a filter pauses nothing: its pane shows what matches, nearest the board's place
+  const pause = useCallback(() => {
+    if (linked && !filtering.current) pauseSub(sub);
+  }, [linked, sub]);
+  // the pane's own follow (its list's bottom, a "back to the newest" note): only the pane
+  // being read, or any while none is, catches the board up
+  const follow = useCallback(() => {
+    if (linked && drivesSub(sub, me)) followSub(sub);
+  }, [linked, sub, me]);
   useEffect(() => {
     // a selection made elsewhere: this pane shows it, so it stops following; a pane that
     // shows one current state has nothing to show for it and keeps following
     if (selection && selection.origin !== me && timeline) pause();
   }, [selection, me, pause, timeline]);
   useEffect(() => {
-    // f follows every paused pane except one with a filter: Escape clears that first
+    // f (End: the focused leaf) catches the board up, then every list goes to its newest;
+    // a filtered pane keeps its matches
     const on = (e: Event) => {
-      if ((e as CustomEvent).detail !== "catch_up" || filtering.current) return;
-      follow();
-      // already following (a click here pauses nothing): still go to the newest
+      if ((e as CustomEvent).detail !== "catch_up") return;
+      followSub(sub);
+      if (filtering.current) return;
       ref.current
         ?.querySelectorAll(".vlist")
         .forEach((l) => l.scrollTo?.({ top: l.scrollHeight }));
     };
     target.addEventListener(PANE_KEY, on);
     return () => target.removeEventListener(PANE_KEY, on);
-  }, [target, follow, ref]);
+  }, [target, sub, ref]);
   const select = useCallback(
     (sel: Omit<Selection, "origin">) => {
       const full = { src: view, ...sel };
-      useBoard.setState({ selection: { ...full, origin: me } });
-      api.send({ type: "select", sub: "main", ...full });
+      setSub(sub, { selection: { ...full, origin: me } });
+      api.send({ type: "select", sub, ...full });
     },
-    [api, me, view],
+    [api, me, view, sub],
+  );
+  const place = useCallback(
+    (turn: number) => {
+      driveSub(sub, me);
+      if (getSub(sub).selection?.turn === turn) return;
+      setSub(sub, { selection: { turn, soft: true, src: view, origin: me } });
+    },
+    [me, view, sub],
   );
   const setFilter = (text: string) =>
     useUi.setState((s) => ({ filters: { ...s.filters, [path]: text } }));
@@ -170,107 +182,119 @@ function Leaf({
       style={hidden ? { display: "none" } : undefined}
     >
       <LeafContext.Provider value={target}>
-        <LeafArgs.Provider value={args}>
-          <Needle.Provider value={filter}>
-            <PaneFrame
-              key={generation}
-              view={view}
-              size={size}
-              edge={edge}
-              unread={unread}
-              onFocus={() => useUi.setState({ focused: path })}
-              onTitleDoubleClick={() => toggleZoom(path)}
-              onTitleContextMenu={() =>
-                useUi.setState({ focused: path, menu: true })
-              }
-              pane={{
-                size,
-                visible: !hidden && windowVisible,
-                focused,
-                zoomed,
-                toggleZoom: () => toggleZoom(path),
-                selection,
-                select,
-                copy: (text: string) => {
-                  api.copy(text);
-                  notify(copied(text));
-                },
-                requestHistory: api.history,
-                filter,
-                setFound,
-                atLatest,
-                pause,
-                follow,
-                args,
-                setArgs: (next: Record<string, unknown>) =>
-                  useUi.setState((s) => ({
-                    tree: replaceAt(s.tree, path, { view, args: next }),
-                  })),
-              }}
-            />
-          </Needle.Provider>
-          {filterOpen ? (
-            <div className="filter-bar">
-              <input
-                className="filter-box"
-                autoFocus
-                aria-label="filter"
-                value={filter}
-                onChange={(e) => {
-                  setFilter(e.target.value);
-                  pause();
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setFilter("");
-                    useUi.setState({ filterOpen: null });
-                    follow();
-                  } else if (e.key === "Enter") {
-                    // like an editor's find: Enter the next match, Shift+Enter the previous
-                    e.preventDefault();
-                    sendPaneKey(target, e.shiftKey ? "find_prev" : "find_next");
+        <SubContext.Provider value={sub}>
+          <LeafArgs.Provider value={args}>
+            <Needle.Provider value={filter}>
+              {targeted ? (
+                <PaneFrame
+                  key={generation}
+                  view={view}
+                  size={size}
+                  edge={edge}
+                  unread={unread}
+                  onFocus={() => useUi.setState({ focused: path })}
+                  onTitleDoubleClick={() => toggleZoom(path)}
+                  onTitleContextMenu={() =>
+                    useUi.setState({ focused: path, menu: true })
                   }
-                }}
-              />
-              {filter && found ? (
-                <>
-                  <span className="find-count" aria-label="matches">
-                    {foundText(found)}
-                  </span>
-                  {found.steps !== false && found.total > 0 ? (
-                    <>
-                      <button
-                        type="button"
-                        className="find-step"
-                        title="previous match (Shift+Enter)"
-                        aria-label="previous match"
-                        onClick={() => sendPaneKey(target, "find_prev")}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="find-step"
-                        title="next match (Enter)"
-                        aria-label="next match"
-                        onClick={() => sendPaneKey(target, "find_next")}
-                      >
-                        ↓
-                      </button>
-                    </>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          ) : null}
-          {!atLatest && !tile ? (
-            <button type="button" className="paused-marker" onClick={follow}>
-              {filter
-                ? "⏸ paused · filter active, Esc"
-                : `⏸ paused · catching up in ${left} s · click or press ${hint("catch_up", keys)}`}
-            </button>
-          ) : null}
-        </LeafArgs.Provider>
+                  pane={{
+                    size,
+                    visible: !hidden && windowVisible,
+                    focused,
+                    zoomed,
+                    toggleZoom: () => toggleZoom(path),
+                    selection,
+                    select,
+                    place,
+                    copy: (text: string) => {
+                      api.copy(text);
+                      notify(copied(text));
+                    },
+                    requestHistory: (turn: number) => api.history(turn, sub),
+                    filter,
+                    setFound,
+                    atLatest,
+                    pause,
+                    follow,
+                    args,
+                    setArgs: (next: Record<string, unknown>) =>
+                      useUi.setState((s) => ({
+                        tree: replaceAt(s.tree, path, {
+                          view,
+                          args: next,
+                          ...(sub !== "main" ? { sub } : {}),
+                        }),
+                      })),
+                  }}
+                />
+              ) : (
+                // a subscription the board no longer follows (a layout saved with one)
+                <div className="pane-empty dim">
+                  Show another session here… in the pane menu
+                </div>
+              )}
+            </Needle.Provider>
+            {filterOpen ? (
+              <div className="filter-bar">
+                <input
+                  className="filter-box"
+                  autoFocus
+                  aria-label="filter"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setFilter("");
+                      useUi.setState({ filterOpen: null });
+                    } else if (e.key === "Enter") {
+                      // like an editor's find: Enter the next match, Shift+Enter the previous
+                      e.preventDefault();
+                      sendPaneKey(
+                        target,
+                        e.shiftKey ? "find_prev" : "find_next",
+                      );
+                    }
+                  }}
+                />
+                {filter && found ? (
+                  <>
+                    <span className="find-count" aria-label="matches">
+                      {foundText(found)}
+                    </span>
+                    {found.steps !== false && found.total > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          className="find-step"
+                          title="previous match (Shift+Enter)"
+                          aria-label="previous match"
+                          onClick={() => sendPaneKey(target, "find_prev")}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="find-step"
+                          title="next match (Enter)"
+                          aria-label="next match"
+                          onClick={() => sendPaneKey(target, "find_next")}
+                        >
+                          ↓
+                        </button>
+                      </>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {filter && !tile ? (
+              // the one marker a pane keeps: the strip says when the board is paused
+              <span className="paused-marker">
+                ⏸ paused · filter active, Esc
+              </span>
+            ) : null}
+          </LeafArgs.Provider>
+        </SubContext.Provider>
       </LeafContext.Provider>
     </div>
   );
@@ -286,6 +310,12 @@ function Divider({
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const parent = e.currentTarget.parentElement;
     if (!parent) return;
+    // the pointer stays the divider's until it is released, wherever it goes: over a web
+    // page pane's native webview or outside the window the `pointerup` came to nobody and
+    // the divider followed the mouse until the next click; no text is selected meanwhile
+    // (changes.md B4, 2026-12-11)
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     const box = parent.getBoundingClientRect();
     const move = (ev: PointerEvent) => {
       const total = direction === "right" ? box.width : box.height;
@@ -299,9 +329,11 @@ function Divider({
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
   return (
     <div
@@ -329,6 +361,7 @@ function Node({
         path={path}
         view={node.view}
         args={node.args}
+        sub={node.sub ?? "main"}
         sizeOverride={sizes?.[path]}
       />
     );
@@ -366,6 +399,33 @@ function Node({
   );
 }
 
+/** Each subscription but `main` follows its target again on every new connection (the
+ * server forgets a client's subscriptions when it goes; note 17). */
+function useSubTargets(): void {
+  const api = useBoardApi();
+  const open = useBoard((s) => s.connection === "open");
+  useEffect(() => {
+    if (!open) return;
+    for (const [sub, target] of Object.entries(useBoard.getState().subTargets))
+      api.send(
+        "session" in target
+          ? {
+              type: "subscribe",
+              sub,
+              project: null,
+              session: target.session,
+              history: "all",
+            }
+          : {
+              type: "replay",
+              sub,
+              session: target.replay,
+              speed: target.speed,
+            },
+      );
+  }, [open, api]);
+}
+
 /** The board's panes. `sizes` fixes leaf sizes (tests). */
 export function Board({
   sizes,
@@ -374,9 +434,15 @@ export function Board({
 }) {
   const tree = useUi((s) => s.tree);
   const zoomed = useUi((s) => s.zoomed);
+  const home = useUi((s) => s.home);
+  useSubTargets();
   const zoomedNode = zoomed != null ? nodeAt(tree, zoomed) : null;
   return (
-    <div className={`board${zoomedNode ? " zoomed" : ""}`} data-testid="board">
+    <div
+      className={`board${zoomedNode ? " zoomed" : ""}${home ? " home-on" : ""}`}
+      data-testid="board"
+    >
+      {home ? <Home /> : null}
       <Node
         node={tree}
         path=""

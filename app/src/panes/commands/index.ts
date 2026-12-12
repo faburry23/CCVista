@@ -1,7 +1,7 @@
 import { createElement } from "react";
 
 import { entries } from "../../store/slices";
-import type { BoardState } from "../../store/store";
+import type { SubState } from "../../store/store";
 import { definePane } from "../definePane";
 import { FAILED, useCalls, type Call } from "./data";
 import { Full } from "./Full";
@@ -16,7 +16,7 @@ function Counters() {
 }
 
 /** Red edge: Claude waits for approval, or a dangerous command is running. */
-function alert(s: BoardState): boolean {
+function alert(s: SubState): boolean {
   if (s.status?.state === "needs_approval") return true;
   return entries<Call>(s.slices.calls ?? null).some(
     (c) => c.status === "running" && c.risk === "Danger",

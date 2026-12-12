@@ -5,7 +5,7 @@
 //! Everything from the log is escaped. Answers are rendered from Markdown with raw HTML
 //! shown as text, so session content cannot inject markup or scripts.
 
-use pulldown_cmark::{Event as Md, Options as MdOptions, Parser, Tag, html::push_html};
+use pulldown_cmark::{Event as Md, Options as MdOptions, Parser, Tag, TagEnd, html::push_html};
 
 use super::markdown::{NO_OUTPUT, PASTE_TAG, cut, diff_label};
 use super::transcript::{Item, Step, Transcript};
@@ -96,6 +96,10 @@ pub fn markdown(text: &str) -> String {
             title,
             id,
         }),
+        // an image would be fetched when the file opens: the export is self-contained and
+        // loads nothing (changes.md A3, 2026-12-11), so the address is shown as text
+        Md::Start(Tag::Image { dest_url, .. }) => Md::Text(format!("[image {dest_url}: ").into()),
+        Md::End(TagEnd::Image) => Md::Text("]".into()),
         other => other,
     });
     let mut out = String::new();

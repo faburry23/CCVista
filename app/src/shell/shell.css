@@ -72,6 +72,16 @@
   background: var(--panel-2);
   cursor: default;
 }
+/* Home's tab and the + that goes there (owner's note 35) */
+.strip-plus {
+  font: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
 .strip-row .strip-time {
   font-size: 1em;
 }
@@ -932,7 +942,24 @@ a {
   font: inherit;
   margin-right: 4px;
 }
-.sessions-table tr.running td:first-child::before {
+.sessions-actions {
+  position: relative;
+}
+.sessions-actions .open-menu {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  min-width: 260px;
+}
+.sessions-confirm {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--state-error, var(--accent));
+}
+.sessions-total {
+  margin-top: 6px;
+}
+.sessions-table tr.running td.sessions-date::before {
   content: "● ";
   color: var(--state-working);
 }
@@ -943,6 +970,13 @@ a {
   padding: 2px 12px;
   background: var(--panel-2);
   color: var(--state-input);
+}
+/* the replay's controls (owner's note 15) */
+.replay-controls button {
+  padding: 0 4px;
+}
+.replay-turn {
+  width: 4em;
 }
 .files-file.untouched {
   color: var(--fg-muted);
@@ -1037,6 +1071,22 @@ a {
 }
 .menu-items li .dim {
   text-align: right;
+}
+
+/* Ctrl+O's choice in an entry (owner's note 11) */
+.open-menu {
+  margin: 2px 0 4px;
+  padding: 4px;
+  max-width: 420px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+}
+.open-menu:focus {
+  outline: none;
+}
+.open-menu .menu-items {
+  margin: 0;
 }
 
 /* the row of controls above a list (failures only, expand all) */
@@ -1353,4 +1403,70 @@ mark.match.current {
 }
 .sd.empty {
   opacity: 0.4;
+}
+
+/* Home: every session as a card, in place of the panes (owner's note 35) */
+.board.home-on > .split,
+.board.home-on > .leaf {
+  display: none;
+}
+.home {
+  flex: 1 1 auto;
+  padding: 12px;
+  overflow: auto;
+}
+.home-block h2 {
+  font-size: 1em;
+  font-weight: 600;
+  color: var(--fg-muted);
+  margin: 12px 0 6px;
+}
+.home-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.home-card {
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  padding: 8px 10px;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 4px;
+}
+button.home-card {
+  cursor: pointer;
+}
+.home-card.state-working {
+  border-left-color: var(--state-working);
+}
+.home-card.state-your_turn {
+  border-left-color: var(--state-yours);
+}
+.home-card.state-needs_approval {
+  border-left-color: var(--state-approval);
+}
+.home-card.state-needs_input {
+  border-left-color: var(--state-input);
+}
+.home-card.waiting {
+  background: color-mix(in srgb, var(--state-input) 15%, var(--panel));
+}
+.home-project {
+  font-weight: 600;
+}
+.home-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.home-block input {
+  font: inherit;
+  margin-bottom: 8px;
 }

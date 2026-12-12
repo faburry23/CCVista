@@ -126,16 +126,16 @@ fn a_new_client_gets_welcome_then_session_snapshot_slices_and_status() {
     hub.tick();
     let frames = drain(&rx);
     let t = types(&frames);
-    assert_eq!(&t[..3], ["welcome", "session", "snapshot"]);
-    assert_eq!(frames[1]["sub"], "main");
-    assert_eq!(frames[1]["session"]["id"], "s1");
+    assert_eq!(&t[..4], ["welcome", "live", "session", "snapshot"]);
+    assert_eq!(frames[2]["sub"], "main");
+    assert_eq!(frames[2]["session"]["id"], "s1");
     assert!(
         t.iter().filter(|x| *x == "state").count() >= 15,
         "every slice"
     );
     assert!(t.contains(&"status".to_string()));
-    let events = frames[2]["events"].as_array().unwrap();
-    assert!(!events.is_empty() && frames[2]["more"] == false);
+    let events = frames[3]["events"].as_array().unwrap();
+    assert!(!events.is_empty() && frames[3]["more"] == false);
     hub.receive(id, r#"{"type": "ping"}"#);
     assert_eq!(types(&drain(&rx)), ["pong"]);
 }
@@ -292,9 +292,9 @@ fn a_project_without_a_session_gets_none_then_the_session_when_it_appears() {
     let (id, rx) = hub.connect();
     subscribe(&hub, id, "main");
     let frames = drain(&rx);
-    assert_eq!(types(&frames), ["welcome", "none"]);
+    assert_eq!(types(&frames), ["welcome", "live", "none"]);
     assert_eq!(
-        frames[1]["project"],
+        frames[2]["project"],
         json!(ccboard_core::paths::canonical(&s.project).unwrap())
     );
     s.log("tasks.jsonl", "late");
@@ -1031,6 +1031,167 @@ fn a_replay_pauses_and_resumes() {
 }
 
 #[test]
+fn a_replay_steps_seeks_changes_speed_and_starts_again() {
+    // owner's note 15: the replay bar's controls
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (live, live_rx) = hub.connect();
+    subscribe(&hub, live, "main");
+    hub.tick(); // the recorder archives s1, with its meta.json (3 turns)
+    drain(&live_rx);
+    let (id, rx) = hub.connect();
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
+    let first = drain(&rx);
+    let start = first
+        .iter()
+        .rfind(|f| f["type"] == "replay_state")
+        .cloned()
+        .unwrap();
+    assert_eq!(start["turns_total"], 3);
+    hub.receive(
+        id,
+        r#"{"type": "replay_pause", "sub": "main", "paused": true}"#,
+    );
+    drain(&rx);
+    // the newest replay_state once `done` says so
+    let state_until = |done: &dyn Fn(&Value) -> bool, what: &str| {
+        let mut last = Value::Null;
+        common::wait_until(
+            || {
+                hub.tick();
+                if let Some(f) = drain(&rx)
+                    .into_iter()
+                    .rfind(|f| f["type"] == "replay_state")
+                {
+                    last = f;
+                }
+                done(&last)
+            },
+            Duration::from_secs(10),
+            what,
+        );
+        last
+    };
+    let turn = start["turn"].as_u64().unwrap();
+    assert!(turn < 3, "turn {turn}");
+    hub.receive(id, r#"{"type": "replay_step", "sub": "main"}"#);
+    let stepped = state_until(&|f| f["turn"] == turn + 1, "one turn on");
+    assert_eq!(stepped["paused"], true, "a step keeps the pause");
+    // back is refused: the state comes again, unchanged
+    hub.receive(
+        id,
+        r#"{"type": "replay_seek", "sub": "main", "to": {"turn": 1}}"#,
+    );
+    let again = state_until(&|f| !f.is_null(), "the state again");
+    assert_eq!(again["turn"], turn + 1);
+    hub.receive(
+        id,
+        r#"{"type": "replay_speed", "sub": "main", "speed": 10}"#,
+    );
+    let faster = state_until(&|f| f["speed"] == 10.0, "10x");
+    assert_eq!(faster["turn"], turn + 1);
+    hub.receive(id, r#"{"type": "replay_seek", "sub": "main", "to": "end"}"#);
+    let end = state_until(&|f| f["done"] == true, "the end");
+    assert_eq!(end["turn"], 3);
+    // the replay asked for again starts over, with a fresh snapshot
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
+    let restarted = drain(&rx);
+    assert!(restarted.iter().any(|f| f["type"] == "snapshot"));
+    let state = restarted
+        .iter()
+        .rfind(|f| f["type"] == "replay_state")
+        .unwrap();
+    assert_eq!(
+        (state["turn"].clone(), state["done"].clone()),
+        (start["turn"].clone(), json!(false))
+    );
+}
+
+#[test]
+fn sessions_are_kept_and_deleted_but_never_one_followed() {
+    // owner's note 16: the sessions screen's keep and delete
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let archive = s.dirs.app.join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    std::fs::copy(fixtures().join("tasks.jsonl"), archive.join("old1.jsonl")).unwrap();
+    std::fs::copy(fixtures().join("claims.jsonl"), archive.join("old2.jsonl")).unwrap();
+    {
+        use ccboard_core::store::{db, db_path, index};
+        let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+        index::ensure(&conn, &archive).unwrap();
+    }
+    let hub = s.hub(true);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick(); // s1 is recorded: followed, and its recorder holds it
+    drain(&rx);
+    let ask = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        drain(&rx)
+    };
+    let row = |frames: &[Value], session: &str| {
+        frames
+            .iter()
+            .rfind(|f| f["type"] == "sessions")
+            .and_then(|f| f["rows"].as_array().cloned())
+            .unwrap_or_default()
+            .into_iter()
+            .find(|r| r["id"] == session)
+    };
+    let got = ask(json!({"type": "sessions"}));
+    let old = row(&got, "old1").expect("the archived session is listed");
+    assert_eq!(
+        (old["kept"].clone(), old["project_kept"].clone()),
+        (json!(false), json!(false))
+    );
+    let total = &got[0]["total"];
+    assert!(total["archive_bytes"].as_u64().unwrap() > 0, "{total}");
+    assert!(total["db_bytes"].as_u64().unwrap() > 0, "{total}");
+    // keep one session
+    let got = ask(json!({"type": "sessions_keep", "ids": ["old1"], "keep": true}));
+    assert_eq!(row(&got, "old1").unwrap()["kept"], true);
+    assert!(archive.join("old1.keep").exists());
+    // and its folder; the answer keeps the table's filter
+    let project = old["project"].as_str().unwrap().to_string();
+    let got = ask(json!({"type": "sessions_keep_project", "project": project, "keep": true}));
+    assert_eq!(row(&got, "old1").unwrap()["project_kept"], true);
+    let got = ask(json!({"type": "settings_get"}));
+    assert_eq!(got[0]["values"]["archive.keep_projects"], json!([project]));
+    let got = ask(
+        json!({"type": "sessions_keep_project", "project": project, "keep": false, "query": "zzz-nothing"}),
+    );
+    assert_eq!(got[0]["type"], "sessions");
+    assert_eq!(got[0]["rows"], json!([]), "the filter the table had");
+    // another board replays old2: its log is open, so it is running too
+    let (other, other_rx) = hub.connect();
+    hub.receive(
+        other,
+        r#"{"type": "replay", "session": "old2", "speed": 0}"#,
+    );
+    hub.tick();
+    drain(&other_rx);
+    // delete: an unsafe id is refused, the followed and the replayed ones are running, the
+    // other goes
+    let got = ask(
+        json!({"type": "sessions_delete", "ids": ["../x", "s1", "old2", "old1"], "notes": false}),
+    );
+    let codes: Vec<&str> = got
+        .iter()
+        .filter(|f| f["type"] == "error")
+        .filter_map(|f| f["code"].as_str())
+        .collect();
+    assert_eq!(codes, ["bad_frame", "session_running", "session_running"]);
+    assert_eq!(got.last().unwrap()["type"], "sessions");
+    assert!(row(&got, "old1").is_none());
+    assert!(row(&got, "s1").is_some());
+    assert!(!archive.join("old1.jsonl").exists() && !archive.join("old1.keep").exists());
+    assert!(archive.join("s1.jsonl").exists());
+    assert!(archive.join("old2.jsonl").exists() && row(&got, "old2").is_some());
+}
+
+#[test]
 fn a_task_output_is_read_from_the_file_its_log_line_named() {
     let s = setup();
     let out = s.project.join("bg1.output");
@@ -1107,7 +1268,7 @@ fn a_change_from_an_archived_session_is_rebuilt_for_the_history_pane() {
 }
 
 /// A shell that keeps the notifications it was asked to show, the page actions, the
-/// webhook alerts and the tray states.
+/// webhook alerts, the tray states and the windows it was asked to open.
 #[derive(Default)]
 struct Notes(
     Mutex<Vec<(String, String, String)>>,
@@ -1116,6 +1277,8 @@ struct Notes(
     Mutex<Vec<ccboard_core::shell::TrayInfo>>,
     Mutex<Vec<String>>,
     Mutex<Vec<bool>>,
+    Mutex<Vec<Option<String>>>,
+    Mutex<Vec<PathBuf>>,
 );
 
 impl Shell for Notes {
@@ -1143,6 +1306,210 @@ impl Shell for Notes {
     fn launch_at_login(&self, on: bool) {
         self.5.lock().unwrap().push(on);
     }
+    fn new_window(&self, session: Option<&str>) {
+        self.6.lock().unwrap().push(session.map(String::from));
+    }
+    fn open_path(&self, path: &std::path::Path) {
+        self.7.lock().unwrap().push(path.to_path_buf());
+    }
+}
+
+#[test]
+fn a_day_over_its_budget_notifies_once() {
+    // phase 9.10b: the index's spend for today against budget.day_usd. The turns are
+    // written a second either side of now and the hub sums the whole local day, so the
+    // test holds across midnight too (one of the two is in the day the hub checks)
+    use ccboard_core::store::{db, db_path, search::iso, settings};
+    let s = setup();
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let now = ccboard_core::paths::now_secs();
+    for (turn, at) in [(1, now - 1.0), (2, now + 1.0)] {
+        conn.execute(
+            "INSERT INTO turns(session_id, turn, started, cost) VALUES ('b1', ?1, ?2, 1.0)",
+            rusqlite::params![turn, iso(at)],
+        )
+        .unwrap();
+    }
+    settings::put(&conn, &[("budget.day_usd".to_string(), json!(0.01))].into()).unwrap();
+    drop(conn);
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: true,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let at = Instant::now();
+    hub.tick_at(at);
+    hub.tick_at(at + Duration::from_secs(61));
+    let shown: Vec<(String, String)> = notes
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(title, ..)| title == "Budget passed")
+        .map(|(_, body, session)| (body.clone(), session.clone()))
+        .collect();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].0.starts_with("Today ≈ $"), "{shown:?}");
+    assert!(shown[0].0.ends_with("of your $0.01 limit"), "{shown:?}");
+    // the settings screen's spend (9.10c): at least one of the two turns is today's
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    hub.receive(id, r#"{"type": "spend"}"#);
+    let got = drain(&rx);
+    assert_eq!(got[0]["type"], "spend");
+    let (day, week) = (
+        got[0]["day"].as_f64().unwrap(),
+        got[0]["week"].as_f64().unwrap(),
+    );
+    assert!(day >= 1.0 && week >= day, "{got:?}");
+}
+
+#[test]
+fn a_context_nearly_full_notifies_once() {
+    // phase 9.11: the cost slice's context share past notify.compaction_share (0.85 by
+    // default), once; never for what the first read of the log found
+    let s = setup();
+    let usage = |id: &str, cache: u64| {
+        json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z",
+               "message": {"id": id, "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                           "usage": {"input_tokens": 10, "output_tokens": 20,
+                                     "cache_read_input_tokens": cache, "cache_creation_input_tokens": 0},
+                           "content": [{"type": "text", "text": "ok"}]}})
+        .to_string()
+            + "\n"
+    };
+    let prompt = json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z",
+                        "message": {"content": "go"}})
+    .to_string()
+        + "\n";
+    let log = s.logs().join("s1.jsonl");
+    std::fs::write(&log, format!("{prompt}{}", usage("m1", 50_000))).unwrap();
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    drain(&rx);
+    let full = || {
+        notes
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(title, ..)| title == "Context nearly full")
+            .map(|(_, body, _)| body.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(full().is_empty(), "25 %");
+    append(&log, usage("m2", 180_000).as_bytes());
+    wait_until(
+        || {
+            hub.tick();
+            !full().is_empty()
+        },
+        Duration::from_secs(10),
+        "the notice",
+    );
+    assert!(full()[0].starts_with("90 % of the context"), "{:?}", full());
+    drain(&rx);
+    append(&log, usage("m3", 185_000).as_bytes());
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "state" && f["slice"] == "cost")
+        },
+        Duration::from_secs(10),
+        "the next usage read",
+    );
+    assert_eq!(full().len(), 1, "once");
+}
+
+#[test]
+fn open_path_opens_only_a_file_in_the_app_folder() {
+    // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder
+    let s = setup();
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let rules = s.dirs.app.join("rules.toml");
+    std::fs::write(&rules, "# mine\n").unwrap();
+    let elsewhere = s.project.join("x.txt");
+    std::fs::write(&elsewhere, "x").unwrap();
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    let open = |path: String| {
+        hub.receive(
+            id,
+            &json!({"type": "shell", "action": "open_path", "args": {"path": path}}).to_string(),
+        );
+        drain(&rx)
+    };
+    assert_eq!(open(rules.to_string_lossy().into())[0]["type"], "pong");
+    for bad in [
+        elsewhere.to_string_lossy().into_owned(),
+        s.dirs
+            .app
+            .join("../proj/x.txt")
+            .to_string_lossy()
+            .into_owned(),
+        s.dirs
+            .app
+            .join("missing.toml")
+            .to_string_lossy()
+            .into_owned(),
+    ] {
+        assert_eq!(open(bad.clone())[0]["code"], "bad_shell", "{bad}");
+    }
+    let opened = notes.7.lock().unwrap().clone();
+    assert_eq!(opened.len(), 1);
+    assert!(opened[0].ends_with("rules.toml"));
+}
+
+#[test]
+fn a_new_window_frame_reaches_the_shell_with_its_session() {
+    // owner's note 10: the board never opens a window itself; the host does
+    let s = setup();
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    let shell = |args: Value| {
+        hub.receive(
+            id,
+            &json!({"type": "shell", "action": "new_window", "args": args}).to_string(),
+        );
+        drain(&rx)
+    };
+    assert!(!types(&shell(json!({"session": "s9"}))).contains(&"error".to_string()));
+    assert!(!types(&shell(json!({}))).contains(&"error".to_string()));
+    // not an id: the window opens on nothing (changes.md B18)
+    assert!(!types(&shell(json!({"session": "x&token=y"}))).contains(&"error".to_string()));
+    assert_eq!(
+        *notes.6.lock().unwrap(),
+        [Some("s9".to_string()), None, None]
+    );
 }
 
 #[test]
@@ -1197,15 +1564,30 @@ fn page_actions_reach_the_shell_and_bad_ones_are_refused() {
         );
         drain(&rx)
     };
-    let show = json!({"id": "p1", "op": "show", "url": "https://www.youtube.com/embed/x",
+    // an id names its window and its page (owner's note 10): main/p1, w2/p1
+    let show = json!({"id": "main/p1", "op": "show", "url": "https://www.youtube.com/embed/x",
         "x": 10, "y": 20, "w": 300, "h": 200});
     assert_eq!(send(show)[0]["type"], "pong");
-    assert_eq!(send(json!({"id": "p1", "op": "back"}))[0]["type"], "pong");
+    assert_eq!(
+        send(json!({"id": "main/p1", "op": "back"}))[0]["type"],
+        "pong"
+    );
+    assert_eq!(
+        send(json!({"id": "w2/p1", "op": "hide"}))[0]["type"],
+        "pong"
+    );
     for bad in [
-        json!({"id": "p1", "op": "show", "url": "file:///etc/passwd", "x": 0, "y": 0, "w": 1, "h": 1}),
+        json!({"id": "main/p1", "op": "show", "url": "file:///etc/passwd", "x": 0, "y": 0, "w": 1, "h": 1}),
         json!({"id": "../x", "op": "close"}),
-        json!({"id": "p1", "op": "eval"}),
-        json!({"id": "p1", "op": "show", "url": "https://a.b"}),
+        json!({"id": "main/p1", "op": "eval"}),
+        json!({"id": "main/p1", "op": "show", "url": "https://a.b"}),
+        // the window's label and one page id, nothing else
+        json!({"id": "p1", "op": "close"}),
+        json!({"id": "/p1", "op": "close"}),
+        json!({"id": "w2/", "op": "close"}),
+        json!({"id": "w2/p1/x", "op": "close"}),
+        json!({"id": "page-x/p1", "op": "close"}),
+        json!({"id": "../p1", "op": "close"}),
     ] {
         assert_eq!(send(bad)[0]["code"], "bad_shell");
     }
@@ -1223,7 +1605,7 @@ fn page_actions_reach_the_shell_and_bad_ones_are_refused() {
         got,
         [
             (
-                "p1".to_string(),
+                "main/p1".to_string(),
                 PageOp::Show {
                     url: "https://www.youtube.com/embed/x".into(),
                     x: 10.0,
@@ -1232,7 +1614,8 @@ fn page_actions_reach_the_shell_and_bad_ones_are_refused() {
                     h: 200.0
                 }
             ),
-            ("p1".to_string(), PageOp::Back)
+            ("main/p1".to_string(), PageOp::Back),
+            ("w2/p1".to_string(), PageOp::Hide)
         ]
     );
 }
@@ -2029,6 +2412,7 @@ fn every_running_session_is_reported_for_the_strip() {
     let s = setup();
     let hub = s.hub(false);
     let (_id, rx) = hub.connect();
+    assert_eq!(types(&drain(&rx)), ["welcome", "live"]);
     hub.tick();
     assert!(
         !types(&drain(&rx)).contains(&"live".to_string()),
@@ -2097,6 +2481,98 @@ fn every_running_session_is_reported_for_the_strip() {
             .find(|f| f["type"] == "live")
             .expect("a live frame");
         assert_eq!(empty["sessions"], json!([]));
+    }
+}
+
+#[test]
+fn a_client_gets_the_running_sessions_on_connecting_even_when_none_run() {
+    // note 30: an empty list right after welcome, so the board can tell none from not yet
+    let s = setup();
+    let hub = s.hub(false);
+    hub.tick();
+    let (_, rx) = hub.connect();
+    let frames = drain(&rx);
+    assert_eq!(types(&frames), ["welcome", "live"]);
+    assert_eq!(frames[1]["sessions"], json!([]));
+}
+
+#[test]
+fn a_client_of_a_hub_that_has_not_looked_yet_gets_the_sessions_that_run() {
+    // note 30: the first tick comes up to a second after the hub starts; a board that
+    // connects before it gets the real list, not the empty one the hub starts with
+    let s = setup();
+    std::fs::write(
+        s.dirs.claude.join("sessions/1.json"),
+        json!({"pid": std::process::id(), "sessionId": "s1", "cwd": "/work/api",
+               "status": "busy", "startedAt": 1_000})
+        .to_string(),
+    )
+    .unwrap();
+    let hub = s.hub(false);
+    let (_, rx) = hub.connect();
+    let frames = drain(&rx);
+    assert_eq!(types(&frames), ["welcome", "live"]);
+    let ids: Vec<&str> = frames[1]["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["s1"]);
+}
+
+#[test]
+fn the_running_sessions_list_carries_the_turn_and_cost_of_a_followed_session() {
+    // note 35: Home's cards show the turn and the cost of a session the hub follows
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let live = |n: u32, id: &str, cwd: &str| {
+        std::fs::write(
+            s.dirs.claude.join(format!("sessions/{n}.json")),
+            json!({"pid": std::process::id(), "sessionId": id, "cwd": cwd,
+                   "status": "busy", "startedAt": 1_000 * u64::from(n)})
+            .to_string(),
+        )
+        .unwrap();
+    };
+    live(1, "s1", s.project.to_str().unwrap());
+    live(2, "elsewhere", "/work/other");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames.iter().any(|f| f["type"] == "session")
+        },
+        Duration::from_secs(10),
+        "the session frame",
+    );
+    // the next look at the running sessions finds the follower
+    hub.tick_at(Instant::now() + Duration::from_secs(2));
+    let frames = drain(&rx);
+    let list = frames
+        .iter()
+        .rev()
+        .find(|f| f["type"] == "live")
+        .expect("a live frame");
+    let row = |id: &str| {
+        list["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let followed = row("s1");
+    assert_eq!(followed["turns"], json!(3));
+    assert!(followed["cost_usd"].is_number(), "{followed}");
+    let other = row("elsewhere");
+    for key in ["turns", "cost_usd", "title"] {
+        assert!(other.get(key).is_none(), "{key} in {other}");
     }
 }
 
@@ -2260,6 +2736,109 @@ fn catching_up_on_a_big_log_never_holds_the_other_clients() {
     assert!(
         pongs >= MANY_PONGS,
         "a got {pongs} answers while b's session was read"
+    );
+}
+
+#[test]
+fn a_client_gone_while_its_session_is_read_leaves_no_follower_behind() {
+    // changes.md A6 (2026-12-11): a client dropped while its subscribe's Build ran off the
+    // lock left a followed, recorded entry with no subscriber and no `empty_since`, so the
+    // idle close never came
+    let s = setup();
+    let big = s._tmp.join("big.jsonl");
+    big_log(&big, 2_000, 10_000);
+    let hub = s.hub(false);
+    let (a, _rxa) = hub.connect();
+    let reading = {
+        let hub = hub.clone();
+        let sub = json!({"type": "subscribe", "sub": "main", "session": big, "history": "tail"});
+        std::thread::spawn(move || hub.receive(a, &sub.to_string()))
+    };
+    // the entry exists as soon as the Build starts; the client goes while it reads
+    common::wait_until(|| hub.entries() > 0, Duration::from_secs(10), "the entry");
+    hub.disconnect(a);
+    reading.join().unwrap();
+    hub.tick_at(Instant::now() + Duration::from_secs(31));
+    assert_eq!(
+        hub.followers(),
+        0,
+        "closed like any entry nobody subscribes to"
+    );
+}
+
+#[test]
+fn none_subscribers_are_greeted_when_another_clients_subscribe_finds_the_session() {
+    // changes.md A6 (2026-12-11): `receive` dropped `install`'s "switched" answer, so a
+    // client that had `none` learned of the session only on the next tick's locate
+    let s = setup();
+    let hub = s.hub(false);
+    let (a, rxa) = hub.connect();
+    subscribe(&hub, a, "main");
+    assert_eq!(types(&drain(&rxa)), ["welcome", "live", "none"]);
+    s.log("tasks.jsonl", "late");
+    let (b, rxb) = hub.connect();
+    subscribe(&hub, b, "main"); // reads the new log in `receive`, no tick between
+    assert!(types(&drain(&rxb)).contains(&"session".to_string()));
+    let frames = drain(&rxa);
+    let session = frames
+        .iter()
+        .find(|f| f["type"] == "session")
+        .expect("a is greeted with the session, without a tick");
+    assert_eq!(session["switched"], true);
+    assert_eq!(session["session"]["id"], "late");
+}
+
+#[test]
+fn a_sessions_notifier_goes_with_its_last_entry() {
+    // changes.md B12 (2026-12-11): one Notifier per session id was kept for the life of the
+    // app, with every call id it had seen
+    let s = setup();
+    let log = s.log("mixed.jsonl", "s1");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    drain(&rx);
+    // a live event after the catch-up: the notifier is made for it
+    append(&log, br#"{"type": "user", "timestamp": "2026-11-24T11:00:00.000Z", "message": {"content": "more"}}"#);
+    common::wait_until(
+        || {
+            hub.tick();
+            drain(&rx);
+            hub.notifiers() == 1
+        },
+        Duration::from_secs(10),
+        "the notifier",
+    );
+    hub.receive(id, r#"{"type": "unsubscribe", "sub": "main"}"#);
+    hub.tick_at(Instant::now() + Duration::from_secs(31));
+    assert_eq!((hub.followers(), hub.notifiers()), (0, 0));
+}
+
+#[test]
+fn a_settings_change_reaches_every_other_client() {
+    // changes.md B12 (2026-12-11): `settings_put` answered the sender only, so a second
+    // window's Settings screen was stale
+    let s = setup();
+    let hub = s.hub(false);
+    let (a, rxa) = hub.connect();
+    let (_b, rxb) = hub.connect();
+    drain(&rxa);
+    drain(&rxb);
+    hub.receive(
+        a,
+        r#"{"type": "settings_put", "values": {"theme": "light"}}"#,
+    );
+    let mine = drain(&rxa);
+    assert_eq!(mine[0]["type"], "settings");
+    let theirs = drain(&rxb);
+    assert_eq!(theirs.len(), 1, "{theirs:?}");
+    assert_eq!(
+        (
+            theirs[0]["type"].as_str(),
+            theirs[0]["values"]["theme"].as_str()
+        ),
+        (Some("settings"), Some("light"))
     );
 }
 
@@ -2873,4 +3452,322 @@ fn a_host_without_network_says_so() {
     );
     assert_eq!(got[0]["ok"], false);
     assert!(got[0]["message"].as_str().unwrap().contains("no webhook"));
+}
+
+#[test]
+fn a_rule_turned_off_in_the_settings_finds_nothing_in_the_followed_log() {
+    // owner's note 7: the settings reach the watcher of a follower the hub builds
+    let s = setup();
+    s.log("risky.jsonl", "s1");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    let found = |frames: &[Value]| {
+        frames
+            .iter()
+            .filter(|f| f["type"] == "snapshot" || f["type"] == "events")
+            .flat_map(|f| f["events"].as_array().cloned().unwrap_or_default())
+            .any(|e| {
+                e["detail"]
+                    .as_str()
+                    .is_some_and(|d| d.starts_with("git-push-force"))
+            })
+    };
+    // with the rule on, the force push is found
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames
+                .iter()
+                .any(|f| f["type"] == "snapshot" && f["more"] == false)
+        },
+        Duration::from_secs(10),
+        "the snapshot",
+    );
+    assert!(found(&frames), "on by default");
+    // off: a board that follows the log afresh finds nothing
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"rules.git-push-force.level": "off"}})
+            .to_string(),
+    );
+    let (third, trx) = hub.connect();
+    s.log("risky.jsonl", "s2");
+    hub.receive(
+        third,
+        &json!({"type": "subscribe", "sub": "main", "project": null, "session": "s2",
+                "history": "all"})
+        .to_string(),
+    );
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&trx));
+            frames
+                .iter()
+                .any(|f| f["type"] == "snapshot" && f["more"] == false)
+        },
+        Duration::from_secs(10),
+        "the second snapshot",
+    );
+    assert!(!found(&frames), "the rule is off");
+}
+
+#[test]
+fn the_claims_watcher_switched_off_in_the_settings_finds_nothing() {
+    // owner's note 7: `claims.enabled` reaches the watchers of a follower the hub builds
+    let s = setup();
+    let hub = s.hub(false);
+    let (id, _rx) = hub.connect();
+    let claims = |session: &str| {
+        let (c, rx) = hub.connect();
+        s.log("claims.jsonl", session);
+        hub.receive(
+            c,
+            &json!({"type": "subscribe", "sub": "main", "project": null, "session": session,
+                    "history": "all"})
+            .to_string(),
+        );
+        let mut frames = Vec::new();
+        common::wait_until(
+            || {
+                hub.tick();
+                frames.extend(drain(&rx));
+                frames
+                    .iter()
+                    .any(|f| f["type"] == "snapshot" && f["more"] == false)
+            },
+            Duration::from_secs(10),
+            "the snapshot",
+        );
+        frames
+            .iter()
+            .filter(|f| f["type"] == "snapshot" || f["type"] == "events")
+            .flat_map(|f| f["events"].as_array().cloned().unwrap_or_default())
+            .filter(|e| e["finding_kind"] == "Claim")
+            .count()
+    };
+    assert!(claims("s1") > 0, "on by default");
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"claims.enabled": false}}).to_string(),
+    );
+    assert_eq!(claims("s2"), 0, "the claims watcher is off");
+}
+
+#[test]
+fn file_diff_writes_the_turns_or_the_sessions_diff_under_diffs() {
+    // owner's note 11: the diff Ctrl+O opens in the editor
+    let s = setup();
+    let p = "/Users/dev/demo/app.py";
+    let edit = |i: usize, old: &str, new: &str, original: Option<&str>| {
+        let mut data = json!({"filePath": p});
+        if let Some(o) = original {
+            data["originalFile"] = o.into();
+        }
+        [
+            json!({"type": "assistant", "cwd": "/Users/dev/demo", "message": {"content": [{"type": "tool_use", "id": format!("e{i}"), "name": "Edit",
+                   "input": {"file_path": p, "old_string": old, "new_string": new}}]}}),
+            json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"content": [{"type": "tool_result", "tool_use_id": format!("e{i}"), "content": "ok"}]},
+                   "toolUseResult": data}),
+        ]
+    };
+    let prompt = |text: &str| json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"content": text}});
+    let mut lines = vec![prompt("one")];
+    lines.extend(edit(1, "b", "B", Some("a\nb\nc\n")));
+    lines.push(prompt("two"));
+    lines.extend(edit(2, "c", "C", None));
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    std::fs::write(s.logs().join("s1.jsonl"), text).unwrap();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames
+                .iter()
+                .any(|f| f["type"] == "snapshot" && f["more"] == false)
+        },
+        Duration::from_secs(10),
+        "the snapshot",
+    );
+    let ask = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        let mut got = Vec::new();
+        common::wait_until(
+            || {
+                got.extend(
+                    drain(&rx)
+                        .into_iter()
+                        .filter(|f| f["type"] == "file_diff" || f["type"] == "error"),
+                );
+                !got.is_empty()
+            },
+            Duration::from_secs(10),
+            "the answer",
+        );
+        got.remove(0)
+    };
+    let read = |answer: &Value| {
+        let file = answer["file"].as_str().expect("a file");
+        std::fs::read_to_string(file).unwrap()
+    };
+    let turn =
+        ask(json!({"type": "file_diff", "sub": "main", "path": p, "scope": "turn", "turn": 2}));
+    assert_eq!(turn["sub"], "main");
+    assert_eq!(turn["path"], p);
+    assert_eq!(
+        PathBuf::from(turn["file"].as_str().unwrap()),
+        s.dirs
+            .app
+            .join("diffs")
+            .join("s1-_Users_dev_demo_app.py-turn2.diff")
+    );
+    assert_eq!(
+        read(&turn),
+        "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n a\n B\n-c\n+C\n"
+    );
+    let session = ask(json!({"type": "file_diff", "sub": "main", "path": p, "scope": "session"}));
+    assert!(
+        session["file"].as_str().unwrap().ends_with("-session.diff"),
+        "{session}"
+    );
+    assert_eq!(
+        read(&session),
+        "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n a\n-b\n-c\n+B\n+C\n"
+    );
+    // a file the session never changed
+    let none =
+        ask(json!({"type": "file_diff", "sub": "main", "path": "/etc/hosts", "scope": "session"}));
+    assert_eq!(
+        (none["type"].as_str(), none["code"].as_str()),
+        (Some("error"), Some("no_such_file"))
+    );
+    // a turn that did not change it
+    let other =
+        ask(json!({"type": "file_diff", "sub": "main", "path": p, "scope": "turn", "turn": 3}));
+    assert_eq!(other["code"], "no_such_file");
+    // the request's id comes back on the answer and on the error (changes.md B5)
+    let with = ask(
+        json!({"type": "file_diff", "sub": "main", "path": p, "scope": "session", "req": "d1"}),
+    );
+    assert_eq!(
+        (with["type"].as_str(), with["req"].as_str()),
+        (Some("file_diff"), Some("d1"))
+    );
+    let failed = ask(
+        json!({"type": "file_diff", "sub": "main", "path": "/etc/hosts", "scope": "session", "req": "d2"}),
+    );
+    assert_eq!(
+        (failed["code"].as_str(), failed["req"].as_str()),
+        (Some("no_such_file"), Some("d2"))
+    );
+}
+
+#[test]
+fn a_request_id_comes_back_on_the_answer_and_on_the_error() {
+    // changes.md B5 (2026-12-11): `replay`, `rules_init` and `sessions_delete` echo `req`
+    let s = setup();
+    let hub = s.hub(true);
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    let ask = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        drain(&rx)
+    };
+    let got = ask(json!({"type": "replay", "session": "nope", "speed": 0, "req": "p1"}));
+    assert_eq!(
+        (got[0]["code"].as_str(), got[0]["req"].as_str()),
+        (Some("no_archive"), Some("p1"))
+    );
+    let got = ask(json!({"type": "rules_init", "req": "p2"}));
+    assert_eq!(
+        (got[0]["type"].as_str(), got[0]["req"].as_str()),
+        (Some("rules"), Some("p2"))
+    );
+    let got = ask(json!({"type": "sessions_delete", "ids": ["../x"], "req": "p3"}));
+    assert_eq!(
+        (got[0]["code"].as_str(), got[0]["req"].as_str()),
+        (Some("bad_frame"), Some("p3"))
+    );
+    let last = got.last().unwrap();
+    assert_eq!(
+        (last["type"].as_str(), last["req"].as_str()),
+        (Some("sessions"), Some("p3"))
+    );
+    // without one, none
+    let got = ask(json!({"type": "rules_init"}));
+    assert!(got[0].get("req").is_none(), "{got:?}");
+}
+
+#[test]
+fn the_rules_request_lists_the_built_in_and_the_users_rules() {
+    // owner's note 7: Settings → Advanced shows every rule
+    use ccboard_core::watch::risk::{RAW_RULES, RULES};
+    let s = setup();
+    std::fs::write(
+        s.dirs.app.join("rules.toml"),
+        "[[rule]]\nname = \"tf\"\npattern = 'terraform destroy'\nnotify = false\n",
+    )
+    .unwrap();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    hub.receive(id, r#"{"type": "rules"}"#);
+    let reply = drain(&rx)
+        .into_iter()
+        .find(|f| f["type"] == "rules")
+        .unwrap();
+    assert_eq!(
+        reply["builtin"].as_array().unwrap().len(),
+        RULES.len() + RAW_RULES.len()
+    );
+    assert_eq!(
+        reply["user"],
+        json!([{"name": "tf", "level": "danger", "notify": false}])
+    );
+    assert!(reply["path"].as_str().unwrap().ends_with("rules.toml"));
+}
+
+#[test]
+fn rules_init_writes_the_file_once_and_never_over_the_users() {
+    let s = setup();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    let path = s.dirs.app.join("rules.toml");
+    assert!(!path.exists());
+    hub.receive(id, r#"{"type": "rules_init"}"#);
+    assert!(drain(&rx).iter().any(|f| f["type"] == "rules"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("rm-recursive"), "the built-in rules named");
+    std::fs::write(&path, "# mine\n").unwrap();
+    hub.receive(id, r#"{"type": "rules_init"}"#);
+    drain(&rx);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "# mine\n");
+}
+
+#[test]
+fn a_setting_for_a_rule_that_does_not_exist_is_refused() {
+    let s = setup();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"rules.nonsense.level": "off"}}).to_string(),
+    );
+    let frames = drain(&rx);
+    assert_eq!(frames[0]["code"], "unknown_rule");
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"rules.rm-recursive.level": "off"}}).to_string(),
+    );
+    assert_eq!(drain(&rx)[0]["type"], "settings");
 }

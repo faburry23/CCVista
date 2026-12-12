@@ -8,6 +8,7 @@ mod hook_menu;
 mod menu;
 mod shell;
 mod tray;
+mod windows;
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -15,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use ccboard_core::paths::Dirs;
 use ccboard_core::store::settings;
 use ccboard_serve::{Running, ServeConfig};
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 /// The board's address for the window: the server's page with the token, following the
@@ -25,6 +26,15 @@ use tauri_plugin_autostart::MacosLauncher;
 pub fn board_url(addr: SocketAddr, token: &str) -> String {
     format!("http://{addr}/?token={token}&follow=any&app=1")
 }
+
+/// The same board for the system browser (owner's note 36): no `app=1`, so the tab opens
+/// links and saves files as any browser tab does; the token lets it in.
+pub fn browser_url(addr: SocketAddr, token: &str) -> String {
+    format!("http://{addr}/?token={token}&follow=any")
+}
+
+/// The board's address for the system browser, kept for the Help menu (note 36).
+pub struct BrowserUrl(pub String);
 
 /// The server, kept for as long as the app runs.
 struct Server(Mutex<Option<Running>>);
@@ -43,13 +53,25 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
     })?;
     let url = board_url(running.addr, &running.token);
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
-        .title("ccboard")
-        .inner_size(1280.0, 800.0)
-        .min_inner_size(480.0, 320.0)
-        // no webview zoom hotkeys: on macOS they are a script that needs Tauri IPC, which
-        // the board does not use; the board does Cmd+ / Cmd- itself (ui_scale)
-        .build()?;
+    // more windows open on the same address, each with its label (owner's note 10)
+    app.manage(windows::BoardUrl(url.clone()));
+    app.manage(BrowserUrl(browser_url(running.addr, &running.token)));
+    app.manage(windows::Focused(Mutex::new(windows::MAIN.into())));
+    windows::build(app, windows::MAIN, &url)?;
+    // the windows open at the last quit come back; the window-state plugin puts each where
+    // it was, by its label (owner's note 10)
+    // each once; one that cannot be built is a warning, never a start that fails
+    // (changes.md B13, 2026-12-11: a bad `windows.open` stopped the app)
+    let mut seen = std::collections::BTreeSet::new();
+    for label in settings::windows_open(&dirs.app) {
+        if windows::is_board(&label)
+            && label != windows::MAIN
+            && seen.insert(label.clone())
+            && let Err(e) = windows::build(app, &label, &windows::window_url(&url, &label, None))
+        {
+            tracing::warn!(error = %e, label, "a saved window was not opened");
+        }
+    }
     tray::create(app.handle(), running.hub.clone())?;
     menu::create(app.handle())?;
     // the hook is optional: one word at start only when ours points to a moved app (9.6c)
@@ -80,12 +102,18 @@ pub fn run() {
             None,
         ))
         .setup(setup)
-        .on_window_event(|window, event| {
-            // closing the window keeps the app in the tray
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+        .on_window_event(|window, event| match event {
+            WindowEvent::Focused(true) => windows::was_focused(window.app_handle(), window.label()),
+            // closing the last window on screen keeps the app in the tray; another one
+            // closes (owner's note 10; calling close() here would ask again)
+            WindowEvent::CloseRequested { api, .. } => {
+                let others = windows::others_visible(window.app_handle(), window.label());
+                if windows::close_action(others) == windows::Close::Hide {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("the app starts")
@@ -102,11 +130,20 @@ pub fn run() {
             // thread: never wait long for the server, or the app hangs while quitting
             // (issues.md 1)
             RunEvent::Exit => {
+                // the windows on screen, asked here on the main thread (the window-state
+                // plugin asks them at this same event); kept as `windows.open` (note 10)
+                let open = windows::on_screen(app);
                 if let Some(server) = app.try_state::<Server>()
                     && let Some(running) = server.0.lock().ok().and_then(|mut s| s.take())
                 {
                     let (done, stopped) = std::sync::mpsc::channel();
                     std::thread::spawn(move || {
+                        // the hub's lock may be held: not on the main thread, and under the
+                        // same wait as the stop (not saved if it runs out)
+                        let value = serde_json::Value::from(open);
+                        running
+                            .hub
+                            .put_settings(&[("windows.open".to_string(), value)].into());
                         running.stop();
                         let _ = done.send(());
                     });
@@ -135,6 +172,14 @@ mod tests {
             url,
             format!("http://127.0.0.1:51234/?token={token}&follow=any&app=1")
         );
+    }
+
+    #[test]
+    fn the_browser_opens_the_same_board_as_a_tab_not_the_app() {
+        // owner's note 36: Help → Open the board in your browser. Without `app=1`, links,
+        // saved files and the Web page pane work as in any browser tab
+        let url = browser_url("127.0.0.1:51234".parse().unwrap(), "abc");
+        assert_eq!(url, "http://127.0.0.1:51234/?token=abc&follow=any");
     }
 
     #[test]

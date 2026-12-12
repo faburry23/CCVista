@@ -11,6 +11,7 @@ import { leaves, readingOrder } from "../layout/tree";
 import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
 import type { PaneProps } from "../panes/types";
+import { useSub, useSubName } from "../store/sub";
 
 class Boundary extends Component<
   {
@@ -116,6 +117,11 @@ export function PaneFrame({
   const module = PANES[view];
   const mode = modeFor(view, size);
   const title = module ? module.manifest.title : `unknown pane: ${view}`;
+  // a leaf on another session says which (owner's note 17)
+  const sub = useSubName();
+  const project = useSub(
+    (s) => s.session?.cwd?.split("/").filter(Boolean).pop() ?? "",
+  );
   const View = module ? (mode === "tile" && module.Tile) || module.Full : null;
   return (
     <section
@@ -135,6 +141,15 @@ export function PaneFrame({
       >
         <span className="pane-name">
           {title}
+          {sub !== "main" ? (
+            <span
+              className="pane-sub dim"
+              title="another session than the strip's"
+            >
+              {" "}
+              · {project || sub}
+            </span>
+          ) : null}
           {unread ? (
             <span className="unread-dot" title="new since you last looked">
               {" "}

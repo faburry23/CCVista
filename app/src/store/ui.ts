@@ -34,10 +34,17 @@ export interface UiState {
   /** The board's text size, 1 = 100 % (Cmd+ and Cmd- in the app; saved as ui_scale). */
   scale: number;
   windowVisible: boolean;
-  /** Leaves not following now (the strip counts them). */
-  paused: Set<Path>;
+  /** Each subscription's following (owner's notes 38 and 17): paused on one place in time
+   * for its reading panes, and the seconds before it catches up by itself. Absent: at the
+   * latest. The strip shows `main`'s. */
+  follow: Record<string, { paused: boolean; left: number }>;
   /** The screen over the board, if any (PLAN 3.6). */
   screen: Screen | null;
+  /** Home (🏠) shows in place of the panes: every session as a card (owner's note 35). */
+  home: boolean;
+  /** The session this window was opened on (`&session=` in its address, note 10): the
+   * first subscribe goes there while it runs; taken once. */
+  startSession: string | null;
   /** The help section to show when the help screen opens (a heading's slug). */
   helpAt: string | null;
   /** A search hit opened: select its turn once its replay's session has arrived, which
@@ -78,6 +85,8 @@ export const initialUi = (): UiState => ({
   scale: 1,
   windowVisible: true,
   screen: null,
+  home: false,
+  startSession: null,
   helpAt: null,
   jumpTo: null,
   menu: false,
@@ -86,7 +95,7 @@ export const initialUi = (): UiState => ({
   menuStep: null,
   pendingLayout: null,
   layoutWait: false,
-  paused: new Set(),
+  follow: {},
 });
 
 export const useUi = create<UiState>(() => initialUi());

@@ -21,6 +21,7 @@ import { attach } from "../../transport/connect";
 import { FakeTransport } from "../../transport/fake";
 import "../index";
 import { type Call, wholeOutput } from "./data";
+import { setSub } from "../../store/sub";
 
 let transport: FakeTransport;
 
@@ -77,11 +78,11 @@ test("the full view: every call, failures only, filter, expand, copy", () => {
   ]);
   // a click on a turn bar selects the start of that turn
   fireEvent.click(document.querySelector('.turn-bar[data-turn="3"]')!);
-  expect(useBoard.getState().selection).toMatchObject({
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 3,
     src: "turns",
   });
-  expect(useBoard.getState().selection?.seq).toBeUndefined();
+  expect(useBoard.getState().subs.main.selection?.seq).toBeUndefined();
   // other tools read "✓ Edit …/demo/hello.py", the label once
   const heads = Array.from(document.querySelectorAll(".call-head")).map(
     (e) => e.textContent ?? "",
@@ -134,7 +135,8 @@ test("following pauses on a click and resumes on f; new entries go under the div
   one();
   render(<Shell sizes={{ "": { w: 900, h: 600 } }} />);
   fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
-  expect(screen.getByText(/paused · catching up in 20 s/)).toBeTruthy();
+  // the board pauses (owner's note 38): the strip says so, no pane does
+  expect(useUi.getState().follow.main).toEqual({ paused: true, left: 20 });
   act(() =>
     transport.push({
       type: "state",
@@ -178,7 +180,7 @@ test("following comes back by itself after 20 s without interaction", () => {
   render(<Shell sizes={{ "": { w: 900, h: 600 } }} />);
   fireEvent.click(document.querySelector('[data-call="toolu_grep"]')!);
   act(() => void vi.advanceTimersByTime(19_000));
-  expect(screen.getByText(/catching up in 1 s/)).toBeTruthy();
+  expect(useUi.getState().follow.main?.left).toBe(1);
   act(() => void vi.advanceTimersByTime(1_000));
   expect(screen.queryByText(/paused/)).toBeNull();
 });
@@ -204,7 +206,7 @@ test("a selection with a call highlights that command only", () => {
   one();
   render(<Shell sizes={{ "": { w: 900, h: 600 } }} />);
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       selection: { turn: 3, call: "toolu_sed", origin: "leaf:x" },
     }),
   );
@@ -248,7 +250,7 @@ test("dropped calls: a line at the top; a jump to an older turn says so (additio
   expect(document.querySelector(".older-note")?.textContent).toContain(
     "4 older entries",
   );
-  act(() => useBoard.setState({ selection: { turn: 1, origin: "leaf:x" } }));
+  act(() => setSub("main", { selection: { turn: 1, origin: "leaf:x" } }));
   expect(useNotice.getState()?.text).toBe(
     "turn 1 is older than this pane keeps (the export has everything)",
   );
@@ -257,11 +259,15 @@ test("dropped calls: a line at the top; a jump to an older turn says so (additio
 test("commands only: no progress notes in this pane (review B.18)", () => {
   one();
   render(<Shell sizes={{ "": { w: 900, h: 600 } }} />);
-  const kept = entries(useBoard.getState().slices.calls ?? null).length;
+  const kept = entries(
+    useBoard.getState().subs.main.slices.calls ?? null,
+  ).length;
   expect(
     useBoard
       .getState()
-      .events.some((e) => e.kind === "AssistantText" && e.final === false),
+      .subs.main.events.some(
+        (e) => e.kind === "AssistantText" && e.final === false,
+      ),
   ).toBe(true); // the fixture has notes
   expect(document.querySelector(".pane .note")).toBeNull();
   expect(document.querySelectorAll("[data-call]").length).toBe(kept);
@@ -272,12 +278,12 @@ test("g acts on the entry the pane landed on, not the newest (found 2026-12-01)"
   render(<Shell sizes={{ "": { w: 900, h: 600 } }} />);
   // a click in another pane selected turn 1: this pane landed on turn 1's first call
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       selection: { turn: 1, src: "turns", origin: "leaf:other" },
     }),
   );
   act(() => void fireEvent.keyDown(window, { key: "g" }));
-  const sel = useBoard.getState().selection!;
+  const sel = useBoard.getState().subs.main.selection!;
   expect(sel.turn).toBe(1);
   expect(sel.call).toBe("toolu_edit1");
   expect(sel.origin).toBe("leaf:");
@@ -287,18 +293,18 @@ test("↓ and ↑ select the next and previous entry, like a click (found 2026-1
   one();
   render(<Shell sizes={{ "": { w: 900, h: 600 } }} />);
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       selection: { turn: 1, src: "turns", origin: "leaf:other" },
     }),
   );
   act(() => void fireEvent.keyDown(window, { key: "ArrowDown" }));
-  const first = useBoard.getState().selection!;
+  const first = useBoard.getState().subs.main.selection!;
   expect(first.call).toBe("toolu_write1"); // after turn 1's first call
   expect(first.origin).toBe("leaf:");
   act(() => void fireEvent.keyDown(window, { key: "ArrowUp" }));
-  expect(useBoard.getState().selection?.call).toBe("toolu_edit1");
+  expect(useBoard.getState().subs.main.selection?.call).toBe("toolu_edit1");
   act(() => void fireEvent.keyDown(window, { key: "ArrowUp" }));
-  expect(useBoard.getState().selection?.call).toBe("toolu_edit1"); // the first stays
+  expect(useBoard.getState().subs.main.selection?.call).toBe("toolu_edit1"); // the first stays
 });
 
 /** A finished command with a 20-line output: three head lines kept, five tail lines. */

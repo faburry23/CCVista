@@ -51,6 +51,11 @@ pub fn run(args: &Args) -> u8 {
         wake(&dirs);
         return 0;
     }
+    // any other event is not a start: nothing is written for it (changes.md B18,
+    // 2026-12-11: an unknown or missing name was taken as a SessionStart)
+    if event != "SessionStart" {
+        return 0;
+    }
     if record(&dirs, &payload) {
         let text = carry_over(&dirs, &payload, args.carry_over);
         if args.carry_over && !text.is_empty() {

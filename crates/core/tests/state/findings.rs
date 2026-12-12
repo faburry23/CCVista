@@ -71,6 +71,7 @@ fn awaiting_approval_is_not_a_second_finding() {
             text: text.into(),
             detail: "rm-recursive · $ rm -rf ~".into(),
             call_id: Some("c1".into()),
+            quiet: false,
         })
     };
     let mut state = State::default();

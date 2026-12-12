@@ -8,10 +8,10 @@ import { fit, ShowsMore } from "../../lib/fit";
 import { hint } from "../../lib/keys";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useBoardApi } from "../../shell/context";
-import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
+import { useSub, useSubName } from "../../store/sub";
 
 /** Saved this long after the last change. */
 export const SAVE_AFTER_MS = 1000;
@@ -34,7 +34,7 @@ export function stamp(now: Date, turn: number): string {
 
 /** The newest turn (the turns slice grows live). */
 function useTurn(): number {
-  return useBoard((s) => {
+  return useSub((s) => {
     const t = (s.slices.turns as { order?: string[] } | undefined)?.order ?? [];
     return t.reduce(
       (m, k) => Math.max(m, Number(k) || 0),
@@ -44,8 +44,8 @@ function useTurn(): number {
 }
 
 function Tile() {
-  const notes = useBoard((s) => s.notes);
-  const marks = useBoard((s) => s.marks);
+  const notes = useSub((s) => s.notes);
+  const marks = useSub((s) => s.marks);
   const lines = notes.split("\n").filter((l) => l.trim());
   const lastHead = [...lines].reverse().find((l) => l.startsWith("## "));
   const body = lastHead
@@ -66,10 +66,11 @@ function Tile() {
 
 function Full(props: PaneProps) {
   const api = useBoardApi();
-  const saved = useBoard((s) => s.notes);
-  const session = useBoard((s) => s.session?.id ?? null);
-  const marks = useBoard((s) => s.marks);
-  const markList = useBoard((s) => s.markList);
+  const saved = useSub((s) => s.notes);
+  const session = useSub((s) => s.session?.id ?? null);
+  const sub = useSubName();
+  const marks = useSub((s) => s.marks);
+  const markList = useSub((s) => s.markList);
   const keys = useUi((s) => s.keys);
   const turn = useTurn();
   const [text, setText] = useState(saved);
@@ -91,12 +92,12 @@ function Full(props: PaneProps) {
   useEffect(() => {
     if (state !== "editing" || !session || editFor.current !== session) return;
     const t = setTimeout(() => {
-      api.send({ type: "notes_set", sub: "main", session, text });
+      api.send({ type: "notes_set", sub, session, text });
       editing.current = false;
       setState("saved");
     }, SAVE_AFTER_MS);
     return () => clearTimeout(t);
-  }, [text, state, session, api]);
+  }, [text, state, session, api, sub]);
   const change = useCallback(
     (next: string) => {
       editing.current = true;

@@ -4,11 +4,12 @@
 // for the selected file, a preview read from the project folder, or (v) its changes this
 // session, or (h) its versions; y copies @path, Y the full path. The server lists and
 // reads the folder only while asked.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Marked, useFindCount } from "../../lib/find";
 import { hint } from "../../lib/keys";
 import { openInEditor } from "../../lib/editor";
+import { OpenMenu, useFileDiff } from "../../lib/OpenMenu";
 import { usePaneKey } from "../../lib/paneKeys";
 import { VirtualList } from "../../lib/VirtualList";
 import { useBoardApi } from "../../shell/context";
@@ -18,6 +19,7 @@ import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 import type { DiffEntry } from "../diffs";
+import { useSub, useSubName } from "../../store/sub";
 
 export interface FileVersion {
   turn: number;
@@ -201,25 +203,42 @@ function useProject(
   visible: boolean,
 ): { root: string; paths: string[]; truncated: boolean } | null {
   const api = useBoardApi();
-  const project = useBoard((s) => s.project);
+  const sub = useSubName();
+  const project = useSub((s) => s.project);
   const connected = useBoard((s) => s.connection === "open");
-  const session = useBoard((s) => s.session?.id ?? null);
+  const session = useSub((s) => s.session?.id ?? null);
   const files = useFiles();
   const changes = files.filter(changed).length;
+  // the first listing at once; one more when the number of changed files moved, two
+  // seconds after it last moved (changes.md B10: a new file touched was a full walk of
+  // the project, per file)
+  const listed = useRef<{ session: string; changes: number } | null>(null);
   useEffect(() => {
-    if (visible && connected && session)
-      api.send({ type: "project_files", sub: "main" });
-  }, [api, visible, connected, session, changes]);
+    if (!(visible && connected && session)) return;
+    const ask = () => {
+      listed.current = { session, changes };
+      api.send({ type: "project_files", sub });
+    };
+    const last = listed.current;
+    if (!last || last.session !== session) {
+      ask();
+      return;
+    }
+    if (last.changes === changes) return;
+    const t = setTimeout(ask, 2000);
+    return () => clearTimeout(t);
+  }, [api, sub, visible, connected, session, changes]);
   return project;
 }
 
 function Preview({ path, visible }: { path: string; visible: boolean }) {
   const api = useBoardApi();
-  const file = useBoard((s) => s.file);
+  const sub = useSubName();
+  const file = useSub((s) => s.file);
   const version = useFiles().find((f) => f.path === path)?.versions.length ?? 0;
   useEffect(() => {
-    if (visible) api.send({ type: "file_read", sub: "main", path });
-  }, [api, path, visible, version]);
+    if (visible) api.send({ type: "file_read", sub, path });
+  }, [api, sub, path, visible, version]);
   if (!file || file.path !== path) return <div className="dim">reading…</div>;
   return (
     <>
@@ -232,12 +251,13 @@ function Preview({ path, visible }: { path: string; visible: boolean }) {
 }
 
 function Full(props: PaneProps) {
+  const sub = useSubName();
   const touchedList = useFiles();
   const touched = useMemo(
     () => new Map(touchedList.map((f) => [f.path, f])),
     [touchedList],
   );
-  const sessionRoot = useBoard((s) => s.session?.cwd ?? "");
+  const sessionRoot = useSub((s) => s.session?.cwd ?? "");
   const project = useProject(props.visible);
   const root = project?.root ?? sessionRoot;
   const [touchedOnly, setTouchedOnly] = useState(false);
@@ -302,9 +322,28 @@ function Full(props: PaneProps) {
     props.pause();
   };
   usePaneKey("sync", () => current && showChange(current));
-  // phase 9.4b: the file at its first line
+  // phase 9.4b, note 11: the file at its first line, or the session's diff of it, picked
+  // in a menu at the file
   const api = useBoardApi();
-  usePaneKey("open_editor", () => current && openInEditor(api, current, 1));
+  const askDiff = useFileDiff();
+  const [choosing, setChoosing] = useState<string | null>(null);
+  usePaneKey("open_editor", () => current && setChoosing(current));
+  const menuFor = (path: string) =>
+    choosing === path ? (
+      <OpenMenu
+        onClose={() => setChoosing(null)}
+        choices={[
+          {
+            label: "Open the file",
+            run: () => openInEditor(api, path, 1, sub),
+          },
+          {
+            label: "Diff of the session's changes to this file",
+            run: () => askDiff(path, "session"),
+          },
+        ]}
+      />
+    ) : null;
   usePaneKey("copy", () => {
     if (!current) return;
     props.copy(`@${rel(current, root)}`);
@@ -367,6 +406,7 @@ function Full(props: PaneProps) {
                   {r.touch ? (
                     <span className="c-edit"> {marks(r.touch)}</span>
                   ) : null}
+                  {menuFor(r.path)}
                 </div>
               )
             }

@@ -3,7 +3,8 @@
 // its options, the permission prompt and its detail, the last answers.
 import { fitHeights, present, ShowsMore } from "../../lib/fit";
 import { useWhole } from "../../lib/slice";
-import { useBoard, type BoardState } from "../../store/store";
+import type { SubState } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
@@ -34,7 +35,7 @@ const manifest: PaneManifest = {
 
 function useWaiting() {
   const q = useWhole<Questions>("questions");
-  const status = useBoard((s) => s.status);
+  const status = useSub((s) => s.status);
   const open = (q?.open ?? []).flatMap((o) => o.questions);
   const prompt =
     status?.state === "needs_approval"
@@ -175,7 +176,7 @@ function Full(props: PaneProps) {
 }
 
 /** Red edge: Claude waits for an approval, an answer or a dialog. */
-function alert(s: BoardState): boolean {
+function alert(s: SubState): boolean {
   const state = s.status?.state;
   const q = s.slices.questions as Questions | null | undefined;
   return (

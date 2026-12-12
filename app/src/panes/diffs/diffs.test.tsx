@@ -1,11 +1,18 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
-import { paneAction } from "../../shell/Shell";
-import { useBoard } from "../../store/store";
-import { afterEach, expect, test } from "vitest";
+import frames from "../../../../tests/fixtures/frames/mixed.json";
+import { BoardContext } from "../../shell/context";
+import { Shell, paneAction } from "../../shell/Shell";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { FULL, TILE, counted, reset, showPane, texts } from "../../test/board";
-import type { ServerFrame } from "../../store/types";
+import type { ClientFrame, ServerFrame } from "../../store/types";
+import { useBoard } from "../../store/store";
+import { useUi } from "../../store/ui";
+import { useNotice } from "../../lib/notice";
+import { attach } from "../../transport/connect";
+import { FakeTransport } from "../../transport/fake";
+import { setSub } from "../../store/sub";
 
 afterEach(reset);
 
@@ -93,7 +100,7 @@ test("full: unified diffs by line under turn bars, expand, running and user mark
 test("a file selected elsewhere highlights every change of that file", () => {
   showPane("diffs", FULL);
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       selection: {
         turn: 3,
         file: "/Users/dev/demo/hello.py",
@@ -176,4 +183,145 @@ test("the counter counts the marks: short path, lines without their sign, both s
   c = counted("zork");
   expect(c.box).toBe("5 matches");
   expect(c.box).toBe(c.marks);
+});
+
+/** The diffs pane with the frames it sends recorded. */
+function board(editor = "") {
+  const sent: ClientFrame[] = [];
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useUi.setState({ tree: { view: "diffs" }, focused: "" });
+  if (editor) useBoard.setState({ settings: { editor_url: editor } });
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ "": FULL }} />
+    </BoardContext.Provider>,
+  );
+  return { t, sent };
+}
+
+test("Ctrl+O offers the file or its diff; 2 asks for this change's diff and opens it (note 11)", () => {
+  const { t, sent } = board("vscode://file/{path}:{line}");
+  const block = document.querySelector('.diff-block[data-call="toolu_edit1"]')!;
+  act(() => void fireEvent.click(block));
+  act(() => void fireEvent.keyDown(window, { key: "o", ctrlKey: true }));
+  const menu = screen.getByRole("menu", { name: "open in editor" });
+  expect(
+    Array.from(menu.querySelectorAll("[role=menuitem]")).map(
+      (e) => e.textContent,
+    ),
+  ).toEqual([
+    "1 Open the file at this line",
+    "2 Diff of this change",
+    "3 Diff of the session's changes to this file",
+  ]);
+  // the menu sits in the entry it is about
+  expect(block.contains(menu)).toBe(true);
+  act(() => void fireEvent.keyDown(menu, { key: "2" }));
+  expect(screen.queryByRole("menu", { name: "open in editor" })).toBeNull();
+  expect(sent.filter((f) => f.type === "file_diff")).toEqual([
+    {
+      type: "file_diff",
+      sub: "main",
+      path: "/Users/dev/demo/hello.py",
+      scope: "turn",
+      turn: 1,
+      req: expect.any(String),
+    },
+  ]);
+  const asked = sent.find((f) => f.type === "file_diff") as unknown as {
+    req: string;
+  };
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  try {
+    act(() =>
+      t.push({
+        type: "file_diff",
+        sub: "main",
+        path: "/Users/dev/demo/hello.py",
+        file: "/app/diffs/s1-_Users_dev_demo_hello.py.diff",
+        note: "",
+        req: asked.req,
+      }),
+    );
+    expect(open).toHaveBeenCalledWith(
+      "vscode://file/app/diffs/s1-_Users_dev_demo_hello.py.diff:1",
+    );
+    // the reply is used once
+    act(() => void fireEvent.keyDown(window, { key: "o", ctrlKey: true }));
+    act(
+      () =>
+        void fireEvent.keyDown(
+          screen.getByRole("menu", { name: "open in editor" }),
+          {
+            key: "Escape",
+          },
+        ),
+    );
+    expect(screen.queryByRole("menu", { name: "open in editor" })).toBeNull();
+    expect(open).toHaveBeenCalledTimes(1);
+  } finally {
+    open.mockRestore();
+  }
+});
+
+test("Ctrl+O with no editor set says so and sends nothing; Enter on line 3 asks for the session's diff (note 11)", () => {
+  const { t, sent } = board();
+  const block = document.querySelector('.diff-block[data-call="toolu_edit1"]')!;
+  act(() => void fireEvent.click(block));
+  act(() => void fireEvent.keyDown(window, { key: "o", ctrlKey: true }));
+  let menu = screen.getByRole("menu", { name: "open in editor" });
+  expect(menu.textContent).toContain("no editor set");
+  act(() => void fireEvent.keyDown(menu, { key: "2" }));
+  expect(sent.filter((f) => f.type === "file_diff")).toEqual([]);
+  act(() => void fireEvent.keyDown(menu, { key: "Escape" }));
+  act(() =>
+    useBoard.setState({
+      settings: { editor_url: "vscode://file/{path}:{line}" },
+    }),
+  );
+  act(() => void fireEvent.keyDown(window, { key: "o", ctrlKey: true }));
+  menu = screen.getByRole("menu", { name: "open in editor" });
+  act(() => void fireEvent.keyDown(menu, { key: "ArrowDown" }));
+  act(() => void fireEvent.keyDown(menu, { key: "ArrowDown" }));
+  act(() => void fireEvent.keyDown(menu, { key: "Enter" }));
+  expect(sent.filter((f) => f.type === "file_diff")).toEqual([
+    {
+      type: "file_diff",
+      sub: "main",
+      path: "/Users/dev/demo/hello.py",
+      scope: "session",
+      req: expect.any(String),
+    },
+  ]);
+  // a file the session did not change: the answer is an error, shown as a notice; an
+  // error of another ask is not (changes.md B5)
+  const asked = sent
+    .filter((f) => f.type === "file_diff")
+    .pop() as unknown as unknown as { req: string };
+  act(() =>
+    t.push({
+      type: "error",
+      code: "no_such_file",
+      message: "another's",
+      req: "zz",
+    }),
+  );
+  expect(useNotice.getState()?.text).not.toBe("another's");
+  act(() =>
+    t.push({
+      type: "error",
+      code: "no_such_file",
+      message: "no change to that file there",
+      req: asked.req,
+    }),
+  );
+  expect(useNotice.getState()?.text).toBe("no change to that file there");
 });

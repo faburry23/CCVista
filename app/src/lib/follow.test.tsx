@@ -1,13 +1,15 @@
 import { renderHook } from "@testing-library/react";
 import { type ReactNode } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
-import { resetBoard, useBoard } from "../store/store";
-import { resetUi } from "../store/ui";
+import { resetBoard } from "../store/store";
+import { resetUi, useUi } from "../store/ui";
 import { Needle } from "./find";
-import { useNewDivider } from "./follow";
+import { followSub, pauseSub, resetFollow, useNewDivider } from "./follow";
+import { setSub } from "../store/sub";
 
 afterEach(() => {
+  resetFollow();
   resetBoard();
   resetUi();
 });
@@ -49,7 +51,7 @@ test("paused, a new entry gets the divider above it", () => {
 });
 
 test("no divider during a replay (additions 4, BRD-11)", () => {
-  useBoard.setState({ replaying: { session: "s1", speed: 1 } });
+  setSub("main", { replaying: { session: "s1", speed: 1 } });
   const h = divider();
   h.rerender({ count: 10, atLatest: false, filter: "" });
   h.rerender({ count: 11, atLatest: false, filter: "" });
@@ -90,4 +92,26 @@ test("a lingering divider gives way to the next pause's new entries (BRD-11)", (
   h.rerender({ count: 12, atLatest: false, filter: "", top: 0 }); // paused again
   h.rerender({ count: 15, atLatest: false, filter: "", top: 0 });
   expect(h.result.current).toBe(12);
+});
+
+test("each subscription pauses and catches up on its own, with its own countdown (note 17)", () => {
+  vi.useFakeTimers();
+  try {
+    useUi.setState({ followAgainSeconds: 5 });
+    pauseSub("s2");
+    expect(useUi.getState().follow.s2).toEqual({ paused: true, left: 5 });
+    expect(useUi.getState().follow.main?.paused ?? false).toBe(false);
+    vi.advanceTimersByTime(2000);
+    expect(useUi.getState().follow.s2.left).toBe(3);
+    pauseSub("main");
+    expect(useUi.getState().follow.main).toEqual({ paused: true, left: 5 });
+    vi.advanceTimersByTime(3000);
+    // s2's five seconds are up; main has two left
+    expect(useUi.getState().follow.s2.paused).toBe(false);
+    expect(useUi.getState().follow.main).toEqual({ paused: true, left: 2 });
+    followSub("main");
+    expect(useUi.getState().follow.main.paused).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });

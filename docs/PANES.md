@@ -48,13 +48,18 @@ export interface PaneProps {
   toggleZoom(): void;              // zoom it, or back (a double-click on the title row)
   selection: Selection | null;
   select(sel: Omit<Selection, "origin">): void;
+  place(turn: number): void;       // a user's scroll reached this turn: the board's place,
+                                   // a soft selection never sent (note 38); a reading pane
+                                   // passes lib/jump's userTop(...) as its list's onUserTop
   copy(text: string): void;
   requestHistory(turn: number): Promise<BoardEvent[]>;
   filter: string;                  // current filter text for this pane ("" when none)
   setFound(found: {index: number; total: number; steps?: boolean} | null): void;
                                    // the filter box's counter ("3 of 12"; 9.9b); lib/find's
                                    // useFind steps a list pane, useFindCount counts only
-  following: boolean; pause(): void; follow(): void;
+  atLatest: boolean; pause(): void; follow(): void;
+                                   // the board's one following state (note 38): a pause
+                                   // pauses the board, a tile's never does
   args: Record<string, unknown>;   // the leaf's own settings, saved with the layout
   setArgs(args: Record<string, unknown>): void;
 }
@@ -63,7 +68,10 @@ export interface PaneProps {
 ## Rules
 
 - Read data **only** from the store slices listed in the manifest, with the store's
-  hooks. Never import the transport. Never use `fetch`, `localStorage`, or any browser
+  hooks. A session's data (its slices, events, status, selection) is read with `useSub`
+  (`store/sub.ts`) or `lib/slice.ts`'s hooks, never `useBoard`: they read the session of
+  the leaf's subscription, which may not be the strip's (owner's note 17); `useBoard` is
+  for what is the board's (the connection, the settings). Never import the transport. Never use `fetch`, `localStorage`, or any browser
   API that reaches outside the page.
 - Everything a pane shows must already be in a slice. If something is missing, add it to
   the slice in the Rust core (and to the frames), not to the pane.
@@ -94,14 +102,14 @@ and selects its turn on a click.
 ```tsx
 import { useMemo } from "react";
 
-import { useBoard } from "../../store/store";
+import { useSub } from "../../store/sub";
 import { definePane } from "../definePane";
 import type { PaneProps } from "../types";
 
 // select the store's own array, filter outside the selector: a selector that returns a
 // new array each time makes zustand render without end
 const usePrompts = () => {
-  const events = useBoard((s) => s.events);
+  const events = useSub((s) => s.events);
   return useMemo(() => events.filter((e) => e.kind === "UserPrompt"), [events]);
 };
 
@@ -125,8 +133,10 @@ const manifest = { id: "prompts", title: "Prompts", kind: "passive" as const, sl
 export default definePane({ manifest, Tile, Full });
 ```
 
-Long lists should use `lib/VirtualList.tsx`, follow with the leaf's `following`,
-`pause()` and `follow()`, and place the "── new ──" divider with `useNewDivider`. A
+Long lists should use `lib/VirtualList.tsx`, follow with the board's `atLatest`,
+`pause()` and `follow()` (one place in time for every reading pane), pass `userTop(...)`
+(`lib/jump`) as the list's `onUserTop` so a scroll sets the board's turn, and place the
+"── new ──" divider with `useNewDivider`. A
 pane acts on a key listed for it in `lib/keys.ts` with `usePaneKey("failures_only", fn)`;
 an active pane runs its loop with `useActiveLoop(props, step)`. `panes/commands/` is the
 complete example.

@@ -11,6 +11,7 @@ import { FULL, TILE, reset, showPane } from "../../test/board";
 import { attach } from "../../transport/connect";
 import { FakeTransport } from "../../transport/fake";
 import { stamp } from ".";
+import { setSub } from "../../store/sub";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -85,7 +86,7 @@ test("full: Ctrl+n adds a timestamped entry; bookmarks are listed and select", (
   vi.setSystemTime(at);
   editor();
   act(() =>
-    useBoard.setState({
+    setSub("main", {
       marks: [2],
       markList: [{ turn: 2, line: 33, label: "Login expired" }],
     }),
@@ -98,7 +99,10 @@ test("full: Ctrl+n adds a timestamped entry; bookmarks are listed and select", (
     "★ turn 2 Login expired",
   );
   fireEvent.click(document.querySelector(".notes-mark")!);
-  expect(useBoard.getState().selection).toMatchObject({ turn: 2, seq: 33 });
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
+    turn: 2,
+    seq: 33,
+  });
 });
 
 test("a switch inside the save window writes nothing to the new session (review PAN-1)", () => {

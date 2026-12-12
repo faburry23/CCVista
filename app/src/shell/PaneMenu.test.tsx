@@ -200,12 +200,12 @@ test("views are listed by their title, and every built-in one says what it is (r
   expect(option.textContent).toContain("Snake");
 });
 
-test("a pane turned off is not offered: the Web page pane (2026-12-08)", () => {
+test("the Web page pane is offered again (4.3a, owner 2026-12-10)", () => {
   board();
   key("p", { ctrlKey: true });
   pick("Change pane to…");
   typed("web page");
-  expect(screen.queryAllByRole("option").map((o) => o.textContent)).not.toEqual(
+  expect(screen.queryAllByRole("option").map((o) => o.textContent)).toEqual(
     expect.arrayContaining([expect.stringContaining("Web page")]),
   );
 });
@@ -253,4 +253,74 @@ test("the menu bar opens the pane menu at Save layout as… and at Load layout�
   key("Escape");
   act(() => runHashAction({ kind: "menu", step: "layout" }, () => {}));
   expect(screen.getByPlaceholderText(/Load a layout/)).toBeTruthy();
+});
+
+test("Show another session here… puts a running session in the pane; Back to the main session takes it out (note 17)", () => {
+  const { t, sent } = board();
+  act(() =>
+    t.push({
+      type: "live",
+      sessions: [
+        { id: "api1", cwd: "/Users/dev/api", state: "working" },
+        { id: "web1", cwd: "/Users/dev/web", state: "your_turn" },
+      ],
+    } as ServerFrame),
+  );
+  const leafSub = (path: string) =>
+    leaves(useUi.getState().tree).find((l) => l.path === path)?.leaf.sub;
+  key("p", { ctrlKey: true });
+  pick("Show another session here…");
+  pick("api");
+  expect(sent).toContainEqual({
+    type: "subscribe",
+    sub: "s2",
+    project: null,
+    session: "api1",
+    history: "all",
+  });
+  expect(leafSub("f")).toBe("s2");
+  expect(useBoard.getState().subTargets.s2).toEqual({ session: "api1" });
+  // another pane, another subscription
+  act(() => useUi.setState({ focused: "s" }));
+  key("p", { ctrlKey: true });
+  pick("Show another session here…");
+  pick("web");
+  expect(leafSub("s")).toBe("s3");
+  // back to the main session: s2 is no longer followed
+  act(() => useUi.setState({ focused: "f" }));
+  key("p", { ctrlKey: true });
+  pick("Back to the main session");
+  expect(leafSub("f")).toBeUndefined();
+  expect(useBoard.getState().subTargets.s2).toBeUndefined();
+  expect(useBoard.getState().subs.s2).toBeUndefined();
+  expect(sent).toContainEqual({ type: "unsubscribe", sub: "s2" });
+  expect(useBoard.getState().subTargets.s3).toEqual({ session: "web1" });
+});
+
+test("a subscription a reopened layout still names is not given to another pane (note 17)", () => {
+  const { t, sent } = board();
+  act(() =>
+    t.push({
+      type: "live",
+      sessions: [{ id: "api1", cwd: "/Users/dev/api", state: "working" }],
+    } as ServerFrame),
+  );
+  // a layout saved with a pane on s2, reopened: s2 is followed by nothing now
+  act(() =>
+    useUi.setState({
+      tree: {
+        split: "right",
+        size: 0.5,
+        first: { view: "commands" },
+        second: { view: "diffs", sub: "s2" },
+      },
+      focused: "f",
+    }),
+  );
+  key("p", { ctrlKey: true });
+  pick("Show another session here…");
+  pick("api");
+  expect(sent.filter((f) => f.type === "subscribe").pop()).toMatchObject({
+    sub: "s3",
+  });
 });

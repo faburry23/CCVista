@@ -9,6 +9,9 @@ import { hint } from "../lib/keys";
 import { notify, useCurrentNotice } from "../lib/notice";
 import { sendPaneKey } from "../lib/paneKeys";
 import { useUi } from "../store/ui";
+import { closeReplayTab, startReplay } from "../lib/replay";
+import { copyResume } from "../lib/resume";
+import { scoped } from "../lib/window";
 import { entries } from "../store/slices";
 import { useBoard } from "../store/store";
 import {
@@ -17,8 +20,10 @@ import {
   type LiveSession,
   type LiveState,
 } from "../store/types";
-import { liveSubscribe } from "../transport/live";
+import { followsAny, inApp, liveSubscribe } from "../transport/live";
+import { storedToken } from "../transport/ws";
 import { useBoardApi } from "./context";
+import { setSub, subPatch } from "../store/sub";
 
 export const WORDS: Record<LiveState, [string, string]> = {
   working: ["◐", "WORKING"],
@@ -38,7 +43,7 @@ export function elapsed(since: number | null | undefined, now: number): string {
 }
 
 /** The last part of a folder: the project's name. */
-const projectOf = (cwd: string | null | undefined) =>
+export const projectOf = (cwd: string | null | undefined) =>
   (cwd ?? "").split("/").filter(Boolean).pop() ?? "";
 
 /** What the window does when a session starts or the one on the board ends (FLW-5;
@@ -103,10 +108,10 @@ const savedOf = (settings: Record<string, unknown>, key: string) =>
   typeof settings[key] === "string" ? (settings[key] as string) : null;
 /** The pinned session, if any. */
 export const pinOf = (settings: Record<string, unknown>) =>
-  savedOf(settings, PIN_KEY);
+  savedOf(settings, scoped(PIN_KEY));
 /** The session last shown, if any. */
 export const lastOf = (settings: Record<string, unknown>) =>
-  savedOf(settings, LAST_KEY);
+  savedOf(settings, scoped(LAST_KEY));
 
 /** Keep `id` (or nothing) under `key`, here at once and in the settings. */
 function save(
@@ -124,7 +129,7 @@ function save(
 }
 
 const savePin = (id: string | null, send: (f: ClientFrame) => void) =>
-  save(PIN_KEY, id, send);
+  save(scoped(PIN_KEY), id, send);
 
 /** Put a session on the board: a tab, Follow, Switch, go to, `F`, a continuation, the
  * restart, the return to the pin. The pin stays where it is (owner, 2026-12-09). */
@@ -134,8 +139,12 @@ export function follow(
   why: string,
 ): void {
   trace(send, "follow", { id, why });
-  useBoard.setState({ replaying: null });
-  save(LAST_KEY, id, send);
+  // shown again: a tab hidden with × comes back (owner's note 35)
+  useBoard.setState((s) => ({
+    ...subPatch(s, "main", { replaying: null }),
+    hiddenTabs: s.hiddenTabs.filter((h) => h !== id),
+  }));
+  save(scoped(LAST_KEY), id, send);
   send({
     type: "subscribe",
     sub: "main",
@@ -148,7 +157,7 @@ export function follow(
 /** 📌 pins the session on the board: the tab the window comes back to (one per window;
  * pinning another moves it). It never moves the window itself. */
 export function pinHere(send: (f: ClientFrame) => void): void {
-  const id = useBoard.getState().session?.id;
+  const id = useBoard.getState().subs.main.session?.id;
   if (!id) return;
   trace(send, "pin", { id });
   useBoard.setState({ pinned: id });
@@ -170,21 +179,22 @@ function carryOn(
   to: string,
   send: (f: ClientFrame) => void,
 ): void {
-  const { pinned, replaying, returnTo } = useBoard.getState();
+  const { pinned } = useBoard.getState();
+  const { replaying, returnTo } = useBoard.getState().subs.main;
   if (pinned != null && pinned === from) {
     useBoard.setState({ pinned: to });
     savePin(to, send);
   }
   if (replaying) {
-    if (returnTo === from) useBoard.setState({ returnTo: to });
+    if (returnTo === from) setSub("main", { returnTo: to });
     return;
   }
   follow(to, send, "continuation");
 }
 
-/** The question's third answer, "New window", waits for more than one window (owner's
- * notes 10 and 18): the code path is here, the button is not shown until then. */
-export const NEW_WINDOW = false;
+/** The question's third answer, "New window" (owner's notes 10 and 18): a window of its
+ * own on the new session. */
+export const NEW_WINDOW = true;
 
 export type NewAnswer = "switch" | "stay" | "window";
 
@@ -197,7 +207,23 @@ export function answerNew(
   trace(send, "answer", { id, answer });
   useBoard.setState({ asking: null });
   if (answer === "switch") follow(id, send, "answer: switch");
-  // "window": a window of its own (note 10); until then the board stays, as on Stay
+  // a window of its own on that session (note 10); this one stays, as on Stay. The app
+  // opens it (the board never does); a browser tab opens its own address on it
+  if (answer === "window") {
+    if (inApp())
+      send({ type: "shell", action: "new_window", args: { session: id } });
+    else {
+      // the token went from the address to sessionStorage at load: put it back, so the
+      // tab opened works whether or not the browser copies the opener's storage; the
+      // opener's window label is not the new tab's (changes.md B17, 2026-12-11)
+      const url = new URL(window.location.href);
+      url.searchParams.set("session", id);
+      url.searchParams.delete("window");
+      const token = storedToken();
+      if (token) url.searchParams.set("token", token);
+      window.open(url.toString());
+    }
+  }
 }
 
 /** A session started that does not carry on this window's (FLW-5c): `on_new_session`
@@ -208,8 +234,8 @@ function started(added: string[], send: (f: ClientFrame) => void): string {
   const s = useBoard.getState();
   const id = added[added.length - 1];
   if (id == null) return "none started";
-  if (s.replaying) return "nothing: a replay";
-  if (!s.session) return "nothing: no session on the board";
+  if (s.subs.main.replaying) return "nothing: a replay";
+  if (!s.subs.main.session) return "nothing: no session on the board";
   const choice = followChoice(s.settings, ON_NEW_SESSION);
   if (choice === "stay") return "nothing: stay";
   if (choice === "switch") {
@@ -233,7 +259,9 @@ function endedOnBoard(id: string, send: (f: ClientFrame) => void): boolean {
   follow(next.id, send, "end: switch");
   const name = (cwd: string | null | undefined, x: string) =>
     projectOf(cwd) || x.slice(0, 8);
-  notify(`${name(s.session?.cwd, id)} ended, now ${name(next.cwd, next.id)}`);
+  notify(
+    `${name(s.subs.main.session?.cwd, id)} ended, now ${name(next.cwd, next.id)}`,
+  );
   return true;
 }
 
@@ -246,16 +274,16 @@ export function useFollowPolicy(): void {
   // was, the baseline every later change is measured against (owner's note 22)
   // what the board holds once a session has arrived (owner's note 33: an empty board at
   // some starts): the session, still loading or not, how many events
-  const shownId = useBoard((s) => s.session?.id ?? null);
-  const loading = useBoard((s) => s.loading);
+  const shownId = useBoard((s) => s.subs.main.session?.id ?? null);
+  const loading = useBoard((s) => s.subs.main.loading);
   useEffect(() => {
     if (shownId == null) return;
     const s = useBoard.getState();
     trace(api.send, "shows", {
       session: shownId,
       loading,
-      events: s.events.length,
-      replaying: s.replaying != null,
+      events: s.subs.main.events.length,
+      replaying: s.subs.main.replaying != null,
     });
   }, [shownId, loading, api]);
   useEffect(() => {
@@ -263,7 +291,7 @@ export function useFollowPolicy(): void {
     const s = useBoard.getState();
     trace(api.send, "first list", {
       sessions: s.live.map((r) => r.id),
-      board: s.session?.id ?? null,
+      board: s.subs.main.session?.id ?? null,
       pinned: s.pinned,
     });
   }, [known, api]);
@@ -342,10 +370,36 @@ export function followNewest(send: (f: ClientFrame) => void): void {
   if (s.pinned != null) unpin(send);
   if (newest) follow(newest.id, send, "newest");
   else {
-    useBoard.setState({ replaying: null });
+    setSub("main", { replaying: null });
     send(liveSubscribe(null));
   }
   notify("following the newest session");
+}
+
+/** The app's window's first subscribe on a connection (note 30): nothing was subscribed
+ * at open, so one subscribe, by id: the pin while it runs, else the session last shown
+ * while it runs, else the running session started last; the hub's `any` only when none
+ * runs. One follower per session at start, not a second one on the `any` pick. */
+function firstSubscribe(
+  saved: string | null,
+  pin: string | null,
+  live: LiveSession[],
+  send: (f: ClientFrame) => void,
+): void {
+  if (saved != null) {
+    const how = saved === pin ? "pin" : "last";
+    trace(send, "first subscribe", { how, id: saved });
+    follow(saved, send, "restore");
+    return;
+  }
+  const newest = newestStarted(live);
+  if (newest) {
+    trace(send, "first subscribe", { how: "newest", id: newest.id });
+    follow(newest.id, send, "newest");
+    return;
+  }
+  trace(send, "first subscribe", { how: "any", id: null });
+  send(liveSubscribe(null));
 }
 
 /** The rows' order: oldest on the left, a new session added on the right, like tabs
@@ -363,14 +417,19 @@ export const showsRows = (live: LiveSession[], current: string | null) =>
 export function SessionRows({ now }: { now: number }) {
   const live = useBoard((s) => s.live);
   const endedTabs = useBoard((s) => s.endedTabs);
-  const current = useBoard((s) => s.session?.id ?? null);
+  const current = useBoard((s) => s.subs.main.session?.id ?? null);
   const pinned = useBoard((s) => s.pinned);
+  const home = useUi((s) => s.home);
+  const hiddenTabs = useBoard((s) => s.hiddenTabs);
+  const replayTabs = useBoard((s) => s.replayTabs);
+  const replaying = useBoard((s) => s.subs.main.replaying?.session ?? null);
   const api = useBoardApi();
   const known = useBoard((s) => s.liveKnown && s.settingsLoaded);
   const restored = useRef(false);
-  // at start and after a reconnect the page follows the hub's pick: back to the session
-  // it last showed while that runs, and its lock with it when it was locked (owner,
-  // 2026-12-09); a saved lock whose session no longer runs is forgotten. Once per
+  // at start and after a reconnect the page goes back to the session it last showed
+  // while that runs, and its lock with it when it was locked (owner, 2026-12-09); a saved
+  // lock whose session no longer runs is forgotten. A browser tab otherwise keeps the
+  // hub's pick; the app's window subscribes here for the first time (note 30). Once per
   // connection, when both the first list and the settings have come
   useEffect(() => {
     if (!known) {
@@ -380,7 +439,7 @@ export function SessionRows({ now }: { now: number }) {
     if (restored.current) return;
     restored.current = true;
     const s = useBoard.getState();
-    if (s.replaying) return;
+    if (s.subs.main.replaying) return;
     const runs = (id: string | null) =>
       id != null && s.live.some((r) => r.id === id);
     const pin = pinOf(s.settings);
@@ -388,7 +447,9 @@ export function SessionRows({ now }: { now: number }) {
     // 2026-12-09); followed by its id even when the hub picked it already: the owner's
     // board stayed empty on the hub's pick at some starts and showed at once by id
     const saved = [pin, lastOf(s.settings)].find((id) => runs(id)) ?? null;
-    const target = saved ?? s.session?.id ?? null;
+    // the session this window was opened on, while it runs (note 10); taken once
+    const start = useUi.getState().startSession;
+    if (start != null) useUi.setState({ startSession: null });
     // a pin whose session no longer runs is forgotten at a restart: its ENDED tab does
     // not outlive the app, and coming back to it would land on a session with no tab
     if (pin != null && runs(pin)) {
@@ -398,23 +459,45 @@ export function SessionRows({ now }: { now: number }) {
       trace(api.send, "pin forgotten: not running", { id: pin });
       savePin(null, api.send);
     }
+    if (start != null && runs(start)) {
+      trace(api.send, "first subscribe", { how: "window", id: start });
+      follow(start, api.send, "window");
+      return;
+    }
+    if (followsAny()) {
+      firstSubscribe(saved, pin, s.live, api.send);
+      return;
+    }
+    // a browser tab subscribed its project at open: the hub's pick is what it wants
+    const target = saved ?? s.subs.main.session?.id ?? null;
     if (target == null) return;
     follow(target, api.send, saved ? "restore" : "start");
   }, [known, api]);
   // a running session gets a tab once it has a conversation (owner's note 34)
-  const tabs = byStart([...live.filter(hasLog), ...endedTabs]);
-  if (!showsRows(tabs, current)) return null;
+  const tabs = byStart([...live.filter(hasLog), ...endedTabs]).filter(
+    (r) => !hiddenTabs.includes(r.id),
+  );
   const show = (r: LiveSession) => {
+    useUi.setState({ home: false });
     if (r.id !== current) follow(r.id, api.send, "tab");
   };
+  const toHome = () => useUi.setState({ home: true });
   return (
     <div className="strip-rows" aria-label="running sessions">
+      <button
+        type="button"
+        className={`strip-row home${home ? " current" : ""}`}
+        title="Home: every session"
+        onClick={toHome}
+      >
+        🏠 Home
+      </button>
       {tabs.map((r) => {
         const over = endedTabs.some((t) => t.id === r.id);
         const [icon, word] = over
           ? ["○", "ENDED"]
           : (WORDS[r.state] ?? WORDS.not_running);
-        const here = r.id === current;
+        const here = r.id === current && !home;
         const isPin = r.id === pinned;
         const row = (
           <button
@@ -444,23 +527,80 @@ export function SessionRows({ now }: { now: number }) {
             ) : null}
           </button>
         );
-        if (!over) return row;
-        // an ended session's tab stays until closed (owner's note 24)
+        const name = projectOf(r.cwd) || r.id.slice(0, 8);
+        // an ended session's tab stays until closed (owner's note 24); a running one's ×
+        // hides it until Home opens it again (owner's note 35)
         return (
           <span className="strip-tab" key={r.id}>
             {row}
             <button
               type="button"
               className="strip-close"
-              aria-label={`close ${projectOf(r.cwd) || r.id.slice(0, 8)}`}
-              title="close this tab"
-              onClick={() => closeTab(r.id, api.send)}
+              aria-label={over ? `close ${name}` : `hide ${name}`}
+              title={
+                over ? "close this tab" : "hide this tab (Home still lists it)"
+              }
+              onClick={() =>
+                over ? closeTab(r.id, api.send) : hideTab(r.id, api.send)
+              }
+            >
+              ×
+            </button>
+            {over ? (
+              <button
+                type="button"
+                className="strip-close"
+                aria-label={`copy the resume command of ${name}`}
+                title="Copy resume command"
+                onClick={() => copyResume(r.cwd, r.id, api.copy)}
+              >
+                ⧉
+              </button>
+            ) : null}
+          </span>
+        );
+      })}
+      {replayTabs.map((r) => {
+        const here = replaying === r.session && !home;
+        return (
+          <span className="strip-tab" key={`replay:${r.session}`}>
+            <button
+              type="button"
+              className={`strip-row replay${here ? " current" : ""}`}
+              data-replay={r.session}
+              title={
+                here
+                  ? "this replay is on the board"
+                  : "replay this session again, from the start at once"
+              }
+              onClick={() => {
+                if (!here) startReplay(r.session, 0, api.send, r.label);
+                else useUi.setState({ home: false });
+              }}
+            >
+              ▶ {r.label}
+            </button>
+            <button
+              type="button"
+              className="strip-close"
+              aria-label={`close the replay of ${r.label.split(" · ")[0]}`}
+              title="close this replay"
+              onClick={() => closeReplayTab(r.session, api.send)}
             >
               ×
             </button>
           </span>
         );
       })}
+      <button
+        type="button"
+        className="strip-plus"
+        title="Home"
+        aria-label="Home"
+        onClick={toHome}
+      >
+        +
+      </button>
     </div>
   );
 }
@@ -469,12 +609,29 @@ export function SessionRows({ now }: { now: number }) {
  * the board, the newest running session takes its place (none running: the board stays). */
 export function closeTab(id: string, send: (f: ClientFrame) => void): void {
   const s = useBoard.getState();
-  trace(send, "close tab", { id, on_board: s.session?.id === id });
+  trace(send, "close tab", { id, on_board: s.subs.main.session?.id === id });
   useBoard.setState({ endedTabs: s.endedTabs.filter((t) => t.id !== id) });
   if (s.pinned === id) unpin(send); // the pinned tab closed: no pin (owner, 2026-12-09)
-  if (s.session?.id !== id) return;
+  if (s.subs.main.session?.id !== id) return;
   const next = newestStarted(s.live);
   if (next) follow(next.id, send, "tab closed");
+}
+
+/** × on a running session's tab (owner's note 35): the tab goes until Home opens the
+ * session again. The one on the board gives way to the newest other running session, or
+ * to Home when none is left. */
+export function hideTab(id: string, send: (f: ClientFrame) => void): void {
+  const s = useBoard.getState();
+  const hidden = [...s.hiddenTabs, id];
+  trace(send, "hide tab", { id, on_board: s.subs.main.session?.id === id });
+  useBoard.setState({ hiddenTabs: hidden });
+  // the pinned tab hidden: no pin, as for a closed one (changes.md B3, 2026-12-11: the
+  // return to the pin brought the hidden tab back within a minute)
+  if (s.pinned === id) unpin(send);
+  if (s.subs.main.session?.id !== id) return;
+  const next = newestStarted(s.live.filter((r) => !hidden.includes(r.id)));
+  if (next) follow(next.id, send, "tab hidden");
+  else useUi.setState({ home: true });
 }
 
 /** The running session most recently active (its state's start), not `but`. */
@@ -498,8 +655,8 @@ export function EndedBanner() {
   // not again for a session the user already said "stay" to: its tab says ENDED
   const ended = useBoard((s) =>
     s.ended != null &&
-    s.ended === s.session?.id &&
-    !s.replaying &&
+    s.ended === s.subs.main.session?.id &&
+    !s.subs.main.replaying &&
     !s.stayed.includes(s.ended)
       ? s.ended
       : null,
@@ -551,11 +708,14 @@ export function EndedBanner() {
  * is not the pinned one. */
 function PinButton() {
   const shown = useBoard((s) =>
-    s.session && !s.replaying ? s.session.id : null,
+    s.subs.main.session && !s.subs.main.replaying
+      ? s.subs.main.session.id
+      : null,
   );
   const pinnedHere = useBoard((s) => s.pinned != null && s.pinned === shown);
+  const home = useUi((s) => s.home); // Home cannot be pinned (owner's note 35)
   const api = useBoardApi();
-  if (shown == null) return null;
+  if (shown == null || home) return null;
   return (
     <button
       type="button"
@@ -582,8 +742,8 @@ function PinButton() {
  * the return fires on; one tick a second, only while it counts. */
 function usePinReturn(send: (f: ClientFrame) => void): void {
   const pinned = useBoard((s) => s.pinned);
-  const shown = useBoard((s) => s.session?.id ?? null);
-  const replaying = useBoard((s) => s.replaying != null);
+  const shown = useBoard((s) => s.subs.main.session?.id ?? null);
+  const replaying = useBoard((s) => s.subs.main.replaying != null);
   const on = useBoard((s) => returnSettings(s.settings).on);
   const seconds = useBoard((s) => returnSettings(s.settings).seconds);
   const covered = useUi((s) => s.menu || s.screen != null || s.pinPop);
@@ -724,17 +884,19 @@ function PinPopup() {
 export function Strip() {
   useFollowPolicy();
   usePinReturn(useBoardApi().send);
-  const status = useBoard((s) => s.status);
-  const session = useBoard((s) => s.session);
-  const meta = useBoard((s) => s.meta);
-  const none = useBoard((s) => s.none);
+  const status = useBoard((s) => s.subs.main.status);
+  const session = useBoard((s) => s.subs.main.session);
+  const meta = useBoard((s) => s.subs.main.meta);
+  const none = useBoard((s) => s.subs.main.none);
   const notice = useCurrentNotice();
-  const paused = useUi((s) => s.paused.size);
+  // one place in time for the board (owner's note 38): the strip is its one marker
+  const paused = useUi((s) => s.follow.main?.paused ?? false);
+  const pausedLeft = useUi((s) => s.follow.main?.left ?? 0);
   const keys = useUi((s) => s.keys);
   const lastTurn = useBoard((s) =>
     Math.max(
       0,
-      ...entries<{ turn?: number }>(s.slices.turns ?? null).map(
+      ...entries<{ turn?: number }>(s.subs.main.slices.turns ?? null).map(
         (t) => t.turn ?? 0,
       ),
     ),
@@ -750,7 +912,7 @@ export function Strip() {
   // rows shown: a working one in them ticks too
   const rowsWorking = useBoard(
     (s) =>
-      showsRows(s.live, s.session?.id ?? null) &&
+      showsRows(s.live, s.subs.main.session?.id ?? null) &&
       s.live.some((r) => r.state === "working"),
   );
   const ticking =
@@ -800,8 +962,8 @@ export function Strip() {
                 .forEach((leaf) => sendPaneKey(leaf, "catch_up"))
             }
           >
-            ⏸ {paused} pane{paused === 1 ? "" : "s"} paused ·{" "}
-            {hint("catch_up", keys)}
+            ⏸ paused · catching up in {pausedLeft} s · {hint("catch_up", keys)}{" "}
+            to catch up
           </button>
         ) : null}
         <ReturnCountdown />

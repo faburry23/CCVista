@@ -108,7 +108,15 @@ export type ServerFrame =
   | { type: "layouts"; names: string[] }
   | { type: "layout"; name: string; tree: unknown }
   | { type: "settings"; values: Record<string, unknown> }
-  | { type: "sessions"; rows: unknown[] }
+  | { type: "spend"; day: number; week: number }
+  | {
+      type: "sessions";
+      rows: unknown[];
+      /** The request's id, when the ask gave one (changes.md B5). */
+      req?: string;
+      /** The archive's and the database's sizes (owner's note 16). */
+      total?: { archive_bytes: number; db_bytes: number };
+    }
   | { type: "search"; hits: unknown[] }
   | {
       type: "task_output";
@@ -123,10 +131,21 @@ export type ServerFrame =
       speed: number;
       paused: boolean;
       done: boolean;
+      /** The turns read so far, and the session's (null: unknown; note 15). */
+      turn: number;
+      turns_total: number | null;
     }
   | { type: "file_history"; sub: string; path: string; rows: unknown[] }
   | { type: "approvals"; sub: string; rows: unknown[] }
   | { type: "days"; rows: unknown[] }
+  | {
+      type: "file_diff";
+      sub: string;
+      path: string;
+      file: string | null;
+      note: string;
+      req?: string;
+    }
   | {
       type: "file_change";
       sub: string;
@@ -167,10 +186,22 @@ export type ServerFrame =
       name: string;
       content: string;
     }
-  | { type: "error"; code: string; message: string; sub?: string }
+  | { type: "error"; code: string; message: string; sub?: string; req?: string }
   | { type: "pong" }
   | { type: "live"; sessions: LiveSession[] }
-  | { type: "webhook_test"; ok: boolean; message: string };
+  | { type: "webhook_test"; ok: boolean; message: string }
+  | ({ type: "rules" } & RulesReply);
+
+/** The risk rules (owner's note 7): the built-in ones (`level` null when the rule's check
+ * decides it per command) and the user's rules file. */
+export interface RulesReply {
+  builtin: { name: string; reason: string; level: string | null }[];
+  user: { name: string; level: string; notify: boolean }[];
+  error?: string;
+  path: string;
+  /** The request's id, when the ask gave one (changes.md B5). */
+  req?: string;
+}
 
 /** A Claude Code session running now (3.2): the strip's rows. */
 export interface LiveSession {
@@ -184,6 +215,10 @@ export interface LiveSession {
   /** Its log exists (a first prompt was typed); false for `claude --resume`'s picker, which
    * never has one (owner's note 34). Absent from an older server: taken as true. */
   has_log?: boolean;
+  /** For a session the hub follows (Home's cards, note 35): its turns, cost and title. */
+  turns?: number | null;
+  cost_usd?: number | null;
+  title?: string | null;
 }
 
 /** A running session that has a conversation: one without a log is not asked about, gets
@@ -224,6 +259,8 @@ export interface UserPaneInfo {
     entry: string;
     permissions: { query: boolean; network: string[] };
     tileThreshold?: { w: number; h: number };
+    /** False for a pane of one current state: a selection elsewhere never pauses it. */
+    timeline?: boolean;
     [field: string]: unknown;
   };
   accepted: { query: boolean; network: string[] };

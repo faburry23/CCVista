@@ -112,7 +112,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "`<app dir>/debug-logs/`",
         "",
-        "while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits; `ccboard debug send` copies them",
+        "while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits; `ccboard debug send` and Help → Save debug logs… copy them",
     ),
     row(
         Read,
@@ -169,8 +169,20 @@ pub const ROWS: &[Row] = &[
         "the new file before it replaces the old one; removed if the write fails",
     ),
     row(
+        Read,
+        "the machine's host name (the `hostname` program, run once per export)",
+        "when an export is made with secrets redacted (the board, the HTTP API, `ccboard export --redact`)",
+        "so your user name and host name can be replaced in the text; the only program ccboard runs besides read-only `git` commands",
+    ),
+    row(
         Write,
-        "`<app dir>/ccboard.sqlite`",
+        "`<app dir>/rules.toml`",
+        "only when you press Settings → Advanced → Edit rules… and there is none",
+        "a template: every built-in rule named, as comments, and two example rules, commented out; never over your file",
+    ),
+    row(
+        Write,
+        "`<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it)",
         "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date",
         "your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics",
     ),
@@ -194,9 +206,21 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
+        "`<app dir>/archive/<session-id>.keep`",
+        "when you keep a session in the sessions screen; removed when you stop keeping it",
+        "an empty file: the retention never removes that session",
+    ),
+    row(
+        Write,
         "`<app dir>/archive/<session-id>/tasks/`",
         "while recording is on, every 5 s",
         "copies of the background tasks' `.output` files the log names, when they grew",
+    ),
+    row(
+        Write,
+        "`<app dir>/diffs/<session-id>-<path>-turn<N>.diff` or `…-session.diff`",
+        "only when you pick a diff from Ctrl+O on a change (the path with `/`, `\\` and `:` as `_`; written again each time)",
+        "a file's diff over a turn or the session, rebuilt from the log, for your editor to open",
     ),
     row(
         Write,
@@ -236,8 +260,8 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
-        "`~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS)",
-        "only `ccboard debug send`",
+        "`~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS), or where you choose",
+        "only `ccboard debug send` (the Desktop) or the app's Help → Save debug logs… (the place chosen in its dialog; on macOS made first in the system's temporary folder, removed once zipped)",
         "a copy of the debug logs and the run marks, to send with a report; never the archive nor anything under `~/.claude`",
     ),
     row(
@@ -284,9 +308,15 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Delete,
-        "`<app dir>/archive/<session-id>…` (old archived sessions) and their rows in the database",
+        "`<app dir>/archive/<session-id>…` (old archived sessions), their rows in the database and their `<app dir>/diffs/<session-id>-…` files",
         "while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N`",
-        "ccboard's own copies past \"Keep the archive\" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours or being recorded, never your notes and bookmarks",
+        "ccboard's own copies past \"Keep the archive\" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours, being recorded or kept, never your notes and bookmarks",
+    ),
+    row(
+        Delete,
+        "`<app dir>/archive/<session-id>…`, its `<app dir>/diffs/<session-id>-…` files and its rows in the database; with your choice, its notes and bookmarks",
+        "only when you delete it in the sessions screen",
+        "one archived session (kept or not; never one running, followed by a board or being recorded); then the database is compacted (`VACUUM`)",
     ),
     row(
         Delete,

@@ -56,6 +56,8 @@ pub struct UserRule {
     pub reason: String,
     /// What it matches.
     pub matcher: Matcher,
+    /// Its findings notify (`notify = false`: marked only; owner's note 7).
+    pub notify: bool,
 }
 
 impl UserRule {
@@ -100,6 +102,8 @@ struct RawRule {
     command: Option<String>,
     #[serde(default)]
     flags: Vec<String>,
+    #[serde(default)]
+    notify: Option<bool>,
 }
 
 /// The rules in a file's text.
@@ -148,6 +152,7 @@ pub fn parse(text: &str) -> UserRules {
             level,
             reason,
             matcher,
+            notify: r.notify.unwrap_or(true),
         });
     }
     UserRules { rules, error: None }
@@ -191,4 +196,48 @@ pub fn current(path: &Path) -> Arc<UserRules> {
     let rules = Arc::new(load(path));
     cache.push((path.to_path_buf(), now, rules.clone()));
     rules
+}
+
+/// The file `rules_init` writes when there is none (owner's note 7): every built-in rule by
+/// name, its level and reason, as comments (Settings → Advanced changes those), and the two
+/// examples above, commented out.
+pub fn template() -> String {
+    let mut out = String::from(
+        "# ccboard's risk rules: your own, added to the built-in ones (Settings → Advanced\n\
+         # turns a built-in rule off, changes its level, or stops it notifying).\n#\n\
+         # The built-in rules:\n",
+    );
+    for (name, reason, _) in super::risk::RULES {
+        out.push_str(&format!(
+            "#   {name} (danger or caution, by the command): {reason}\n"
+        ));
+    }
+    for (name, level, reason, _) in super::risk::RAW_RULES.iter() {
+        let level = level_name(*level);
+        out.push_str(&format!("#   {name} ({level}): {reason}\n"));
+    }
+    out.push_str(
+        "#\n# A rule matches a regex on the command line (`pattern`), or a program with\n\
+         # arguments (`command` + `flags`). `notify = false` marks without notifying.\n#\n\
+         # [[rule]]\n\
+         # name = \"terraform-destroy\"\n\
+         # level = \"danger\"            # danger (default) or caution\n\
+         # pattern = 'terraform\\s+(destroy|apply\\s+-auto-approve)'\n\
+         # reason = \"changes real infrastructure\"\n#\n\
+         # [[rule]]\n\
+         # name = \"npm-publish\"\n\
+         # command = \"npm\"\n\
+         # flags = [\"publish\"]\n\
+         # notify = false\n",
+    );
+    out
+}
+
+/// A level's name in the settings and the rules file.
+pub fn level_name(level: FindingLevel) -> &'static str {
+    match level {
+        FindingLevel::Danger => "danger",
+        FindingLevel::Caution => "caution",
+        FindingLevel::Info => "info",
+    }
 }

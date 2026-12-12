@@ -312,6 +312,7 @@ test("useFind: a match in the hidden part of a collapsed entry opens it", () => 
 let redrawRow: (() => void) | null = null;
 function SelfRow({ text }: { text: string }) {
   const [gen, setGen] = useState(0);
+  // eslint-disable-next-line react-hooks/globals -- the test reaches into the row to redraw it
   redrawRow = () => setGen((g) => g + 1);
   return <Marked key={gen} text={text} />;
 }

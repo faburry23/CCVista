@@ -61,8 +61,15 @@ function useCanvas(
 
 /** A horizontal gauge: `share` filled (green, amber over 60 %, red over 85 %), and a
  * tick where auto-compaction happens. */
-export function Gauge({ share, mark }: { share: number; mark?: number }) {
+export function Gauge({
+  share,
+  marks = [],
+}: {
+  share: number;
+  marks?: number[];
+}) {
   const s = Math.max(0, Math.min(1, share));
+  const at = marks.join(" ");
   const ref = useCanvas(
     (ctx, w, h, el) => {
       ctx.fillStyle = colour(el, "--panel-2");
@@ -76,12 +83,12 @@ export function Gauge({ share, mark }: { share: number; mark?: number }) {
             : "--state-approval",
       );
       ctx.fillRect(0, 0, w * s, h);
-      if (mark != null) {
-        ctx.fillStyle = colour(el, "--fg-muted");
-        ctx.fillRect(Math.round(w * mark) - 1, 0, 2, h);
+      ctx.fillStyle = colour(el, "--fg-muted");
+      for (const m of at ? at.split(" ").map(Number) : []) {
+        ctx.fillRect(Math.round(w * m) - 1, 0, 2, h);
       }
     },
-    [s, mark],
+    [s, at],
   );
   return (
     <canvas
@@ -89,6 +96,7 @@ export function Gauge({ share, mark }: { share: number; mark?: number }) {
       className="gauge"
       role="img"
       aria-label={`${Math.round(s * 100)} %`}
+      data-marks={at || undefined}
     />
   );
 }

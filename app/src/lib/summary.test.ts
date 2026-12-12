@@ -14,7 +14,7 @@ const board = (list: ServerFrame[]): BoardState =>
 
 test("the board as text: state, commands, files, tests, cost; nothing for empty slices (phase 9.4d)", () => {
   const s = board(frames as ServerFrame[]);
-  const text = boardText(s, s.status?.since ?? 0);
+  const text = boardText(s, s.subs.main.status?.since ?? 0);
   const lines = text.split("\n");
   expect(lines[0]).toMatch(/^NOT RUNNING · 0s · demo · turn \d+$/);
   expect(text).toContain("Last commands:");

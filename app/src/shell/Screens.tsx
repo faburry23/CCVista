@@ -1,7 +1,16 @@
 // The screens over the board (PLAN 3.6): settings (with the keys editor), sessions
 // (archived sessions, opened as a replay), export. Escape or the key that opened one
 // closes it. They talk to the server through the shell's BoardApi, like the shell.
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Component,
+  Suspense,
+  lazy,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   DEFAULT_KEYS,
@@ -15,13 +24,15 @@ import {
 } from "../lib/keys";
 import { localTime, money, parseTs, size } from "../lib/format";
 import { notify } from "../lib/notice";
+import { backToLive, replayLabel, startReplay } from "../lib/replay";
 import type { ThemeChoice } from "../lib/theme";
 import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
 import { inApp } from "../transport/live";
 import { useBoardApi } from "./context";
-import { Help } from "./Help";
 import { EDITORS } from "../lib/editor";
+import { ChoiceMenu } from "../lib/OpenMenu";
+import { nextReq } from "../lib/req";
 import { Search } from "./Search";
 import {
   FOLLOW_CHOICES,
@@ -31,8 +42,6 @@ import {
   RETURN_KEY,
   RETURN_ON_KEY,
   follow,
-  followNewest,
-  trace,
 } from "./Strip";
 import { DayView, type DayRow } from "./DayView";
 
@@ -51,9 +60,16 @@ export const DEFAULTS: Record<string, unknown> = {
   "notify.approval": true,
   "notify.question": true,
   "notify.finished": true,
-  "notify.finding": true,
+  "notify.danger": true,
+  "notify.secret": true,
   "notify.idle_minutes": 0,
   "notify.task": true,
+  "notify.budget": true,
+  "notify.compaction": true,
+  "notify.compaction_share": 0.85,
+  outliers: true,
+  "budget.day_usd": 0,
+  "budget.week_usd": 0,
   "notify.quiet_from": "",
   "notify.quiet_to": "",
   editor_url: "",
@@ -461,11 +477,16 @@ function NumberField({
   value,
   min,
   onSave,
+  cents = false,
+  disabled = false,
 }: {
   name: string;
   value: number;
   min: number;
   onSave(n: number): void;
+  /** Money: two decimals allowed (9.10c). */
+  cents?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <input
@@ -473,12 +494,14 @@ function NumberField({
       type="number"
       aria-label={name}
       min={min}
-      step={1}
+      step={cents ? 0.01 : 1}
+      disabled={disabled}
       defaultValue={value}
       onBlur={(e) => {
         const text = e.target.value.trim();
         const n = Number(text);
-        if (text !== "" && Number.isInteger(n) && n >= min) {
+        const whole = cents ? Number.isFinite(n) : Number.isInteger(n);
+        if (text !== "" && whole && n >= min) {
           if (n !== value) onSave(n);
         } else e.target.value = String(value);
       }}
@@ -492,7 +515,7 @@ function NumberField({
 function Settings() {
   const keys = useUi((s) => s.keys);
   // why this session's archive stopped growing, from the `recorder` frame (review PRO-20)
-  const stopped = useBoard((s) => s.recording?.stopped);
+  const stopped = useBoard((s) => s.subs.main.recording?.stopped);
   const scale = useUi((s) => s.scale);
   const values = useBoard((s) => s.settings);
   const save = useSave();
@@ -537,6 +560,23 @@ function Settings() {
       onSave={(n) => set(key, n)}
     />
   );
+  // phase 9.10c: the budgets, and the spend they are checked against (from the index,
+  // so nothing while recording is off)
+  const recording = setting(values, "recording") !== false;
+  const spent = useBoard((s) => s.spend);
+  useEffect(() => {
+    api.send({ type: "spend" });
+  }, [api]);
+  const money = (key: string) => (
+    <NumberField
+      name={key}
+      value={Number(setting(values, key) ?? 0)}
+      min={0}
+      cents
+      disabled={!recording}
+      onSave={(n) => set(key, n)}
+    />
+  );
   const time = (key: string) => (
     <input
       type="time"
@@ -556,6 +596,10 @@ function Settings() {
           <tr>
             <th>Density</th>
             <td>{choice("density", ["comfortable", "compact"])}</td>
+          </tr>
+          <tr>
+            <th>Mark costly turns (⬆ in turns, recap and cost)</th>
+            <td>{toggle("outliers")}</td>
           </tr>
           <tr>
             <th>Text size</th>
@@ -634,12 +678,24 @@ function Settings() {
             <td>{toggle("notify.finished")}</td>
           </tr>
           <tr>
-            <th>Notify: a finding</th>
-            <td>{toggle("notify.finding")}</td>
+            <th>Notify: a dangerous command</th>
+            <td>{toggle("notify.danger")}</td>
+          </tr>
+          <tr>
+            <th>Notify: a secret in the log</th>
+            <td>{toggle("notify.secret")}</td>
           </tr>
           <tr>
             <th>Notify: a background task ended</th>
             <td>{toggle("notify.task")}</td>
+          </tr>
+          <tr>
+            <th>Notify: a budget passed</th>
+            <td>{toggle("notify.budget")}</td>
+          </tr>
+          <tr>
+            <th>Notify: context nearly full</th>
+            <td>{toggle("notify.compaction")}</td>
           </tr>
           <tr>
             <th>Quiet hours (local; findings still notify)</th>
@@ -650,6 +706,24 @@ function Settings() {
           <tr>
             <th>Remind me after Claude waited (min, 0: never)</th>
             <td>{number("notify.idle_minutes")}</td>
+          </tr>
+          <tr>
+            <th>Daily budget (USD, 0: none)</th>
+            <td>{money("budget.day_usd")}</td>
+          </tr>
+          <tr>
+            <th>Weekly budget (USD, 0: none)</th>
+            <td>{money("budget.week_usd")}</td>
+          </tr>
+          <tr>
+            <th></th>
+            <td className="dim" aria-label="spend">
+              {!recording
+                ? "needs Recording on"
+                : spent
+                  ? `today ≈ $${spent.day.toFixed(2)} · this week ≈ $${spent.week.toFixed(2)}`
+                  : "…"}
+            </td>
           </tr>
           <tr>
             <th>Open in editor ({hint("open_editor", keys)})</th>
@@ -747,13 +821,178 @@ function Settings() {
         the tray's Recording item follows it; <code>ccboard serve</code> starts
         with it, unless it was started with <code>--no-record</code>.
       </p>
+      <RiskRules values={values} set={set} />
+      <WatcherSwitches values={values} set={set} />
       <ConfigFile />
       <KeysEditor />
     </div>
   );
 }
 
-interface SessionRow {
+/** Settings → Advanced, the risk rules (owner's note 7): the whole set on or off, each
+ * built-in rule's level and whether it notifies, and the user's own rules file. */
+function RiskRules({
+  values,
+  set,
+}: {
+  values: Record<string, unknown>;
+  set(key: string, value: unknown): void;
+}) {
+  const api = useBoardApi();
+  const rules = useBoard((s) => s.rules);
+  // Edit rules…: the `rules_init` asked, by its id; its own `rules` answer opens the file
+  // (changes.md B5: before, any `rules` reply did)
+  const [opening, setOpening] = useState<string | null>(null);
+  useEffect(() => {
+    api.send({ type: "rules" });
+  }, [api]);
+  useEffect(() => {
+    if (!opening || rules?.req !== opening) return;
+    setOpening(null);
+    api.send({
+      type: "shell",
+      action: "open_path",
+      args: { path: rules.path },
+    });
+  }, [opening, rules, api]);
+  const edit = () => {
+    const req = nextReq();
+    api.send({ type: "rules_init", req });
+    if (inApp()) setOpening(req);
+  };
+  const on = values["rules.enabled"] !== false;
+  return (
+    <section className="risk-rules" aria-label="risk rules">
+      <h3>Advanced: risk rules</h3>
+      <label>
+        <input
+          type="checkbox"
+          aria-label="rules.enabled"
+          checked={on}
+          onChange={(e) => set("rules.enabled", e.target.checked)}
+        />{" "}
+        Risk rules (marks dangerous commands; off, none is marked)
+      </label>
+      {rules ? (
+        <table className={on ? undefined : "dim"}>
+          <thead>
+            <tr>
+              <th>rule</th>
+              <th>what it catches</th>
+              <th>level</th>
+              <th>notify</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rules.builtin.map((r) => {
+              const level = `rules.${r.name}.level`;
+              const notify = `rules.${r.name}.notify`;
+              return (
+                <tr key={r.name}>
+                  <td>
+                    <code>{r.name}</code>
+                  </td>
+                  <td>{r.reason}</td>
+                  <td>
+                    <select
+                      aria-label={level}
+                      value={
+                        typeof values[level] === "string"
+                          ? String(values[level])
+                          : ""
+                      }
+                      onChange={(e) => set(level, e.target.value || null)}
+                    >
+                      <option value="">
+                        default ({r.level ?? "per command"})
+                      </option>
+                      <option value="off">off</option>
+                      <option value="caution">caution</option>
+                      <option value="danger">danger</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={notify}
+                      checked={values[notify] !== false}
+                      onChange={(e) => set(notify, e.target.checked)}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <div className="dim">…</div>
+      )}
+      <div aria-label="your rules">
+        Your own rules: <code>rules.toml</code>{" "}
+        {rules?.error ? (
+          <span className="status-error">{rules.error}</span>
+        ) : rules && rules.user.length ? (
+          rules.user.map((u) => (
+            <span key={u.name}>
+              {" "}
+              <code>{u.name}</code> ({u.level}
+              {u.notify ? "" : ", marked only"})
+            </span>
+          ))
+        ) : (
+          <span className="dim">none</span>
+        )}{" "}
+        <button type="button" onClick={edit}>
+          Edit rules…
+        </button>
+        {!inApp() && rules ? (
+          <span className="dim"> open {rules.path} in an editor</span>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** The other watchers, each on or off (owner's note 7). */
+const WATCHERS: [string, string][] = [
+  ["secrets.enabled", "Secrets (marks a secret in the log)"],
+  [
+    "claims.enabled",
+    "Claims (marks a claim of success with nothing to show for it)",
+  ],
+  ["loops.enabled", "Loops (marks Claude going round in circles)"],
+];
+
+/** Settings → Advanced, under the risk rules: the secrets, claims and loops watchers on
+ * or off (owner's note 7). */
+function WatcherSwitches({
+  values,
+  set,
+}: {
+  values: Record<string, unknown>;
+  set(key: string, value: unknown): void;
+}) {
+  return (
+    <section aria-label="watchers">
+      <h3>Advanced: the other watchers</h3>
+      {WATCHERS.map(([k, text]) => (
+        <div key={k}>
+          <label>
+            <input
+              type="checkbox"
+              aria-label={k}
+              checked={values[k] !== false}
+              onChange={(e) => set(k, e.target.checked)}
+            />{" "}
+            {text}
+          </label>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export interface SessionRow {
   id: string;
   started: string | null;
   last_update: string | null;
@@ -762,9 +1001,15 @@ interface SessionRow {
   turns: number;
   cost: number | null;
   size: number;
+  /** Kept from the retention, the session or its folder (owner's note 16). */
+  kept?: boolean;
+  project_kept?: boolean;
 }
 
 export const SPEEDS = [1, 2, 10, 60, 0];
+
+/** The sessions screen's request ids: `sessions-<n>` (changes.md B6). */
+const mine = () => `sessions-${nextReq()}`;
 
 function Sessions() {
   const api = useBoardApi();
@@ -776,22 +1021,15 @@ function Sessions() {
   useEffect(() => {
     api.send(
       day
-        ? { type: "sessions", query: query || null, day }
-        : { type: "sessions", query: query || null },
+        ? { type: "sessions", query: query || null, day, req: mine() }
+        : { type: "sessions", query: query || null, req: mine() },
     );
   }, [api, query, day]);
   useEffect(() => {
     api.send({ type: "days", since: 366 });
   }, [api]);
-  const open = (id: string) => {
-    api.send({ type: "replay", sub: "main", session: id, speed });
-    // back to live returns to the session shown now (owner, 2026-12-09)
-    useBoard.setState((s) => ({
-      replaying: { session: id, speed },
-      returnTo: s.replaying ? s.returnTo : (s.session?.id ?? null),
-    }));
-    useUi.setState({ screen: null });
-  };
+  const open = (r: SessionRow) =>
+    startReplay(r.id, speed, api.send, replayLabel(r.id, r.project, r.started));
   // a running session is followed live (FLW-4c, note 13: it was replayed); every row
   // can still be replayed
   const live = useBoard((s) => s.live);
@@ -800,9 +1038,10 @@ function Sessions() {
     follow(id, api.send, "sessions");
     useUi.setState({ screen: null });
   };
-  const button = (label: string, act: () => void) => (
+  const button = (label: string, act: () => void, name?: string) => (
     <button
       type="button"
+      aria-label={name}
       onClick={(e) => {
         e.stopPropagation(); // the row's own click would act too
         act();
@@ -811,6 +1050,115 @@ function Sessions() {
       {label}
     </button>
   );
+  // owner's note 16: rows picked (Shift+click a range), a row's menu, and Delete… asked
+  // in place; the answers keep the table's filter
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [lastPick, setLastPick] = useState<string | null>(null);
+  const [menuOn, setMenuOn] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string[] | null>(null);
+  const [withNotes, setWithNotes] = useState(false);
+  const total = useBoard((s) => s.sessionsTotal);
+  // the screen's own asks, told from Home's and the pane menu's (changes.md B6)
+  const filter = () => ({
+    query: query || null,
+    ...(day ? { day } : {}),
+    req: mine(),
+  });
+  const pick = (id: string, range: boolean) => {
+    const next = new Set(picked);
+    const on = !picked.has(id);
+    const ids = rows.map((r) => r.id);
+    const from = lastPick != null && range ? ids.indexOf(lastPick) : -1;
+    const span =
+      from < 0
+        ? [id]
+        : ids.slice(
+            Math.min(from, ids.indexOf(id)),
+            Math.max(from, ids.indexOf(id)) + 1,
+          );
+    for (const s of span) {
+      if (on) next.add(s);
+      else next.delete(s);
+    }
+    setPicked(next);
+    setLastPick(id);
+  };
+  // the rows a menu acts on: every picked one when the row is picked, else the row
+  const targets = (r: SessionRow) =>
+    picked.has(r.id) ? rows.filter((x) => picked.has(x.id)) : [r];
+  const errors = useBoard((s) => s.errors);
+  const answered = useBoard((s) => s.sessionsReq);
+  // the delete asked, by its id (changes.md B5): the refusals that carry it are said,
+  // and its own `sessions` answer ends the ask
+  const [askedDelete, setAskedDelete] = useState<string | null>(null);
+  useEffect(() => {
+    if (!askedDelete) return;
+    const refused = errors.filter((e) => e.req === askedDelete);
+    if (refused.length)
+      notify(`not deleted: ${refused.map((e) => e.message).join("; ")}`);
+    if (refused.length || answered === askedDelete) setAskedDelete(null);
+  }, [askedDelete, errors, answered]);
+  const remove = () => {
+    if (!deleting) return;
+    const ask = filter();
+    setAskedDelete(ask.req);
+    api.send({
+      type: "sessions_delete",
+      ids: deleting,
+      notes: withNotes,
+      ...ask,
+    });
+    setDeleting(null);
+    setPicked(new Set());
+  };
+  const menuFor = (r: SessionRow) => {
+    const on = targets(r);
+    const ids = on.map((x) => x.id);
+    const n = on.length > 1 ? ` ${on.length} sessions` : "";
+    const allKept = on.every((x) => x.kept);
+    const choices = [
+      {
+        label: `${allKept ? "Unkeep" : "Keep"}${n}`,
+        run: () =>
+          api.send({
+            type: "sessions_keep",
+            ids,
+            keep: !allKept,
+            ...filter(),
+          }),
+      },
+      ...(r.project
+        ? [
+            {
+              label: r.project_kept
+                ? "Stop keeping this project's sessions"
+                : "Keep this project's sessions",
+              run: () =>
+                api.send({
+                  type: "sessions_keep_project",
+                  project: r.project,
+                  keep: !r.project_kept,
+                  ...filter(),
+                }),
+            },
+          ]
+        : []),
+      {
+        label: `Delete${n}…`,
+        run: () => {
+          setWithNotes(false);
+          setDeleting(ids);
+        },
+      },
+    ];
+    return (
+      <ChoiceMenu
+        label="session menu"
+        choices={choices}
+        onClose={() => setMenuOn(null)}
+      />
+    );
+  };
   return (
     <div className="screen-body sessions">
       <div className="sessions-bar">
@@ -835,9 +1183,30 @@ function Sessions() {
         </select>
       </div>
       {days ? <DayView rows={days} picked={day} onPick={setDay} /> : null}
+      {deleting ? (
+        <div
+          className="sessions-confirm"
+          role="alertdialog"
+          aria-label="delete sessions"
+        >
+          Delete {deleting.length} session{deleting.length === 1 ? "" : "s"} ·{" "}
+          <label>
+            <input
+              type="checkbox"
+              aria-label="their notes and bookmarks too"
+              checked={withNotes}
+              onChange={(e) => setWithNotes(e.target.checked)}
+            />{" "}
+            their notes and bookmarks too
+          </label>{" "}
+          · <button onClick={remove}>Delete</button>{" "}
+          <button onClick={() => setDeleting(null)}>Cancel</button>
+        </div>
+      ) : null}
       <table className="sessions-table">
         <thead>
           <tr>
+            <th></th>
             <th>date</th>
             <th>project</th>
             <th>title</th>
@@ -853,17 +1222,48 @@ function Sessions() {
               key={r.id}
               data-session={r.id}
               className={runs(r.id) ? "running" : undefined}
-              onClick={() => (runs(r.id) ? followRow(r.id) : open(r.id))}
+              onClick={() => (runs(r.id) ? followRow(r.id) : open(r))}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenuOn(r.id);
+              }}
             >
-              <td>{r.started ? localTime(parseTs(r.started) ?? 0) : ""}</td>
+              <td onClick={(e) => e.stopPropagation()}>
+                <input
+                  type="checkbox"
+                  aria-label={`pick ${r.id}`}
+                  checked={picked.has(r.id)}
+                  onChange={(e) =>
+                    pick(r.id, (e.nativeEvent as MouseEvent).shiftKey)
+                  }
+                />
+              </td>
+              <td className="sessions-date">
+                {r.started ? localTime(parseTs(r.started) ?? 0) : ""}
+              </td>
               <td>{(r.project ?? "").split("/").filter(Boolean).pop()}</td>
-              <td>{r.title ?? ""}</td>
+              <td>
+                {r.kept || r.project_kept ? (
+                  <span
+                    title={
+                      r.kept
+                        ? "kept: retention skips it"
+                        : "its project is kept: retention skips it"
+                    }
+                  >
+                    🔒{" "}
+                  </span>
+                ) : null}
+                {r.title ?? ""}
+              </td>
               <td>{r.turns}</td>
               <td>{money(r.cost)}</td>
               <td>{size(r.size)}</td>
               <td className="sessions-actions">
                 {runs(r.id) ? button("Follow", () => followRow(r.id)) : null}
-                {button("Replay", () => open(r.id))}
+                {button("Replay", () => open(r))}
+                {button("⋯", () => setMenuOn(r.id), "more")}
+                {menuOn === r.id ? menuFor(r) : null}
               </td>
             </tr>
           ))}
@@ -871,6 +1271,12 @@ function Sessions() {
       </table>
       {rows.length === 0 ? (
         <div className="dim">No archived sessions match.</div>
+      ) : null}
+      {total ? (
+        <div className="dim sessions-total" aria-label="sizes">
+          archive {size(total.archive_bytes) || "0B"} · index{" "}
+          {size(total.db_bytes) || "0B"}
+        </div>
       ) : null}
     </div>
   );
@@ -897,14 +1303,14 @@ const EXPORT_ERRORS = ["no_session", "bad_format", "no_store"];
 
 function Export() {
   const api = useBoardApi();
-  const session = useBoard((s) => s.session?.id ?? null);
+  const session = useBoard((s) => s.subs.main.session?.id ?? null);
   const exported = useBoard((s) => s.exported);
   const [format, setFormat] = useState("md");
   const [redact, setRedact] = useState(true);
   const [full, setFull] = useState(false);
   const [asked, setAsked] = useState(false);
   // phase 9.3d: only the selected turn, ticked by default when a turn is selected
-  const selected = useBoard((s) => s.selection?.turn ?? null);
+  const selected = useBoard((s) => s.subs.main.selection?.turn ?? null);
   const [oneTurn, setOneTurn] = useState(selected != null);
   useEffect(() => {
     if (!asked || !exported || exported.session !== session) return;
@@ -1035,6 +1441,30 @@ const TITLES = {
   search: "Search",
 };
 
+/** The help screen and its pages, a file of its own loaded when first opened (owner's
+ * note 1): the main file is smaller by about 45 kB. */
+const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
+
+/** A help file that did not load says so, instead of taking the board down with it. */
+class HelpBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="screen-body dim">
+        The help could not be loaded: reload the board.
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
 /** The open screen, over the board. */
 export function Screens() {
   const screen = useUi((s) => s.screen);
@@ -1047,7 +1477,13 @@ export function Screens() {
       ) : screen === "export" ? (
         <Export />
       ) : screen === "help" ? (
-        <Help />
+        <HelpBoundary>
+          <Suspense
+            fallback={<div className="screen-body dim">loading help…</div>}
+          >
+            <Help />
+          </Suspense>
+        </HelpBoundary>
       ) : screen === "search" ? (
         <Search />
       ) : null,
@@ -1074,33 +1510,103 @@ export function Screens() {
 /** "replaying <id> at 10× · back to live" while a replay is on the board. */
 export function ReplayBar() {
   const api = useBoardApi();
-  const replaying = useBoard((s) => s.replaying);
+  const replaying = useBoard((s) => s.subs.main.replaying);
   const keys = useUi((s) => s.keys);
+  const [goTo, setGoTo] = useState("");
   if (!replaying) return null;
+  const { session, speed, paused, done } = replaying;
+  const turn = replaying.turn ?? 0;
+  const total = replaying.turns_total;
+  const send = api.send;
+  // owner's note 15: a replay only goes forward; ⏮ starts it again
+  const seek = () => {
+    const n = Number.parseInt(goTo, 10);
+    if (!Number.isFinite(n)) return;
+    if (n <= turn) {
+      notify("replay only goes forward · ⏮ restarts");
+      return;
+    }
+    send({ type: "replay_seek", sub: "main", to: { turn: n } });
+    setGoTo("");
+  };
   return (
     <div className="replay-bar">
-      {replaying.done
-        ? "replay done"
-        : replaying.paused
-          ? "⏸ replay paused"
-          : "▶ replay"}{" "}
-      {replaying.session.slice(0, 8)} at{" "}
-      {replaying.speed === 0 ? "full speed" : `${replaying.speed}×`} · read-only
-      {replaying.done
+      {done ? "replay done" : paused ? "⏸ replay paused" : "▶ replay"}{" "}
+      {session.slice(0, 8)} at {speed === 0 ? "full speed" : `${speed}×`} ·
+      read-only
+      {done
         ? ""
-        : ` · ${hint("replay_pause", keys)} ${replaying.paused ? "resumes" : "pauses"}`}{" "}
-      <button
-        type="button"
-        onClick={() => {
-          // to the session shown before the replay, even ended; else the newest (owner,
-          // 2026-12-09: it went to the hub's pick, which stays where it started)
-          const back = useBoard.getState().returnTo;
-          trace(api.send, "back to live", { to: back });
-          useBoard.setState({ replaying: null, returnTo: null });
-          if (back) follow(back, api.send, "back to live");
-          else followNewest(api.send);
-        }}
-      >
+        : ` · ${hint("replay_pause", keys)} ${paused ? "resumes" : "pauses"}`}{" "}
+      <span className="replay-controls">
+        <button
+          type="button"
+          aria-label="start again"
+          title="start again"
+          onClick={() => send({ type: "replay", sub: "main", session, speed })}
+        >
+          ⏮
+        </button>
+        <button
+          type="button"
+          aria-label={paused ? "resume" : "pause"}
+          title={`${paused ? "resume" : "pause"} (${hint("replay_pause", keys)})`}
+          disabled={done}
+          onClick={() =>
+            send({ type: "replay_pause", sub: "main", paused: !paused })
+          }
+        >
+          {paused ? "▶" : "⏸"}
+        </button>
+        <button
+          type="button"
+          aria-label="next turn"
+          title={`next turn (${hint("replay_step", keys)})`}
+          disabled={done}
+          onClick={() => send({ type: "replay_step", sub: "main" })}
+        >
+          ⏭
+        </button>
+        <button
+          type="button"
+          aria-label="to the end"
+          title={`to the end (${hint("replay_end", keys)})`}
+          disabled={done}
+          onClick={() => send({ type: "replay_seek", sub: "main", to: "end" })}
+        >
+          ⏩
+        </button>{" "}
+        <select
+          aria-label="replay speed"
+          value={speed}
+          onChange={(e) =>
+            send({
+              type: "replay_speed",
+              sub: "main",
+              speed: Number(e.target.value),
+            })
+          }
+        >
+          {SPEEDS.map((s) => (
+            <option key={s} value={s}>
+              {s === 0 ? "full speed" : `${s}×`}
+            </option>
+          ))}
+        </select>{" "}
+        turn {turn}
+        {total != null ? ` of ${total}` : ""} · go to{" "}
+        <input
+          type="number"
+          min={1}
+          aria-label="go to turn"
+          className="replay-turn"
+          value={goTo}
+          onChange={(e) => setGoTo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") seek();
+          }}
+        />
+      </span>{" "}
+      <button type="button" onClick={() => backToLive(api.send)}>
         back to live
       </button>
     </div>

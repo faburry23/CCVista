@@ -26,6 +26,10 @@ pub enum Kind {
     Task,
     /// What was held during quiet hours, in one notice (phase 9.2d).
     Away,
+    /// A day's or a week's spend passed its limit (phase 9.10b).
+    Budget,
+    /// The context passed a share of the window (phase 9.11).
+    Compaction,
 }
 
 impl Kind {
@@ -39,6 +43,8 @@ impl Kind {
             Kind::Idle => "idle",
             Kind::Task => "task",
             Kind::Away => "away",
+            Kind::Budget => "budget",
+            Kind::Compaction => "compaction",
         }
     }
 
@@ -48,12 +54,15 @@ impl Kind {
             Kind::Approval => "notify.approval",
             Kind::Question => "notify.question",
             Kind::Finished => "notify.finished",
-            Kind::Finding => "notify.finding",
+            // a dangerous command's; a secret's is `notify.secret` (Notice::setting)
+            Kind::Finding => "notify.danger",
             // a number of minutes, 0 for off: the hub reads it before asking
             Kind::Idle => IDLE_MINUTES,
             Kind::Task => "notify.task",
             // never a bool: the summary goes whenever something was held
             Kind::Away => QUIET_FROM,
+            Kind::Budget => "notify.budget",
+            Kind::Compaction => "notify.compaction",
         }
     }
 }
@@ -111,6 +120,17 @@ pub struct Notice {
     pub finding: Option<&'static str>,
 }
 
+impl Notice {
+    /// The setting that turns this notice off: its kind's, and for a finding its own
+    /// (`notify.danger`, `notify.secret`; owner's note 7).
+    pub fn setting(&self) -> &'static str {
+        match (self.kind, self.finding) {
+            (Kind::Finding, Some("secret")) => "notify.secret",
+            (kind, _) => kind.setting(),
+        }
+    }
+}
+
 fn notice(kind: Kind, title: &str, body: &str, turn: u32) -> Notice {
     Notice {
         kind,
@@ -130,6 +150,8 @@ fn away(held: &[Notice]) -> Notice {
         (Kind::Approval, "approval", "approvals"),
         (Kind::Task, "background task", "background tasks"),
         (Kind::Idle, "reminder", "reminders"),
+        (Kind::Budget, "budget alert", "budget alerts"),
+        (Kind::Compaction, "context warning", "context warnings"),
     ]
     .into_iter()
     .filter_map(|(k, one, many)| match count(k) {
@@ -164,6 +186,8 @@ pub struct Notifier {
     held: Vec<(String, u32)>,
     /// Notices held during quiet hours (phase 9.2d).
     away: Vec<Notice>,
+    /// The context warning was given and the share has not fallen back since (9.11).
+    context_warned: bool,
     /// The newest calls that have their result, at most [`FINISHED_MAX`].
     finished: VecDeque<String>,
 }
@@ -263,6 +287,71 @@ impl Notifier {
         !self.away.is_empty()
     }
 
+    /// The context warning (phase 9.11): once when the share first passes `threshold`,
+    /// then not again until it falls under `threshold - 0.1` (a compaction or `/clear`),
+    /// so a share that hovers at the threshold never repeats. Numbers only; never with a
+    /// threshold of 0.
+    pub fn context(
+        &mut self,
+        share: f64,
+        turns_left: Option<u64>,
+        threshold: f64,
+        turn: u32,
+    ) -> Option<Notice> {
+        if threshold <= 0.0 {
+            return None;
+        }
+        if share < threshold - 0.1 {
+            self.context_warned = false;
+        }
+        if share < threshold || self.context_warned {
+            return None;
+        }
+        self.context_warned = true;
+        let mut body = format!("{} % of the context", (share * 100.0).round());
+        if let Some(n) = turns_left {
+            let s = if n == 1 { "" } else { "s" };
+            body.push_str(&format!(" · ≈ {n} turn{s} to auto-compact"));
+        }
+        Some(notice(Kind::Compaction, "Context nearly full", &body, turn))
+    }
+
+    /// Budget alerts (phase 9.10b): the day's and the week's spend against their limits
+    /// (`limits`: day, week; 0 for none), one notice per limit per day (`day_key`, the local
+    /// date) and per week (`week_key`, its Monday). An amount and a limit, nothing else.
+    pub fn budget(
+        &mut self,
+        day: f64,
+        week: f64,
+        limits: (f64, f64),
+        day_key: &str,
+        week_key: &str,
+    ) -> Vec<Notice> {
+        let dollars = |x: f64| {
+            if x.fract() == 0.0 {
+                format!("${x:.0}")
+            } else {
+                format!("${x:.2}")
+            }
+        };
+        let mut out = Vec::new();
+        for (spent, limit, key, when) in [
+            (day, limits.0, format!("budget:day:{day_key}"), "Today"),
+            (
+                week,
+                limits.1,
+                format!("budget:week:{week_key}"),
+                "This week",
+            ),
+        ] {
+            if limit > 0.0 && spent > limit && self.once(key) {
+                let body = format!("{when} ≈ ${spent:.2} of your {} limit", dollars(limit));
+                out.push(notice(Kind::Budget, "Budget passed", &body, 0));
+            }
+        }
+        out
+    }
+
     /// The idle reminder (phase 9.2a): once the state has been your turn, needs approval
     /// or needs input for at least `minutes` (since `since`, in ms since 1970, compared
     /// with `now_ms`), one notice, once per `since`. Never while working; never with
@@ -322,7 +411,8 @@ impl Notifier {
                         out.push(notice(Kind::Task, title, "tasks pane", e.turn));
                     }
                 }
-                EventBody::Finding(f) if f.text != crate::model::AWAITING_APPROVAL => {
+                // a quiet one marks the command and says nothing (owner's note 7)
+                EventBody::Finding(f) if f.text != crate::model::AWAITING_APPROVAL && !f.quiet => {
                     let call = f.call_id.clone().unwrap_or_default();
                     match (f.kind, f.level) {
                         (FindingKind::Danger, FindingLevel::Danger) => {
@@ -377,6 +467,7 @@ mod tests {
                 text: text.into(),
                 detail: "rm -rf ~/secret-project && echo sk-ant-123".into(),
                 call_id: Some(call.into()),
+                quiet: false,
             }),
             seq: 9,
             ts: None,
@@ -662,6 +753,28 @@ mod tests {
     }
 
     #[test]
+    fn a_quiet_finding_notifies_nothing() {
+        // owner's note 7: a rule whose notify is off marks the command and stays silent
+        let mut n = Notifier::default();
+        let mut quiet = finding(FindingKind::Danger, FindingLevel::Danger, "rm -rf", "c9");
+        if let EventBody::Finding(f) = &mut quiet.body {
+            f.quiet = true;
+        }
+        assert!(n.events(&[result("c9"), quiet]).is_empty());
+    }
+
+    #[test]
+    fn a_danger_and_a_secret_notify_under_their_own_settings() {
+        // owner's note 7: `notify.finding` split in two
+        let mut n = Notifier::default();
+        let danger = finding(FindingKind::Danger, FindingLevel::Danger, "rm -rf", "d1");
+        let secret = finding(FindingKind::Secret, FindingLevel::Danger, "a key", "s1");
+        let got = n.events(&[result("d1"), danger, secret]);
+        let settings: Vec<&str> = got.iter().map(Notice::setting).collect();
+        assert_eq!(settings, ["notify.danger", "notify.secret"]);
+    }
+
+    #[test]
     fn unverified_claims_do_not_notify() {
         // additions.md 9.5: frequent and not urgent; they stay in the errors pane
         let mut n = Notifier::default();
@@ -725,5 +838,93 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_budget_passed_notifies_once_per_day_and_per_week() {
+        // phase 9.10b: an amount and a limit, never a prompt or a project
+        let mut n = Notifier::default();
+        let limits = (10.0, 50.0);
+        assert!(
+            n.budget(9.0, 20.0, limits, "2026-12-08", "2026-12-07")
+                .is_empty()
+        );
+        let over = n.budget(12.4, 20.0, limits, "2026-12-08", "2026-12-07");
+        assert_eq!(over.len(), 1);
+        assert_eq!(
+            (over[0].kind, over[0].title.as_str(), over[0].body.as_str()),
+            (
+                Kind::Budget,
+                "Budget passed",
+                "Today ≈ $12.40 of your $10 limit"
+            )
+        );
+        assert!(
+            n.budget(15.0, 20.0, limits, "2026-12-08", "2026-12-07")
+                .is_empty()
+        );
+        assert_eq!(
+            n.budget(11.0, 30.0, limits, "2026-12-09", "2026-12-07")
+                .len(),
+            1,
+            "the next day"
+        );
+        let week = n.budget(1.0, 61.0, limits, "2026-12-10", "2026-12-07");
+        assert_eq!(week.len(), 1);
+        assert_eq!(week[0].body, "This week ≈ $61.00 of your $50 limit");
+        assert!(
+            n.budget(1.0, 70.0, limits, "2026-12-10", "2026-12-07")
+                .is_empty()
+        );
+        // a limit of 0 is none
+        let mut off = Notifier::default();
+        assert!(off.budget(100.0, 900.0, (0.0, 0.0), "d", "w").is_empty());
+        // both at once: two notices
+        let mut both = Notifier::default();
+        assert_eq!(both.budget(12.0, 60.0, limits, "d", "w").len(), 2);
+        // held in quiet hours, counted in the summary
+        let mut quiet = Notifier::default();
+        let hours = Quiet::parse("22:00", "07:00");
+        let held = quiet.budget(12.0, 1.0, limits, "d", "w");
+        assert!(quiet.quiet(held, hours, 23 * 60).is_empty());
+        let after = quiet.quiet(Vec::new(), hours, 8 * 60);
+        assert_eq!(after[0].body, "1 budget alert");
+    }
+
+    #[test]
+    fn a_context_nearly_full_notifies_once_per_crossing() {
+        // phase 9.11: numbers only; armed again only below the threshold minus 0.1
+        let mut n = Notifier::default();
+        assert!(n.context(0.80, Some(9), 0.85, 4).is_none());
+        let full = n.context(0.86, Some(3), 0.85, 5).unwrap();
+        assert_eq!(
+            (full.kind, full.title.as_str(), full.body.as_str()),
+            (
+                Kind::Compaction,
+                "Context nearly full",
+                "86 % of the context · ≈ 3 turns to auto-compact"
+            )
+        );
+        assert!(n.context(0.88, Some(2), 0.85, 6).is_none(), "once");
+        assert!(
+            n.context(0.80, Some(4), 0.85, 7).is_none(),
+            "not under 0.75 yet"
+        );
+        assert!(
+            n.context(0.86, Some(3), 0.85, 8).is_none(),
+            "still not armed"
+        );
+        assert!(
+            n.context(0.70, None, 0.85, 9).is_none(),
+            "a compaction: armed"
+        );
+        let again = n.context(0.86, None, 0.85, 10).unwrap();
+        assert_eq!(again.body, "86 % of the context");
+        // a threshold of 0 is off
+        let mut off = Notifier::default();
+        assert!(off.context(0.99, Some(1), 0.0, 1).is_none());
+        // another session's notifier is its own
+        let mut other = Notifier::default();
+        assert!(other.context(0.90, Some(2), 0.85, 1).is_some());
     }
 }

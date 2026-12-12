@@ -233,3 +233,76 @@ fn a_diff_of_two_unrelated_long_texts_keeps_its_counts() {
     let new: String = (0..10_000).map(|i| format!("new {i}\n")).collect();
     assert_eq!(line_counts(&old, &new), (10_000, 10_000));
 }
+
+#[test]
+fn a_files_diff_over_a_turn_or_the_session() {
+    // owner's note 11: the diff Ctrl+O opens in the editor
+    use ccboard_core::export::review::{DiffScope, NoDiff, file_diff};
+    let p = "/x/app.py";
+    let edit = |i: usize, old: &str, new: &str| {
+        vec![
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": format!("e{i}"), "name": "Edit",
+                   "input": {"file_path": p, "old_string": old, "new_string": new}}]}}),
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": format!("e{i}"), "content": "ok"}]},
+                   "toolUseResult": {"filePath": p}}),
+        ]
+    };
+    let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
+    lines.extend(edit(1, "b", "B"));
+    lines.push(json!({"type": "user", "message": {"content": "two"}}));
+    lines.extend(edit(3, "c", "C"));
+    let events = events_of(lines);
+    let originals = HashMap::from([("e1".to_string(), Some("a\nb\nc\n".to_string()))]);
+    let diff = |scope| file_diff(&events, p, scope, &originals, "app.py");
+    assert_eq!(
+        diff(DiffScope::Turn(2)).unwrap(),
+        [
+            "--- a/app.py",
+            "+++ b/app.py",
+            "@@ -1,3 +1,3 @@",
+            " a",
+            " B",
+            "-c",
+            "+C"
+        ]
+    );
+    assert_eq!(
+        diff(DiffScope::Session).unwrap(),
+        [
+            "--- a/app.py",
+            "+++ b/app.py",
+            "@@ -1,3 +1,3 @@",
+            " a",
+            "-b",
+            "-c",
+            "+B",
+            "+C"
+        ]
+    );
+    // a turn that did not change it, a file never changed
+    assert_eq!(diff(DiffScope::Turn(3)), Err(NoDiff::NoSuchFile));
+    assert_eq!(
+        file_diff(
+            &events,
+            "/x/other.py",
+            DiffScope::Session,
+            &originals,
+            "other.py"
+        ),
+        Err(NoDiff::NoSuchFile)
+    );
+    // without the content before the first change it cannot be rebuilt
+    assert_eq!(
+        file_diff(&events, p, DiffScope::Session, &HashMap::new(), "app.py"),
+        Err(NoDiff::CannotRebuild)
+    );
+    // a turn that changed it and changed it back
+    let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
+    lines.extend(edit(1, "b", "B"));
+    lines.extend(edit(2, "B", "b"));
+    let events = events_of(lines);
+    assert_eq!(
+        file_diff(&events, p, DiffScope::Turn(1), &originals, "app.py"),
+        Err(NoDiff::NoDifference)
+    );
+}

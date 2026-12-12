@@ -83,6 +83,15 @@ impl Shell for WebhookShell {
     fn page(&self, id: &str, op: PageOp) {
         self.inner.page(id, op);
     }
+    // every default method of the trait is forwarded: a method left out here runs the
+    // trait's empty default for every host (review SYS-1; `new_window` and `open_path`
+    // were missing until 2026-12-11, so "New window" and Edit rules… did nothing in the app)
+    fn new_window(&self, session: Option<&str>) {
+        self.inner.new_window(session);
+    }
+    fn open_path(&self, path: &std::path::Path) {
+        self.inner.open_path(path);
+    }
     fn alert(&self, alert: &Alert) {
         // a full queue (a stuck endpoint) drops the post
         if self
