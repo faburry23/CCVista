@@ -25,6 +25,7 @@ prints the same list with the real paths on your machine and the port in use.
 | the session's project folder | only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link |
 | a background task's output file, as Claude Code named it in the log (or the archive's copy) | while that task is open in the tasks pane: its last 40 lines, read from its last 256 KB once a second; and, while recording is on, every 5 s when it grew, to copy it into the archive (only files whose name ends in `.output`) |
 | a previous version's folder under `~/.claude` | only when you run the import command for it and say yes: its archived sessions, notes, bookmarks, layouts and keys |
+| the machine's host name (the `hostname` program, run once per export) | so your user name and host name can be replaced in the text; the only program ccboard runs besides read-only `git` commands |
 
 If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.claude`.
 
@@ -35,7 +36,7 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 | `~/.claude/settings.json` | only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` | the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions) |
 | `~/.claude/.settings.json.<pid>.tmp` | for a moment, while settings.json is written | the new file before it replaces the old one; removed if the write fails |
 | `<app dir>/rules.toml` | only when you press Settings → Advanced → Edit rules… and there is none | a template: every built-in rule named, as comments, and two example rules, commented out; never over your file |
-| `<app dir>/ccboard.sqlite` | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
+| `<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it) | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
 | `<app dir>/archive/<session-id>.jsonl` and `<app dir>/archive/<session-id>/tool-results/` | while recording is on | copies of the session logs |
 | `<app dir>/archive/<session-id>.meta.json` | while recording is on, after each copy | the session's id, folder, title, Claude Code version, times, turns, the original log's path and the archived size |
 | `<app dir>/archive/<session-id>.lock` | while recording is on | an empty file one process holds locked, so only one records a session (`ccboard clean` removes one nobody holds) |

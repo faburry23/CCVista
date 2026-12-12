@@ -292,11 +292,11 @@ fixes the review of 2026-11-26 asked for):
   table to that day.
 - **The menu bar** (phase 9, desktop app): ccboard (About, Settings…, Quit), File
   (Export…, Sessions…, New Window ⌘N, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
-  Layouts, Catch up (every pane), Follow newest session, Theme, Density), Window (the system's), Help (ccboard Help, Keys,
+  Layouts (Save layout as…, Saved layouts…, the presets), Catch up (every pane), Follow newest session, Home, Copy board as text, Search…, Theme, Density), Window (the system's), Help (ccboard Help, Keys,
   Open the board in your browser (owner's note 36: the server's address with its token,
   without `app=1`), Open data folder, Open debug log, Save debug logs…, Install hook… — step 9.6, optional; Check for
-  updates…, which opens the releases page in the browser: ccboard itself asks nothing). Every item does
-  what the key does.
+  updates…, which opens the releases page in the browser: ccboard itself asks nothing; Debug log
+  (from the next start)). Every item does what the key does.
 
 ### 3.7 Tray and notifications (desktop app only)
 - The tray icon shows the state with one of five icons: working, your turn, needs
@@ -514,7 +514,7 @@ One struct per slice, each with `fn apply(&mut self, e: &Event) -> Vec<Delta>` a
 | `todos` | the to-do list from both mechanisms | `ref:NOTES.md` §7, `ref:src/ccview/ui/todos.py` |
 | `cost` | totals, per model, context size, estimate since the last `cost-state`, compaction forecast | `ref:src/ccview/costs.py`, `ref:src/ccview/ui/cost.py` |
 | `context` | model, modes, MCP servers, skills, instructions, agents | `ref:src/ccview/ui/context.py` |
-| `questions` | open AskUserQuestion, permission prompt, dialog; past answers | `ref:src/ccview/ui/questions.py` |
+| `questions` | open AskUserQuestion and the risks awaiting approval; past answers (the permission prompt and a dialog come from the live status, not the log: `state/questions.rs`; changes.md B16) | `ref:src/ccview/ui/questions.py` |
 | `background` | background tasks and monitors | `ref:src/ccview/ui/tasks.py` |
 | `errors` | everything that needed the user, by kind; plus the drift entry from Skipped | `ref:src/ccview/ui/errors.py` |
 | `web` | WebFetch and WebSearch calls | `ref:src/ccview/ui/web.py` |
@@ -665,8 +665,9 @@ Rules for a pane:
 - An active pane starts its loop in an effect that depends on
   `visible && (focused || mode === "full" && zoomed)` and stops it in the cleanup.
 - Per-entry state (expanded, selected) lives in a `Map` keyed by the event's `seq`.
-- Every key the pane handles is declared in its manifest so the board can detect
-  clashes and show hints with the current key.
+- Every key a built-in pane handles is listed in the keys registry (`app/src/lib/keys.ts`,
+  each key's `panes`), the one place the clash rules and the hints read; a user pane's keys
+  are its own and the registry does not see them (changes.md B9).
 - A pane that throws is caught by `PaneFrame`'s error boundary: the frame shows
   "failed · reload" and the other panes keep running. The error goes to the browser's
   console (Decisions log, review B.1).
@@ -747,6 +748,10 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 
 ## 12. Settings and defaults
 
+The defaults live twice: in the core (the reader of each setting) and in the board's
+`DEFAULTS` (`app/src/shell/Screens.tsx`), which the settings screen shows; a default changed
+in one must change in the other (changes.md B16, 2026-12-11).
+
 | setting | default | notes |
 |---|---|---|
 | `theme` | `system` | `dark`, `light` |
@@ -783,6 +788,7 @@ ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `stat
 | `font_sans`, `font_mono` | empty (the bundled Inter, JetBrains Mono) | CSS font-family lists; a bare name is quoted and the bundled font follows it |
 | `ui_scale` | 1 | the board's text size (Cmd+ and Cmd- in the app) |
 | `games.<game>.best` | none | the game panes' best scores |
+| `debug.keep_days`, `debug.keep_mb` | 7, 50 | the debug log's files: runs older than that, and beyond that many MB, are removed at start (note 20) |
 | `ack:<pane>:<session>` | none | the entries cleared in errors and tasks; not in the settings file; removed with the session by retention |
 | `pane:<id>` | none | a user pane's own settings, 64 KB at most; not in the settings file |
 

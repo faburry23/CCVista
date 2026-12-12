@@ -74,20 +74,6 @@ group the order is by how many features an item touches. The feature ids are the
   cap, against SPEC E.9.2's "newest 5,000"; `web` and `background` also look up by linear scan
   per result. Make `web` and `tests` `Keyed` with `MAX_ENTRIES`. F-04, F-70, F-68, F-69, F-66.
 
-### B16. Documents that make a promise the code does not keep
-- SECURITY.md (generated from `footprint.rs:177-182`) misses the `-wal`/`-shm` side files and
-  the `hostname` program `Identity::of_this_machine` spawns (`redact.rs:384-388`). F-37, F-25.
-- SPEC 3.6's menu list lacks six items the menu has (Debug log, Search…, Save layout as…,
-  Home, Copy board as text, Saved layouts…). F-33.
-- SPEC 7.3 says `questions` holds the permission prompt and dialog; the code takes them from
-  the live status (`questions.rs:1-3`); no DECISIONS line. F-65.
-- SPEC 12 does not list `debug.keep_days`/`debug.keep_mb`; SPEC 9.2 says a pane declares its
-  keys in its manifest while `lib/keys.ts` owns the list. F-24, F-50.
-- `DEFAULTS` in `Screens.tsx:48-83` is the board's copy of SPEC 12 and the core's defaults
-  (`notify.compaction_share`, `ARCHIVE_DAYS`…): a default changed in one place shows the old
-  value in the other. Short term a sentence in SPEC 12; long term the `settings` frame carries
-  the defaults. F-51, F-24.
-
 ### B17. Two small repairs declined on 2026-12-11, kept here
 - Ctrl+O writes the turn diff and the session diff to one file name
   (`requests.rs` `file_diff`, `format!("{session}-{flat}.diff")`): the second pick rewrites the

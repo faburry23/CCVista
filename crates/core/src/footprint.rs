@@ -169,6 +169,12 @@ pub const ROWS: &[Row] = &[
         "the new file before it replaces the old one; removed if the write fails",
     ),
     row(
+        Read,
+        "the machine's host name (the `hostname` program, run once per export)",
+        "when an export is made with secrets redacted (the board, the HTTP API, `ccboard export --redact`)",
+        "so your user name and host name can be replaced in the text; the only program ccboard runs besides read-only `git` commands",
+    ),
+    row(
         Write,
         "`<app dir>/rules.toml`",
         "only when you press Settings → Advanced → Edit rules… and there is none",
@@ -176,7 +182,7 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
-        "`<app dir>/ccboard.sqlite`",
+        "`<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it)",
         "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date",
         "your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics",
     ),
