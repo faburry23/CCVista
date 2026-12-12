@@ -57,8 +57,8 @@ everything after is built once, on the versions that ship; one commit each).
   minimum made to agree).
 - [x] **vitest 4 → 5 and jsdom 25 → 31** (1.5; app and SDK together).
 - [x] **tokio-tungstenite 0.29, similar 3, getrandom 0.4** (1.6).
-- [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it. Waits (2026-12-10):
-  typescript-eslint 8.75.0 supports TypeScript `>=4.8.4 <6.1.0`.
+- [ ] **TypeScript 5.9 → 7** (1.7) once typescript-eslint supports it. 6.0.3 is in since
+  2026-12-12 (Dependabot #34); 7 waits: typescript-eslint 8.75.0 supports `>=4.8.4 <6.1.0`.
 - [x] **`dependabot.yml` offers majors again** (1.8).
 - [x] **The pull request after the upgrades** (1.9): pull request #28, phases 1 to 5 and the
   changes.md fixes, merged by the owner 2026-12-12.
