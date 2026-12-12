@@ -14,15 +14,7 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## A. Blocks v1
 
-### A6. A client dropped while its subscription is being built leaves a followed, recorded entry for ever
-- **What:** `hub.rs:472-479` runs the Build off the lock; if the client went away meanwhile,
-  `install` adds the follower (`hub.rs:1115-1117`, `:1146-1148`) to an entry with no
-  subscriber and `empty_since: None`, so the idle close never fires. Reachable on a big log:
-  `last_seen` is set before the Build and the client's pings queue behind it.
-- **Fix:** in `subscribe`/`replay`, when `clients.get_mut(&id)` is None after the Build, call
-  `release(&key)` or set `empty_since`. Same place: `hub.rs:477` ignores `install`'s `true`,
-  so other subscribers of a `none` entry are not re-greeted when a session appears through a
-  `receive`-side Build; call `switched(&key)` when it returns true. F-28. Effort: small.
+(all six done on 2026-12-11: A1 to A6 are commits on `dev`)
 
 ## B. Before v1
 

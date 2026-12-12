@@ -2735,6 +2735,55 @@ fn catching_up_on_a_big_log_never_holds_the_other_clients() {
 }
 
 #[test]
+fn a_client_gone_while_its_session_is_read_leaves_no_follower_behind() {
+    // changes.md A6 (2026-12-11): a client dropped while its subscribe's Build ran off the
+    // lock left a followed, recorded entry with no subscriber and no `empty_since`, so the
+    // idle close never came
+    let s = setup();
+    let big = s._tmp.join("big.jsonl");
+    big_log(&big, 2_000, 10_000);
+    let hub = s.hub(false);
+    let (a, _rxa) = hub.connect();
+    let reading = {
+        let hub = hub.clone();
+        let sub = json!({"type": "subscribe", "sub": "main", "session": big, "history": "tail"});
+        std::thread::spawn(move || hub.receive(a, &sub.to_string()))
+    };
+    // the entry exists as soon as the Build starts; the client goes while it reads
+    common::wait_until(|| hub.entries() > 0, Duration::from_secs(10), "the entry");
+    hub.disconnect(a);
+    reading.join().unwrap();
+    hub.tick_at(Instant::now() + Duration::from_secs(31));
+    assert_eq!(
+        hub.followers(),
+        0,
+        "closed like any entry nobody subscribes to"
+    );
+}
+
+#[test]
+fn none_subscribers_are_greeted_when_another_clients_subscribe_finds_the_session() {
+    // changes.md A6 (2026-12-11): `receive` dropped `install`'s "switched" answer, so a
+    // client that had `none` learned of the session only on the next tick's locate
+    let s = setup();
+    let hub = s.hub(false);
+    let (a, rxa) = hub.connect();
+    subscribe(&hub, a, "main");
+    assert_eq!(types(&drain(&rxa)), ["welcome", "live", "none"]);
+    s.log("tasks.jsonl", "late");
+    let (b, rxb) = hub.connect();
+    subscribe(&hub, b, "main"); // reads the new log in `receive`, no tick between
+    assert!(types(&drain(&rxb)).contains(&"session".to_string()));
+    let frames = drain(&rxa);
+    let session = frames
+        .iter()
+        .find(|f| f["type"] == "session")
+        .expect("a is greeted with the session, without a tick");
+    assert_eq!(session["switched"], true);
+    assert_eq!(session["session"]["id"], "late");
+}
+
+#[test]
 fn re_reading_a_big_archive_never_holds_the_other_clients() {
     // review STO-6: the recorder's takeover re-read and re-indexed the whole archive
     // under the hub's lock

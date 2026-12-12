@@ -473,8 +473,14 @@ impl Hub {
             let wake = inner.wake_tx.clone();
             drop(inner);
             let built = build.run(wake);
+            let key = built.key.clone();
             inner = self.lock();
-            inner.install(built);
+            // the subscribers that had `none` meanwhile learn of the session now, not on
+            // the next tick (changes.md A6, 2026-12-11); with nobody on the entry yet the
+            // greeting below says it all (`switched` would mark the skipped counts sent)
+            if inner.install(built) && !inner.subscribers(&key).is_empty() {
+                inner.switched(&key);
+            }
         }
         inner.handle(id, frame);
     }
@@ -584,6 +590,11 @@ impl Hub {
             .values()
             .filter(|e| e.follower.is_some())
             .count()
+    }
+
+    /// The number of entries, followed or not (tests).
+    pub fn entries(&self) -> usize {
+        self.lock().entries.len()
     }
 
     /// Git is being read for some session; its frame comes on a later tick (review PRO-6).
@@ -1113,6 +1124,9 @@ impl Inner {
             self.entries.insert(key.clone(), entry);
         }
         let Some(client) = self.clients.get_mut(&id) else {
+            // gone while its session was read off the lock: the entry made for it must not
+            // stay open with no subscriber (changes.md A6, 2026-12-11)
+            self.release(&key);
             return;
         };
         if let Some(old) = client.subs.insert(sub.clone(), key.clone())
@@ -1144,6 +1158,9 @@ impl Inner {
             self.entries.insert(key.clone(), entry);
         }
         let Some(client) = self.clients.get_mut(&id) else {
+            // gone while its session was read off the lock: the entry made for it must not
+            // stay open with no subscriber (changes.md A6, 2026-12-11)
+            self.release(&key);
             return;
         };
         if let Some(old) = client.subs.insert(sub.clone(), key.clone())
