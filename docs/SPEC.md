@@ -167,7 +167,8 @@ the owner changed to one place in time for the board on 2026-12-09 (note 38, bel
 - **Following.** The board has one place in time, per subscription (panes on another
   session than the strip's have their own, owner's note 17; the strip shows the main
   one's). While Claude works every reading pane
-  shows its newest entry. Scrolling up in one reading pane pauses the board: the other
+  shows its newest entry. Scrolling up in one reading pane (a wheel, a touch, a key, the
+  scrollbar) pauses the board: the other
   reading panes go to the turn it shows and stay with it as it scrolls; a click on an entry
   does the same, exactly (the selection). The strip says "⏸ paused · catching up in 20 s ·
   f to catch up". The board catches up after 20 s without interaction, on `End` or `f`, on

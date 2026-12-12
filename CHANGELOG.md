@@ -26,6 +26,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Following keeps the end in view when the last entry grows (a running command's output), and
+  dragging a pane's scrollbar pauses the board like a wheel scroll does.
 - Home, the sessions screen and the pane menu each keep their own list of archived
   sessions: a search typed in one no longer changes the others.
 - A refused replay (an archived session that is gone) says so and goes back to the live

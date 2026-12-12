@@ -18,15 +18,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## B. Before v1
 
-### B1. The linked board misses two scroll cases
-- A delta that makes the last entry taller without adding one (a running command's growing
-  output, a test run's counts) does not re-anchor the list while following:
-  `app/src/lib/VirtualList.tsx:82-87` re-anchors on `items.length` only (SPEC E.4's last rule).
-  Fix: also re-anchor on `v.getTotalSize()` growth while `atLatest`.
-- A scrollbar drag is not a user scroll (`VirtualList.tsx:60-74`, `:148-150` arm on wheel,
-  touch, key only, as plan 3.11 said): it neither pauses nor places the turn. Fix: arm on
-  `pointerdown` over the list too. F-48, every reading pane.
-
 ### B2. Two sessions side by side: the subscription's following and its leaf leak
 - `app/src/lib/subs.ts:54-69` `backToMain` does not call `followSub(sub)`: the pause timers
   in `lib/follow.ts` keep ticking for up to 20 s and `useUi.follow[sub]` stays; `nextSub`

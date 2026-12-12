@@ -1,6 +1,7 @@
 // A long list that renders only the rows on screen (@tanstack/react-virtual) and keeps
 // the scroll at the bottom while following. Scrolling up pauses; reaching the bottom
-// follows again: only a scroll the user makes (wheel, touch, a key in the list), never one
+// follows again: only a scroll the user makes (wheel, touch, a key in the list, a pointer
+// held on it: the scrollbar), never one
 // the list makes itself (a reveal, following), so a reveal never loops back as a pause or
 // a place (owner's note 38). Rows before `dividerAt` and after are split by "── new ──".
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -71,6 +72,19 @@ export function VirtualList<T>({
     userScroll.current = true;
     userTimer.current = setTimeout(notUser, USER_MS);
   };
+  // a scrollbar drag fires no wheel, touch or key: a pointer held down on the list is the
+  // user's until it is released (changes.md B1, 2026-12-11)
+  const dragging = useRef(false);
+  const onPointerDown = () => {
+    dragging.current = true;
+    const done = () => {
+      dragging.current = false;
+      window.removeEventListener("pointerup", done);
+      window.removeEventListener("pointercancel", done);
+    };
+    window.addEventListener("pointerup", done);
+    window.addEventListener("pointercancel", done);
+  };
   useEffect(() => notUser, []);
   // eslint-disable-next-line react-hooks/incompatible-library -- @tanstack/react-virtual's virtualizer is a mutable instance by design
   const v = useVirtualizer({
@@ -79,12 +93,16 @@ export function VirtualList<T>({
     estimateSize: () => estimate,
     overscan: 8,
   });
+  // while following, the end is kept in view when a row is added and when the last row
+  // grows (a running command's output, a test run's counts; SPEC E.4; changes.md B1):
+  // the measured total moves then, the count does not
+  const total = v.getTotalSize();
   useEffect(() => {
     if (atLatest && items.length > 0) {
       notUser();
       v.scrollToIndex(items.length - 1, { align: "end" });
     }
-  }, [atLatest, items.length, v]);
+  }, [atLatest, items.length, total, v]);
   useEffect(() => {
     if (reveal != null && reveal >= 0) {
       notUser();
@@ -95,7 +113,7 @@ export function VirtualList<T>({
     const el = parent.current;
     if (!el) return;
     const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-    if (userScroll.current) {
+    if (userScroll.current || dragging.current) {
       if (el.scrollTop < last.current && !atBottom) onScrollUp();
       else if (atBottom) onBottom();
       const first = v.getVirtualItemForOffset(el.scrollTop)?.index;
@@ -148,6 +166,7 @@ export function VirtualList<T>({
       onWheel={byUser}
       onTouchMove={byUser}
       onKeyDown={byUser}
+      onPointerDown={onPointerDown}
       data-testid="vlist"
     >
       {all ? (
