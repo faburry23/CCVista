@@ -244,6 +244,10 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Known issues (detail in [docs/plans/issues.md](docs/plans/issues.md))
 
+- [ ] **2. A replay from Home opens already finished, its controls greyed** (2026-12-12).
+  Home, a ▶ tab clicked again, a search hit and the pane menu replay at full speed, so the
+  replay is done on arrival; Sessions uses its speed menu. The owner decides the speed.
+
 - [x] **1. The app froze while quitting, and the Mac with it** (2026-11-29). Fixed in code
   2026-11-30 (the server stops within 2 s). Closed 2026-12-08: the owner quit with Cmd+Q on
   a live session and it closed quickly, and reopened on that session. The whole-Mac freeze
