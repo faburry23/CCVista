@@ -14,18 +14,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## A. Blocks v1
 
-### A4. The macOS deployment target disagrees: `.cargo/config.toml` 10.13, `tauri.conf.json` 10.15
-- **What:** `.cargo/config.toml` sets `MACOSX_DEPLOYMENT_TARGET = "10.13"`; `tauri.conf.json:21`
-  says `10.15` (phase 1.4). The Cargo reference ("Configuration", `[env]`) says a variable
-  already set in the environment is not overridden unless `force = true`, and the file's own
-  comment says Tauri passes the minimum as this variable: so under `tauri build` 10.15
-  applies and under `cargo build -p ccboard` 10.13. The C crates rebuild between the two
-  runs, which the file exists to prevent, and the sidecar is built for another minimum than
-  the app. To see it: `MACOSX_DEPLOYMENT_TARGET=10.15 cargo build -p ccboard` after a
-  `make build` recompiles ring and libsqlite3-sys.
-- **Fix:** `10.15` in the config, a DECISIONS line (the 2026-12-05 · 4.4 line says 10.13).
-  F-38. Effort: trivial.
-
 ### A5. A rule the user turned off fires again after Claude Code replaces or truncates the log
 - **What:** `crates/core/src/follow/follower.rs:455-457` `Follower::restart` builds
   `Watchers::default()` and copies back only `risk.rules`: `RiskWatch.overrides`

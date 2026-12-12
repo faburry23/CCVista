@@ -3,5 +3,6 @@
 # ring, libsqlite3-sys, libmimalloc-sys and objc2 rebuild whenever it changes, and
 # `make build` runs cargo twice (the `ccboard` command, then Tauri's app): without it,
 # each run rebuilt what the other had built, minutes each time. Only Apple targets read it.
+# Keep it equal to minimumSystemVersion (10.15 since phase 1.4; changes.md A4).
 [env]
-MACOSX_DEPLOYMENT_TARGET = "10.13"
+MACOSX_DEPLOYMENT_TARGET = "10.15"
