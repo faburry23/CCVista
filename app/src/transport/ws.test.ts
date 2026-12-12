@@ -114,6 +114,35 @@ test("a closed socket reconnects with backoff", () => {
   expect(FakeSocket.made.length).toBe(3);
 });
 
+test("a socket closed before any frame keeps backing off (changes.md B8)", () => {
+  const { t, timers } = setup();
+  t.connect();
+  FakeSocket.made[0].open();
+  FakeSocket.made[0].close(); // accepted, then closed with nothing said
+  expect(timers.filter((x) => x.ms !== 20_000).map((x) => x.ms)).toEqual([
+    BACKOFF[0],
+  ]);
+  timers[timers.length - 1].fn();
+  FakeSocket.made[1].open();
+  FakeSocket.made[1].close();
+  expect(timers.filter((x) => x.ms !== 20_000).map((x) => x.ms)).toEqual([
+    BACKOFF[0],
+    BACKOFF[1],
+  ]);
+  // a frame heard: the count starts over
+  timers[timers.length - 1].fn();
+  FakeSocket.made[2].open();
+  FakeSocket.made[2].onmessage?.({ data: JSON.stringify({ type: "welcome" }) });
+  FakeSocket.made[2].close();
+  expect(
+    timers
+      .filter((x) => x.ms !== 20_000)
+      .map((x) => x.ms)
+      .pop(),
+  ).toBe(BACKOFF[0]);
+  t.close();
+});
+
 test("a refused token (4403) stops reconnecting", () => {
   const { t, timers } = setup();
   const states: string[] = [];

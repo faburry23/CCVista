@@ -26,6 +26,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- A connection the server accepts and closes at once backs off like any other instead of
+  retrying every second.
 - × on the pinned session's tab unpins it, so the return to the pin no longer brings the
   hidden tab back.
 - Following keeps the end in view when the last entry grows (a running command's output), and

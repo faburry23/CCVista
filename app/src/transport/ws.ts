@@ -56,7 +56,6 @@ export class WsTransport implements Transport {
     const ws = new Socket(this.o.url);
     this.ws = ws;
     ws.onopen = () => {
-      this.attempt = 0;
       ws.send(
         JSON.stringify({
           type: "hello",
@@ -73,8 +72,14 @@ export class WsTransport implements Transport {
     ws.onmessage = (m) => {
       try {
         const frame = JSON.parse(String(m.data)) as ServerFrame;
-        if (frame && typeof frame.type === "string")
+        if (frame && typeof frame.type === "string") {
+          // the server accepted this connection: the next failure starts the backoff
+          // over. Not on `open`: a socket the server accepts and closes at once (an
+          // origin refused after the upgrade, a hub stuck) was retried every second for
+          // ever (changes.md B8, 2026-12-11)
+          this.attempt = 0;
           this.frames.forEach((cb) => cb(frame));
+        }
       } catch {
         // not JSON: ignored, like an unknown frame
       }

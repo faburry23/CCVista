@@ -32,11 +32,6 @@ group the order is by how many features an item touches. The feature ids are the
   `compaction_share` per cost change (`:1696`). Fix: read settings once per tick.
 - `system.rs:22` samples CPU and memory under the lock once a second. F-28, F-20, F-19, F-14.
 
-### B8. Reconnect with the backoff reset too early
-- `app/src/transport/ws.ts:59` sets `attempt = 0` in `onopen`, before `welcome`: a server that
-  accepts the socket and closes it for a non-4403 reason is retried every second for ever.
-  Fix: reset on the first frame. F-40.
-
 ### B9. User panes
 - Every user pane is registered `timeline: false` (`app/src/userPanes/index.tsx:376`), so
   `atLatest` is fixed to `true` (`Board.tsx:125-128`) and a reading user pane never sees a
