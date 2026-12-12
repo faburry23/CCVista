@@ -997,6 +997,20 @@ fn clean_removes_stale_locks_and_old_sessions_only_when_asked() {
         out.contains("removed 0 archived sessions"),
         "recent ones stay: {out}"
     );
+    // 0 is no limit (changes.md A2): nothing goes, not even a dry run's listing
+    let (out, code) = stdout(env.cmd().args([
+        "clean",
+        "--dry-run",
+        "--archive-days",
+        "0",
+        "--archive-max-mb",
+        "0",
+    ]));
+    assert!(
+        out.contains("would remove 0 archived sessions") && code == 0,
+        "{out}"
+    );
+    assert!(env.app().join("archive/old.jsonl").exists());
 }
 
 // ---- the rest -------------------------------------------------------------------------

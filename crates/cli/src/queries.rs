@@ -407,10 +407,10 @@ pub struct CleanArgs {
     /// Only list what would be removed.
     #[arg(long)]
     dry_run: bool,
-    /// Also remove archived sessions not updated for N days.
+    /// Also remove archived sessions not updated for N days (0: no limit).
     #[arg(long, value_name = "N")]
     archive_days: Option<f64>,
-    /// Also remove the oldest archived sessions until the archive is under M MB.
+    /// Also remove the oldest archived sessions until the archive is under M MB (0: no limit).
     #[arg(long, value_name = "M")]
     archive_max_mb: Option<f64>,
 }

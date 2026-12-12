@@ -14,15 +14,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## A. Blocks v1
 
-### A2. `ccboard clean --archive-days 0` or `--archive-max-mb 0` deletes the archive
-- **What:** `crates/cli/src/queries.rs:450-458` passes `Some(0.0)` to `clean_archive`, which
-  reads it as "older than 0 days" / "over 0 MB" (`crates/core/src/store/archive.rs:647-666`):
-  every session not held, kept or updated in the last 24 h goes. SECURITY.md's row says "0 for
-  no limit" (`crates/core/src/footprint.rs:306-307`); the hub maps 0 to None (`hub.rs:1607-1614`),
-  the command does not.
-- **Fix:** map `<= 0.0` to None in the CLI (or inside `clean_archive`), with a test in
-  `crates/cli/tests/cli.rs`. F-20, F-39. Effort: small.
-
 ### A3. The HTML export loads external images
 - **What:** `crates/core/src/export/html.rs:85-100` rewrites `Tag::Link` only; an image in an
   answer or a note (`![](https://host/pixel.png)`) passes through as `<img src>` and is fetched

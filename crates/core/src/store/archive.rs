@@ -619,7 +619,7 @@ pub fn archived(dir: &Path) -> Vec<Archived> {
 }
 
 /// Remove archived sessions older than `days`, then the oldest until the archive is
-/// under `max_mb`: never one a recorder holds, never one updated in the last 24 hours,
+/// under `max_mb` (0 or less, like None, is no limit): never one a recorder holds, never one updated in the last 24 hours,
 /// never one the user keeps or whose folder is in `keep_projects` (owner's note 16),
 /// never its notes or bookmarks (its board "seen" lists go). Returns what was (or, on a
 /// dry run, would be) removed.
@@ -632,6 +632,10 @@ pub fn clean_archive(
     dry_run: bool,
     now: f64,
 ) -> Vec<Archived> {
+    // 0 or less is no limit, for every caller (the hub mapped it, `ccboard clean` passed it
+    // through and removed every old session: changes.md A2, 2026-12-11)
+    let days = days.filter(|d| *d > 0.0);
+    let max_mb = max_mb.filter(|m| *m > 0.0);
     let sessions = archived(dir);
     let mut total: u64 = sessions.iter().map(|a| a.size).sum();
     let project_kept = |a: &Archived| {

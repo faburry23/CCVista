@@ -723,6 +723,30 @@ fn retention_removes_only_what_it_should() {
 }
 
 #[test]
+fn a_limit_of_zero_is_no_limit_for_every_caller() {
+    // changes.md A2 (2026-12-11): `ccboard clean --archive-days 0` passed Some(0.0) through
+    // and removed every old session, while the hub mapped 0 to None; the rule is the
+    // function's now, so SECURITY's "0 for no limit" holds for both
+    let s = store();
+    let old = LATER - 40.0 * 86400.0;
+    for (fixture, id) in [("tasks.jsonl", TASKS), ("mixed.jsonl", MIXED)] {
+        let log = s.add(fixture, id);
+        set_mtime(&log, old);
+    }
+    for (days, max_mb) in [
+        (Some(0.0), None),
+        (None, Some(0.0)),
+        (Some(0.0), Some(0.0)),
+        (Some(-1.0), Some(-5.0)),
+    ] {
+        let gone = clean_archive(&s.archive, None, days, max_mb, &[], true, LATER);
+        assert!(gone.is_empty(), "{days:?} {max_mb:?}: {gone:?}");
+    }
+    let gone = clean_archive(&s.archive, None, Some(30.0), None, &[], true, LATER);
+    assert_eq!(gone.len(), 2, "a real limit still removes the old ones");
+}
+
+#[test]
 fn a_kept_session_and_a_kept_project_survive_the_retention() {
     // owner's note 16: keep stops the retention, for one session or a whole folder
     use ccboard_core::store::archive::{mark_kept, set_kept};
