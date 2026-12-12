@@ -25,7 +25,6 @@ import type { PaneManifest, PaneProps } from "../types";
 import { useSubName } from "../../store/sub";
 
 const manifest: PaneManifest = {
-  timeline: false,
   id: "agents",
   title: "Agents",
   kind: "passive",
@@ -124,6 +123,7 @@ function Full(props: PaneProps) {
   const pick = (a: Agent) => {
     setCursor(a.call.id);
     props.select({ turn: a.call.turn, seq: a.call.seq, call: a.call.id });
+    props.pause(); // a click pauses the board, as in every list pane (changes.md B10)
   };
   usePaneKey("expand", () => {
     if (!current) return;

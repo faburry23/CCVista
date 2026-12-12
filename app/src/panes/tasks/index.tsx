@@ -150,15 +150,11 @@ function Full(props: PaneProps) {
     ask();
     const t = setInterval(ask, 1000);
     return () => clearInterval(t);
-  }, [api, open, props.visible]);
+  }, [api, sub, open, props.visible]);
   const toggle = (id: string) => {
     setOpen((o) => (o === id ? null : id));
     props.pause();
   };
-  usePaneKey("expand", () => {
-    const id = cursor ?? tasks[tasks.length - 1]?.task_id;
-    if (id) toggle(id);
-  });
   // a selection elsewhere (additions 1.3): the task the clicked line started or ended,
   // shown even if d or x hide it; else every task running during that turn. Flashed.
   const sel = props.selection;
@@ -171,6 +167,12 @@ function Full(props: PaneProps) {
             .map((t) => t.task_id),
     [tasks, sel],
   );
+  // Enter: the task a selection landed on first, else the one clicked, else the newest
+  // (changes.md B10: after a jump from commands it opened the newest)
+  usePaneKey("expand", () => {
+    const id = exact[0] ?? cursor ?? tasks[tasks.length - 1]?.task_id;
+    if (id) toggle(id);
+  });
   const during = (t: Task, turn: number) =>
     t.turn <= turn && (t.end_turn == null || t.end_turn >= turn);
   const [flashing, setFlashing] = useState<Set<string>>(new Set());

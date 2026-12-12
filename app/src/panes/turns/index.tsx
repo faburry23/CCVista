@@ -140,6 +140,13 @@ function Full(props: PaneProps) {
   };
   usePaneKey("next_entry", () => stepEntry(1));
   usePaneKey("prev_entry", () => stepEntry(-1));
+  // y copies the selected turn's prompt (SPEC 3.3; changes.md B10), else the newest
+  usePaneKey("copy", () => {
+    const t =
+      shown.find((x) => x.turn === props.selection?.turn) ??
+      shown[shown.length - 1];
+    if (t) props.copy(t.prompt);
+  });
   // 9.9b: the filter's matches in turn, in the previews the lines draw (review PAN-6;
   // the filter tests the whole prompt, so a line can pass with nothing marked)
   const find = useFind({

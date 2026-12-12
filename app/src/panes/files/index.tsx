@@ -4,7 +4,7 @@
 // for the selected file, a preview read from the project folder, or (v) its changes this
 // session, or (h) its versions; y copies @path, Y the full path. The server lists and
 // reads the folder only while asked.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Marked, useFindCount } from "../../lib/find";
 import { hint } from "../../lib/keys";
@@ -209,10 +209,25 @@ function useProject(
   const session = useSub((s) => s.session?.id ?? null);
   const files = useFiles();
   const changes = files.filter(changed).length;
+  // the first listing at once; one more when the number of changed files moved, two
+  // seconds after it last moved (changes.md B10: a new file touched was a full walk of
+  // the project, per file)
+  const listed = useRef<{ session: string; changes: number } | null>(null);
   useEffect(() => {
-    if (visible && connected && session)
+    if (!(visible && connected && session)) return;
+    const ask = () => {
+      listed.current = { session, changes };
       api.send({ type: "project_files", sub });
-  }, [api, visible, connected, session, changes]);
+    };
+    const last = listed.current;
+    if (!last || last.session !== session) {
+      ask();
+      return;
+    }
+    if (last.changes === changes) return;
+    const t = setTimeout(ask, 2000);
+    return () => clearTimeout(t);
+  }, [api, sub, visible, connected, session, changes]);
   return project;
 }
 

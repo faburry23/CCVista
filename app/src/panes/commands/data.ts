@@ -106,17 +106,21 @@ export function useOldOutputs(requestHistory: PaneProps["requestHistory"]): {
   const asked = useRef(new Set<string>());
   const history = useRef(requestHistory);
   history.current = requestHistory;
-  const fetch = useCallback((call: { id: string; turn: number }) => {
-    if (fullOutput(call.id, sub) != null || asked.current.has(call.id)) return;
-    asked.current.add(call.id);
-    void history.current(call.turn).then((events) => {
-      const e = events.find(
-        (x) => x.kind === "ToolResult" && x.tool_use_id === call.id,
-      );
-      if (e)
-        setFetched((m) => new Map(m).set(call.id, String(e.content ?? "")));
-    });
-  }, []);
+  const fetch = useCallback(
+    (call: { id: string; turn: number }) => {
+      if (fullOutput(call.id, sub) != null || asked.current.has(call.id))
+        return;
+      asked.current.add(call.id);
+      void history.current(call.turn).then((events) => {
+        const e = events.find(
+          (x) => x.kind === "ToolResult" && x.tool_use_id === call.id,
+        );
+        if (e)
+          setFetched((m) => new Map(m).set(call.id, String(e.content ?? "")));
+      });
+    },
+    [sub],
+  );
   return { fetched, fetch };
 }
 

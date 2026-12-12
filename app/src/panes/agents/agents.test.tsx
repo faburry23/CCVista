@@ -30,6 +30,8 @@ test("the agent calls, two running; the counters; first and last lines; click se
     "2 running · 2 done",
   );
   fireEvent.click(blocks[1]);
+  // a click pauses the board, as in every list pane (changes.md B10)
+  expect(useUi.getState().follow.main?.paused).toBe(true);
   expect(useBoard.getState().subs.main.selection).toMatchObject({
     turn: 1,
     call: "toolu_agent2",

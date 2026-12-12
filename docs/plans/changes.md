@@ -43,23 +43,15 @@ group the order is by how many features an item touches. The feature ids are the
 - The keys editor cannot see user-pane keys (SPEC 9.2 declares them in the manifest; the
   registry `lib/keys.ts` lists built-in panes only). F-56, F-50.
 
-### B10. Panes that break a shared rule
-- `agents` `pick` does not `pause()` (`agents/index.tsx:124-127`); every other list pane does
-  (E.1.2). One line.
-- `errors` feeds a grouped list to `useNewDivider` and `userTop` (`errors/index.tsx:240-250`,
-  `:256`, `:371`): the divider index assumes append order and a user scroll places the board
-  by group position. Fix: compute the divider by id set, or mark errors `timeline: false`.
-- `tasks`/`agents`/`history` `expand` acts on cursor-or-last or `rows[0]`
-  (`tasks/index.tsx:158-161`, `agents/index.tsx:122-123`, `history/index.tsx:96`) instead of
-  `currentOf(shown, reveal, cursor)`: Enter after a jump from another pane opens the wrong entry.
-- `turns` has no `copy` key (`turns/index.tsx:141-142`); SPEC 3.3 promises `y` copies the prompt.
-- Declared slices differ from read ones: commands reads `diffs` (`Full.tsx:242`), notes reads
-  `turns` (`notes/index.tsx:38`): the edge and unread dot miss those changes. Declare them.
-- `useProject` re-sends `project_files` on every edit of a new file (`files/index.tsx:211-215`):
-  a full directory walk per touched file on a 20,000-file project. Debounce or cache on the server.
-- Stale `sub` in `useOldOutputs.fetch` (`commands/data.ts:109-119`) and tasks' `task_output`
-  polling (`tasks/index.tsx:147-153`) when a leaf's subscription changes without a remount.
-  F-78, F-64, F-69, F-76, F-61, F-58, F-75, F-66.
+### B10. Panes that break a shared rule (one left)
+- `errors` feeds a grouped list to `useNewDivider` and `userTop` (`errors/index.tsx`): the
+  divider index assumes append order and a user scroll places the board by group position.
+  Fix: compute the divider by id set, or mark errors `timeline: false` and drop `onUserTop`.
+  **Needs the owner's word** on which. (The other six items of B10 were done on 2026-12-11:
+  agents is linked to the board's place like commands and pauses on a click, tasks' Enter
+  opens the landed task, turns' `y` copies the prompt, commands declares `diffs`, the files
+  pane lists the project once per burst of new files, the stale `sub` closures in commands
+  and tasks.) F-64.
 
 ### B11. `none` leaves the selection; a reconnect while the session ended loses the banner
 - `store/apply.ts:223-231` the `none` frame keeps `selection`; one line. F-41.
@@ -136,9 +128,6 @@ group the order is by how many features an item touches. The feature ids are the
   ever sends another event to the registered command, a session is "started". Untested. F-08.
 - **`file_change` reads a whole archived log under the hub lock** (`hub.rs:926`; DECISIONS
   note 11 says so). Move it next to `file_diff` in `Hub::receive`. F-76, F-28.
-- **The tests pane calls `fullOutput()` without the leaf's `sub`** (`tests/index.tsx:123`,
-  `:283`; the default `"main"` at `commands/data.ts:54`): on another subscription the pane
-  never uses its own event ring. Make `sub` required. F-68, F-58, F-44.
 - **Agents and approvals have no tile-size test** (SPEC 9.2); one test each. F-78, F-79.
 - **The archive's index ignores the risk overrides**: `store/index.rs:263` and
   `archive.rs:98`, `:185` build `Watchers::default()` (built-ins only, no `rules.toml`, no

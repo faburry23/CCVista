@@ -1,8 +1,14 @@
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
+import frames from "../../../../tests/fixtures/frames/mixed.json";
+import { BoardContext } from "../../shell/context";
+import { Shell } from "../../shell/Shell";
 import { useBoard } from "../../store/store";
 import type { ServerFrame } from "../../store/types";
+import { useUi } from "../../store/ui";
+import { attach } from "../../transport/connect";
+import { FakeTransport } from "../../transport/fake";
 import { FULL, TILE, counted, reset, showPane } from "../../test/board";
 
 afterEach(reset);
@@ -81,4 +87,27 @@ test("a costly turn ends with its cost and ⬆; none with the setting off (9.12)
     })),
   );
   expect(mark(16)).toBeNull();
+});
+
+test("y copies the selected turn's prompt (SPEC 3.3; changes.md B10)", () => {
+  const copied: string[] = [];
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useUi.setState({ tree: { view: "turns" }, focused: "" });
+  render(
+    <BoardContext.Provider
+      value={{
+        send: () => {},
+        copy: (text) => void copied.push(text),
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ "": FULL }} />
+    </BoardContext.Provider>,
+  );
+  const line = document.querySelector('.turn-line[data-turn="2"]')!;
+  fireEvent.click(line);
+  fireEvent.keyDown(window, { key: "y" });
+  expect(copied).toEqual([line.querySelector("em")?.textContent]);
 });
