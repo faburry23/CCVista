@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Core and command line
+- An HTML export shows an image's address as text instead of loading the image when opened.
 - `ccboard clean --archive-days 0` (or `--archive-max-mb 0`) means no limit, as the settings
   do; it removed every session older than a day.
 - Reads Claude Code's session logs as they grow: prompts, answers, tool calls and their

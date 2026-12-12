@@ -14,14 +14,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## A. Blocks v1
 
-### A3. The HTML export loads external images
-- **What:** `crates/core/src/export/html.rs:85-100` rewrites `Tag::Link` only; an image in an
-  answer or a note (`![](https://host/pixel.png)`) passes through as `<img src>` and is fetched
-  when the file opens, against "self-contained, no external assets" (EXPORT.md, the
-  2026-12-02 decision).
-- **Fix:** drop images, or keep `data:` ones only, in `markdown()`; a test in
-  `crates/core/tests/export.rs`. F-25. Effort: small.
-
 ### A4. The macOS deployment target disagrees: `.cargo/config.toml` 10.13, `tauri.conf.json` 10.15
 - **What:** `.cargo/config.toml` sets `MACOSX_DEPLOYMENT_TARGET = "10.13"`; `tauri.conf.json:21`
   says `10.15` (phase 1.4). The Cargo reference ("Configuration", `[env]`) says a variable
