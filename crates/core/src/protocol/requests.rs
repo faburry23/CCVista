@@ -669,7 +669,13 @@ pub(super) fn file_diff(
             }
         })
         .collect();
-    let file = dir.join(format!("{session}-{flat}.diff"));
+    // the scope in the name: the turn's diff and the session's are two files, so the one
+    // the editor has open is not rewritten by the other (changes.md B17, 2026-12-11)
+    let which = match scope {
+        DiffScope::Turn(turn) => format!("turn{turn}"),
+        DiffScope::Session => "session".to_string(),
+    };
+    let file = dir.join(format!("{session}-{flat}-{which}.diff"));
     let written = std::fs::create_dir_all(&dir).and_then(|()| {
         crate::store::archive::write_atomic(&file, format!("{}\n", lines.join("\n")).as_bytes())
     });

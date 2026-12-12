@@ -79,7 +79,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `project_files` | `sub` | the files of the session's project folder (files pane) |
 | `file_read` | `sub`, `path` | one project file's text, inside the project folder only (files pane) |
 | `file_change` | `sub`, `session`, `call_id`, `path` | one change from an archived session (a history row's diff) |
-| `file_diff` | `sub`, `path`, `scope`, `turn?`, `req?` | the file's diff in the subscription's session over one turn (`scope: "turn"` with `turn`) or the whole session (`"session"`: before the first change to after the last), written to `<app dir>/diffs/<session>-<path with / as _>.diff` (owner's note 11); the answer is `file_diff`, or `error` `no_such_file` when that turn or session did not change the file, `bad_frame` for another scope |
+| `file_diff` | `sub`, `path`, `scope`, `turn?`, `req?` | the file's diff in the subscription's session over one turn (`scope: "turn"` with `turn`) or the whole session (`"session"`: before the first change to after the last), written to `<app dir>/diffs/<session>-<path with / as _>-turn<N>.diff` or `…-session.diff` (owner's note 11; one file per scope, changes.md B17); the answer is `file_diff`, or `error` `no_such_file` when that turn or session did not change the file, `bad_frame` for another scope |
 | `file_history` | `sub`, `path`, `limit?` | other sessions that changed a file (history pane) |
 | `stats` | `since?`, `project?` | |
 | `panes` | | the installed user panes (step 8.1) |

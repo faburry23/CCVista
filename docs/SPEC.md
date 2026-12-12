@@ -229,7 +229,7 @@ and every hint in the interface shows the current key. Defaults:
 | `help` | `?` | the help screen (phase 9) | board |
 | `search` | `S` | the search screen (phase 9) | board |
 | `copy_board` | `Ctrl+y` | copy the board as text (phase 9) | board |
-| `open_editor` | `Ctrl+o` | files, diffs: open the file in your editor (phase 9); in diffs a menu at the entry offers the file, this turn's diff of it or the session's (in files, the file or the session's diff), written to `<app dir>/diffs/` (`file_diff`, owner's note 11) | entries |
+| `open_editor` | `Ctrl+o` | files, diffs: open the file in your editor (phase 9); in diffs a menu at the entry offers the file, this turn's diff of it or the session's (in files, the file or the session's diff), written to `<app dir>/diffs/`, one file per scope (`file_diff`, owner's note 11) | entries |
 | `diff_side` | `v` | diffs: side by side or unified (phase 9) | pane |
 | `find_next` / `find_prev` | `Ctrl+g` / `Ctrl+Shift+g` | commands, diffs, messages, errors, turns: the next / previous match of the filter (step 9.9) | pane |
 

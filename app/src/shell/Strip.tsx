@@ -21,6 +21,7 @@ import {
   type LiveState,
 } from "../store/types";
 import { followsAny, inApp, liveSubscribe } from "../transport/live";
+import { storedToken } from "../transport/ws";
 import { useBoardApi } from "./context";
 import { setSub, subPatch } from "../store/sub";
 
@@ -212,8 +213,14 @@ export function answerNew(
     if (inApp())
       send({ type: "shell", action: "new_window", args: { session: id } });
     else {
+      // the token went from the address to sessionStorage at load: put it back, so the
+      // tab opened works whether or not the browser copies the opener's storage; the
+      // opener's window label is not the new tab's (changes.md B17, 2026-12-11)
       const url = new URL(window.location.href);
       url.searchParams.set("session", id);
+      url.searchParams.delete("window");
+      const token = storedToken();
+      if (token) url.searchParams.set("token", token);
       window.open(url.toString());
     }
   }

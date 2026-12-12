@@ -9,6 +9,16 @@ export const BACKOFF = [1000, 2000, 4000, 8000, 15000];
 export const PING_EVERY = 20_000;
 const TOKEN_KEY = "ccboard-token";
 
+/** The token this page holds, for an address it opens itself (a browser tab's "New window",
+ * changes.md B17): the one taken from the address at load. */
+export function storedToken(store: Storage = window.sessionStorage): string {
+  try {
+    return store.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** The token: from `?token=` (then removed from the address bar), else from sessionStorage. */
 export function takeToken(
   loc: Location = window.location,

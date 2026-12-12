@@ -1332,15 +1332,23 @@ test("New window, in the app: the server is asked for a window on that session; 
 
 test("New window, in a browser tab: a tab on the board's own address, on that session (note 10)", () => {
   const open = vi.spyOn(window, "open").mockReturnValue(null);
+  // the tab's token, taken from the address at load, and a label the new tab must not keep
+  window.history.replaceState(null, "", "/?window=w2");
+  window.sessionStorage.setItem("ccboard-token", "tok123");
   try {
     const { sent } = started({});
     fireEvent.click(screen.getByText("New window"));
     expect(open).toHaveBeenCalledTimes(1);
     const url = new URL(String(open.mock.calls[0][0]));
     expect(url.searchParams.get("session")).toBe("api1");
+    // changes.md B17: the token travels, the opener's window label does not
+    expect(url.searchParams.get("token")).toBe("tok123");
+    expect(url.searchParams.get("window")).toBeNull();
     expect(sent.filter((f) => f.type === "shell")).toEqual([]);
     expect(subs(sent)).toEqual([]);
   } finally {
     open.mockRestore();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
   }
 });

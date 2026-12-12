@@ -74,16 +74,6 @@ group the order is by how many features an item touches. The feature ids are the
   cap, against SPEC E.9.2's "newest 5,000"; `web` and `background` also look up by linear scan
   per result. Make `web` and `tests` `Keyed` with `MAX_ENTRIES`. F-04, F-70, F-68, F-69, F-66.
 
-### B17. Two small repairs declined on 2026-12-11, kept here
-- Ctrl+O writes the turn diff and the session diff to one file name
-  (`requests.rs` `file_diff`, `format!("{session}-{flat}.diff")`): the second pick rewrites the
-  file the editor has open. Name by scope too. `remove_diffs` matches `<session>-` so the
-  cleanup is unchanged. F-26.
-- "New window" from a browser tab opens `window.location.href` plus `&session=`
-  (`Strip.tsx:213-217`): the token was stripped from that address at load (`ws.ts:12-26`), so
-  the new tab works only because the browser copies the opener's `sessionStorage`; it also
-  inherits the opener's `window` label. Put the token back and drop `window`. F-34, F-40.
-
 ### B18. Found by the second pass of the FOL, PRO and PAN reviews
 - **`ccboard hook` treats any unknown or missing `hook_event_name` as `SessionStart`**
   (`crates/cli/src/hook.rs:40-54`: writes the pointer, removes `<id>.ended`). If Claude Code

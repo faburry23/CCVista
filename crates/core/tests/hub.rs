@@ -3622,13 +3622,17 @@ fn file_diff_writes_the_turns_or_the_sessions_diff_under_diffs() {
         s.dirs
             .app
             .join("diffs")
-            .join("s1-_Users_dev_demo_app.py.diff")
+            .join("s1-_Users_dev_demo_app.py-turn2.diff")
     );
     assert_eq!(
         read(&turn),
         "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n a\n B\n-c\n+C\n"
     );
     let session = ask(json!({"type": "file_diff", "sub": "main", "path": p, "scope": "session"}));
+    assert!(
+        session["file"].as_str().unwrap().ends_with("-session.diff"),
+        "{session}"
+    );
     assert_eq!(
         read(&session),
         "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n a\n-b\n-c\n+B\n+C\n"

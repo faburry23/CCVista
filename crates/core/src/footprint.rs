@@ -218,8 +218,8 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
-        "`<app dir>/diffs/<session-id>-<path>.diff`",
-        "only when you pick a diff from Ctrl+O on a change (the path with `/` as `_`; written again each time)",
+        "`<app dir>/diffs/<session-id>-<path>-turn<N>.diff` or `…-session.diff`",
+        "only when you pick a diff from Ctrl+O on a change (the path with `/`, `\\` and `:` as `_`; written again each time)",
         "a file's diff over a turn or the session, rebuilt from the log, for your editor to open",
     ),
     row(

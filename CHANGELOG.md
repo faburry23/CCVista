@@ -26,6 +26,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Ctrl+O's turn diff and session diff are two files, so opening one no longer rewrites the
+  other in your editor.
 - A setting changed in one window shows in the other window's Settings screen at once.
 - Your own panes follow the board's pause like the built-in ones (a manifest with
   `"timeline": false` opts out), and the SDK tells every listener when the session changes.
