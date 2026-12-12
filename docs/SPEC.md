@@ -92,9 +92,12 @@ If a step seems to need one of these, stop and ask the owner.
 ### 3.1 First run
 1. The user installs the app and opens it. A tray (menu bar) icon appears. A window
    opens with the board, empty, and one sentence: "No Claude Code session found in a
-   project yet. Run `ccboard init` to install the hook, or start Claude Code."
-2. The user runs `ccboard init` in a terminal. It shows the JSON snippet to add to
-   `~/.claude/settings.json`, asks "Add it now? [y/N]", and adds it on `y`.
+   project yet. Start Claude Code; Help → Install hook… shows a new session at once." (A
+   browser tab, which has no Help menu, says "Run `ccboard init` to install the hook, or
+   start Claude Code.")
+2. Optionally, Help → Install hook… shows the change to `~/.claude/settings.json`, asks,
+   and adds it (from a terminal, `ccboard init` does the same, asking "Add it now? [y/N]").
+   Without the hook the board finds the newest session by itself, a second or two later.
 3. The user starts `claude` in a project folder. Within one second the strip shows the
    project and the state, and the panes start filling.
 
@@ -291,8 +294,8 @@ fixes the review of 2026-11-26 asked for):
   per day, coloured by working time (or cost, turns, test pass rate); a click filters the
   table to that day.
 - **The menu bar** (phase 9, desktop app): ccboard (About, Settings…, Quit), File
-  (Export…, Sessions…, New Window ⌘N, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
-  Layouts (Save layout as…, Saved layouts…, the presets), Catch up (every pane), Follow newest session, Home, Copy board as text, Search…, Theme, Density), Window (the system's), Help (ccboard Help, Keys,
+  (Export…, Sessions…, Search…, Save layout as…, New Window ⌘N, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
+  Catch up (every pane), Follow newest session, Home, Copy board as text, Layouts (Saved layouts…, the presets), Theme, Density), Window (the system's), Help (ccboard Help, Keys,
   Open the board in your browser (owner's note 36: the server's address with its token,
   without `app=1`), Open data folder, Open debug log, Save debug logs…, Install hook… — step 9.6, optional; Check for
   updates…, which opens the releases page in the browser: ccboard itself asks nothing; Debug log

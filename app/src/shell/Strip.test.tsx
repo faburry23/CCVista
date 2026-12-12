@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
@@ -1349,6 +1355,29 @@ test("New window, in a browser tab: a tab on the board's own address, on that se
   } finally {
     open.mockRestore();
     window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("with no session yet the strip says how to start: the menu in the app, the command in a tab", () => {
+  const where = () => document.querySelector(".strip-where")?.textContent ?? "";
+  const none = {
+    type: "none",
+    sub: "main",
+    project: "/p",
+    recent: [],
+  } as ServerFrame;
+  const { t } = board();
+  act(() => t.push(none));
+  expect(where()).toContain("Run `ccboard init`");
+  cleanup();
+  window.history.replaceState(null, "", "/?app=1");
+  try {
+    const app = board();
+    act(() => app.t.push(none));
+    expect(where()).toContain("Help → Install hook…");
+    expect(where()).not.toContain("ccboard init");
+  } finally {
     window.history.replaceState(null, "", "/");
   }
 });
