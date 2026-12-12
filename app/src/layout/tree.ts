@@ -151,6 +151,13 @@ const rows = (grid: string[][]): LayoutNode =>
         second: rows(grid.slice(1)),
       };
 
+const split = (
+  direction: "right" | "down",
+  size: number,
+  first: LayoutNode,
+  second: LayoutNode,
+): LayoutNode => ({ split: direction, size, first, second });
+
 /** The layouts that ship with the board. */
 export const PRESETS: Record<string, LayoutNode> = {
   one: leaf("commands"),
@@ -163,6 +170,39 @@ export const PRESETS: Record<string, LayoutNode> = {
     ["commands", "diffs", "todos", "questions"],
     ["messages", "tests", "cost", "errors"],
   ]),
+  // the owner's layout (2026-12-12): three columns of four, three and three panes, the
+  // reading panes in the middle, the sizes as the owner left them, rounded
+  ten: split(
+    "right",
+    0.7,
+    split(
+      "right",
+      0.375,
+      split(
+        "down",
+        0.2,
+        leaf("todos"),
+        split(
+          "down",
+          0.75,
+          split("down", 0.47, leaf("tasks"), leaf("notes")),
+          leaf("errors"),
+        ),
+      ),
+      split(
+        "down",
+        0.2,
+        leaf("turns"),
+        split("down", 0.75, leaf("messages"), leaf("system")),
+      ),
+    ),
+    split(
+      "down",
+      0.2,
+      leaf("diffs"),
+      split("down", 0.75, leaf("commands"), leaf("context")),
+    ),
+  ),
   twelve: rows([
     ["commands", "diffs", "todos", "questions"],
     ["messages", "tests", "cost", "errors"],

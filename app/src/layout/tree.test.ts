@@ -65,9 +65,23 @@ test("presets", () => {
     count("two"),
     count("four"),
     count("eight"),
+    count("ten"),
     count("twelve"),
     count("default"),
-  ]).toEqual([1, 2, 4, 8, 12, 6]);
+  ]).toEqual([1, 2, 4, 8, 10, 12, 6]);
+  // the owner's three columns (2026-12-12), in reading order
+  expect(leaves(PRESETS.ten).map((l) => l.leaf.view)).toEqual([
+    "todos",
+    "tasks",
+    "notes",
+    "errors",
+    "turns",
+    "messages",
+    "system",
+    "diffs",
+    "commands",
+    "context",
+  ]);
   expect(leaves(PRESETS.default).map((l) => l.leaf.view)).toEqual([
     "commands",
     "diffs",

@@ -696,7 +696,9 @@ and a number; absent: `main`, the strip's session; owner's note 17); a leaf whos
 subscription the board no longer follows says "Show another session here… in the pane
 menu". Layouts are stored by the core (`layouts` table) and fetched
 through frames; `last` is saved on every change. Presets ship: `one`, `two`, `four`,
-`eight`, `twelve`, `default` (commands, diffs, todos, messages, tests, cost).
+`eight`, `ten` (three columns: to-dos, tasks, notes, errors; turns, messages, system;
+diffs, commands, context; the owner's, 2026-12-12), `twelve`, `default` (commands, diffs,
+todos, messages, tests, cost).
 
 ### 9.4 Theme
 CSS custom properties on `:root`, overridden under `[data-theme="light"]` (Appendix C).
