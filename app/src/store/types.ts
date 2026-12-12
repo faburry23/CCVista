@@ -112,6 +112,8 @@ export type ServerFrame =
   | {
       type: "sessions";
       rows: unknown[];
+      /** The request's id, when the ask gave one (changes.md B5). */
+      req?: string;
       /** The archive's and the database's sizes (owner's note 16). */
       total?: { archive_bytes: number; db_bytes: number };
     }
@@ -142,6 +144,7 @@ export type ServerFrame =
       path: string;
       file: string | null;
       note: string;
+      req?: string;
     }
   | {
       type: "file_change";
@@ -183,7 +186,7 @@ export type ServerFrame =
       name: string;
       content: string;
     }
-  | { type: "error"; code: string; message: string; sub?: string }
+  | { type: "error"; code: string; message: string; sub?: string; req?: string }
   | { type: "pong" }
   | { type: "live"; sessions: LiveSession[] }
   | { type: "webhook_test"; ok: boolean; message: string }
@@ -196,6 +199,8 @@ export interface RulesReply {
   user: { name: string; level: string; notify: boolean }[];
   error?: string;
   path: string;
+  /** The request's id, when the ask gave one (changes.md B5). */
+  req?: string;
 }
 
 /** A Claude Code session running now (3.2): the strip's rows. */

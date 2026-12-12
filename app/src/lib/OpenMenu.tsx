@@ -12,6 +12,7 @@ import {
 import { openInEditor } from "./editor";
 import { hint } from "./keys";
 import { notify } from "./notice";
+import { nextReq } from "./req";
 import { useBoardApi } from "../shell/context";
 import { useBoard } from "../store/store";
 import { setSub, useSub, useSubName } from "../store/sub";
@@ -21,9 +22,6 @@ export interface Choice {
   label: string;
   run(): void;
 }
-
-/** The error codes a `file_diff` may be answered with. */
-const DIFF_ERRORS = ["no_such_file", "bad_frame", "no_session"];
 
 /** A small menu of numbered choices, in the thing it is about: the digits or Enter pick,
  * the arrows move, Escape or leaving it closes; it takes its keys before the board does.
@@ -135,31 +133,27 @@ export function useFileDiff(): (
   const sub = useSubName();
   const reply = useSub((s) => s.fileDiff);
   const errors = useBoard((s) => s.errors);
-  const asked = useRef(false);
-  const newestBefore = useRef<(typeof errors)[number] | null>(null);
+  // the ask's id: the answer and any error for it carry it back (changes.md B5)
+  const asked = useRef<string | null>(null);
   useEffect(() => {
-    if (!asked.current || !reply) return;
-    asked.current = false;
+    if (!asked.current || reply?.req !== asked.current) return;
+    asked.current = null;
     setSub(sub, { fileDiff: null });
     if (reply.file) openInEditor(api, reply.file, 1, sub);
     else notify(reply.note);
   }, [api, reply, sub]);
   useEffect(() => {
-    // errors come with no request id: only a diff's own codes, after the ask, count
     if (!asked.current) return;
-    const failed = errors
-      .slice(errors.indexOf(newestBefore.current!) + 1)
-      .find((e) => DIFF_ERRORS.includes(e.code));
+    const failed = errors.find((e) => e.req === asked.current);
     if (failed) {
-      asked.current = false;
+      asked.current = null;
       notify(failed.message);
     }
   }, [errors]);
   return useCallback(
     (path, scope, turn) => {
-      asked.current = true;
-      const before = useBoard.getState().errors;
-      newestBefore.current = before[before.length - 1] ?? null;
+      const req = nextReq();
+      asked.current = req;
       setSub(sub, { fileDiff: null });
       api.send({
         type: "file_diff",
@@ -167,6 +161,7 @@ export function useFileDiff(): (
         path,
         scope,
         ...(turn != null ? { turn } : {}),
+        req,
       });
     },
     [api, sub],

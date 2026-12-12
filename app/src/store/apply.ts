@@ -112,7 +112,12 @@ export function applyFrame(
     case "spend":
       return { ...touched, spend: { day: f.day, week: f.week } };
     case "sessions":
-      return { ...touched, sessions: f.rows, sessionsTotal: f.total ?? null };
+      return {
+        ...touched,
+        sessions: f.rows,
+        sessionsTotal: f.total ?? null,
+        sessionsReq: f.req ?? null,
+      };
     case "search":
       return { ...touched, searchHits: f.hits };
     case "days":
@@ -131,11 +136,29 @@ export function applyFrame(
       return { ...touched, layouts: f.names };
     case "layout":
       return { ...touched, layout: { name: f.name, tree: f.tree } };
-    case "error":
-      return {
-        ...touched,
-        errors: [...s.errors.slice(-19), { code: f.code, message: f.message }],
-      };
+    case "error": {
+      const errors = [
+        ...s.errors.slice(-19),
+        { code: f.code, message: f.message, ...(f.req ? { req: f.req } : {}) },
+      ];
+      // the strip's replay refused (changes.md B5): back to the session shown before,
+      // the tab gone, the shell says why
+      if (s.replayReq && f.req === s.replayReq.req) {
+        const { session } = s.replayReq;
+        return {
+          ...touched,
+          errors,
+          replayReq: null,
+          replayError: { session, message: f.message },
+          replayTabs: s.replayTabs.filter((r) => r.session !== session),
+          subs: {
+            ...s.subs,
+            main: { ...s.subs.main, replaying: null, returnTo: null },
+          },
+        };
+      }
+      return { ...touched, errors };
+    }
     case "live": {
       const change = liveChange(s, f.sessions);
       // a continuation is not an end: the window moves on (FLW-5b)
@@ -172,6 +195,7 @@ export function applyFrame(
           user: f.user,
           error: f.error,
           path: f.path,
+          ...(f.req ? { req: f.req } : {}),
         },
       };
     case "webhook_test":
@@ -340,7 +364,9 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
         },
       };
     case "file_diff":
-      return { fileDiff: { path: f.path, file: f.file, note: f.note } };
+      return {
+        fileDiff: { path: f.path, file: f.file, note: f.note, req: f.req },
+      };
     case "file_history":
       return { fileHistory: { path: f.path, rows: f.rows } };
     default:

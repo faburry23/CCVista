@@ -305,6 +305,10 @@ pub enum ClientFrame {
         /// Times the original pace (0 = as fast as possible).
         #[serde(default)]
         speed: f64,
+        /// A request id that comes back on the answer and on any `error` for it
+        /// (changes.md B5, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The last lines of a background task's output (the tasks pane, while expanded).
     TaskOutput {
@@ -363,7 +367,12 @@ pub enum ClientFrame {
     Rules,
     /// Create the user's rules file from a template when it is missing, never over one;
     /// the answer is `rules`.
-    RulesInit,
+    RulesInit {
+        /// A request id that comes back on the answer and on any `error` for it
+        /// (changes.md B5, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
+    },
     /// A file's diff over a turn or the session, written to a `.diff` file the board opens
     /// in the editor (owner's note 11).
     FileDiff {
@@ -376,6 +385,10 @@ pub enum ClientFrame {
         /// The turn, for `scope: "turn"`.
         #[serde(default)]
         turn: Option<u32>,
+        /// A request id that comes back on the answer and on any `error` for it
+        /// (changes.md B5, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// A replay's speed from now on (owner's note 15).
     ReplaySpeed {
@@ -410,6 +423,10 @@ pub enum ClientFrame {
         /// The sessions table's day, for the answer.
         #[serde(default)]
         day: Option<String>,
+        /// A request id that comes back on the answer and on any `error` for it
+        /// (changes.md B5, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Keep archived sessions from the retention, or no longer (owner's note 16).
     SessionsKeep {
@@ -667,6 +684,9 @@ pub enum ServerFrame {
         /// The archive's and the database's sizes: `{archive_bytes, db_bytes}` (note 16).
         #[serde(default)]
         total: Value,
+        /// The request's id, when the request gave one (changes.md B5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Search hits.
     Search {
@@ -805,6 +825,9 @@ pub enum ServerFrame {
         /// The subscription, when it is about one.
         #[serde(skip_serializing_if = "Option::is_none")]
         sub: Option<String>,
+        /// The request's id, when the request gave one (changes.md B5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The answer to `ping`.
     Pong,
@@ -834,6 +857,9 @@ pub enum ServerFrame {
         error: Option<String>,
         /// The file's path.
         path: String,
+        /// The request's id, when the request gave one (changes.md B5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Reply to `spend`: the local day's and week's spend in US dollars, from the index
     /// (phase 9.10c).
@@ -853,6 +879,9 @@ pub enum ServerFrame {
         file: Option<String>,
         /// Why there is none ("" when there is one).
         note: String,
+        /// The request's id, when the request gave one (changes.md B5).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// A frame type this client does not know (ignored).
     #[serde(other)]
@@ -982,3 +1011,35 @@ pub const SERVER_TYPES: [&str; 38] = [
     "file_diff",
     "spend",
 ];
+
+impl ClientFrame {
+    /// The request id a client gave, for the frames that take one (`replay`, `rules_init`,
+    /// `file_diff`, `sessions_delete`; changes.md B5): the board pairs the answer, or the
+    /// `error`, with its ask by it.
+    pub fn req(&self) -> Option<&str> {
+        match self {
+            ClientFrame::Replay { req, .. }
+            | ClientFrame::RulesInit { req }
+            | ClientFrame::FileDiff { req, .. }
+            | ClientFrame::SessionsDelete { req, .. } => req.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+impl ServerFrame {
+    /// The frame with the request's id on it, for the kinds that carry one (`error`,
+    /// `sessions`, `rules`, `file_diff`); any other frame is returned as it was.
+    pub fn with_req(mut self, req: Option<&str>) -> Self {
+        if let Some(r) = req {
+            match &mut self {
+                ServerFrame::Error { req, .. }
+                | ServerFrame::Sessions { req, .. }
+                | ServerFrame::Rules { req, .. }
+                | ServerFrame::FileDiff { req, .. } => *req = Some(r.to_string()),
+                _ => {}
+            }
+        }
+        self
+    }
+}

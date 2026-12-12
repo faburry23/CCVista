@@ -32,6 +32,7 @@ import { inApp } from "../transport/live";
 import { useBoardApi } from "./context";
 import { EDITORS } from "../lib/editor";
 import { ChoiceMenu } from "../lib/OpenMenu";
+import { nextReq } from "../lib/req";
 import { Search } from "./Search";
 import {
   FOLLOW_CHOICES,
@@ -839,14 +840,15 @@ function RiskRules({
 }) {
   const api = useBoardApi();
   const rules = useBoard((s) => s.rules);
-  const [opening, setOpening] = useState(false);
+  // Edit rules…: the `rules_init` asked, by its id; its own `rules` answer opens the file
+  // (changes.md B5: before, any `rules` reply did)
+  const [opening, setOpening] = useState<string | null>(null);
   useEffect(() => {
     api.send({ type: "rules" });
   }, [api]);
   useEffect(() => {
-    // Edit rules…: the file exists now (rules_init answered): open it
-    if (!opening || !rules) return;
-    setOpening(false);
+    if (!opening || rules?.req !== opening) return;
+    setOpening(null);
     api.send({
       type: "shell",
       action: "open_path",
@@ -854,9 +856,9 @@ function RiskRules({
     });
   }, [opening, rules, api]);
   const edit = () => {
-    useBoard.setState({ rules: null });
-    api.send({ type: "rules_init" });
-    if (inApp()) setOpening(true);
+    const req = nextReq();
+    api.send({ type: "rules_init", req });
+    if (inApp()) setOpening(req);
   };
   const on = values["rules.enabled"] !== false;
   return (
@@ -1004,9 +1006,6 @@ export interface SessionRow {
   project_kept?: boolean;
 }
 
-/** The error codes a `sessions_delete` answers for a session it refused. */
-const DELETE_ERRORS = ["session_running", "bad_frame", "delete_failed"];
-
 export const SPEEDS = [1, 2, 10, 60, 0];
 
 function Sessions() {
@@ -1080,28 +1079,27 @@ function Sessions() {
   const targets = (r: SessionRow) =>
     picked.has(r.id) ? rows.filter((x) => picked.has(x.id)) : [r];
   const errors = useBoard((s) => s.errors);
-  const newestBefore = useRef<(typeof errors)[number] | null>(null);
-  const [askedDelete, setAskedDelete] = useState(false);
+  const answered = useBoard((s) => s.sessionsReq);
+  // the delete asked, by its id (changes.md B5): the refusals that carry it are said,
+  // and its own `sessions` answer ends the ask
+  const [askedDelete, setAskedDelete] = useState<string | null>(null);
   useEffect(() => {
-    // errors come with no request id: only a delete's own codes, after the ask, count
     if (!askedDelete) return;
-    const refused = errors
-      .slice(errors.indexOf(newestBefore.current!) + 1)
-      .filter((e) => DELETE_ERRORS.includes(e.code));
-    if (refused.length) {
-      setAskedDelete(false);
+    const refused = errors.filter((e) => e.req === askedDelete);
+    if (refused.length)
       notify(`not deleted: ${refused.map((e) => e.message).join("; ")}`);
-    }
-  }, [askedDelete, errors]);
+    if (refused.length || answered === askedDelete) setAskedDelete(null);
+  }, [askedDelete, errors, answered]);
   const remove = () => {
     if (!deleting) return;
-    newestBefore.current = errors[errors.length - 1] ?? null;
-    setAskedDelete(true);
+    const req = nextReq();
+    setAskedDelete(req);
     api.send({
       type: "sessions_delete",
       ids: deleting,
       notes: withNotes,
       ...filter(),
+      req,
     });
     setDeleting(null);
     setPicked(new Set());

@@ -462,8 +462,9 @@ impl Hub {
             };
             let app = inner.cfg.dirs.app.clone();
             drop(inner);
+            let req = frame.req().map(str::to_string);
             if let Some(answer) = super::requests::file_diff(&app, &log, &session, frame) {
-                self.lock().send(id, &answer);
+                self.lock().send(id, &answer.with_req(req.as_deref()));
             }
             return;
         }
@@ -923,7 +924,8 @@ impl Inner {
                 sub,
                 session,
                 speed,
-            } => self.replay(id, sub, &session, speed),
+                req,
+            } => self.replay(id, sub, &session, speed, req.as_deref()),
             ClientFrame::FileChange {
                 sub,
                 session,
@@ -1144,10 +1146,11 @@ impl Inner {
 
     /// Point a client's subscription at an archived session played back at `speed`
     /// (0 = at once). Its own entry: another client's replay keeps its own pace.
-    fn replay(&mut self, id: u64, sub: String, session: &str, speed: f64) {
+    fn replay(&mut self, id: u64, sub: String, session: &str, speed: f64, req: Option<&str>) {
         let path = crate::store::archive_dir(&self.cfg.dirs.app).join(format!("{session}.jsonl"));
         if !safe_id(session) || !path.is_file() {
-            let e = error("no_archive", "no archived session with that id", Some(&sub));
+            let e =
+                error("no_archive", "no archived session with that id", Some(&sub)).with_req(req);
             self.send(id, &e);
             return;
         }
@@ -2538,6 +2541,7 @@ pub fn error(code: &str, message: &str, sub: Option<&str>) -> ServerFrame {
         code: code.into(),
         message: message.into(),
         sub: sub.map(str::to_string),
+        req: None,
     }
 }
 

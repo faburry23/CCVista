@@ -197,8 +197,17 @@ test("Ctrl+O offers the file or the session's diff of it (note 11)", () => {
   ]);
   act(() => void fireEvent.keyDown(menu, { key: "2" }));
   expect(sent.filter((f) => f.type === "file_diff")).toEqual([
-    { type: "file_diff", sub: "main", path: `${D}/hello.py`, scope: "session" },
+    {
+      type: "file_diff",
+      sub: "main",
+      path: `${D}/hello.py`,
+      scope: "session",
+      req: expect.any(String),
+    },
   ]);
+  const asked = sent.find((f) => f.type === "file_diff") as unknown as {
+    req: string;
+  };
   const open = vi.spyOn(window, "open").mockImplementation(() => null);
   try {
     act(() =>
@@ -208,6 +217,7 @@ test("Ctrl+O offers the file or the session's diff of it (note 11)", () => {
         path: `${D}/hello.py`,
         file: "/app/diffs/s1-_Users_dev_demo_hello.py.diff",
         note: "",
+        req: asked.req,
       }),
     );
     expect(open).toHaveBeenCalledWith(

@@ -123,7 +123,12 @@ export interface SubState {
     note: string;
   } | null;
   /** The newest `file_diff` reply (Ctrl+O's diff, owner's note 11). */
-  fileDiff: { path: string; file: string | null; note: string } | null;
+  fileDiff: {
+    path: string;
+    file: string | null;
+    note: string;
+    req?: string;
+  } | null;
   /** The newest `file_history` reply. */
   fileHistory: { path: string; rows: unknown[] } | null;
   /** The newest reply to `approvals` (the approvals pane, phase 9.3b). */
@@ -193,7 +198,15 @@ export interface BoardState {
   /** How many times each user pane was asked to reload (`ccboard pane dev`). */
   paneReloads: Record<string, number>;
   layout: { name: string; tree: unknown } | null;
-  errors: { code: string; message: string }[];
+  /** The newest 20 `error` frames; `req` when the request gave one (changes.md B5). */
+  errors: { code: string; message: string; req?: string }[];
+  /** The strip's replay asked for and not answered yet: an `error` with its `req` ends it
+   * (changes.md B5). */
+  replayReq: { req: string; session: string } | null;
+  /** A replay the server refused, for the shell to say so once. */
+  replayError: { session: string; message: string } | null;
+  /** The `req` of the newest `sessions` reply, null when it had none. */
+  sessionsReq: string | null;
   /** What each subscription but `main` follows (owner's note 17), sent again on every new
    * connection; not reset by one. */
   subTargets: Record<
@@ -269,6 +282,9 @@ export const initialState = (): BoardState => ({
   paneReloads: {},
   sessions: [],
   sessionsTotal: null,
+  sessionsReq: null,
+  replayReq: null,
+  replayError: null,
   spend: null,
   searchHits: [],
   exported: null,

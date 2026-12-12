@@ -3590,6 +3590,57 @@ fn file_diff_writes_the_turns_or_the_sessions_diff_under_diffs() {
     let other =
         ask(json!({"type": "file_diff", "sub": "main", "path": p, "scope": "turn", "turn": 3}));
     assert_eq!(other["code"], "no_such_file");
+    // the request's id comes back on the answer and on the error (changes.md B5)
+    let with = ask(
+        json!({"type": "file_diff", "sub": "main", "path": p, "scope": "session", "req": "d1"}),
+    );
+    assert_eq!(
+        (with["type"].as_str(), with["req"].as_str()),
+        (Some("file_diff"), Some("d1"))
+    );
+    let failed = ask(
+        json!({"type": "file_diff", "sub": "main", "path": "/etc/hosts", "scope": "session", "req": "d2"}),
+    );
+    assert_eq!(
+        (failed["code"].as_str(), failed["req"].as_str()),
+        (Some("no_such_file"), Some("d2"))
+    );
+}
+
+#[test]
+fn a_request_id_comes_back_on_the_answer_and_on_the_error() {
+    // changes.md B5 (2026-12-11): `replay`, `rules_init` and `sessions_delete` echo `req`
+    let s = setup();
+    let hub = s.hub(true);
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    let ask = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        drain(&rx)
+    };
+    let got = ask(json!({"type": "replay", "session": "nope", "speed": 0, "req": "p1"}));
+    assert_eq!(
+        (got[0]["code"].as_str(), got[0]["req"].as_str()),
+        (Some("no_archive"), Some("p1"))
+    );
+    let got = ask(json!({"type": "rules_init", "req": "p2"}));
+    assert_eq!(
+        (got[0]["type"].as_str(), got[0]["req"].as_str()),
+        (Some("rules"), Some("p2"))
+    );
+    let got = ask(json!({"type": "sessions_delete", "ids": ["../x"], "req": "p3"}));
+    assert_eq!(
+        (got[0]["code"].as_str(), got[0]["req"].as_str()),
+        (Some("bad_frame"), Some("p3"))
+    );
+    let last = got.last().unwrap();
+    assert_eq!(
+        (last["type"].as_str(), last["req"].as_str()),
+        (Some("sessions"), Some("p3"))
+    );
+    // without one, none
+    let got = ask(json!({"type": "rules_init"}));
+    assert!(got[0].get("req").is_none(), "{got:?}");
 }
 
 #[test]

@@ -502,6 +502,17 @@ export function Shell({
   // every pane lands there (phase 9.3a); its own session frame, not the session the
   // board already showed (review BRD-6)
   const jump = useUi((s) => s.jumpTo);
+  // a replay the server refused (changes.md B5): say why once; a search hit waiting for
+  // it stops waiting
+  const refused = useBoard((s) => s.replayError);
+  useEffect(() => {
+    if (!refused) return;
+    notify(`replay refused: ${refused.message}`);
+    useBoard.setState({ replayError: null });
+    useUi.setState((u) =>
+      u.jumpTo?.session === refused.session ? { jumpTo: null } : {},
+    );
+  }, [refused]);
   const onBoard = useBoard((s) => s.subs.main.session?.id);
   const replayed = useBoard((s) => s.subs.main.replaying?.session);
   const generation = useBoard((s) => s.subs.main.generation);

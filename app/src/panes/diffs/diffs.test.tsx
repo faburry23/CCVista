@@ -233,8 +233,12 @@ test("Ctrl+O offers the file or its diff; 2 asks for this change's diff and open
       path: "/Users/dev/demo/hello.py",
       scope: "turn",
       turn: 1,
+      req: expect.any(String),
     },
   ]);
+  const asked = sent.find((f) => f.type === "file_diff") as unknown as {
+    req: string;
+  };
   const open = vi.spyOn(window, "open").mockImplementation(() => null);
   try {
     act(() =>
@@ -244,6 +248,7 @@ test("Ctrl+O offers the file or its diff; 2 asks for this change's diff and open
         path: "/Users/dev/demo/hello.py",
         file: "/app/diffs/s1-_Users_dev_demo_hello.py.diff",
         note: "",
+        req: asked.req,
       }),
     );
     expect(open).toHaveBeenCalledWith(
@@ -293,14 +298,29 @@ test("Ctrl+O with no editor set says so and sends nothing; Enter on line 3 asks 
       sub: "main",
       path: "/Users/dev/demo/hello.py",
       scope: "session",
+      req: expect.any(String),
     },
   ]);
-  // a file the session did not change: the answer is an error, shown as a notice
+  // a file the session did not change: the answer is an error, shown as a notice; an
+  // error of another ask is not (changes.md B5)
+  const asked = sent
+    .filter((f) => f.type === "file_diff")
+    .pop() as unknown as unknown as { req: string };
+  act(() =>
+    t.push({
+      type: "error",
+      code: "no_such_file",
+      message: "another's",
+      req: "zz",
+    }),
+  );
+  expect(useNotice.getState()?.text).not.toBe("another's");
   act(() =>
     t.push({
       type: "error",
       code: "no_such_file",
       message: "no change to that file there",
+      req: asked.req,
     }),
   );
   expect(useNotice.getState()?.text).toBe("no change to that file there");

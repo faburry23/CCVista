@@ -38,6 +38,8 @@ pub const PANE_SETTINGS_MAX: usize = 64 * 1024;
 impl Inner {
     /// Answer a request frame.
     pub(super) fn request(&mut self, id: u64, frame: ClientFrame) {
+        // the answer, or the error, carries the request's id when it gave one (changes.md B5)
+        let req = frame.req().map(str::to_string);
         let reply = match self.db.as_ref() {
             Some(_) => self.answer(id, frame),
             None if matches!(frame, ClientFrame::Shell { .. }) => self.answer(id, frame),
@@ -48,7 +50,7 @@ impl Inner {
             )),
         };
         if let Some(reply) = reply {
-            self.send(id, &reply);
+            self.send(id, &reply.with_req(req.as_deref()));
         }
     }
 
@@ -192,13 +194,15 @@ impl Inner {
                 notes,
                 query,
                 day,
+                req,
             } => {
                 let running = self.running_ids();
                 let dir = archive_dir(&self.cfg.dirs.app);
                 let mut removed = false;
                 for session in &ids {
-                    let refused =
-                        |code: &str, why: &str| error(code, &format!("{session}: {why}"), None);
+                    let refused = |code: &str, why: &str| {
+                        error(code, &format!("{session}: {why}"), None).with_req(req.as_deref())
+                    };
                     let answer = if !safe_id(session) {
                         Some(refused("bad_frame", "not a session id"))
                     } else if running.contains(session) {
@@ -286,7 +290,7 @@ impl Inner {
                 }
             }
             ClientFrame::Rules => self.rules()?,
-            ClientFrame::RulesInit => {
+            ClientFrame::RulesInit { .. } => {
                 let path = self.cfg.dirs.app.join(crate::watch::rules::FILE);
                 if !path.exists()
                     && let Err(e) = crate::store::archive::write_atomic(
@@ -348,6 +352,7 @@ impl Inner {
         Some(ServerFrame::Sessions {
             rows: value(&rows),
             total,
+            req: None,
         })
     }
 
@@ -595,6 +600,7 @@ pub(super) fn file_diff(
         path,
         scope,
         turn,
+        ..
     } = frame
     else {
         return None;
@@ -631,6 +637,7 @@ pub(super) fn file_diff(
         path: path.clone(),
         file: None,
         note: note.into(),
+        req: None,
     };
     let lines = match diff {
         Ok(lines) => lines,
@@ -669,6 +676,7 @@ pub(super) fn file_diff(
             path,
             file: Some(file.to_string_lossy().into_owned()),
             note: String::new(),
+            req: None,
         },
         Err(e) => {
             tracing::warn!(error = %e, "cannot write a diff");
@@ -785,6 +793,7 @@ impl Inner {
             user: serde_json::Value::Array(user),
             error: file.error,
             path: path.to_string_lossy().into_owned(),
+            req: None,
         })
     }
 }

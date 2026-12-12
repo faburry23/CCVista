@@ -187,6 +187,7 @@ test("sessions: the table filters through the server; a row opens a replay", () 
     sub: "main",
     session: "abc123456",
     speed: 10,
+    req: expect.any(String),
   });
   expect(document.querySelector(".replay-bar")?.textContent).toContain(
     "▶ replay abc12345 at 10× · read-only · space pauses",
@@ -365,6 +366,7 @@ test("search: Enter on a hit replays its session, then selects its turn once the
     sub: "main",
     session: "abc123456",
     speed: 0,
+    req: expect.any(String),
   });
   expect(sent.some((f) => f.type === "select")).toBe(false); // not before the session
   act(() =>
@@ -776,6 +778,7 @@ test("sessions: a running session is followed, not replayed; Replay stays (FLW-4
     sub: "main",
     session: "run1",
     speed: 10,
+    req: expect.any(String),
   });
 });
 
@@ -837,9 +840,15 @@ test("settings → Advanced: Edit rules… creates the file, then opens it (note
     key(",");
     act(() => t.push(rulesReply));
     fireEvent.click(screen.getByRole("button", { name: "Edit rules…" }));
-    expect(sent).toContainEqual({ type: "rules_init" });
+    const asked = sent.find((f) => f.type === "rules_init") as unknown as {
+      req: string;
+    };
+    expect(asked.req).toEqual(expect.any(String));
     expect(sent.filter((f) => f.type === "shell")).toEqual([]);
+    // another screen's `rules` reply opens nothing; the ask's own does (changes.md B5)
     act(() => t.push(rulesReply));
+    expect(sent.filter((f) => f.type === "shell")).toEqual([]);
+    act(() => t.push({ ...rulesReply, req: asked.req } as never));
     expect(sent).toContainEqual({
       type: "shell",
       action: "open_path",
@@ -1036,14 +1045,26 @@ test("sessions: rows are picked, kept and deleted from their menu; the sizes und
       ids: ["a", "b", "c"],
       notes: true,
       query: "demo",
+      req: expect.any(String),
     },
   ]);
-  // a session refused says why
+  // a session refused says why; an error of another ask says nothing (changes.md B5)
+  const asked = of("sessions_delete")[0] as unknown as { req: string };
+  act(() =>
+    t.push({
+      type: "error",
+      code: "session_running",
+      message: "x: other",
+      req: "zz",
+    }),
+  );
+  expect(useNotice.getState()?.text ?? "").not.toContain("x: other");
   act(() =>
     t.push({
       type: "error",
       code: "session_running",
       message: "b: it is running or on a board",
+      req: asked.req,
     }),
   );
   expect(useNotice.getState()?.text).toBe(

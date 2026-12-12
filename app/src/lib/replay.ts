@@ -6,6 +6,7 @@ import { useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
 import { useUi } from "../store/ui";
 import { localDay, parseTs } from "./format";
+import { nextReq } from "./req";
 import { setSub, subPatch } from "../store/sub";
 
 type Send = (f: ClientFrame) => void;
@@ -37,7 +38,9 @@ export function startReplay(
     send({ type: "replay", sub, session: id, speed });
     return;
   }
-  send({ type: "replay", sub: "main", session: id, speed });
+  // the id pairs a refusal (`error` with this `req`) with this ask (changes.md B5)
+  const req = nextReq();
+  send({ type: "replay", sub: "main", session: id, speed, req });
   useBoard.setState((s) => ({
     ...subPatch(s, "main", {
       replaying: { session: id, speed },
@@ -45,6 +48,8 @@ export function startReplay(
         ? s.subs.main.returnTo
         : (s.subs.main.session?.id ?? null),
     }),
+    replayReq: { req, session: id },
+    replayError: null,
     replayTabs: [
       ...s.replayTabs.filter((r) => r.session !== id),
       { session: id, label, speed },

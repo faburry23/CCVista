@@ -1227,6 +1227,7 @@ test("a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab bring
     sub: "main",
     session: "archived1",
     speed: 0,
+    req: expect.any(String),
   });
   expect(useBoard.getState().subs.main.replaying).toMatchObject({
     session: "archived1",

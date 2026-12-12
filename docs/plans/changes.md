@@ -48,16 +48,6 @@ group the order is by how many features an item touches. The feature ids are the
   the divider follows the mouse until the next click. Fix: capture the pointer on the divider,
   handle `pointercancel`. F-45, F-80.
 
-### B5. Requests without an id: four screens cannot tell whose error or reply they got
-- `error` frames carry no request id (`store/apply.ts:135-138`), so: `useFileDiff` pairs by
-  "an error newer than the last one I saw" (`lib/OpenMenu.tsx:147-157`); the sessions screen's
-  `askedDelete` never resets after a successful delete (`Screens.tsx:1084-1108`; the next
-  `bad_frame` from anything says "not deleted"); a refused `replay` has no error path at all
-  (`Search.tsx:86-102`, `lib/replay.ts:30-58`; `jumpTo` never clears); "Edit rules…" waits for
-  any `rules` reply (`Screens.tsx:843-860`). The export screen solved the same shape with a
-  marker. Fix (one change, four users): a `req` on these requests echoed on `error` and on the
-  reply, as `query` has. F-26, F-52, F-27, F-09, F-22. Effort: medium, server and board.
-
 ### B6. One `sessions` store field, three askers
 - Home, the sessions screen and the pane menu's archived list all send `sessions` and read
   `useBoard.sessions` (`Home.tsx:146`, `Screens.tsx:1014`, `PaneMenu.tsx:236`): a reply for

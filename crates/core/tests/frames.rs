@@ -123,6 +123,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
             sub: sub(),
             session: "s".into(),
             speed: 10.0,
+            req: Some("r1".into()),
         },
         ClientFrame::TaskOutput {
             sub: sub(),
@@ -150,12 +151,13 @@ fn every_client_frame() -> Vec<ClientFrame> {
             url: "https://ntfy.sh/x".into(),
         },
         ClientFrame::Rules,
-        ClientFrame::RulesInit,
+        ClientFrame::RulesInit { req: None },
         ClientFrame::FileDiff {
             sub: "main".into(),
             path: "/p/a.py".into(),
             scope: "turn".into(),
             turn: Some(2),
+            req: Some("r2".into()),
         },
         ClientFrame::ReplaySpeed {
             sub: sub(),
@@ -171,6 +173,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
             notes: true,
             query: Some("demo".into()),
             day: None,
+            req: None,
         },
         ClientFrame::SessionsKeep {
             ids: vec!["s1".into()],
@@ -315,6 +318,7 @@ fn every_server_frame() -> Vec<ServerFrame> {
         ServerFrame::Sessions {
             rows: json!([]),
             total: json!({"archive_bytes": 0, "db_bytes": 0}),
+            req: Some("r3".into()),
         },
         ServerFrame::Search { hits: json!([]) },
         ServerFrame::TaskOutput {
@@ -384,6 +388,7 @@ fn every_server_frame() -> Vec<ServerFrame> {
             code: "bad_frame".into(),
             message: "?".into(),
             sub: None,
+            req: None,
         },
         ServerFrame::Pong,
         ServerFrame::Live {
@@ -409,12 +414,14 @@ fn every_server_frame() -> Vec<ServerFrame> {
             user: json!([]),
             error: Some("rules.toml: x".into()),
             path: "/app/rules.toml".into(),
+            req: None,
         },
         ServerFrame::FileDiff {
             sub: "main".into(),
             path: "/p/a.py".into(),
             file: Some("/app/diffs/s1-_p_a.py.diff".into()),
             note: String::new(),
+            req: None,
         },
         ServerFrame::Spend {
             day: 4.2,
@@ -764,4 +771,31 @@ fn a_replay_seek_goes_to_the_end_or_to_a_turn() {
         serde_json::to_value(&state).unwrap()["turns_total"],
         Value::Null
     );
+}
+
+#[test]
+fn a_request_id_rides_on_the_frames_that_take_one() {
+    // changes.md B5 (2026-12-11): the board pairs an answer or an error with its ask by it
+    let asked = parse_client(
+        r#"{"type": "file_diff", "sub": "main", "path": "/p", "scope": "session", "req": "r7"}"#,
+    )
+    .unwrap();
+    assert_eq!(asked.req(), Some("r7"));
+    assert_eq!(
+        parse_client(r#"{"type": "rules_init"}"#).unwrap().req(),
+        None
+    );
+    assert_eq!(parse_client(r#"{"type": "ping"}"#).unwrap().req(), None);
+    let err = ServerFrame::Error {
+        code: "no_such_file".into(),
+        message: "x".into(),
+        sub: None,
+        req: None,
+    }
+    .with_req(asked.req());
+    assert_eq!(serde_json::to_value(&err).unwrap()["req"], "r7");
+    // a frame kind without the field is left alone; none given leaves none
+    assert_eq!(ServerFrame::Pong.with_req(Some("r7")), ServerFrame::Pong);
+    let plain = serde_json::to_value(ServerFrame::Pong.with_req(None)).unwrap();
+    assert!(plain.get("req").is_none());
 }

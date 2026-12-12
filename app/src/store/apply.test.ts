@@ -471,3 +471,48 @@ test("system samples are the board's, whatever subscription asked for them (note
   expect(s.system).toEqual({ cpu: 20 });
   expect(s.systemHistory).toEqual([{ cpu: 10 }, { cpu: 20 }]);
 });
+
+test("an error with the replay's request id ends the replay and its tab (changes.md B5)", () => {
+  const s = initialState();
+  const asked: BoardState = {
+    ...s,
+    replayTabs: [{ session: "arch1", label: "demo", speed: 0 }],
+    replayReq: { req: "r1", session: "arch1" },
+    subs: {
+      main: {
+        ...s.subs.main,
+        replaying: { session: "arch1", speed: 0 },
+        returnTo: "live1",
+      },
+    },
+  };
+  // another request's error changes nothing of the replay
+  const other = applyFrame(
+    asked,
+    { type: "error", code: "no_such_file", message: "x", req: "r9" },
+    0,
+  );
+  expect(other.replayReq).toBeUndefined();
+  expect(other.errors?.pop()).toEqual({
+    code: "no_such_file",
+    message: "x",
+    req: "r9",
+  });
+  const refused = applyFrame(
+    asked,
+    {
+      type: "error",
+      code: "no_archive",
+      message: "no archived session",
+      req: "r1",
+    },
+    0,
+  );
+  expect(refused.replayReq).toBeNull();
+  expect(refused.replayError).toEqual({
+    session: "arch1",
+    message: "no archived session",
+  });
+  expect(refused.replayTabs).toEqual([]);
+  expect(refused.subs?.main.replaying).toBeNull();
+});
