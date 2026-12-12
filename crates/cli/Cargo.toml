@@ -13,7 +13,7 @@ ccboard-serve = { path = "../serve" }
 clap = { version = "4", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tracing = "0.1"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 mimalloc = "0.1.52"
 
 [dev-dependencies]
