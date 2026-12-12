@@ -18,15 +18,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## B. Before v1
 
-### B2. Two sessions side by side: the subscription's following and its leaf leak
-- `app/src/lib/subs.ts:54-69` `backToMain` does not call `followSub(sub)`: the pause timers
-  in `lib/follow.ts` keep ticking for up to 20 s and `useUi.follow[sub]` stays; `nextSub`
-  hands the same name out again, so a session shown within those 20 s inherits a pause it
-  never started. Fix: `followSub(sub)` and delete `follow[sub]` in `backToMain`.
-- `showHere` on a leaf that already has a `sub` does not release the previous one
-  (`PaneMenu.tsx:376`, `:397` call it without `backToMain` first). Fix: `backToMain(path)`
-  first when `here?.sub`. F-44, F-48.
-
 ### B3. Hiding the pinned tab is undone by the pin's return
 - `app/src/shell/Strip.tsx:616-625` `hideTab` keeps `pinned` while `closeTab` (`:607`) unpins;
   `usePinReturn` then follows the pin after `follow.return_seconds`, and `follow()` (`:142-145`)

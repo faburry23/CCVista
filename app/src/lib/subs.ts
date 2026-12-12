@@ -4,6 +4,7 @@ import { leaves, setLeafSub, type Path } from "../layout/tree";
 import { emptySub, useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
 import { useUi } from "../store/ui";
+import { followSub } from "./follow";
 import { startReplay } from "./replay";
 
 type Send = (f: ClientFrame) => void;
@@ -22,6 +23,10 @@ export function showHere(
   send: Send,
   label = "",
 ): string {
+  // a leaf already on another session gives that one up first (changes.md B2, 2026-12-11:
+  // the previous subscription stayed followed with no leaf on it)
+  if (leaves(useUi.getState().tree).find((l) => l.path === path)?.leaf.sub)
+    backToMain(path, send);
   // a name a leaf still carries (a layout saved with one, reopened) is not reused: that
   // leaf would show a session the user did not put there
   const named = leaves(useUi.getState().tree).flatMap((l) =>
@@ -58,6 +63,14 @@ export function backToMain(path: Path, send: Send): void {
   const tree = setLeafSub(ui.tree, path, "main");
   useUi.setState({ tree });
   if (leaves(tree).some((l) => l.leaf.sub === sub)) return;
+  // its following ends with it: the countdown stops and the name is clean for the next
+  // session shown (changes.md B2: a session shown within 20 s inherited the pause)
+  followSub(sub);
+  useUi.setState((u) => {
+    const follow = { ...u.follow };
+    delete follow[sub];
+    return { follow };
+  });
   send({ type: "unsubscribe", sub });
   useBoard.setState((s) => {
     const subTargets = { ...s.subTargets };
