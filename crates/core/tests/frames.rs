@@ -73,6 +73,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
         ClientFrame::Sessions {
             query: Some("demo".into()),
             day: Some("2026-11-24".into()),
+            req: None,
         },
         ClientFrame::Search {
             query: "pytest".into(),
@@ -180,12 +181,14 @@ fn every_client_frame() -> Vec<ClientFrame> {
             keep: true,
             query: None,
             day: Some("2026-12-11".into()),
+            req: None,
         },
         ClientFrame::SessionsKeepProject {
             project: "/p".into(),
             keep: false,
             query: None,
             day: None,
+            req: Some("sessions-r4".into()),
         },
         ClientFrame::Spend,
     ]

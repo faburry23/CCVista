@@ -149,7 +149,7 @@ everything after is built once, on the versions that ship; one commit each).
 
 - [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
   owner's triage). One commit per item, the item deleted from
-  [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B5. Left: B1 to B4, B6 to B18.
+  [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B5, B6. Left: B1 to B4, B7 to B18.
 
 Steps of the old PLAN section 14; each one's full text is in
 [docs/plans/steps.md](docs/plans/steps.md).

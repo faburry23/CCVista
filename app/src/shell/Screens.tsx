@@ -1008,6 +1008,9 @@ export interface SessionRow {
 
 export const SPEEDS = [1, 2, 10, 60, 0];
 
+/** The sessions screen's request ids: `sessions-<n>` (changes.md B6). */
+const mine = () => `sessions-${nextReq()}`;
+
 function Sessions() {
   const api = useBoardApi();
   const rows = useBoard((s) => s.sessions as SessionRow[]);
@@ -1018,8 +1021,8 @@ function Sessions() {
   useEffect(() => {
     api.send(
       day
-        ? { type: "sessions", query: query || null, day }
-        : { type: "sessions", query: query || null },
+        ? { type: "sessions", query: query || null, day, req: mine() }
+        : { type: "sessions", query: query || null, req: mine() },
     );
   }, [api, query, day]);
   useEffect(() => {
@@ -1055,7 +1058,12 @@ function Sessions() {
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const [withNotes, setWithNotes] = useState(false);
   const total = useBoard((s) => s.sessionsTotal);
-  const filter = () => ({ query: query || null, ...(day ? { day } : {}) });
+  // the screen's own asks, told from Home's and the pane menu's (changes.md B6)
+  const filter = () => ({
+    query: query || null,
+    ...(day ? { day } : {}),
+    req: mine(),
+  });
   const pick = (id: string, range: boolean) => {
     const next = new Set(picked);
     const on = !picked.has(id);
@@ -1092,14 +1100,13 @@ function Sessions() {
   }, [askedDelete, errors, answered]);
   const remove = () => {
     if (!deleting) return;
-    const req = nextReq();
-    setAskedDelete(req);
+    const ask = filter();
+    setAskedDelete(ask.req);
     api.send({
       type: "sessions_delete",
       ids: deleting,
       notes: withNotes,
-      ...filter(),
-      req,
+      ...ask,
     });
     setDeleting(null);
     setPicked(new Set());

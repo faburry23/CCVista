@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { localDay, localTime, money, parseTs } from "../lib/format";
 import { replayLabel, startReplay } from "../lib/replay";
+import { nextReq } from "../lib/req";
 import { copyResume } from "../lib/resume";
 import { useBoard } from "../store/store";
 import { hasLog, type LiveSession } from "../store/types";
@@ -143,7 +144,7 @@ function useNow(ticking: boolean): number {
 export function Home() {
   const api = useBoardApi();
   const live = useBoard((s) => s.live).filter(hasLog);
-  const rows = useBoard((s) => s.sessions as SessionRow[]);
+  const rows = useBoard((s) => s.homeSessions as SessionRow[]);
   const [query, setQuery] = useState("");
   const now = useNow(live.some((r) => r.state === "working"));
   const today = localDay(now);
@@ -156,7 +157,9 @@ export function Home() {
   const [ended, setEnded] = useState<SessionRow[]>([]);
   useEffect(() => {
     api.send(
-      query ? { type: "sessions", query } : { type: "sessions", query: null },
+      query
+        ? { type: "sessions", query, req: `home-${nextReq()}` }
+        : { type: "sessions", query: null, req: `home-${nextReq()}` },
     );
   }, [api, query]);
   useEffect(() => {

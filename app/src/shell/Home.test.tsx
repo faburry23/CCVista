@@ -60,7 +60,7 @@ function home() {
       <Home />
     </BoardContext.Provider>,
   );
-  act(() => useBoard.setState({ sessions: [today, lastMonth] }));
+  act(() => useBoard.setState({ homeSessions: [today, lastMonth] }));
   const subs = () => sent.filter((f) => f.type === "subscribe");
   return { sent, subs, copied };
 }
@@ -69,7 +69,11 @@ const block = (name: string) => screen.getByRole("region", { name });
 
 test("the running sessions as cards: one waiting stands out with its turn and cost", () => {
   const { sent } = home();
-  expect(sent).toContainEqual({ type: "sessions", query: null });
+  expect(sent).toContainEqual({
+    type: "sessions",
+    query: null,
+    req: expect.stringMatching(/^home-/),
+  });
   const asks = document.querySelector('.home-card[data-session="asks"]')!;
   expect(asks.className).toContain("waiting");
   expect(asks.textContent).toContain("turn 3");
@@ -89,7 +93,11 @@ test("ended today lists today's row; older lists the other after a search", () =
   fireEvent.change(screen.getByLabelText("search older sessions"), {
     target: { value: "old" },
   });
-  expect(sent).toContainEqual({ type: "sessions", query: "old" });
+  expect(sent).toContainEqual({
+    type: "sessions",
+    query: "old",
+    req: expect.stringMatching(/^home-/),
+  });
   act(() => useBoard.setState({ sessions: [lastMonth] }));
   const older = within(block("Older"));
   expect(older.getByText("old1's title")).toBeTruthy();

@@ -177,7 +177,7 @@ impl Inner {
                     values: settings::get_all(self.db.as_ref()?).logged()?,
                 }
             }
-            ClientFrame::Sessions { query, day } => self.sessions_reply(query, day)?,
+            ClientFrame::Sessions { query, day, .. } => self.sessions_reply(query, day)?,
             ClientFrame::Spend => {
                 // the whole local day and week, as the budget alerts add them (9.10b)
                 use crate::store::search::{local_day_start, local_week_start, spend};
@@ -233,6 +233,7 @@ impl Inner {
                 keep,
                 query,
                 day,
+                ..
             } => {
                 let dir = archive_dir(&self.cfg.dirs.app);
                 for session in ids.iter().filter(|s| safe_id(s)) {
@@ -247,6 +248,7 @@ impl Inner {
                 keep,
                 query,
                 day,
+                ..
             } => {
                 let db = self.db.as_ref()?;
                 let mut kept = settings::keep_projects(&settings::get_all(db).logged()?);

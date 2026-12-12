@@ -20,6 +20,7 @@ import { useBoard } from "../store/store";
 import { closePane, setLayout, toggleZoom, useUi } from "../store/ui";
 import { useBoardApi } from "./context";
 import { replayLabel } from "../lib/replay";
+import { nextReq } from "../lib/req";
 import { backToMain, showHere } from "../lib/subs";
 import { hasLog } from "../store/types";
 import type { SessionRow } from "./Screens";
@@ -233,10 +234,11 @@ export function PaneMenu() {
     if (open) api.send({ type: "layouts_list" });
   }, [api, open]);
   const live = useBoard((s) => s.live).filter(hasLog);
-  const rows = useBoard((s) => s.sessions as SessionRow[]);
+  const rows = useBoard((s) => s.menuSessions as SessionRow[]);
   useEffect(() => {
     // the archived sessions, for "Replay an archived session…" (note 17)
-    if (step.kind === "archived") api.send({ type: "sessions", query: null });
+    if (step.kind === "archived")
+      api.send({ type: "sessions", query: null, req: `menu-${nextReq()}` });
   }, [api, step.kind]);
   if (!open) return null;
   const close = () => useUi.setState({ menu: false });

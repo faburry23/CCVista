@@ -191,6 +191,10 @@ pub enum ClientFrame {
         /// Only those that started on this local day, `YYYY-MM-DD` (phase 9.3c).
         #[serde(default)]
         day: Option<String>,
+        /// A request id that comes back on the `sessions` answer and on any `error`
+        /// (changes.md B5/B6, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The day view: per local day, sessions, turns, cost, time and tests (phase 9.3c).
     Days {
@@ -440,6 +444,10 @@ pub enum ClientFrame {
         /// The sessions table's day, for the answer.
         #[serde(default)]
         day: Option<String>,
+        /// A request id that comes back on the `sessions` answer and on any `error`
+        /// (changes.md B5/B6, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The local day's and week's spend (phase 9.10c); the answer is `spend`.
     Spend,
@@ -455,6 +463,10 @@ pub enum ClientFrame {
         /// The sessions table's day, for the answer.
         #[serde(default)]
         day: Option<String>,
+        /// A request id that comes back on the `sessions` answer and on any `error`
+        /// (changes.md B5/B6, 2026-12-11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// A frame type this server does not know (ignored).
     #[serde(other)]
@@ -1021,6 +1033,9 @@ impl ClientFrame {
             ClientFrame::Replay { req, .. }
             | ClientFrame::RulesInit { req }
             | ClientFrame::FileDiff { req, .. }
+            | ClientFrame::Sessions { req, .. }
+            | ClientFrame::SessionsKeep { req, .. }
+            | ClientFrame::SessionsKeepProject { req, .. }
             | ClientFrame::SessionsDelete { req, .. } => req.as_deref(),
             _ => None,
         }

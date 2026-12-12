@@ -68,11 +68,11 @@ in [the event model](SPEC.md#appendix-a--events).
 | `marks_get` / `marks_set` | `sub`; `marks_set` also `session`, `turns: number[]`, `marks?: [{turn, line?, label?}]` (replaces every bookmark when given) | bookmarks; `session` is the one the bookmarks were made in: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
 | `layouts_list` / `layout_get` / `layout_put` / `layout_delete` | `name?`, `tree?` | `layout_put` without `tree` saves none (`null`) |
 | `settings_get` / `settings_put` | `values?` | includes changed keys; a `rules.<name>.…` key whose name is no built-in rule is refused with `error` `unknown_rule` (owner's note 7) |
-| `sessions` | `query?`, `day?` | archived sessions |
+| `sessions` | `query?`, `day?`, `req?` | archived sessions |
 | `spend` | | the local day's and week's (from Monday) spend in US dollars, summed from the index's turns (phase 9.10c); the answer is `spend` |
 | `sessions_delete` | `ids: string[]`, `notes: bool`, `query?`, `day?`, `req?` | delete archived sessions (owner's note 16): each one's log, meta, lock, keep marker, folder, diffs and index rows, and with `notes` its notes and bookmarks; an `error` per id refused (`bad_frame` not a session id, `session_running` followed by a board, running or being recorded, `delete_failed` its index rows could not be removed), then `sessions` for `query` and `day` |
-| `sessions_keep` | `ids: string[]`, `keep: bool`, `query?`, `day?` | keep archived sessions from the retention (the `<id>.keep` marker), or no longer; the answer is `sessions` for `query` and `day` |
-| `sessions_keep_project` | `project`, `keep: bool`, `query?`, `day?` | keep a folder's archived sessions from the retention (the setting `archive.keep_projects`), or no longer; the answer is `sessions` for `query` and `day` |
+| `sessions_keep` | `ids: string[]`, `keep: bool`, `query?`, `day?`, `req?` | keep archived sessions from the retention (the `<id>.keep` marker), or no longer; the answer is `sessions` for `query` and `day` |
+| `sessions_keep_project` | `project`, `keep: bool`, `query?`, `day?`, `req?` | keep a folder's archived sessions from the retention (the setting `archive.keep_projects`), or no longer; the answer is `sessions` for `query` and `day` |
 | `search` | `query`, `kind?`, `limit` | full-text search; `kind`: `prompts`, `commands`, `files`, `answers` or `notes`; an empty `query` with a `kind` lists that kind's newest entries |
 | `days` | `since?` (366) | the day view: per local day, sessions, turns, cost, working and waiting time, test turns (phase 9.3c) |
 | `approvals` | `sub`, `days?` (30) | the commands approved by hand and their allow rules (phase 9.3b) |
@@ -151,7 +151,8 @@ in [the event model](SPEC.md#appendix-a--events).
 
 ## Request ids
 
-`replay`, `rules_init`, `file_diff` and `sessions_delete` may carry `req` (any short string
+`replay`, `rules_init`, `file_diff`, `sessions`, `sessions_keep`, `sessions_keep_project`
+and `sessions_delete` may carry `req` (any short string
 the client chooses). It comes back unchanged on the answer (`rules`, `file_diff`,
 `sessions`) and on every `error` the request causes, so a client with several screens
 asking can tell whose answer arrived; the server itself does nothing with it. `error`

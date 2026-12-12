@@ -48,11 +48,6 @@ group the order is by how many features an item touches. The feature ids are the
   the divider follows the mouse until the next click. Fix: capture the pointer on the divider,
   handle `pointercancel`. F-45, F-80.
 
-### B6. One `sessions` store field, three askers
-- Home, the sessions screen and the pane menu's archived list all send `sessions` and read
-  `useBoard.sessions` (`Home.tsx:146`, `Screens.tsx:1014`, `PaneMenu.tsx:236`): a reply for
-  one filter lands in the others. Fix: with B5's `req`, or a field per asker. F-43, F-52, F-45.
-
 ### B7. The hub does file and database work under its lock
 - `sessions_reply` walks the whole archive (`requests.rs:345` `archive_bytes`) and stats every
   row (`:340` `mark_kept`) on every `sessions`, keep and delete frame: with a 2 GB archive of

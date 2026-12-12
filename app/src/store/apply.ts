@@ -111,13 +111,20 @@ export function applyFrame(
       };
     case "spend":
       return { ...touched, spend: { day: f.day, week: f.week } };
-    case "sessions":
+    case "sessions": {
+      // the asker is the req's prefix (changes.md B6); a reply without one is everyone's
+      const asker = f.req?.split("-")[0];
+      const home = !asker || asker === "home";
+      const menu = !asker || asker === "menu";
+      const screen = !asker || (asker !== "home" && asker !== "menu");
       return {
         ...touched,
-        sessions: f.rows,
-        sessionsTotal: f.total ?? null,
+        ...(home ? { homeSessions: f.rows } : {}),
+        ...(menu ? { menuSessions: f.rows } : {}),
+        ...(screen ? { sessions: f.rows, sessionsTotal: f.total ?? null } : {}),
         sessionsReq: f.req ?? null,
       };
+    }
     case "search":
       return { ...touched, searchHits: f.hits };
     case "days":

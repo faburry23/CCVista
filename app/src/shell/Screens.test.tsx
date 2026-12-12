@@ -151,6 +151,7 @@ test("sessions: the table filters through the server; a row opens a replay", () 
   expect(sent.filter((f) => f.type === "sessions").pop()).toEqual({
     type: "sessions",
     query: null,
+    req: expect.stringMatching(/^sessions-/),
   });
   fireEvent.change(screen.getByLabelText("search sessions"), {
     target: { value: "demo" },
@@ -158,6 +159,7 @@ test("sessions: the table filters through the server; a row opens a replay", () 
   expect(sent.filter((f) => f.type === "sessions").pop()).toEqual({
     type: "sessions",
     query: "demo",
+    req: expect.stringMatching(/^sessions-/),
   });
   act(() =>
     t.push({
@@ -436,12 +438,14 @@ test("sessions: the day view shows a year of days; a click filters the table to 
     type: "sessions",
     query: null,
     day: "2026-11-10",
+    req: expect.stringMatching(/^sessions-/),
   });
   expect(tenth.className).toContain("picked");
   fireEvent.click(tenth); // a second click clears
   expect(sent.filter((f) => f.type === "sessions").pop()).toEqual({
     type: "sessions",
     query: null,
+    req: expect.stringMatching(/^sessions-/),
   });
   vi.useRealTimers();
 });
@@ -1002,6 +1006,7 @@ test("sessions: rows are picked, kept and deleted from their menu; the sizes und
     ids: ["a"],
     keep: true,
     query: "demo",
+    req: expect.stringMatching(/^sessions-/),
   });
   expect(of("replay")).toEqual([]);
   fireEvent.contextMenu(tr("b"));
@@ -1012,6 +1017,7 @@ test("sessions: rows are picked, kept and deleted from their menu; the sizes und
     project: "/Users/dev/demo",
     keep: true,
     query: "demo",
+    req: expect.stringMatching(/^sessions-/),
   });
   // a range: a, then Shift+click on c picks a, b and c; the menu acts on all three
   fireEvent.click(screen.getByLabelText("pick a"));

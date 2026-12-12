@@ -26,6 +26,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Home, the sessions screen and the pane menu each keep their own list of archived
+  sessions: a search typed in one no longer changes the others.
 - A refused replay (an archived session that is gone) says so and goes back to the live
   session instead of leaving a dead ▶ tab; "Edit rules…", "Delete" in Sessions and Ctrl+O's
   diff each act only on their own answer.

@@ -174,8 +174,13 @@ export interface BoardState {
   lastUpdate: number | null;
   settings: Record<string, unknown>;
   layouts: string[];
-  /** The archived sessions (reply to `sessions`). */
+  /** The archived sessions (reply to `sessions`): the sessions screen's. A reply names
+   * its asker in its `req` (`home-…`, `menu-…`, `sessions-…`; changes.md B6); one without
+   * fills every asker's. */
   sessions: unknown[];
+  /** Home's rows and the pane menu's (the same reply, each asker's own). */
+  homeSessions: unknown[];
+  menuSessions: unknown[];
   /** Today's and this week's spend in USD, from the index (reply to `spend`, 9.10c). */
   spend: { day: number; week: number } | null;
   /** The archive's and the database's sizes, with the sessions (owner's note 16). */
@@ -281,6 +286,8 @@ export const initialState = (): BoardState => ({
   queryReplies: {},
   paneReloads: {},
   sessions: [],
+  homeSessions: [],
+  menuSessions: [],
   sessionsTotal: null,
   sessionsReq: null,
   replayReq: null,
