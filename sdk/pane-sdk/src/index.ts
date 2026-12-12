@@ -216,7 +216,16 @@ export function connect(channel: Channel = windowChannel()): Promise<Pane> {
           if (!pane) {
             pane = makePane();
             resolve(pane);
-          } else changed(); // the board was reloaded and said hello again
+          } else {
+            // the board said hello again (a reload, another session): every listener
+            // hears the new state, not only onChange (changes.md B9, 2026-12-11)
+            listeners.props.forEach((cb) => cb(state.props));
+            for (const [name, set] of listeners.slice)
+              set.forEach((cb) => cb(state.slices[name]));
+            listeners.events.forEach((cb) => cb(state.events));
+            listeners.status.forEach((cb) => cb(state.status));
+            changed();
+          }
           return;
         case "props":
           if (!m.props || typeof m.props !== "object") return;

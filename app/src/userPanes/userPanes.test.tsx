@@ -11,6 +11,7 @@ import { useUi } from "../store/ui";
 import { reset } from "../test/board";
 import { attach } from "../transport/connect";
 import { FakeTransport } from "../transport/fake";
+import { registerUserPanes } from "./index";
 import "../panes";
 
 afterEach(() => {
@@ -321,4 +322,14 @@ test("a user pane's found message is the filter box's count (PAN-25)", () => {
   );
   say({ type: "found", found: null }); // no count
   expect(document.querySelector('[aria-label="matches"]')).toBeNull();
+});
+
+test("a user pane is linked to the board's place unless its manifest says timeline false (changes.md B9)", () => {
+  registerUserPanes([info()]);
+  expect(PANES["letters"].manifest.timeline).toBe(true);
+  delete PANES["letters"];
+  const still = info();
+  still.manifest.timeline = false;
+  registerUserPanes([still]);
+  expect(PANES["letters"].manifest.timeline).toBe(false);
 });

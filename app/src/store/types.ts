@@ -259,6 +259,8 @@ export interface UserPaneInfo {
     entry: string;
     permissions: { query: boolean; network: string[] };
     tileThreshold?: { w: number; h: number };
+    /** False for a pane of one current state: a selection elsewhere never pauses it. */
+    timeline?: boolean;
     [field: string]: unknown;
   };
   accepted: { query: boolean; network: string[] };

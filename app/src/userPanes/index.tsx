@@ -373,7 +373,10 @@ export function registerUserPanes(list: UserPaneInfo[]): string[] {
         // what it reads: its edge lights up and its unread dot shows like a built-in's
         slices: m.slices as PaneModule["manifest"]["slices"],
         tileThreshold: m.tileThreshold ?? { w: 0, h: 0 },
-        timeline: false,
+        // a reading pane is linked to the board's place in time like a built-in one;
+        // `timeline: false` in its manifest says it shows one current state (changes.md
+        // B9, 2026-12-11: every user pane was unlinked, though the SDK hands it `atLatest`)
+        timeline: m.timeline !== false,
       },
       Tile: View,
       Full: View,

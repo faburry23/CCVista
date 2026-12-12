@@ -32,16 +32,11 @@ group the order is by how many features an item touches. The feature ids are the
   `compaction_share` per cost change (`:1696`). Fix: read settings once per tick.
 - `system.rs:22` samples CPU and memory under the lock once a second. F-28, F-20, F-19, F-14.
 
-### B9. User panes
-- Every user pane is registered `timeline: false` (`app/src/userPanes/index.tsx:376`), so
-  `atLatest` is fixed to `true` (`Board.tsx:125-128`) and a reading user pane never sees a
-  pause, though USER_PANES.md and the SDK type it as the board's state. Fix: take `timeline`
-  from the manifest, or say in the docs that user panes are never linked.
-- The SDK's re-`init` does not call the typed listeners (`sdk/pane-sdk/src/index.ts:216-219`):
-  a pane drawing from `onSlice`/`onEvents` keeps the old session after a switch. Fix: call
-  each listener set once after `init`.
+### B9. User panes (one left)
 - The keys editor cannot see user-pane keys (SPEC 9.2 declares them in the manifest; the
-  registry `lib/keys.ts` lists built-in panes only). F-56, F-50.
+  registry `lib/keys.ts` lists built-in panes only). F-56, F-50. (Done on 2026-12-11: a
+  user pane is linked to the board's place in time unless its manifest says
+  `timeline: false`; the SDK's second `init` calls every typed listener.)
 
 ### B10. Panes that break a shared rule (one left)
 - `errors` feeds a grouped list to `useNewDivider` and `userTop` (`errors/index.tsx`): the

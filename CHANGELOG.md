@@ -26,6 +26,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Your own panes follow the board's pause like the built-in ones (a manifest with
+  `"timeline": false` opts out), and the SDK tells every listener when the session changes.
 - Open in editor builds a Windows path the editors accept (`vscode://file/C:/…`).
 - Small pane fixes: a click in agents pauses the board; Enter in tasks opens the task a
   selection landed on; `y` in turns copies the prompt; the files pane lists the project once
