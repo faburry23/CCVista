@@ -56,33 +56,17 @@ group the order is by how many features an item touches. The feature ids are the
   `endedOnArrival` refuses to guess for that reason. **Needs the owner's word**: accept the
   lost banner, or mark ended only when the list is non-empty and lacks the session. F-42.
 
-### B12. Notifications
-- `Inner.notifiers` is never pruned (`hub.rs:257`, `:2384`): a `HashSet` of every call id per
-  session for the life of the app; `away` notices of a closed session are never summarized.
-  Fix: drop the notifier when the last entry on that session is removed (`hub.rs:1475-1477`),
-  releasing `away` as a summary. F-13, F-14.
-- SPEC 3.7 and E.2.2 promise a click "brings the board to the front on that session"; the app
-  shows the last-focused window only (`app/src-tauri/src/shell.rs:47-58`). A DECISIONS line
-  narrowing it, or pass the session through `tray::show`'s hash. F-13.
-- `settings_put` replies to the sender only (`requests.rs:174-176`) while `put_settings`
-  broadcasts: with two windows the other window's Settings screen is stale. F-24, F-34.
-
-### B13. Desktop app
-- `app/src-tauri/src/lib.rs:63-67`: a failed `windows::build` during restore aborts `setup`
-  with `?`; a bad `windows.open` (it travels in `ccboard config export`, `config.rs:19`) can
-  stop the app from starting. Fix: dedupe, warn and continue; consider leaving `windows.open`
-  out of `config::kept`. F-34, F-24.
-- `shell.rs:98-104`: a failed write after the save dialog is silent to the user and runs on the
-  main thread. Notify as `menu.rs:325-329` does. F-25.
-- `crates/cli/src/ps.rs:112`: 1 s between TERM and KILL is shorter than the app's own quit
-  (`lib.rs:143` waits 2 s); `ccboard ps --kill` can hard-kill mid-quit, losing `windows.open`
-  and leaving `server.json`. Poll for exit up to 3 to 5 s. F-39.
+### B13. Desktop app (two left, both the owner's call)
 - The board page is served with no `Content-Security-Policy` (`crates/serve/src/routes.rs:109-115`;
   `tauri.conf.json:14` `"csp": null`); only `/panes/` files get one. SECURITY.md promises none,
   so a gap in the promise, not a broken one; the inline style and script budget needs checking
   first. F-30.
 - `release.yml`'s `tauri-action@v1` inputs are unverified (TODO 127); the two steps duplicate
   everything but the env block. F-38.
+- (Done on 2026-12-11: a saved window that cannot be built is a warning, not a failed start,
+  and `windows.open` no longer travels in `ccboard config export`; a failed save after the
+  dialog is said to the user and written off the main thread; `ccboard ps --kill` waits up to
+  5 s for a clean exit before the hard kill.)
 
 ### B15. Capped slices that are not capped
 - `Web.entries` (`state/web.rs:45`), `Tests.runs` (`state/tests.rs:37`), `Background.tasks`

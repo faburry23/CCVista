@@ -95,12 +95,18 @@ impl Shell for AppShell {
         if let Some(window) = crate::windows::focused(&self.app) {
             dialog = dialog.set_parent(&window);
         }
+        let app = self.app.clone();
         dialog.save_file(move |path| {
-            if let Some(path) = path.and_then(|p| p.into_path().ok())
-                && let Err(e) = std::fs::write(&path, content)
-            {
-                tracing::warn!(path = %path.display(), error = %e, "saving the export failed");
-            }
+            let Some(path) = path.and_then(|p| p.into_path().ok()) else {
+                return;
+            };
+            // off the main thread, and the user hears of a failure (changes.md B13)
+            std::thread::spawn(move || {
+                if let Err(e) = std::fs::write(&path, content) {
+                    tracing::warn!(path = %path.display(), error = %e, "saving the export failed");
+                    crate::menu::notify(&app, &format!("the file could not be saved ({e})"));
+                }
+            });
         });
         Ok(None)
     }

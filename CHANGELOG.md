@@ -26,6 +26,7 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- A setting changed in one window shows in the other window's Settings screen at once.
 - Your own panes follow the board's pause like the built-in ones (a manifest with
   `"timeline": false` opts out), and the SDK tells every listener when the session changes.
 - Open in editor builds a Windows path the editors accept (`vscode://file/C:/…`).
@@ -91,6 +92,8 @@
 - Settings, layouts, notes and bookmarks are kept with recording off too.
 
 ### Desktop app (macOS)
+- A saved window that cannot be opened no longer stops the app from starting; a failed save
+  after the file dialog is said; `ccboard ps --kill` waits up to 5 s for a clean exit.
 - The macOS app needs macOS 10.15 or newer.
 - More than one window: File → New Window (⌘N), and 'New window' when a session starts;
   each window keeps its own layout and pinned session.

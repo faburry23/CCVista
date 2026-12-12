@@ -409,7 +409,7 @@ pub fn hook_command() -> String {
     ccboard_core::hook_setup::command_for(&hook_program(&exe).to_string_lossy())
 }
 
-fn notify<R: Runtime>(app: &AppHandle<R>, body: &str) {
+pub(crate) fn notify<R: Runtime>(app: &AppHandle<R>, body: &str) {
     if let Err(e) = app
         .notification()
         .builder()

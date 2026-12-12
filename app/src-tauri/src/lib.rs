@@ -60,9 +60,16 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     windows::build(app, windows::MAIN, &url)?;
     // the windows open at the last quit come back; the window-state plugin puts each where
     // it was, by its label (owner's note 10)
+    // each once; one that cannot be built is a warning, never a start that fails
+    // (changes.md B13, 2026-12-11: a bad `windows.open` stopped the app)
+    let mut seen = std::collections::BTreeSet::new();
     for label in settings::windows_open(&dirs.app) {
-        if windows::is_board(&label) && label != windows::MAIN {
-            windows::build(app, &label, &windows::window_url(&url, &label, None))?;
+        if windows::is_board(&label)
+            && label != windows::MAIN
+            && seen.insert(label.clone())
+            && let Err(e) = windows::build(app, &label, &windows::window_url(&url, &label, None))
+        {
+            tracing::warn!(error = %e, label, "a saved window was not opened");
         }
     }
     tray::create(app.handle(), running.hub.clone())?;

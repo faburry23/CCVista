@@ -20,6 +20,8 @@ pub fn kept(key: &str) -> bool {
     !key.starts_with("pane:")
         && !key.starts_with("ack:")
         && !(key.starts_with("games.") && key.ends_with(".best"))
+        // this machine's windows (owner's note 10), not a setting to carry (changes.md B13)
+        && key != "windows.open"
 }
 
 /// The file for this database.
@@ -98,4 +100,31 @@ pub fn import(conn: &Connection, file: &Value) -> Result<Plan, String> {
         }
     }
     Ok(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kept;
+
+    #[test]
+    fn a_machines_own_settings_stay_out_of_the_file() {
+        // changes.md B13: `windows.open` is this machine's windows, not a setting to carry
+        for key in [
+            "pane:letters",
+            "ack:errors:s1",
+            "games.snake.best",
+            "windows.open",
+        ] {
+            assert!(!kept(key), "{key}");
+        }
+        for key in [
+            "theme",
+            "follow.pin",
+            "follow.pin:w2",
+            "notify.danger",
+            "keys",
+        ] {
+            assert!(kept(key), "{key}");
+        }
+    }
 }

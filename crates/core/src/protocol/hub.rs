@@ -598,6 +598,11 @@ impl Hub {
         self.lock().entries.len()
     }
 
+    /// The number of sessions with a notifier (tests).
+    pub fn notifiers(&self) -> usize {
+        self.lock().notifiers.len()
+    }
+
     /// Git is being read for some session; its frame comes on a later tick (review PRO-6).
     pub fn git_pending(&self) -> bool {
         self.lock().entries.values().any(|e| e.git_job.is_some())
@@ -752,6 +757,25 @@ impl Inner {
             if let Some(f) = entry.follower.as_mut() {
                 f.watchers_mut().configure(&config);
             }
+        }
+    }
+
+    /// The settings as they are now to every client but `except`: a `settings_put` from one
+    /// window reaches the other windows' Settings screens (changes.md B12, 2026-12-11).
+    pub(super) fn settings_to_others(&mut self, except: u64, values: &BTreeMap<String, Value>) {
+        let ids: Vec<u64> = self
+            .clients
+            .keys()
+            .copied()
+            .filter(|c| *c != except)
+            .collect();
+        for c in ids {
+            self.send(
+                c,
+                &ServerFrame::Settings {
+                    values: values.clone(),
+                },
+            );
         }
     }
 
@@ -1493,7 +1517,26 @@ impl Inner {
             .map(|(k, _)| k.clone())
             .collect();
         for key in idle {
-            self.entries.remove(&key);
+            let Some(gone) = self.entries.remove(&key) else {
+                continue;
+            };
+            // the session's notifier goes with its last entry, unless it holds notices for
+            // the quiet hours' summary (changes.md B12, 2026-12-11: they were kept for ever)
+            let Some(session) = gone
+                .follower
+                .as_ref()
+                .map(|f| f.session().session_id.clone())
+            else {
+                continue;
+            };
+            let followed = self.entries.values().any(|e| {
+                e.follower
+                    .as_ref()
+                    .is_some_and(|f| f.session().session_id == session)
+            });
+            if !followed && self.notifiers.get(&session).is_some_and(|n| !n.holding()) {
+                self.notifiers.remove(&session);
+            }
         }
         let built: Vec<Built> = self.built_rx.try_iter().collect();
         for b in built {

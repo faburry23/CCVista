@@ -2784,6 +2784,60 @@ fn none_subscribers_are_greeted_when_another_clients_subscribe_finds_the_session
 }
 
 #[test]
+fn a_sessions_notifier_goes_with_its_last_entry() {
+    // changes.md B12 (2026-12-11): one Notifier per session id was kept for the life of the
+    // app, with every call id it had seen
+    let s = setup();
+    let log = s.log("mixed.jsonl", "s1");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    drain(&rx);
+    // a live event after the catch-up: the notifier is made for it
+    append(&log, br#"{"type": "user", "timestamp": "2026-11-24T11:00:00.000Z", "message": {"content": "more"}}"#);
+    common::wait_until(
+        || {
+            hub.tick();
+            drain(&rx);
+            hub.notifiers() == 1
+        },
+        Duration::from_secs(10),
+        "the notifier",
+    );
+    hub.receive(id, r#"{"type": "unsubscribe", "sub": "main"}"#);
+    hub.tick_at(Instant::now() + Duration::from_secs(31));
+    assert_eq!((hub.followers(), hub.notifiers()), (0, 0));
+}
+
+#[test]
+fn a_settings_change_reaches_every_other_client() {
+    // changes.md B12 (2026-12-11): `settings_put` answered the sender only, so a second
+    // window's Settings screen was stale
+    let s = setup();
+    let hub = s.hub(false);
+    let (a, rxa) = hub.connect();
+    let (_b, rxb) = hub.connect();
+    drain(&rxa);
+    drain(&rxb);
+    hub.receive(
+        a,
+        r#"{"type": "settings_put", "values": {"theme": "light"}}"#,
+    );
+    let mine = drain(&rxa);
+    assert_eq!(mine[0]["type"], "settings");
+    let theirs = drain(&rxb);
+    assert_eq!(theirs.len(), 1, "{theirs:?}");
+    assert_eq!(
+        (
+            theirs[0]["type"].as_str(),
+            theirs[0]["values"]["theme"].as_str()
+        ),
+        (Some("settings"), Some("light"))
+    );
+}
+
+#[test]
 fn re_reading_a_big_archive_never_holds_the_other_clients() {
     // review STO-6: the recorder's takeover re-read and re-indexed the whole archive
     // under the hub's lock

@@ -173,9 +173,10 @@ impl Inner {
                 if values.keys().any(|k| crate::watch::WatchConfig::is_key(k)) {
                     self.set_watch_config();
                 }
-                ServerFrame::Settings {
-                    values: settings::get_all(self.db.as_ref()?).logged()?,
-                }
+                let values = settings::get_all(self.db.as_ref()?).logged()?;
+                // every other window's Settings screen follows (changes.md B12, 2026-12-11)
+                self.settings_to_others(id, &values);
+                ServerFrame::Settings { values }
             }
             ClientFrame::Sessions { query, day, .. } => self.sessions_reply(query, day)?,
             ClientFrame::Spend => {

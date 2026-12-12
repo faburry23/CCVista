@@ -307,7 +307,8 @@ fixes the review of 2026-11-26 asked for):
   a question; Claude finished (your turn); a finding (danger, secret). Unverified claims do
   not notify (Appendix E.9.5): they stay in the errors pane and colour its edge.
   The text is the state and the pane name, **never the content** of the session.
-  Clicking a notification brings the board to the front on that session (Appendix E.2.2).
+  Clicking a notification brings the board to the front (the window focused last; the
+  session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
 
 ---
 
