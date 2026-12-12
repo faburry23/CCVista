@@ -60,7 +60,7 @@ function useHistory(file: string | null, visible: boolean): Change[] | null {
   useEffect(() => {
     if (file && visible && connected)
       api.send({ type: "file_history", sub, path: file, limit: 50 });
-  }, [api, file, visible, connected]);
+  }, [api, sub, file, visible, connected]);
   return reply && reply.path === file ? (reply.rows as Change[]) : null;
 }
 

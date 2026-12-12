@@ -97,7 +97,7 @@ function Full(props: PaneProps) {
       setState("saved");
     }, SAVE_AFTER_MS);
     return () => clearTimeout(t);
-  }, [text, state, session, api]);
+  }, [text, state, session, api, sub]);
   const change = useCallback(
     (next: string) => {
       editing.current = true;

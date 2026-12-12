@@ -67,7 +67,7 @@ function useApprovals(visible: boolean): Approval[] | null {
     if (wait <= 0) ask();
     else if (timer.current == null)
       timer.current = window.setTimeout(ask, wait);
-  }, [api, visible, connected, session, questions]);
+  }, [api, sub, visible, connected, session, questions]);
   useEffect(
     () => () => {
       if (timer.current != null) window.clearTimeout(timer.current);
