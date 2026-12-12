@@ -89,10 +89,6 @@ group the order is by how many features an item touches. The feature ids are the
 - `release.yml`'s `tauri-action@v1` inputs are unverified (TODO 127); the two steps duplicate
   everything but the env block. F-38.
 
-### B14. Windows paths in the editor link
-- `app/src/lib/editor.ts:31-33` `encodePath` splits on `/` only: `C:\Users\…` becomes
-  `C%3A%5CUsers…` inside `vscode://file/`. CI builds Windows. F-26.
-
 ### B15. Capped slices that are not capped
 - `Web.entries` (`state/web.rs:45`), `Tests.runs` (`state/tests.rs:37`), `Background.tasks`
   (`state/background.rs:54`) and per-file `Touch.versions` (`state/files.rs:54`) grow without a

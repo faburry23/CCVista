@@ -27,9 +27,17 @@ export const EDITOR_SCHEMES = [
   "jetbrains",
 ];
 
-/** A path for a URL: each part percent-encoded, the slashes kept. */
+/** A path for a URL: each part percent-encoded, the slashes kept. A Windows path
+ * (`C:\\Users\\…`) goes as the editors write it, `/C:/Users/…` (changes.md B14,
+ * 2026-12-11: it came out as `C%3A%5CUsers…`). */
 function encodePath(path: string): string {
-  return path.split("/").map(encodeURIComponent).join("/");
+  const drive = /^([A-Za-z]:)[\\/]/.exec(path);
+  const parts = drive
+    ? ["", drive[1], ...path.slice(3).split(/[\\/]/)]
+    : path.split("/");
+  return parts
+    .map((part, i) => (drive && i === 1 ? part : encodeURIComponent(part)))
+    .join("/");
 }
 
 /** The URL that opens `path` at `line`, or null when the template is empty or its

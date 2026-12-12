@@ -26,6 +26,7 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Open in editor builds a Windows path the editors accept (`vscode://file/C:/…`).
 - Small pane fixes: a click in agents pauses the board; Enter in tasks opens the task a
   selection landed on; `y` in turns copies the prompt; the files pane lists the project once
   per burst of new files instead of once per file; the tests pane reads its own session's

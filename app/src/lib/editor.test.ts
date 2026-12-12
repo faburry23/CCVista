@@ -21,6 +21,15 @@ test("each editor's URL, with a path holding spaces (phase 9.4b)", () => {
   );
 });
 
+test("a Windows path keeps its drive and turns its backslashes (changes.md B14)", () => {
+  expect(
+    editorUrl(EDITORS["VS Code"], "C:\\Users\\dev\\my demo\\a b.py", 3),
+  ).toBe("vscode://file/C:/Users/dev/my%20demo/a%20b.py:3");
+  expect(editorUrl(EDITORS.Cursor, "D:/work/x.py", 1)).toBe(
+    "cursor://file/D:/work/x.py:1",
+  );
+});
+
 test("off, and anything that is not an editor, opens nothing", () => {
   expect(editorUrl("", "/a.py", 1)).toBeNull();
   expect(editorUrl("file://{path}", "/a.py", 1)).toBeNull();
