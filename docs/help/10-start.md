@@ -76,7 +76,7 @@ session added on the right. When a session ends its row stays, marked **ENDED**,
 close it with **×**: a click on it shows its conversation; closing the one on the board
 puts the newest running session there. × on a running session's tab hides the tab; Home
 still lists the session and a click there brings it back. **Copy resume command** on an
-ended session's tab (⧉) or card puts `cd "<folder>" && claude --resume <id>` in your
+ended session's tab (⧉) or card puts `cd '<folder>' && claude --resume <id>` in your
 clipboard; paste it in any Terminal (`--resume` finds a session only from its own folder).
 ccboard never runs it. After a replay, "back to live"
 returns to the session you were on.

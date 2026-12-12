@@ -140,6 +140,6 @@ test("Copy resume command on an ended card puts the line in the clipboard (note 
   fireEvent.click(
     within(block("Ended today")).getByText("Copy resume command"),
   );
-  expect(copied).toEqual(['cd "/Users/dev/docs" && claude --resume today1']);
+  expect(copied).toEqual(["cd '/Users/dev/docs' && claude --resume today1"]);
   expect(sent.filter((f) => f.type === "subscribe")).toEqual([]);
 });

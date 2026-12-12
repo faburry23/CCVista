@@ -188,7 +188,7 @@ group the order is by how many features an item touches. The feature ids are the
   the title's "…" can outlive its view (`PaneFrame.tsx:116`); `Export` duplicates `saveAs`
   (`Screens.tsx:1312-1320`) and "exporting…" sticks after a switch (`:1311`); the help's same
   `helpAt` twice does not re-scroll (`Help.tsx:198-200`); no retry after a failed help import;
-  `Search` and `Sessions` request per keystroke; `resume.ts:8` escapes `"` only; the Escape
+  `Search` and `Sessions` request per keystroke; the Escape
   order in `Shell.tsx:162-169` has six hand-kept layers with four tested.
 - **PAN:** `useCostly()` computed three times (turns, recap, cost); `Markdown()` called as a
   plain function (`messages/index.tsx:157-161`) relies on react-markdown being synchronous;

@@ -28,6 +28,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Copy resume command quotes the folder so that no folder name can run a command when the line
+  is pasted into Terminal.
 - Ctrl+O's turn diff and session diff are two files, so opening one no longer rewrites the
   other in your editor.
 - A setting changed in one window shows in the other window's Settings screen at once.

@@ -4062,7 +4062,7 @@ ticks only while a session is `working` (`Home.tsx:148`).
 - `app/src/shell/Home.test.tsx` › "ended today lists today's row; older lists the other after a search" — today's row under "Ended today", not under "Older"; a query sends `sessions {query}`; the older row shows with Replay only; today's row stays.
 - `app/src/shell/Home.test.tsx` › "a click on a card shows that session on the board and leaves Home" — one `subscribe`; `home` false.
 - `app/src/shell/Home.test.tsx` › "Open on an ended row keeps a tab for it and subscribes" — the synthetic `endedTabs` entry; subscribe; leave.
-- `app/src/shell/Home.test.tsx` › "Copy resume command on an ended card puts the line in the clipboard (note 35)" — `cd "/Users/dev/docs" && claude --resume today1`; no subscribe.
+- `app/src/shell/Home.test.tsx` › "Copy resume command on an ended card puts the line in the clipboard (note 35)" — `cd '/Users/dev/docs' && claude --resume today1`; no subscribe.
 - `app/src/shell/Strip.test.tsx` › "the row of tabs: 🏠 Home first and + last, with no session running (note 35)", "h opens Home and again closes it; Escape leaves it; #key/home opens it (note 35)", "in a focused files pane h is the file's versions, not Home (note 35)", "× on a running tab hides it; the board follows the other; Home brings it back (note 35)" — see F-42.
 
 #### Shares
@@ -5160,7 +5160,7 @@ SPEC 3.3 "Copy" and 3.4 `copy_board` `Ctrl+y` ("copy the board as text (phase 9)
 - A folder with `$` or a backtick: `resumeCommand` escapes only `"`, so a shell would expand them inside the double quotes. Rare; untested.
 #### Findings for changes.md
 - `lib/summary.ts:5-6` imports `shell/Strip` and `panes/commands/data` from `lib/`: `lib/` is otherwise below both. Architecture; nice to have (move `WORDS`/`elapsed`/`GLYPH` to `lib/format.ts` or a `lib/words.ts`).
-- `lib/resume.ts:8` escapes `"` only; `$`, backtick and `\` would need escaping for a POSIX shell. Nice to have (or single quotes with `'\''`).
+- Fixed 2026-12-12 (CodeQL, high): the folder was in double quotes with only `"` escaped, so `$(…)`, a backtick or `\` in a folder's name ran or broke on paste; it is in single quotes now, and a non-id is left out.
 
 <!-- BRD-2 -->
 _BRD-2: Copy: an entry, the board as text, the resume command — shell half_
