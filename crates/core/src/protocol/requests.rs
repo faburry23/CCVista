@@ -397,10 +397,16 @@ impl Inner {
                 Some(path) => self.cfg.shell.open_path(&path),
                 None => return error("bad_shell", "refused open_path", None),
             },
-            "new_window" => self
-                .cfg
-                .shell
-                .new_window(args.get("session").and_then(|v| v.as_str())),
+            "new_window" => {
+                // a session id as Claude Code writes them, or none (changes.md B18): the
+                // host puts it into an address
+                let session = args.get("session").and_then(|v| v.as_str()).filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 64
+                        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                });
+                self.cfg.shell.new_window(session);
+            }
             "page" => match page_op(args) {
                 Some((id, op)) => self.cfg.shell.page(&id, op),
                 None => return error("bad_shell", "refused page action", None),
@@ -827,5 +833,50 @@ fn vacuum_later(path: std::path::PathBuf) {
         });
     if let Err(e) = spawned {
         tracing::warn!(error = %e, "cannot start a worker to vacuum the database");
+    }
+}
+
+/// The answer to `file_change` (the history pane's "show this change", additions 1.3): the
+/// change rebuilt from the archived log, read off the hub lock (changes.md B18).
+pub(super) fn file_change(app: &Path, frame: ClientFrame) -> ServerFrame {
+    let ClientFrame::FileChange {
+        sub,
+        session,
+        call_id,
+        path,
+    } = frame
+    else {
+        return error("bad_frame", "not a file_change", None);
+    };
+    let safe = safe_id(&session);
+    let log = archive_dir(app).join(format!("{session}.jsonl"));
+    let found = if safe {
+        crate::store::change::change(&log, &call_id, &path)
+    } else {
+        None
+    };
+    let note = match &found {
+        None => "the session's log is gone; only the index remembers this change",
+        Some(d) if d.is_empty() => "the change is not in the log any more",
+        Some(_) => "",
+    };
+    let files: Vec<serde_json::Value> = found
+        .unwrap_or_default()
+        .into_iter()
+        .map(|d| {
+            let (added, removed) = (d.added(), d.removed());
+            let mut v = value(&d);
+            v["added"] = added.into();
+            v["removed"] = removed.into();
+            v
+        })
+        .collect();
+    ServerFrame::FileChange {
+        sub,
+        session,
+        call_id,
+        path,
+        files: serde_json::Value::Array(files),
+        note: note.into(),
     }
 }

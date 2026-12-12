@@ -527,6 +527,14 @@ fn the_hook_is_silent_and_always_exits_zero() {
         (pointer["session_id"].clone(), pointer["source"].clone()),
         (json!("s1"), json!("startup"))
     );
+    // an event that is not a start writes no pointer (changes.md B18): a name Claude Code
+    // may add later, or none at all
+    for event in [json!("PreToolUse"), json!(null)] {
+        let mut p: Value = serde_json::from_str(&payload(&env, "s2", "startup")).unwrap();
+        p["hook_event_name"] = event;
+        hook(&env, &p);
+        assert!(!env.app().join("sessions/s2.json").exists(), "{p}");
+    }
 }
 
 /// SPEC 7.8: the hook finishes in under 50 ms (Claude Code waits for it). A wall-clock

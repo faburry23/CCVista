@@ -451,6 +451,15 @@ impl Hub {
             }
             return;
         }
+        // a history row's change reads a whole archived log: not under the lock
+        // (changes.md B18, 2026-12-11; note 11 named it)
+        if let ClientFrame::FileChange { .. } = &frame {
+            let app = inner.cfg.dirs.app.clone();
+            drop(inner);
+            self.lock()
+                .send(id, &super::requests::file_change(&app, frame));
+            return;
+        }
         // a file's diff reads the session's log again: only its path is taken under the
         // lock (owner's note 11); a subscription with no session is not answered
         if let ClientFrame::FileDiff { sub, .. } = &frame {
@@ -950,46 +959,8 @@ impl Inner {
                 speed,
                 req,
             } => self.replay(id, sub, &session, speed, req.as_deref()),
-            ClientFrame::FileChange {
-                sub,
-                session,
-                call_id,
-                path,
-            } => {
-                let safe = safe_id(&session);
-                let log =
-                    crate::store::archive_dir(&self.cfg.dirs.app).join(format!("{session}.jsonl"));
-                let found = if safe {
-                    crate::store::change::change(&log, &call_id, &path)
-                } else {
-                    None
-                };
-                let note = match &found {
-                    None => "the session's log is gone; only the index remembers this change",
-                    Some(d) if d.is_empty() => "the change is not in the log any more",
-                    Some(_) => "",
-                };
-                let files: Vec<Value> = found
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|d| {
-                        let (added, removed) = (d.added(), d.removed());
-                        let mut v = value(&d);
-                        v["added"] = added.into();
-                        v["removed"] = removed.into();
-                        v
-                    })
-                    .collect();
-                let frame = ServerFrame::FileChange {
-                    sub,
-                    session,
-                    call_id,
-                    path,
-                    files: Value::Array(files),
-                    note: note.into(),
-                };
-                self.send(id, &frame);
-            }
+            // answered in `Hub::receive`, off the lock (changes.md B18)
+            ClientFrame::FileChange { .. } => {}
             ClientFrame::TaskOutput { sub, task_id } => {
                 // only a task of this session, from the path its log line named
                 let Some(f) = self.follower_for(id, &sub) else {

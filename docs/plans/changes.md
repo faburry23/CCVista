@@ -1,6 +1,6 @@
 # Suggested changes, for the owner to triage
 
-> Written 2026-12-11 with the features map ([docs/FEATURES.md](../FEATURES.md)): what a
+> Written 2026-12-11 with the features map; groups A and B worked through on 2026-12-11 and 2026-12-12 (what is left of them says so); ([docs/FEATURES.md](../FEATURES.md)): what a
 > whole-codebase read by eight area reviewers suggests changing in the code or the
 > architecture, with the evidence. Nothing here is decided; the owner picks, and a picked
 > item becomes a step in `steps.md` or a note in `owner-notes.md`. Numbered, never ticked:
@@ -75,11 +75,6 @@ group the order is by how many features an item touches. The feature ids are the
   per result. Make `web` and `tests` `Keyed` with `MAX_ENTRIES`. F-04, F-70, F-68, F-69, F-66.
 
 ### B18. Found by the second pass of the FOL, PRO and PAN reviews
-- **`ccboard hook` treats any unknown or missing `hook_event_name` as `SessionStart`**
-  (`crates/cli/src/hook.rs:40-54`: writes the pointer, removes `<id>.ended`). If Claude Code
-  ever sends another event to the registered command, a session is "started". Untested. F-08.
-- **`file_change` reads a whole archived log under the hub lock** (`hub.rs:926`; DECISIONS
-  note 11 says so). Move it next to `file_diff` in `Hub::receive`. F-76, F-28.
 - **Agents and approvals have no tile-size test** (SPEC 9.2); one test each. F-78, F-79.
 - **The archive's index ignores the risk overrides**: `store/index.rs:263` and
   `archive.rs:98`, `:185` build `Watchers::default()` (built-ins only, no `rules.toml`, no
@@ -88,9 +83,6 @@ group the order is by how many features an item touches. The feature ids are the
 - **`Batch.replay` is false almost at once for a paced replay** with speed above 0; if the
   board relies on `replay: true` to skip animations during a replay (SPEC 6), it gets none.
   Confirm on the board side. F-27, F-41.
-- **`new_window.session` reaches the app unvalidated** (`requests.rs:395`); the app's
-  `window_url` filters it (`windows.rs:is_session_id`), so safe today; validate in the hub
-  too, as `safe_id` does for ids. F-34.
 
 ## C. After v1: architecture
 
@@ -213,7 +205,6 @@ group the order is by how many features an item touches. The feature ids are the
   `AUTOCOMPACT_SHARE` 0.92 has no source (`cost.rs:18-19`); reminders file under the previous
   turn (`user.rs:91-96` vs `:163-164`); a doc comment split in `status.rs:333-336`.
 
-(the four area reviews still running on 2026-12-11 add their items below when they land)
 - **FOL, PRO, PAN, second pass:**
   - `live` is re-broadcast to every client on every cost change of a followed session
     (`hub.rs:1562` compares the whole `LiveSession`, `turns`/`cost_usd` included): compare on

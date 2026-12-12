@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Core and command line
+- The hook writes a session pointer only for a `SessionStart`; a history row's change is
+  read without holding up the other boards.
 - A risk rule turned off in Settings → Advanced (or a watcher switched off) stays off after
   Claude Code truncates or replaces the session's log.
 - An HTML export shows an image's address as text instead of loading the image when opened.

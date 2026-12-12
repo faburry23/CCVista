@@ -1504,7 +1504,12 @@ fn a_new_window_frame_reaches_the_shell_with_its_session() {
     };
     assert!(!types(&shell(json!({"session": "s9"}))).contains(&"error".to_string()));
     assert!(!types(&shell(json!({}))).contains(&"error".to_string()));
-    assert_eq!(*notes.6.lock().unwrap(), [Some("s9".to_string()), None]);
+    // not an id: the window opens on nothing (changes.md B18)
+    assert!(!types(&shell(json!({"session": "x&token=y"}))).contains(&"error".to_string()));
+    assert_eq!(
+        *notes.6.lock().unwrap(),
+        [Some("s9".to_string()), None, None]
+    );
 }
 
 #[test]
