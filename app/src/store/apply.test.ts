@@ -516,3 +516,22 @@ test("an error with the replay's request id ends the replay and its tab (changes
   expect(refused.replayTabs).toEqual([]);
   expect(refused.subs?.main.replaying).toBeNull();
 });
+
+test("none clears the selection with the session (changes.md B11)", () => {
+  const s = initialState();
+  const withSel = {
+    ...s,
+    subs: {
+      main: {
+        ...s.subs.main,
+        selection: { turn: 3, origin: "here" },
+      },
+    },
+  };
+  const next = applyFrame(
+    withSel,
+    { type: "none", sub: "main", project: "/p", recent: [] },
+    0,
+  );
+  expect(next.subs?.main.selection).toBeNull();
+});

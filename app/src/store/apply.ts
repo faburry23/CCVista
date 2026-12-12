@@ -259,6 +259,7 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
         slices: {},
         events: [],
         loading: false,
+        selection: null, // the old session's turn is nobody's now (changes.md B11)
       };
     case "snapshot":
       return {

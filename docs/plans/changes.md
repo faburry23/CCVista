@@ -53,12 +53,13 @@ group the order is by how many features an item touches. The feature ids are the
   pane lists the project once per burst of new files, the stale `sub` closures in commands
   and tasks.) F-64.
 
-### B11. `none` leaves the selection; a reconnect while the session ended loses the banner
-- `store/apply.ts:223-231` the `none` frame keeps `selection`; one line. F-41.
+### B11. A reconnect while the session ended loses the banner (the `none` half is done)
 - After a reconnect (FRESH resets `ended`, `liveKnown`), a same-id `session` frame does not
-  re-derive `ended` from the first `live` list (`apply.ts:68-71`, `:139-166`): the "This
-  session ended" banner is lost. Fix: compare the first `live` of a connection with
-  `subs.main.session.id`. F-42.
+  re-derive `ended` from the first `live` list (`apply.ts` `endedNow`, `endedOnArrival`): the
+  "This session ended" banner is lost. A fix would mark the session ended when the first
+  `live` of a connection lacks it, but an older Claude Code writes no live files at all, and
+  `endedOnArrival` refuses to guess for that reason. **Needs the owner's word**: accept the
+  lost banner, or mark ended only when the list is non-empty and lacks the session. F-42.
 
 ### B12. Notifications
 - `Inner.notifiers` is never pruned (`hub.rs:257`, `:2384`): a `HashSet` of every call id per
