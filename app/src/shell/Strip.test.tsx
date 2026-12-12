@@ -1189,6 +1189,25 @@ test("× on a running tab hides it; the board follows the other; Home brings it 
   expect(subs(sent).pop()).toMatchObject({ session: "mixed" });
 });
 
+test("× on the pinned tab unpins before hiding it (changes.md B3)", () => {
+  const { t, sent } = board();
+  act(() => t.push(two));
+  act(() =>
+    useBoard.setState({ pinned: "mixed", settings: { "follow.pin": "mixed" } }),
+  );
+  fireEvent.click(screen.getByLabelText("hide demo"));
+  expect(tabIds()).toEqual(["other"]);
+  expect(useBoard.getState().pinned).toBeNull();
+  expect(
+    sent.find(
+      (f) =>
+        f.type === "settings_put" &&
+        "follow.pin" in
+          (f as unknown as { values: Record<string, unknown> }).values,
+    ),
+  ).toBeTruthy();
+});
+
 test("a hidden session that ends leaves no ENDED tab (note 35)", () => {
   const { t } = board();
   act(() => t.push(two));

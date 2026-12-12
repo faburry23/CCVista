@@ -618,6 +618,9 @@ export function hideTab(id: string, send: (f: ClientFrame) => void): void {
   const hidden = [...s.hiddenTabs, id];
   trace(send, "hide tab", { id, on_board: s.subs.main.session?.id === id });
   useBoard.setState({ hiddenTabs: hidden });
+  // the pinned tab hidden: no pin, as for a closed one (changes.md B3, 2026-12-11: the
+  // return to the pin brought the hidden tab back within a minute)
+  if (s.pinned === id) unpin(send);
   if (s.subs.main.session?.id !== id) return;
   const next = newestStarted(s.live.filter((r) => !hidden.includes(r.id)));
   if (next) follow(next.id, send, "tab hidden");

@@ -26,6 +26,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- × on the pinned session's tab unpins it, so the return to the pin no longer brings the
+  hidden tab back.
 - Following keeps the end in view when the last entry grows (a running command's output), and
   dragging a pane's scrollbar pauses the board like a wheel scroll does.
 - Home, the sessions screen and the pane menu each keep their own list of archived

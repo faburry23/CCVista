@@ -18,11 +18,6 @@ group the order is by how many features an item touches. The feature ids are the
 
 ## B. Before v1
 
-### B3. Hiding the pinned tab is undone by the pin's return
-- `app/src/shell/Strip.tsx:616-625` `hideTab` keeps `pinned` while `closeTab` (`:607`) unpins;
-  `usePinReturn` then follows the pin after `follow.return_seconds`, and `follow()` (`:142-145`)
-  removes the id from `hiddenTabs`. Fix: unpin on hide, or refuse to hide the pinned tab. F-42.
-
 ### B4. A divider drag can stick
 - `app/src/layout/Board.tsx:310-329` `Divider` listens on `window` for `pointermove`/`pointerup`
   with no `setPointerCapture`, no `pointercancel`, no `preventDefault`: released over the web
