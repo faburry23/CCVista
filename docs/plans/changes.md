@@ -122,7 +122,7 @@ group the order is by how many features an item touches. The feature ids are the
 ### C4. One rule written in several places
 - `is_board` in core `requests.rs:423-426` and app `windows.rs:67-72`; `asRegex` in
   `Search.tsx` and `store/search.rs`; the network-crate list in `Makefile:5`, `ci.yml:84`,
-  `deny.toml:23-48`; `keptSetting` (board) and `config::kept` (core); the 20 s default in
+  `deny.toml:44-69`; `keptSetting` (board) and `config::kept` (core); the 20 s default in
   `lib/follow.ts:13` and `store/ui.ts:79`; three size clamps for a leaf (`tree.ts:74`, `:125`,
   `Board.tsx:318`); `Changes` in `files/index.tsx:97-119` re-implements `fileRows`
   (`diffs/index.tsx:183-259`). F-34, F-22, F-38, F-24, F-48, F-45, F-66.
