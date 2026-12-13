@@ -371,7 +371,7 @@ a browser download for saving).
 ccboard/
   Cargo.toml  Cargo.lock      Rust workspace
   rust-toolchain.toml         the Rust channel and components
-  deny.toml                   cargo deny: the core's network ban
+  deny.toml                   cargo deny: the core's network ban; advisories
   crates/
     core/                     ccboard-core (library). No network code.
       src/model.rs            events (Appendix A)

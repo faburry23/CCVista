@@ -1,8 +1,20 @@
-# Checked with the core as the only root of the graph:
+# Two checks read this file (both in CI and `make lint` runs the first):
 #   cargo deny --manifest-path crates/core/Cargo.toml check bans
-# so that ccboard-serve may use axum while ccboard-core may not (PLAN section 4).
+# with the core as the only root of the graph, so that ccboard-serve may use axum while
+# ccboard-core may not (PLAN section 4); and
+#   cargo deny check advisories
+# over the whole workspace, against the RustSec database (CI only: it needs the network).
 [graph]
 all-features = true
+
+[advisories]
+# Yanked crates stay a warning (the default): an upstream yank would otherwise fail CI.
+ignore = [
+    # chrono is unmaintained, not vulnerable; only ccboard-core uses it (the local offset
+    # and day bounds). Its replacement is the owner's choice (docs/plans/changes.md C8),
+    # 2026-12-13.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; replacement pending the owner's choice" },
+]
 
 [bans]
 multiple-versions = "allow"

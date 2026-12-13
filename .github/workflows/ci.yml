@@ -76,6 +76,12 @@ jobs:
       - name: cargo deny check bans (core only)
         run: cargo deny --manifest-path crates/core/Cargo.toml check bans
 
+      # the whole workspace against the RustSec database; once, the lockfile is the same on
+      # every OS (ignores and their reasons in deny.toml)
+      - name: cargo deny check advisories (workspace)
+        if: runner.os == 'Linux'
+        run: cargo deny check advisories
+
       # a failing cargo tree or grep fails the step; before, it read as "nothing found"
       # (review SYS-34)
       - name: No network crate in ccboard-core
