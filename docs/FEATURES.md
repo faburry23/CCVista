@@ -913,7 +913,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 #### Shares
 - `ccboard_core::hook_setup::{snippet, merge, remove, registered, parse, command_for, Hook, EVENTS}` with F-08's CLI half (`crates/cli/src/init.rs`) and the core.
 - `store::archive::write_atomic_synced` with F-19 (STO) and `init.rs:80`.
-- The sidecar `Contents/MacOS/ccboard` with F-38 (Makefile `SIDECAR`, `tauri.sidecar.json`, `release.yml:51-59`).
+- The sidecar `Contents/MacOS/ccboard` with F-38 (Makefile `SIDECAR`, `tauri.sidecar.json`, `release.yml:52-60`).
 - `menu:hook` id with F-33 (`APP_SIDE`).
 - The debug log header line "the hook at start" with F-36.
 
@@ -2937,7 +2937,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `Shell` trait (core) with F-13, F-15, F-25, F-26, F-32, F-34, F-80: `start` wraps `cfg.shell` in `WebhookShell` (`lib.rs:145`), so every host method passes through `webhook.rs`.
 - `server.json` `{port, pid}` with F-37 (`audit.rs:9` `running_port`) and F-39 (`serve`, `panes dev` write it through `start`).
 - URL query `token` with F-40 (the board moves it to `sessionStorage`); `follow=any`, `app=1`, `window`, `session` are added by the app (F-34, F-35) and `pane=<id>` by `panes dev` (F-39/F-56).
-- `CCBOARD_BOARD_DIR` build env with F-38 (`Makefile:14` builds `app/dist` first; `release.yml:48`).
+- `CCBOARD_BOARD_DIR` build env with F-38 (`Makefile:14` builds `app/dist` first; `release.yml:49`).
 - `Hub::connect/receive/wake/disconnect`, `dev_pane`, `set_dev_pane`, `pane_changed`, `set_recording`, `put_settings` with F-28 (PRO).
 - `ccboard_core::panes::{get,file,file_in,dev,csp}` with F-56 (PAN).
 - `export::{Transcript, render, render_redacted}`, `Identity::of_this_machine` with F-25 (STO).
@@ -2963,7 +2963,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 #### Findings for changes.md
 - **Should fix.** The board page is served with no `Content-Security-Policy` (`routes.rs:109-115` sets Content-Type and `no-store` only) and `tauri.conf.json:14` has `"csp": null`; only `/panes/` files get one (`routes.rs:164-169`). SECURITY.md promises none, so this is a gap in the promise, not a broken one; the board loads from its own origin and the inline style/script budget would need checking before adding one.
 - **Nice to have.** `routes.rs:306` says "silent" but the serve crate has no silence timeout; either the hub has one (then say so in SPEC 8's wording for the server) or the reason text misleads. Hand-off to PRO.
-- **Nice to have.** `Makefile:5` and `ci.yml:90` hold the same `NETWORK_CRATES` list twice by hand; `ci.yml:76-99` then runs `make lint` (`:102`), which runs the same checks again. One source (the Makefile) would do.
+- **Nice to have.** `Makefile:5` and `ci.yml:92` hold the same `NETWORK_CRATES` list twice by hand; `ci.yml:78-101` then runs `make lint` (`:104`), which runs the same checks again. One source (the Makefile) would do.
 
 ### F-31 The system sample (CPU, memory) for the system pane
 
@@ -3539,9 +3539,9 @@ built once; `frontendDist` is the placeholder; `.cargo/config.toml` sets
 - `.cargo/config.toml` — `[env] MACOSX_DEPLOYMENT_TARGET = "10.13"`.
 - `Makefile:14` `app/dist` — built when missing; `:19` `test` → `scripts/test-summary.mjs`; `:27-41` `lint` (fmt, clippy `-D warnings`, cargo deny bans on the core and licenses on the workspace, the network-crate tree grep, the `std::net` grep, pnpm lints, link check); `:57-62` `build` (board, `cargo build --release -p ccboard`, copy to `binaries/ccboard-<triple>`, `tauri build --bundles app --config src-tauri/tauri.sidecar.json`); `:67-73` `tester` zip; `:78-80` `measure`; `:89-92` `bench` (three ignored suites in release); `:99-101` `clean`.
 - `deny.toml:9-10` all-features graph; `:12-19` `[advisories]` (yanked stays a warning; RUSTSEC-2026-0543, chrono unmaintained, ignored: changes.md C8); `:21-38` `[licenses]` (the eleven allowed, each the only license of some crate); `:41` `multiple-versions = allow`; `:44-69` the 24 denied crates (checked with the core as the only root).
-- `.github/workflows/ci.yml:7-15` pull_request with path filters (docs and `.md` out, `docs/help/**` in); `:21-23` concurrency cancel; `:30` matrix ubuntu/macos/windows; `:36-53` checkout v7, stable toolchain with rustfmt+clippy, rust-cache, pnpm 9, node 22; `:55-59` Linux webkit/appindicator/rsvg; `:61-63` cargo-deny; `:65-67` make on Windows; `:69-74` installs; `:76-77` deny bans; `:79-83` deny advisories; `:85-99` the two greps; `:101-105` `make lint`, `make test`.
-- `.github/workflows/release.yml:3-5` on tags `v*`; `:13-20` matrix macos-latest dmg, ubuntu-22.04 appimage+deb, windows-latest msi; `:48-59` board build, `cargo build --release -p ccboard`, copy as `binaries/ccboard-<triple>[.exe]`; `:67-90` the six-secret presence check (a warning when some are missing); `:92-109` signed `tauri-action@v1` (`projectPath: app`, `tauriScript: pnpm tauri`, `args: --bundles <m> --config src-tauri/tauri.sidecar.json`, `tagName`, `releaseName`, `releaseDraft: true`); `:112-123` the unsigned twin.
-- `.github/workflows/bench.yml:7-14` pull_request on adapter/follow/state/watch/replay_speed paths; `:21-30` macos-latest, `CCBOARD_BENCH_SLACK=1.5`, `make bench`.
+- `.github/workflows/ci.yml:7-15` pull_request with path filters (docs and `.md` out, `docs/help/**` in); `:21-23` concurrency cancel; `:30` matrix ubuntu/macos/windows; `:36-55` checkout, stable toolchain with rustfmt+clippy, rust-cache, pnpm 9, node 22 (every action pinned to a commit SHA, its version in a comment); `:57-61` Linux webkit/appindicator/rsvg; `:63-65` cargo-deny; `:67-69` make on Windows; `:71-76` installs; `:78-79` deny bans; `:81-85` deny advisories; `:87-101` the two greps; `:103-107` `make lint`, `make test`.
+- `.github/workflows/release.yml:3-5` on tags `v*`; `:13-20` matrix macos-latest dmg, ubuntu-22.04 appimage+deb, windows-latest msi; `:22-34` no cache (neither Rust's nor pnpm's), the actions pinned to commit SHAs; `:49-60` board build, `cargo build --release -p ccboard`, copy as `binaries/ccboard-<triple>[.exe]`; `:68-91` the six-secret presence check (a warning when some are missing); `:93-110` signed `tauri-action@v1` (`projectPath: app`, `tauriScript: pnpm tauri`, `args: --bundles <m> --config src-tauri/tauri.sidecar.json`, `tagName`, `releaseName`, `releaseDraft: true`); `:113-124` the unsigned twin.
+- `.github/workflows/bench.yml:7-14` pull_request on adapter/follow/state/watch/replay_speed paths; `:21-32` macos-latest, `CCBOARD_BENCH_SLACK=1.5`, `make bench`.
 - `.github/dependabot.yml` — github-actions (one group), cargo (minor+patch group), npm `/app` and `/sdk/pane-sdk` (minor+patch groups; `@types/node` majors ignored), monthly, prefix `Deps`.
 
 #### Tests (SYS)
@@ -3554,7 +3554,7 @@ built once; `frontendDist` is the placeholder; `.cargo/config.toml` sets
 #### Shares
 - `tauri.sidecar.json` with F-08 (`hook_program` expects `Contents/MacOS/ccboard`).
 - `CCBOARD_BOARD_DIR` (F-30) and `app/dist` ordering (Makefile `:57-58`, release.yml `:48-54`).
-- `NETWORK_CRATES` list in `Makefile:5`, `ci.yml:90` and `deny.toml:44-69` (three copies of one rule).
+- `NETWORK_CRATES` list in `Makefile:5`, `ci.yml:92` and `deny.toml:44-69` (three copies of one rule).
 - `minimumSystemVersion` ↔ `.cargo/config.toml` ↔ README ("macOS 10.15 or newer").
 - `bench.yml` runs `Makefile:88-91`, which runs the CLI's hook bench (F-39).
 - `tauri.conf.json` `version` ↔ workspace `Cargo.toml` version ↔ `ccboard_core::VERSION` (shown in About, `/api/health`); TODO 127 asks for 0.2.0 in all.
@@ -3563,7 +3563,7 @@ built once; `frontendDist` is the placeholder; `.cargo/config.toml` sets
 - `tauri-action@v1` input names (`projectPath`, `tauriScript`, `args`, `tagName`, `releaseName`, `releaseDraft`) are unverified against the action's README — TODO 127, **verify first**. A wrong name fails only on the next tag.
 - Sequence: a tag is pushed with some but not all six Apple secrets → the check step warns and builds unsigned. Right. With `APPLE_CERTIFICATE` set but invalid → the signed step fails the macOS job (no fallback). Acceptable.
 - Sequence: the release's Linux job builds on `ubuntu-22.04` while CI builds on `ubuntu-latest`: a glibc/WebKitGTK difference between the tested and the shipped build. Note.
-- `release.yml:32-33` caches only `app/pnpm-lock.yaml`; the SDK is not built there. Right.
+- `release.yml` restores no cache (2026-12-13): a tag run builds from scratch; the SDK is not built there. Right.
 - `ci.yml:9-15` path filters: a change to `.github/workflows/*.yml` alone matches `**` and runs. Right. A change only under `docs/help/` runs (the app bundles it). Right.
 - `Makefile:61` `--bundles app` only: the `.dmg` is never built locally (hdiutil issue in the comment); the owner tests the `.dmg` from a tag.
 - The Info.plist usage strings cover Desktop, Documents, Downloads only; a project under `~/Library` or on a removable volume asks with no reason string (macOS shows a generic prompt) or needs no prompt. Note 40 says nothing more can be automated.
@@ -3573,7 +3573,7 @@ built once; `frontendDist` is the placeholder; `.cargo/config.toml` sets
 #### Findings for changes.md
 - **Should fix.** `tauri.conf.json:21` says `10.15`; `.cargo/config.toml` says `MACOSX_DEPLOYMENT_TARGET = "10.13"`; DECISIONS 2026-12-05 · 4.4 recorded both as 10.13. Cargo's `[env]` does not override a variable already set in the environment unless `force = true` (**verify first**), so under `tauri build` Tauri's 10.15 applies while `cargo build -p ccboard` gets 10.13: the C crates (ring, libsqlite3-sys, libmimalloc-sys, objc2) rebuild between the two runs again, which the file exists to prevent, and the sidecar is built for a different minimum than the app. Set the config to `10.15` and append a DECISIONS line.
 - **Should fix (open in TODO 127).** Verify `tauri-action@v1`'s inputs before the next tag; the two steps duplicate everything but the env block, so one mistake needs two edits.
-- **Nice to have.** Three hand-kept copies of the network-crate list (`Makefile:5`, `ci.yml:90`, `deny.toml:44-69`); `ci.yml:76-99` repeats what `make lint` runs at `:102`. Keep `deny.toml` + the Makefile; let CI call `make lint` only.
+- **Nice to have.** Three hand-kept copies of the network-crate list (`Makefile:5`, `ci.yml:92`, `deny.toml:44-69`); `ci.yml:78-101` repeats what `make lint` runs at `:104`. Keep `deny.toml` + the Makefile; let CI call `make lint` only.
 - **Nice to have.** `tauri.conf.json:4` version `0.1.0` while TODO 127 plans 0.2.0 in three files; `About` shows `ccboard_core::VERSION`, `/api/health` too, so the three must move together (a lint could compare them).
 
 ### F-39 The command line: status, sessions, grep, stats, history, approvals, clean, query, ps, audit, import-ccview, panes, dump-frames, follow
