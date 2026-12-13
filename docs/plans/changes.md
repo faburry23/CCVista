@@ -121,8 +121,8 @@ group the order is by how many features an item touches. The feature ids are the
 
 ### C4. One rule written in several places
 - `is_board` in core `requests.rs:423-426` and app `windows.rs:67-72`; `asRegex` in
-  `Search.tsx` and `store/search.rs`; the network-crate list in `Makefile:5`, `ci.yml:84`,
-  `deny.toml:11-36`; `keptSetting` (board) and `config::kept` (core); the 20 s default in
+  `Search.tsx` and `store/search.rs`; the network-crate list in `Makefile:5`, `ci.yml:92`,
+  `deny.toml:44-69`; `keptSetting` (board) and `config::kept` (core); the 20 s default in
   `lib/follow.ts:13` and `store/ui.ts:79`; three size clamps for a leaf (`tree.ts:74`, `:125`,
   `Board.tsx:318`); `Changes` in `files/index.tsx:97-119` re-implements `fileRows`
   (`diffs/index.tsx:183-259`). F-34, F-22, F-38, F-24, F-48, F-45, F-66.
@@ -162,6 +162,27 @@ group the order is by how many features an item touches. The feature ids are the
   `measure` print the error. A test that an error keeps a followed session as it was; a
   DECISIONS line; lift the `ignore` in `.github/dependabot.yml`. F-05, F-31, F-36, F-39.
 
+### C8. chrono is unmaintained (RUSTSEC-2026-0543, found 2026-12-13)
+- **What:** <https://rustsec.org/advisories/RUSTSEC-2026-0543>: unmaintained, every version;
+  not a vulnerability. `deny.toml` ignores it so `cargo deny check advisories` passes in CI;
+  lift that ignore when chrono is gone.
+- **Where:** only `ccboard-core` pulls it in (`cargo tree -i chrono --workspace --target all`),
+  so replacing it there clears the advisory. No serde on chrono types, so the wire format and
+  the index do not change. About 20 uses in four files: `chrono::Local::now()` for the
+  machine's offset and the quiet-hours wall clock (`requests.rs:751-753`, `hub.rs:2223-2224`,
+  `hub.rs:2446-2447`); `FixedOffset`, `NaiveDate::parse_from_str("%Y-%m-%d")`,
+  `from_timestamp_millis`, `format("%Y-%m-%d")` and the weekday in `store/search.rs`
+  (`day_bounds`, `local_day`, `local_day_start`, `local_week_start`, `days`); tests build
+  `FixedOffset` by hand in `crates/core/tests/store.rs` (227, 475, 1097, 1380, 1394), so the
+  outputs they pin are plain strings and seconds.
+- **Options:** `jiff` or `time` (a new dependency each: a DECISIONS line). DECISIONS
+  2026-11-30 (phase 9) asks for the machine's own offset with no time-zone database; check
+  that the pick does that on macOS, Linux and Windows in a multithreaded process (**verify
+  first**: `time`'s local offset is said to refuse that on Unix). Or no crate for the date
+  math (a fixed offset makes it arithmetic) and keep only the local offset to solve.
+- **Not urgent:** the code chrono runs here is small and settled. F-14, F-16, F-22, F-52.
+
+## D. Nice to have, by area
 
 - **FOL:** symlinked project folders compare canonical against Claude Code's text
   (`locator.rs:160` vs `:330`); `Watch::new/wait` has no caller outside tests (`watch.rs:46-86`);

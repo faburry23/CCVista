@@ -28,6 +28,7 @@ lint: app/dist
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo deny --manifest-path crates/core/Cargo.toml check bans
+	cargo deny check licenses
 	@# a failing cargo tree or grep is a failure, not "nothing found" (review SYS-34)
 	@tree=$$(cargo tree -p ccboard-core -e normal) || { echo "cargo tree failed"; exit 1; }; \
 	if printf '%s\n' "$$tree" | grep -wE "$(NETWORK_CRATES)"; then \
