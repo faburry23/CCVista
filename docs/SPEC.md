@@ -185,7 +185,8 @@ the owner changed to one place in time for the board on 2026-12-09 (note 38, bel
   (Appendix E.9.2; the board's first page holds the newest 2,000 events, 9.7b). Selecting
   an older turn asks the
   hub for that turn's events and rebuilds the pane from there, with a marker
-  "⟲ history from turn N · End for live".
+  "⟲ history from turn N (older than shown) · ▼ back to live: click here or press f"
+  (Appendix E.3).
 - **Filter.** `/` opens a text box in the pane. Only entries containing the text stay
   visible. `Esc` clears it. Every occurrence of the text is marked in the entries that
   stay, the box counts them ("3 of 12"), and `Enter` / `Shift+Enter` in the box (or the
@@ -210,6 +211,7 @@ and every hint in the interface shows the current key. Defaults:
 | `prev_turn` / `next_turn` | `[` / `]` | move the selection one turn | board |
 | `catch_up` | `f` | catch up: the board back to the latest | board |
 | `follow_newest` | `F` | follow the newest session, and unpin (owner, 2026-12-09) | board |
+| `home` | `h` | Home: every session (owner's note 35) | board |
 | `filter` | `/` | filter box in the focused pane | board |
 | `copy` / `copy_more` | `y` / `Y` | copy the entry / its output or diff | board |
 | `mark` / `next_mark` | `b` / `B` | bookmark / next bookmark | board |
@@ -220,9 +222,16 @@ and every hint in the interface shows the current key. Defaults:
 | `close_pane` | `Ctrl+w` | close the focused pane (Appendix E.6) | board |
 | `focus_left/right/up/down` | `Alt+arrows` | move focus between panes | board (fixed) |
 | `resize_left/right/up/down` | `Ctrl+Alt+arrows` | the focused pane shrinks (left, up) or grows (right, down) by 5 % (Appendix E.9.3) | board (fixed) |
+| `replay_pause` | `Space` | replay: pause or resume (Appendix E.6) | board |
+| `replay_step` | `.` | replay: to the next turn (owner's note 15) | board |
+| `replay_end` | `>` | replay: to the end (owner's note 15) | board |
+| `next_entry` / `prev_entry` | `↓` / `↑` | select the next / previous entry in the pane | entries (fixed) |
 | `expand` | `Enter` | expand or collapse the entry | entries |
+| `sync` | `g` | show the selected entry in the other panes (Appendix E.6) | entries |
 | `select` | `click` | select the entry | entries (fixed) |
-| `toggle_done` | `d` | todos, tasks: show finished items | pane |
+| `toggle_done` | `d` | todos, tasks, errors: show finished or cleared items | pane |
+| `ack` | `c` | errors, tasks: clear what is shown now, as seen | pane |
+| `todo_sort` | `o` | todos: by priority or by number | pane |
 | `failures_only` | `x` | commands, tasks: only failures | pane |
 | `notes_toggle` | `n` | messages: show progress notes | pane |
 | `files_touched` | `t` | files: touched only | pane |
@@ -265,7 +274,8 @@ fixes the review of 2026-11-26 asked for):
 ### 3.6 Other screens
 - **Settings** (`,`): theme (system, dark, light), density (comfortable, compact),
   follow-again seconds (20), notifications on/off per event, launch at login, recording
-  on/off, archive retention (days, MB), keys, the Tailscale option (phase 7).
+  on/off, archive retention (days, MB), keys, and the rest of section 12's table. No
+  Tailscale option: the tailnet is `ccboard serve --tailscale` (owner's note 36).
 - **Sessions** (`s`): a table of archived sessions (date, project, title, turns, cost,
   size) with a search box. Opening one shows it on the board, read-only, replayed at
   a chosen speed. A "back to live" button returns to the live session. A session still
@@ -305,10 +315,13 @@ fixes the review of 2026-11-26 asked for):
 - The tray icon shows the state with one of five icons: working, your turn, needs
   approval, needs input, not running. Its menu: Open board, Sessions, Recording on/off,
   Launch at login, Quit.
-- Closing the window keeps the app in the tray. Clicking the icon reopens the window.
-- Notifications (each one can be turned off): Claude needs your approval; Claude asks
-  a question; Claude finished (your turn); a finding (danger, secret). Unverified claims do
-  not notify (Appendix E.9.5): they stay in the errors pane and colour its edge.
+- Closing the window keeps the app in the tray. A left click on the icon reopens the
+  window; a right click opens its menu.
+- Notifications (each one can be turned off; section 12): Claude needs your approval;
+  Claude asks a question; Claude finished (your turn); a finding (danger, secret); a
+  background task ended; Claude waited longer than `notify.idle_minutes`; context nearly
+  full (9.11); budget passed (9.10). None while a board window is in front. Unverified
+  claims do not notify (Appendix E.9.5): they stay in the errors pane and colour its edge.
   The text is the state and the pane name, **never the content** of the session.
   Clicking a notification brings the board to the front (the window focused last; the
   session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
@@ -321,16 +334,16 @@ fixes the review of 2026-11-26 asked for):
 |---|---|---|---|
 | Core, server, CLI, app shell | Rust | current stable | Safe parsing of untrusted text all day; one build for three platforms; same language as Tauri. |
 | Desktop shell | Tauri | 2.x | Uses the system webview: 10–15 MB installed, 40–80 MB open. |
-| Board | React + TypeScript + Vite | React 18, TS 5, Vite 6 | Best-known web stack; least room for mistakes. |
+| Board | React + TypeScript + Vite | React 19, TS 6, Vite 8 | Best-known web stack; least room for mistakes. |
 | Board state | Zustand | 5 | Small, simple store. |
 | Long lists | `@tanstack/react-virtual` | 3 | Renders only visible rows. |
-| Markdown | `react-markdown` | 9 | Safe by default (no raw HTML). |
+| Markdown | `react-markdown` | 10 | Safe by default (no raw HTML). |
 | Code colours | `highlight.js` | 11 | Commands and file previews. Not built: plain text (Decisions log, 2026-12-04). |
 | Charts | uPlot | 1.6 | Tiny, built for live time series. |
 | Database | SQLite via `rusqlite` features `bundled`, `fts5` | 0.4x | One file, full-text search. |
-| File watching | `notify` | 7 | 0 % CPU when nothing changes. |
+| File watching | `notify` | 9 | 0 % CPU when nothing changes. |
 | HTTP + WebSocket | `axum`, `tokio`, `tower-http` | current | Serves the board and the frames. |
-| Diffs | `similar` | 2 | Unified diffs. |
+| Diffs | `similar` | 3 | Unified diffs. |
 | Shell splitting | `shlex` | 1 | The risk watcher splits commands like the reference. |
 | Processes | `sysinfo` | 0.3x | The `ps` command, the system pane. |
 | CLI parsing | `clap` | 4 | |
@@ -781,8 +794,7 @@ in one must change in the other (changes.md B16, 2026-12-11).
 | `archive.keep_projects` | `[]` | the folders whose archived sessions the retention never removes (owner's note 16); a single session is kept by its `<id>.keep` file |
 | `keys` | section 3.4 | only changed keys are stored |
 | `webhook_url` | empty | phase 6, state only |
-| `tailscale` | off | phase 7 |
-| `notify.idle_minutes` | 0 (off) | phase 9: "Claude is waiting for you" after N minutes with the window hidden |
+| `notify.idle_minutes` | 0 (off) | phase 9: "Claude is waiting for you" after N minutes, once per wait; like every notification, not while a board window is in front |
 | `notify.task` | on | phase 9: a background task finished or failed |
 | `budget.day_usd`, `budget.week_usd` | 0, 0 (off) | phase 9.10: a limit in US dollars on the local day's and week's (from Monday) spend, summed from the index's turns; one "Budget passed" notification per limit per day or week; needs recording on |
 | `notify.budget` | on | phase 9.10: the budget notification (the webhook's event `budget`) |
@@ -1301,8 +1313,8 @@ below are kept as the reference's:
   to quit, so the last pane stays and a notice says `ctrl+p` changes it. Note for a browser
   tab on Windows and Linux: `Ctrl+w` closes the tab before the page sees it; the keys
   editor can move the action to another key.
-- **Resize keys** (reference `ctrl+alt+arrows`, 5 % steps) are not built: PLAN 3.4 rule 5
-  reserves arrows with any modifier, and dividers are dragged. Open for the owner.
+- **Resize keys** (reference `ctrl+alt+arrows`, 5 % steps): built as fixed keys, Appendix
+  E.9.3.
 - **Click on the header while paused** follows every pane again (reference). The strip's
   paused indicator should do the same: show "⏸ N panes paused · f" in the strip while any
   pane is paused; a click there is `f`. (Since 2026-12-10, note 38: "⏸ paused · catching up

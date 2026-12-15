@@ -104,12 +104,12 @@ prompts first, from every session, ready to copy.
 {key:export}: the session as Markdown, HTML, JSON or a review, with secrets redacted
 (on by default) and full outputs if you want them. With a turn selected, "Only turn N"
 (ticked) exports just that turn: its prompt, commands, diffs and answer, in a file named
-`<session>-turn-<N>`. The desktop app asks where to save; a
+`<id8>-turn-<N>` (the session id's first 8 characters). The desktop app asks where to save; a
 browser tab downloads the file.
 
 ## The menu bar (desktop app)
 
-ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, New Window (⌘N): another window on the board, with its own layout and pinned session, Close Window), Edit, View (Zoom
+ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, Save layout as…, New Window (⌘N): another window on the board, with its own layout and pinned session, Close Window), Edit, View (Zoom
 pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
 Keys, Open the board in your browser, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
 Install hook…,
@@ -122,7 +122,8 @@ at the next start). To see the board on your other devices, see
 
 ## The menu bar icon (desktop app)
 
-The icon's colour is Claude's state. Its menu starts with a glance at the newest live
+The icon's colour is Claude's state. A click on it opens the board; a right-click opens
+its menu, which starts with a glance at the newest live
 session: the state, for how long, the project folder, the turn ("WORKING · 1m20s · demo
 · turn 14"), and on a second line what Claude waits for ("Question open · 3 options",
 "Approval needed"). The icon's tooltip says the same. Never a command or a question's

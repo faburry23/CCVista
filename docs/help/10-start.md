@@ -130,7 +130,7 @@ commands, diffs, messages, errors and turns; the other panes count only.
 {key:pane_menu}, or a right-click on a pane's title, opens the pane menu: add a pane on a
 side, change what a pane shows, move it, close it ({key:close_pane}), zoom, show another
 session in it and back to the main one ([two sessions side by side](#two-sessions-side-by-side)),
-and save, load or reset layouts. Drag a divider, or use {key:resize_left} {key:resize_right}
+save, load or reset layouts, and open the keys (Keys…). Drag a divider, or use {key:resize_left} {key:resize_right}
 {key:resize_up} {key:resize_down}, to resize.
 
 ## Two sessions side by side

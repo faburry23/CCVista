@@ -28,6 +28,10 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- The help names what it left out: Keys… in the pane menu, Save layout as… in the File
+  menu, a click (board) and a right-click (menu) on the menu bar icon, a double-click to
+  open an entry, costly turns marked only once five turns have a cost, and the one-turn
+  export's file name (`<id8>-turn-<N>`).
 - A new layout preset, `ten`: three columns (to-dos, tasks, notes, errors; turns,
   messages, system; diffs, commands, context), in View → Layouts and the pane menu.
 - With no session yet, the app's board says to start Claude Code and points at Help → Install

@@ -13,7 +13,7 @@ Every command Claude ran, with the first lines of the command and the last lines
 output (all of a short one), its status (✓, ✗, ~ for a harmless non-zero exit), its duration and a mark when it
 was risky (⚠ caution, ☠ danger), and ↻ on the call that closed a loop (see errors). Other tools are one line each. A rule per turn shows the
 prompt; a click on it selects the turn, and while a long turn scrolls by its rule stays
-at the top of the pane. {key:expand} opens an entry (the full output of an old one is read
+at the top of the pane. {key:expand} (or a double-click) opens an entry (the full output of an old one is read
 from the log), {key:failures_only} shows failures only. Progress notes are in the messages pane, not here.
 
 ## Questions (`questions`)
@@ -35,7 +35,8 @@ the layout, and its title says "side by side".
 One line per turn: the prompt, the time, how many commands and files. Bookmarked turns
 have a star. A click selects the turn everywhere.
 A turn that cost far more than the session's usual one (3× its median turn and at least
-$0.25) is marked ⬆ with its cost; Settings → Mark costly turns turns the mark off.
+$0.25, once five turns have a cost) is marked ⬆ with its cost; Settings → Mark costly
+turns turns the mark off.
 
 ## To-dos (`todos`)
 
@@ -46,7 +47,8 @@ Claude's to-do list as it keeps it. {key:toggle_done} shows finished items,
 
 One card per turn: time, commands, files changed, tests, cost and anything flagged.
 A turn that cost far more than the session's usual one (3× its median turn and at least
-$0.25) is marked ⬆ with its cost; Settings → Mark costly turns turns the mark off.
+$0.25, once five turns have a cost) is marked ⬆ with its cost; Settings → Mark costly
+turns turns the mark off.
 
 ## Errors (`errors`)
 
