@@ -209,6 +209,14 @@ issue of its own when worked on.
     `autoCompactWindow` (tokens, or "auto"), per model under `modelSettings`
     (settings-reference.md, model-config.md): no fixed share can be right for every
     user, which favours (1) for the moment and the `model` attachment for the window.
+  - **Decided by the owner (2026-12-15):** the window from the `model` attachment (no write,
+    no permission); the compaction moment from route (1), `PreCompact` / `PostCompact` added
+    to what Install hook… registers (with a DECISIONS line when built). Route (2), the status
+    line, is dropped for issue 3 (kept in owner's note 41 only as a possible limits pane).
+    The hook tells the moment as it happens, not before: the warning still needs the point in
+    advance, estimated as the window minus Claude Code's buffer (33k seen on 1M; to verify on
+    200k), and each `PreCompact` confirms or corrects it. Not to be built until the owner
+    says so.
   - **Docs with it:** the comment at `cost.rs:16` ("the log does not say which one is in
     use"); SPEC 12's `notify.compaction_share` row; the help's 50-notifications ("at about
     92 %") and the cost pane's "assuming a 1M window" line (`cost/index.tsx:110`, which
