@@ -581,3 +581,33 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
   help line, perhaps a menu item opening System Settings → Privacy → Files and Folders;
   signing would keep the answer across updates. To discuss with the owner before any work.
 
+## 41. Claude Code features worth knowing (survey of Claude Code's documentation, 2026-12-15)
+
+Read-only research, nothing decided; each line names the documentation page. For the owner
+to pick from; the compaction and window findings are in issues.md 3.
+- **Hook events with data the log does not have** (hooks.md): `SessionEnd` with its `reason`
+  (clear, resume, logout, prompt_input_exit, other); `Notification` with its type
+  (permission_prompt, idle_prompt, agent_completed, …); `PermissionRequest` (the tool and its
+  input before it resolves); `SubagentStop` (an agent's end and last message);
+  `PreCompact` / `PostCompact`. Each would be one more event in what Install hook… writes.
+- **The status line's input** (statusline.md) also carries cost, lines added and removed,
+  rate limits (five-hour and seven-day use, with their reset times) and prompt-cache
+  figures: a "limits" pane could come from it, at the price of ccboard being the status
+  line command.
+- **Commands the owner types** that leave their result in the log are the ones a pane can
+  read (`/context` did: the context pane's "1M context"). Others are for the user only:
+  `/usage` (tokens, cost, rate limits), `/todos`, `/export`, `/context`. At most a help line
+  ("type `/usage` to compare with the cost pane").
+- **Out of scope by CLAUDE.md:** OpenTelemetry metrics (monitoring-usage.md: needs a
+  receiver, and the core has no network code); `--output-format stream-json` (headless.md:
+  `claude -p` only, not interactive sessions); `claude agents --json` (ccboard never runs
+  `claude`).
+- **What changes what the log holds** (settings-reference.md, env-vars.md), for the reader
+  to cope with, never for ccboard to set: `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` (no log at
+  all); `CLAUDE_CONFIG_DIR` (the logs elsewhere); `--bare` (no system reminders, so no
+  model, MCP or permission-mode attachments); `cleanupPeriodDays` (default 30: Claude Code
+  deletes old logs itself, which ccboard's archive outlives); `autoCompactWindow` (see
+  issues.md 3).
+- **The log's format is internal** (sessions.md: "The entry format is internal to Claude
+  Code and changes between versions"): what LOG_FORMAT.md and the drift line in the errors
+  pane are for.

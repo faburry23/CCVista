@@ -359,6 +359,8 @@ worked on yet):
     start, running `serve`.
 39. Done 2026-12-10: Help → "Save debug logs…", `debug send` from the menu with a save
     dialog. The owner's check in the app is left.
+41. Claude Code features worth knowing (a survey of its documentation, 2026-12-15): hook
+    events, the status line's input, commands; nothing decided, for the owner to pick.
 40. macOS asks for access to the user's files at each new install (owner, 2026-12-09): a
     usage text in Info.plist, a help line; Linux and Windows do not ask. Not decided.
 38. Catching up selects the last turn (the turns pane highlights it); scrolling a pane

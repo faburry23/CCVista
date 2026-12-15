@@ -36,6 +36,28 @@ issue of its own when worked on.
   read that tool, or offer the variable. Setting it means writing Claude Code's
   `settings.json` `env`, which only `ccboard init` / Install hook… may do, after asking
   (CLAUDE.md: read-only toward Claude Code).
+  Seen the same day: this repository's Claude session (Opus 5.5, Claude Code of
+  2026-12-15) has no to-do tool at all (none among its tools or its deferred ones), so it
+  cannot write a to-do list for the pane to show: the pane is right to stay empty, and the
+  question is only whether Claude Code is asked to turn its to-do tool on.
+  - **Decided by the owner (2026-12-15):** ccboard never starts `claude` (CLAUDE.md:
+    read-only toward Claude Code). Instead, an item of its own, separate from Install
+    hook… and optional, that writes only the to-do setting into Claude Code's
+    `~/.claude/settings.json` `env`, after showing the change and asking, and an item that
+    takes it out again (the same exception as `ccboard init`: a write under `~/.claude`
+    with the user's permission; a DECISIONS line with it). Not to be built until the owner
+    says so.
+  - **Verified in Claude Code's documentation (2026-12-15):** the variable is
+    `CLAUDE_CODE_ENABLE_TODO_TOOLS`, value `1` (not `true`); it turns the task tools on for
+    every model (by default only some models have them); Claude Code v2.1.233 or later
+    (code.claude.com/docs/en/env-vars.md). `CLAUDE_CODE_ENABLE_TASKS=0` goes back to the
+    old `TodoWrite`. Settings files take an `env` block ("An `env` block inside a settings
+    file is an ordinary key", code.claude.com/docs/en/settings.md), so
+    `{"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}}` in `~/.claude/settings.json` applies to
+    every session however `claude` starts. The tools are `TaskCreate`, `TaskUpdate`,
+    `TaskGet`, `TaskList` (tools-reference.md); ccboard already reads `TaskCreate` and
+    `TaskUpdate`, and `TodoWrite` (`adapter/claude/todo.rs`, LOG_FORMAT §7), so the pane
+    needs no change: only the setting. The docs call the transcript's format internal.
 - **10. Help's filter finds nothing for "help with mis".** The owner thinks it searches the
   first word only. The phrase may simply not be in the help; to retry with a phrase that
   is (for example "Save debug logs").
@@ -175,6 +197,18 @@ issue of its own when worked on.
   - **The threshold, once verified:** `AUTOCOMPACT_SHARE` (`cost.rs:19`) becomes the window
     minus the buffer, and `notify.compaction_share`'s default is checked against it (it
     must stay below the compaction point on both windows).
+  - **Other routes, from Claude Code's documentation (survey of 2026-12-15, not decided):**
+    (1) hook events `PreCompact` / `PostCompact` (with `trigger`: manual or auto) give the
+    exact moment of a compaction (hooks.md); ccboard already has the hook, so it means
+    registering two more events in what Install hook… writes (the owner's yes, a
+    DECISIONS line). (2) The status line command receives `context_window.context_window_size`
+    and `used_percentage` (statusline.md), the only documented source of the window's
+    size; it would make ccboard the user's status line command (another write to
+    `settings.json`, called many times a minute): an option with a higher cost than the
+    `model` attachment. (3) The compaction point is a setting: `autoCompactEnabled`,
+    `autoCompactWindow` (tokens, or "auto"), per model under `modelSettings`
+    (settings-reference.md, model-config.md): no fixed share can be right for every
+    user, which favours (1) for the moment and the `model` attachment for the window.
   - **Docs with it:** the comment at `cost.rs:16` ("the log does not say which one is in
     use"); SPEC 12's `notify.compaction_share` row; the help's 50-notifications ("at about
     92 %") and the cost pane's "assuming a 1M window" line (`cost/index.tsx:110`, which
