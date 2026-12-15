@@ -210,3 +210,31 @@ regression until it shows on power too.
 Also found: `make bench` had failed on the page count since review PRO-4 (2,001 events,
 the page grown back to its turn's first event, against `FIRST_PAGE` exactly); the test
 now expects the grown page and checks it starts on the prompt.
+
+### 2026-12-15 · step 4.5 (phase 8, 8.2), a partial run · e390165 · Apple M1, macOS 27.0.1
+
+Not the eight-hour run: the app closed by itself at about 15:23 local (issues.md 14), 1 h
+34 min into it. Kept for what it shows; the run is to be done again from the start of a
+day. On AC power, Low Power Mode off, the app in /Applications with the debug log on, the
+`ten` layout (not `twelve`, which the idle budget names), the owner testing the app by hand
+and this repository's Claude session working on its docs.
+`make measure MEASURE_ARGS="--find --seconds 28800 --interval 30 --log ~/Desktop/measure.csv"`
+from 13:49:30 local; the board window's WebKit processes (system XPC services, told from
+other apps' by their start within two seconds of the app's) by pid with
+`target/release/ccboard measure 8481 8480 8483 --interval 30 --log ~/Desktop/measure-webkit.csv`
+from 14:55:08. Figures from the CSVs (the samplers were stopped, so no table of their own).
+
+| Process | Samples | avg CPU % | max CPU % | avg RSS MB | max RSS MB | first → last RSS MB |
+|---|---|---|---|---|---|---|
+| `ccboard-app` (13:49–15:23) | 188 | 1.5 | 8.7 | 61.9 | 88.7 | 55.2 → 75.9 (+38 %) |
+| `claude` (13:49–15:35) | 211 | 3.7 | 12.3 | 297.9 | 406.4 | 287.4 → 229.8 |
+| WebKit WebContent (14:55–15:23) | 57 | 4.5 | 16.1 | 134.3 | 190.2 | 110.1 → 30.8 |
+| WebKit GPU (14:55–15:23) | 57 | 1.4 | 4.6 | 28.7 | 49.8 | 25.5 → 13.3 |
+| WebKit Networking (14:55–15:23) | 57 | 0.1 | 0.2 | 10.7 | 20.9 | 9.9 → 6.1 |
+
+Read with care: the owner was going through every pane, Home, search and the menus, so
+neither the CPU nor the +38 % is the idle or eight-hour figure the budgets name. Over the
+28 minutes both samplers ran, all of the app's processes averaged about 236 MB (61.9 +
+134.3 + 28.7 + 10.7), against the idle budget's 150 MB for `twelve`: to measure again
+idle, on `twelve`. The debug log's heartbeat (the app's own RSS) was 46 to 59 MB from 10:10
+to 13:45 local, before the run, with the owner away.
