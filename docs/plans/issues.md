@@ -8,7 +8,7 @@ in the code does not close an issue: the owner's check does.
 
 Closed ones: [archive/issues.md](../archive/issues.md).
 
-## 4 to 14. Found in the owner's test of e390165 (2026-12-15)
+## 4 to 16. Found in the owner's test of e390165 (2026-12-15)
 
 Seen by the owner in the app; not looked at in the code yet unless said. Each becomes an
 issue of its own when worked on.
@@ -85,6 +85,47 @@ issue of its own when worked on.
     life, the time of the previous run's last debug-log line ("ended without quitting;
     last seen 15:23:41"), which covers SIGKILL too. With (a), repeating the Ports test
     shows which signal Ports sends.
+- **15. A session run by two processes at once: the archived copy may miss messages.** The
+  owner opened the same session twice in the same folder (both live; closing one kept the
+  other live, as note 29 wants). In Sessions the session shows, but the owner is not sure
+  its archived copy kept every message of both. To check: open its replay and compare its
+  turns with what the two live tabs showed. One recorder per session id, with the
+  archive's lock (F-19), copying a log two processes append to is where to look.
+- **16. A second window comes back without its layout.** Two windows: `main` on `ten`,
+  the second on `twelve`. ⌘W on the second, then ⌘N: the window that comes back (the
+  lowest free label, so `w2` again, `windows.rs` `next_label`) shows `ten`, `main`'s
+  layout, not its own `twelve` (SPEC 12: another window's layout is `last:<label>`; 4.8's
+  check: "a layout change survives ⌘W then ⌘N"). Also seen: after quitting with the
+  windows open and reopening, a window came with a layout the owner did not expect; to
+  tell which window and which layout. Later the same day: a new session started, then
+  ⌘N, ⌘W, ⌘N: both windows show the `default` preset (six panes, `layout/tree.ts:211`),
+  what a window shows when it finds no saved layout; `main` lost its own `ten` too (the
+  owner). Then, one session left and one window: set to `ten`, Cmd+W, Cmd+N: the window
+  comes back with `default`.
+  - **Where to look (read in the code, not confirmed):** the layout is saved 500 ms
+    after a change (`Shell.tsx:421-428`, `layout_put` of `scoped("last")`, `last:<label>`
+    for a window other than `main`, `lib/window.ts:11`) and read once per connection
+    (`:340-356`, `:389-400`). With one window on screen, Cmd+W only hides `main`
+    (`windows.rs` `close_action`) and Cmd+N then opens a new window (`w2`, `next_label`),
+    which reads `last:w2`, not `main`'s: what comes back may be another window, with
+    `main` still hidden in the tray. Whether `main` really lost `ten`, or a `w2` showed
+    `default` while `main` stayed hidden, is the first thing to tell.
+  - **The owner's debug log (19:14 to 19:19 UTC) settles the mechanism:** Cmd+N opened
+    `w2` (19:16:29, closed at 19:16:36: client 2 gone), `w2` again (19:17:07), then `w3`
+    (19:17:11), `w4` (19:17:30), `w5` (19:18:25); the heartbeat at 19:18:30 says
+    `clients=5`. A closed `w2` would have been reused (`next_label`): the windows were
+    hidden, not closed, because each Cmd+W hit the last window on screen (`main` hidden
+    earlier), and each Cmd+N made a new label with no saved layout, so `default`. The
+    layouts are likely not lost (`main` keeps `ten`, hidden). Two problems: (a) Cmd+N
+    opens a new window while hidden ones exist, instead of showing one again; (b) a
+    hidden window stays connected (its client, its WebKit process, its memory) for as
+    long as the app runs. To decide: what Cmd+N does when windows are hidden (show the
+    lowest hidden one, or `main`), and whether a hidden non-`main` window closes.
+  - **After Cmd+Q and a new start (the owner, same day):** `main` came back with
+    `twelve`, not the `ten` it had (so its saved layout was changed, perhaps by another
+    window's save); and Cmd+W, Cmd+N after that start open several windows that show
+    the same thing. Not understood yet: the next start's debug log, and which windows
+    `windows.open` brought back, are the first things to read.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 

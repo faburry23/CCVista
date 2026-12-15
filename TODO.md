@@ -95,7 +95,8 @@ everything after is built once, on the versions that ship; one commit each).
 **Phase 4, windows** ([phase-4-windows.md](docs/plans/phase-4-windows.md); expand with the advisor first).
 - [ ] **Note 10** more than one window: File → New Window, a layout and a follow target
   per window, Close Window hides to the tray only for the last one. Built 2026-12-10 (4.1 to
-  4.7); left: the owner's check (4.8).
+  4.7); left: the owner's check (4.8). 2026-12-15: ⌘N opens a second window, ⌘W closes
+  it; issue 16 (it comes back with `main`'s layout, not its own).
 - [ ] **Note 17** a session per window and split views of two sessions (the store kept per
   subscription, each pane bound to one): a phase of its own, after note 10. Built 2026-12-11
   (4.11 to 4.20); left: the owner's check.
@@ -245,12 +246,13 @@ Steps of the old PLAN section 14; each one's full text is in
   the locked one; quit and reopen while it runs: the app opens on it; `F` lets go.
 - [x] **Note 39** Help → Save debug logs…: the zip lands where chosen; unzipped, the logs
   and run marks are there. Checked by the owner 2026-12-15.
-- [ ] **FLW-5** the two settings, with nothing changed in Settings: start Claude Code in
+- [x] **FLW-5** the two settings, with nothing changed in Settings: start Claude Code in
   another folder: the strip asks "New session in … · Switch · Stay", and Stay keeps the
   board; `/exit` the session on the board while another runs: "This session ended · go to …
   · stay", and stay keeps it readable; `/clear` in the session on the board: followed at once.
-  2026-12-15: the question and Stay pass (owner); left: `/exit` of the session on the
-  board while another runs, and `/clear`.
+  Checked by the owner 2026-12-15: the question and Stay, `/exit` of the session on the
+  board while another works, `/clear`; and a second `claude` in the same folder asks too
+  and gets a tab of its own.
 - [ ] Delete the local branch `backup-before-email-rewrite` once happy with the pushed history
   (it holds the pre-rewrite commits with the personal address; never push it).
 - [x] **FLW-1 to FLW-3** (following): checked by the owner 2026-12-07 with the hook from
@@ -264,7 +266,8 @@ Steps of the old PLAN section 14; each one's full text is in
   was the Ports app ending it: closed by the owner's test): Home's $0 card (4),
   an ended card disappears (5), the turns highlight after `f` (6), Esc after a filter (7),
   files opens on a file (8), to-dos empty (9), help's filter (10), Copy board as text (11),
-  Ctrl+O 2 and 3 (12), the browser tab's token (13).
+  Ctrl+O 2 and 3 (12), the browser tab's token (13), a session run twice in the archive
+  (15), a second window loses its layout (16).
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guesses a 200k window below 200k instead of reading the `model` attachment's
@@ -333,7 +336,8 @@ worked on yet):
 28. Someday: Spanish, and everything ready for other languages (the board, the help, the
     menus, the notifications); once the screens settle, around v1.
 29. Done 2026-12-08: a resumed copy of a session that ends no longer hides the original
-    (the `.ended` mark names the process that ended). The owner checks it in the app.
+    (the `.ended` mark names the process that ended). Checked by the owner 2026-12-15: the
+    same session open twice, closing one keeps the other live (issue 15 found).
 30. Done 2026-12-10, checked by the owner's debug log 2026-12-15: the board subscribes by
     id from the start, so "another follower records this session" is gone.
 31. Done 2026-12-10: the webhook stays as built (Send a test, the ntfy steps); the help
