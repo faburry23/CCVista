@@ -260,8 +260,8 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Known issues (detail in [docs/plans/issues.md](docs/plans/issues.md))
 
-- [ ] **4 to 14. Found in the owner's test of e390165** (2026-12-15): **the app closed by
-  itself (14)**, Home's $0 card (4),
+- [ ] **4 to 13. Found in the owner's test of e390165** (2026-12-15; 14, the app closing,
+  was the Ports app ending it: closed by the owner's test): Home's $0 card (4),
   an ended card disappears (5), the turns highlight after `f` (6), Esc after a filter (7),
   files opens on a file (8), to-dos empty (9), help's filter (10), Copy board as text (11),
   Ctrl+O 2 and 3 (12), the browser tab's token (13).

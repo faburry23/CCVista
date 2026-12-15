@@ -61,6 +61,30 @@ issue of its own when worked on.
   pid 8466's own debug log (a panic and its backtrace, or the last lines) is the first
   thing to read, from the owner. Whether closing the listener caused it is to find out
   (does the app exit when its server's accept loop ends?).
+  - **Read 2026-12-15:** pid 8466's debug log ends at 18:23:41 UTC (15:23:41 local) with
+    `client gone … client=2` (the browser tab opened at 15:23:37 and closed): no panic, no
+    backtrace, no line after it. macOS's log: "Process death … pid: 8466" at
+    15:23:52.899, nothing from the app between, no `ReportCrash` and no report in
+    `~/Library/Logs/DiagnosticReports`, so not a crash signal (a segfault or an abort leave
+    one). The app's own Quit writes the quit mark, which the next start did not find. What
+    is left: a kill from outside (the Ports app's close of the listener ends the process
+    that owns the port, here the app itself, since the server is a thread of it), or an
+    exit that skips the quit mark. The server's loop ending does not end the app
+    (`crates/serve/src/lib.rs:164`: its thread returns). To try: open the board in the
+    browser, close the tab, close the listener in Ports: if the app goes at once, it is
+    Ports, and this closes.
+  - **Closed by the owner's test, 2026-12-15 15:37:** closing port 58561 in Ports while
+    watching the app ended the app (pid 35049) at once, again with no crash report. Not a
+    ccboard bug: Ports ends the process that owns the port.
+  - **Proposed (for the owner to decide whether it is worth it):** a kill from outside
+    leaves only "an earlier run ended without quitting" at the next start. (a) The app
+    catches SIGTERM, SIGINT and SIGHUP, writes "stopped from outside (TERM)" in its debug
+    log and then quits as ⌘Q does (the windows saved, the quit mark written); `ccboard
+    serve` already stops cleanly on Ctrl+C and SIGTERM (DECISIONS, review SYS-21). SIGKILL
+    cannot be caught by any program. (b) The next start's warning names the last sign of
+    life, the time of the previous run's last debug-log line ("ended without quitting;
+    last seen 15:23:41"), which covers SIGKILL too. With (a), repeating the Ports test
+    shows which signal Ports sends.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 
