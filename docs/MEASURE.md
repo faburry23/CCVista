@@ -238,3 +238,38 @@ neither the CPU nor the +38 % is the idle or eight-hour figure the budgets name.
 134.3 + 28.7 + 10.7), against the idle budget's 150 MB for `twelve`: to measure again
 idle, on `twelve`. The debug log's heartbeat (the app's own RSS) was 46 to 59 MB from 10:10
 to 13:45 local, before the run, with the owner away.
+
+### 2026-12-16 · step 4.5 (phase 8, 8.2), the eight-hour run · e390165 · Apple M1, macOS 27.0.1
+
+From 09:46:06 to 17:46 local, one sample every 30 s (960 per process), the app in
+/Applications (pid 63848, opened at 09:40:19) with the debug log on, one window, the `ten`
+layout. Both samplers started together under `caffeinate -di`:
+`target/release/ccboard measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1216.csv`
+and, for the board window's WebKit processes (system XPC services, told from other apps'
+by starting in the app's second), `… measure 63854 63853 63855 …` into
+`measure-webkit-1216.csv`. AC power and Low Power Mode off, except on battery from 15:03 to
+15:37 (`pmset -g log`; Low Power Mode still off). No builds or tests during the run. A
+light day: the owner's own work, one `claude` session (this repository's) and another one
+with agents part of the day; **the window open but covered by other apps most of the
+day**, so WebKit drew little (an occluded window is throttled) while the data kept
+arriving and being stored.
+
+| Process | avg CPU % | max CPU % | avg RSS MB | max RSS MB | first → last RSS MB |
+|---|---|---|---|---|---|
+| `ccboard-app` | 0.84 | 5.5 | 50.0 | 117.2 | 96.3 → 33.4 (−65 %) |
+| WebKit WebContent | 0.97 | 18.1 | 62.2 | 221.6 | 155.6 → 97.2 (−38 %) |
+| WebKit GPU | 0.31 | 4.1 | 15.5 | 49.2 | 28.9 → 19.5 |
+| WebKit Networking | 0.08 | 0.4 | 8.6 | 30.1 | 26.1 → 6.9 |
+| `claude` | 1.69 | 11.9 | 200.8 | 450.3 | 275.7 → 158.1 |
+
+| Budget | Measured | Met |
+|---|---|---|
+| Eight-hour run: RSS growth under 20 % | the app −65 %, its page −38 % | yes, with the caveat below |
+| Desktop app, Claude working: under 5 % CPU | the app 0.84 % and its WebKit processes 1.36 % on average | yes |
+| Idle, `twelve`: under 0.5 % CPU, under 150 MB (all of the app's processes) | not measured: `ten`, and not idle only (the four processes averaged about 136 MB) | not this run |
+
+**Caveat:** a covered window draws almost nothing, so this run shows no leak in what the app
+holds and receives over a working day, not what eight hours of drawing on screen do. The
+partial run of the day before, with the owner testing actively, went from 55 to 76 MB in
+1 h 34 min. A run with the window visible (a corner always on the Mac's own screen; not on
+Sidecar, which has been unstable since macOS 27 on the owner's Mac) is optional.

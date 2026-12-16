@@ -8,7 +8,7 @@ in the code does not close an issue: the owner's check does.
 
 Closed ones: [archive/issues.md](../archive/issues.md).
 
-## 4 to 16. Found in the owner's test of e390165 (2026-12-15)
+## 4 to 19. Found in the owner's test of e390165 (2026-12-15)
 
 Seen by the owner in the app; not looked at in the code yet unless said. Each becomes an
 issue of its own when worked on.
@@ -25,7 +25,8 @@ issue of its own when worked on.
   pane (small): the board pauses and the other panes follow; after a little scrolling
   messages loses the focus; `f` brings every pane to the end, but turns keeps the turn it
   was moved to highlighted until messages is clicked again. Maybe cosmetic.
-- **7. Filter: Esc jumps to an unrelated turn.** `/` "help was missing" in messages goes to
+- **7. Filter: Esc jumps to an unrelated turn.** (Seen again 2026-12-16: Esc closes the box
+  and the pane loses the line the find was on.) `/` "help was missing" in messages goes to
   turn 15, scrolling works; Esc to close the filter moves messages to turn 3, and the
   linked panes do not move with it.
 - **8. Files opens on the last touched file.** The files pane opens on TODO.md; the owner
@@ -61,10 +62,19 @@ issue of its own when worked on.
 - **10. Help's filter finds nothing for "help with mis".** The owner thinks it searches the
   first word only. The phrase may simply not be in the help; to retry with a phrase that
   is (for example "Save debug logs").
+  **Closed 2026-12-16 by the owner's retry:** "save debug log" in the help's filter finds
+  "The menu bar (desktop app)" with "Save debug logs…" in it: a phrase of several words
+  is found. "help with mis" was not in the help.
 - **11. View → Copy board as text copied a resume command.** The clipboard held
   `cd '…/gestion_ventas' && claude --resume 3fb0dc75…`, the Copy resume command of a
   moment before: the copy of the board did not happen, or failed silently. (Edit → Undo
   and Redo are the system's, for text fields; not an issue.)
+  2026-12-16: `Ctrl+y` copies the board as text as SPEC 3.6 wants (the state line, the
+  last commands, files changed, cost and context, findings), so the copy itself works;
+  left: the menu item (View → Copy board as text), the way it failed, to retry.
+  **Closed 2026-12-16:** the menu item copies the same board text; the resume command of
+  the day before is not seen again (most likely the copy of the moment before was still on
+  the clipboard).
 - **12. Ctrl+O 2 and 3: "the file could not be rebuilt from the log".** On the last two
   changes in diffs (TODO.md, edited by a `python3` heredoc through Bash: "via bash"),
   option 2 fails; on an older change it opens. Option 3 fails on every change of this
@@ -148,6 +158,42 @@ issue of its own when worked on.
     window's save); and Cmd+W, Cmd+N after that start open several windows that show
     the same thing. Not understood yet: the next start's debug log, and which windows
     `windows.open` brought back, are the first things to read.
+- **17. No way to get the resume command of an archived session (2026-12-16).** To restart
+  a session in Claude Code, the owner found it in Sessions and opened its replay: the
+  replay's tab and bar offer no Copy resume command, and on Home no card showed for it, so
+  its id could not be copied. Today the command is only on an ENDED tab's ⧉ and an ended
+  card (3.6). Wanted: Copy resume command wherever an archived session is shown (its row in
+  Sessions, its replay tab or bar, its Home card). Not to be built until the owner says so.
+  The owner resumed it in the end with Claude Code's own picker (`claude --resume`), not
+  through ccboard.
+- **18. The find box remembers its place per word, so Enter seems to skip (2026-12-16).**
+  In zoomed commands, `/` "python" and Enter: "6/42". At 9, Esc, `/` "python" again and
+  Enter: 10/42; at 16 the same gives 17/42.
+  - **Read in the code** (`app/src/lib/find.tsx:255-283`, `useFind`): the place is kept
+    as the word, the entry's key and the match's number in it, in the pane's state; Esc
+    clears the filter but not that place. Typing a new word shows "N matches" with no
+    current one, and the first Enter goes to the first match. Typing the same word again
+    brings the old place back ("9 of 42"), and Enter, always "next", goes to 10. The
+    first "6/42" fits a place left at 5 by an earlier "python" in that pane.
+  - **To decide:** keep it; or forget the place when Esc clears the filter (a new search
+    starts at the first match); or make the first Enter after typing stay where typing
+    left it. A check first: Cmd+F in Safari or VS Code, to compare what a type and a
+    Return do there. Possibly linked to issue 7 (Esc moves the pane): the place outlives
+    the filter; not read yet.
+- **19. A background agent shows Claude Code's launch notice as its output (2026-12-16).**
+  In another session, a running background agent showed "◐ running Read method books
+  group A · turn 2 · background" and under it the whole launch result: "Async agent
+  launched successfully. (This tool result is internal metadata — never quote …)", the
+  agent's id, its output file's path. That text is Claude Code's message to the model
+  (LOG_FORMAT §Agent: the launch's `tool_result`), not the agent's work; the pane could
+  say "running in the background" and keep it out.
+  - **To watch when it ends:** what the pane shows then. In this repository's own session
+    (2026-12-15 and 16), a finished agent's `<task-notification>` carried no report in
+    its `<result>`, only "This agent's report was delivered to you as a message from …
+    Read it there", and the report came as a message of its own. LOG_FORMAT §4 does not
+    describe that: if the pane shows that sentence instead of the agent's last lines, it
+    is a log-format change (CLAUDE.md: stop and report), to confirm with the opt-in
+    `real_logs` test or the errors pane's log-format line (9.5), never by reading a log.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 

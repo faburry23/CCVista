@@ -178,6 +178,10 @@ Steps of the old PLAN section 14; each one's full text is in
   the WebKit helper (not seen by the sampler) was at 64 MB at the start: note its end value.
   2026-12-15 on e390165: cut after 1 h 34 min when the app closed by itself (issue 14);
   the partial figures in docs/MEASURE.md; to run again from the start of a day.
+  2026-12-16, 09:46 to 17:46, e390165, `ten`, one window: memory fell (the app 96 → 33 MB,
+  its page 156 → 97 MB), CPU under 1 % each; the window was covered most of the day
+  (docs/MEASURE.md, with the caveat). For the owner: tick it as the acceptance, or ask for
+  a run with the window visible.
 - [ ] **5.1 Games.** Built; in Chrome the runner held 60 fps. Left for the owner: 60 fps in the
   desktop app, and the keys stay in the game (focus a Runner or Snake pane).
 - [ ] **7.1, 7.2, 7.3** other devices and systems. 7.3: the core tests pass on Windows in
@@ -238,7 +242,9 @@ Steps of the old PLAN section 14; each one's full text is in
   the longest, 16.3 MB, put the app at 84 MB, 97 MB back on the live session.)
 - [ ] **9.8** panes that fit: cost smallest and zoomed, system zoomed, no pane spills on the
   iPad screen.
-- [ ] **9.9** find in a pane: the Done-when ([archive/phases.md](docs/archive/phases.md), 9.9) on the Mac (zoomed messages and commands).
+- [x] **9.9** find in a pane (checked by the owner 2026-12-16 in zoomed messages and commands: the count, Enter and Shift+Enter in
+  the box, the ↓ ↑ buttons pass, wrapping from the first to the last and back, Enter held
+  down steps fast; Esc is issue 7; the place kept per word is issue 18): the Done-when ([archive/phases.md](docs/archive/phases.md), 9.9) on the Mac (zoomed messages and commands).
 - [x] **FLW-4** (the lock, since replaced by the pin): the pin checked by the owner
   2026-12-09 (note 37). The old steps, for the record: click a strip row, then `/exit` that
   session: the board stays and the strip says "This session ended · go to … · stay"; Sessions
@@ -262,12 +268,15 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Known issues (detail in [docs/plans/issues.md](docs/plans/issues.md))
 
-- [ ] **4 to 13. Found in the owner's test of e390165** (2026-12-15; 14, the app closing,
+- [ ] **4 to 19. Found in the owner's test of e390165** (2026-12-15; 14, the app closing,
   was the Ports app ending it: closed by the owner's test): Home's $0 card (4),
   an ended card disappears (5), the turns highlight after `f` (6), Esc after a filter (7),
-  files opens on a file (8), to-dos empty (9), help's filter (10), Copy board as text (11),
+  files opens on a file (8), to-dos empty (9), help's filter (10, closed: it works),
+  Copy board as text (11, closed: it works),
   Ctrl+O 2 and 3 (12), the browser tab's token (13), a session run twice in the archive
-  (15), a second window loses its layout (16).
+  (15), a second window loses its layout (16), no resume command for an archived session
+  (17, 2026-12-16), the find box remembers its place per word (18, 2026-12-16), a background
+  agent shows the launch notice (19, 2026-12-16).
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guesses a 200k window below 200k instead of reading the `model` attachment's
