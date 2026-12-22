@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
@@ -115,6 +115,53 @@ test("an installed pane runs sandboxed from its own address, and gets its slices
   // a click in the pane selects in every pane
   say({ type: "select", sel: { turn: 2 } });
   expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
+});
+
+test("a frame that loads a second page is cut off: nothing more is sent to it or taken from it (issue 22)", () => {
+  // a pane can set its own `location` to another site (the sandbox does not stop that);
+  // the page that loads must not keep getting the session's slices and events
+  const { t, sent, iframe, got, say } = board(info(true));
+  fireEvent.load(iframe); // the pane's own page
+  say({ type: "hello" });
+  expect(last(got, "init")).toBeTruthy();
+  act(() => void fireEvent.load(iframe)); // a load the board did not ask for
+  got.length = 0;
+  expect(document.querySelector(".user-pane-failed")?.textContent).toContain(
+    "letters failed · reload",
+  );
+  // whatever is in the frame now says hello and asks: no answer, nothing sent on
+  say({ type: "hello" });
+  say({ type: "query", req: 1, sql: "select 1" });
+  say({ type: "copy", text: "taken" });
+  act(() =>
+    t.push({
+      type: "state",
+      sub: "main",
+      slice: "turns",
+      delta: { op: "upsert", key: "4", value: { turn: 4 } },
+    }),
+  );
+  expect(got).toEqual([]);
+  expect(sent.filter((f) => f.type === "query")).toEqual([]);
+  expect(document.querySelector(".user-pane-failed")).toBeTruthy();
+  // reload: the pane's own page again, in a new frame, with its bridge
+  fireEvent.click(document.querySelector(".user-pane-failed")!);
+  const again = document.querySelector<HTMLIFrameElement>(".user-pane iframe")!;
+  expect(again).not.toBe(iframe);
+  const got2: Record<string, unknown>[] = [];
+  vi.spyOn(again.contentWindow!, "postMessage").mockImplementation(
+    (m: unknown) => void got2.push(m as Record<string, unknown>),
+  );
+  fireEvent.load(again);
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { ccboard: 1, type: "hello" },
+        source: again.contentWindow,
+      }),
+    );
+  });
+  expect(last(got2, "init")).toBeTruthy();
 });
 
 test("a query with a req the server cannot read is answered, never left waiting", () => {
@@ -287,12 +334,17 @@ test("the clock (an active pane) hidden for 15 s is not failed when it shows aga
       </BoardContext.Provider>,
     );
     expect(document.querySelector(".user-pane iframe")).not.toBeNull();
+    fireEvent.load(document.querySelector(".user-pane iframe")!);
     // commands zoomed: the clock is hidden, its iframe gone, for 15 s
     act(() => useUi.setState({ zoomed: "s" }));
     expect(document.querySelector(".user-pane iframe")).toBeNull();
     act(() => void vi.advanceTimersByTime(15_000));
     act(() => useUi.setState({ zoomed: null }));
     expect(document.querySelector(".user-pane iframe")).not.toBeNull();
+    // the new frame's own load is its first, not a page the board did not ask for
+    act(
+      () => void fireEvent.load(document.querySelector(".user-pane iframe")!),
+    );
     expect(document.querySelector(".user-pane-failed")).toBeNull();
   } finally {
     vi.useRealTimers();

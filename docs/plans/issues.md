@@ -286,7 +286,13 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   closed the same hole in the HTML export. Proposed: an image is drawn as its address in
   text.
 - **22. A user pane without network permission can leave by navigating its frame
-  (read: the bridge; the navigation itself is browser behaviour, not run).** The iframe is
+  (read: the bridge; the navigation itself is browser behaviour, not run. In code
+  2026-12-22: the bridge closes at a frame's second load; proved in the test DOM only.
+  Still open: a foreign page gets the bridge between its commit and its `load` event, and
+  for good if it never finishes loading; closing that needs a policy on the board's page,
+  changes.md B13. To check in the app: an installed pane still works after the board's
+  panes are moved, swapped and zoomed, since a frame the browser reloads by itself would
+  now show "failed · reload").** The iframe is
   `sandbox="allow-scripts"`, the pane's policy does not limit navigation, and the bridge
   checks only the frame's window and posts to `"*"` (`userPanes/index.tsx`). A pane can
   set `location` to another site with data in the address; the page that loads keeps

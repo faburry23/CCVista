@@ -48,6 +48,9 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- An installed pane whose frame goes to another page is cut off from the board (nothing
+  sent, nothing taken, "failed · reload"): a pane without network permission could
+  leave its sandbox that way and keep receiving the session.
 - A pane's own replay of the session the strip is replaying no longer starts the strip's
   replay over, and pausing or stepping one no longer moves the other.
 - Notes: what you typed in the last second is saved when the editor goes away (leaving
