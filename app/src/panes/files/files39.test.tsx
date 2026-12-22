@@ -1,6 +1,6 @@
 // Issue 39: Enter opens the marked file only while the list still shows it; two files
 // panes on one session each keep their own file's preview.
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
 import frames from "../../../../tests/fixtures/frames/mixed.json";
@@ -73,4 +73,45 @@ test("Enter does not open a marked file the list no longer shows (issue 39)", ()
   expect(sent.filter((f) => f.type === "file_read")).toEqual([
     { type: "file_read", sub: "main", path: `${D}/README.md` },
   ]);
+});
+
+test("two files panes on one session each keep their own file's preview (issue 39)", () => {
+  const { t, sent } = board({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "files" },
+      second: { view: "files" },
+    },
+    focused: "f",
+  });
+  const leaf = (path: string) =>
+    document.querySelector<HTMLElement>(`.leaf[data-path="${path}"]`)!;
+  const pick = (path: string, name: string) =>
+    fireEvent.click(
+      [...leaf(path).querySelectorAll<HTMLElement>(".files-file")].find((e) =>
+        e.textContent?.startsWith(name),
+      )!,
+    );
+  const detail = (path: string) =>
+    leaf(path).querySelector(".files-detail")?.textContent;
+  const file = (name: string, content: string): ServerFrame => ({
+    type: "file",
+    sub: "main",
+    path: `${D}/${name}`,
+    content,
+    note: "",
+  });
+  pick("f", "README.md");
+  act(() => t.push(file("README.md", "# the readme")));
+  expect(detail("f")).toBe("README.md# the readme");
+  // the other pane opens another file: its answer is the newest one the board holds
+  pick("s", "hello.py");
+  expect(sent.filter((f) => f.type === "file_read").length).toBe(2);
+  act(() => t.push(file("hello.py", "print('hi')")));
+  expect(detail("s")).toBe("hello.pyprint('hi')");
+  expect(detail("f")).toBe("README.md# the readme");
+  // a file picked next waits for its own answer, not the last one's
+  pick("f", "test_hello.py");
+  expect(detail("f")).toBe("test_hello.pyreading…");
 });

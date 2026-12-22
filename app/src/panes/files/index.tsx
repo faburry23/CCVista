@@ -235,7 +235,15 @@ function useProject(
 function Preview({ path, visible }: { path: string; visible: boolean }) {
   const api = useBoardApi();
   const sub = useSubName();
-  const file = useSub((s) => s.file);
+  const newest = useSub((s) => s.file);
+  // the board holds the newest answer only: a second files pane's answer replaced this
+  // one's, and this pane stayed on "reading…" (issue 39). The last answer for this
+  // pane's own file is kept here
+  const [kept, setKept] = useState<typeof newest>(null);
+  useEffect(() => {
+    if (newest?.path === path) setKept(newest);
+  }, [newest, path]);
+  const file = newest?.path === path ? newest : kept;
   const version = useFiles().find((f) => f.path === path)?.versions.length ?? 0;
   useEffect(() => {
     if (visible) api.send({ type: "file_read", sub, path });
