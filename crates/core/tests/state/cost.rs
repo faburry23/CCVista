@@ -181,3 +181,48 @@ fn a_context_larger_than_the_window_the_model_id_suggests_is_read_as_the_larger_
     assert_eq!((window, known), (1_000_000, Some(200_000)));
     assert!((share - 0.3).abs() < 1e-9, "{share}");
 }
+
+/// A made-up answer whose four token counts are all `n`.
+fn answer_with(n: u64) -> serde_json::Value {
+    json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z", "apiBlockIndex": 0,
+           "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn",
+                       "usage": {"input_tokens": n, "output_tokens": n,
+                                 "cache_read_input_tokens": n, "cache_creation_input_tokens": n},
+                       "content": [{"type": "text", "text": "ok"}]}})
+}
+
+#[test]
+fn token_counts_near_the_largest_number_stop_there() {
+    // the log-parsing sweep (issue 39): a line with absurd counts added past u64::MAX,
+    // which panics in a debug build and wraps in a release one
+    let prompt = |text: &str| json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z", "message": {"content": text}});
+    let lines = vec![
+        prompt("one"),
+        answer_with(u64::MAX - 5),
+        answer_with(u64::MAX - 5),
+        prompt("two"),
+        answer_with(u64::MAX),
+    ];
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    assert_eq!(c.context, u64::MAX);
+    let first = &c.per_turn[&1];
+    assert_eq!(
+        (
+            first.input,
+            first.output,
+            first.cache_read,
+            first.cache_create,
+            first.calls
+        ),
+        (u64::MAX, u64::MAX, u64::MAX, u64::MAX, 2)
+    );
+    assert_eq!(state.turns.get(1).unwrap().output_tokens, u64::MAX);
+    // the forecast adds the growth of the last turns: up, down and up again
+    let mut lines = Vec::new();
+    for context in [3, u64::MAX, 3, u64::MAX] {
+        lines.extend(turn(context));
+    }
+    let (state, _, _) = state_of_events(events_of(lines));
+    assert_eq!(state.cost.turns_to_compact, Some(0));
+}

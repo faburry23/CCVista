@@ -196,7 +196,7 @@ impl Turns {
             }
             EventBody::Usage(u) => {
                 t.usage.add(u);
-                t.output_tokens += u.output;
+                t.output_tokens = t.output_tokens.saturating_add(u.output);
             }
             EventBody::AssistantText(_) => {}
             _ => return None,
