@@ -1,0 +1,73 @@
+diff --git a/crates/core/src/state/timing.rs b/crates/core/src/state/timing.rs
+index 6b72b3e..592cf1e 100644
+--- a/crates/core/src/state/timing.rs
++++ b/crates/core/src/state/timing.rs
+@@ -38,6 +38,9 @@ pub struct TurnTime {
+     pub waiting_ms: u64,
+     #[serde(skip)]
+     tools: BTreeMap<String, u64>,
++    /// Milliseconds nothing ran: the waits for a background task's notification.
++    #[serde(skip)]
++    idle: u64,
+ }
+ 
+ impl TurnTime {
+@@ -46,7 +49,7 @@ impl TurnTime {
+         let tools: u64 = self.tools.values().sum();
+         self.by_kind = self.tools.clone();
+         self.by_kind
+-            .insert("model".into(), total.saturating_sub(tools));
++            .insert("model".into(), total.saturating_sub(tools + self.idle));
+     }
+ }
+ 
+@@ -107,6 +110,12 @@ impl Slice for Timing {
+         let Some(cur) = self.turns.values_mut().next_back() else {
+             return out;
+         };
++        // a background task's notification comes when the task ends, however long after
++        // the answer: with no call running, the wait for it was nobody's work (issue 39)
++        let notified = matches!(&event.body, EventBody::Notice(n) if n.kind == "task_notification");
++        if notified && self.calls.is_empty() {
++            cur.idle += (t - cur.end_ms).max(0) as u64;
++        }
+         cur.end_ms = cur.end_ms.max(t);
+         match &event.body {
+             EventBody::ToolCall(c) => {
+diff --git a/crates/core/tests/state/timing.rs b/crates/core/tests/state/timing.rs
+index 1c8eef7..083aea7 100644
+--- a/crates/core/tests/state/timing.rs
++++ b/crates/core/tests/state/timing.rs
+@@ -81,3 +81,32 @@ fn a_call_running_when_a_queued_prompt_starts_the_next_turn_keeps_its_time() {
+     // turn 2 lasted 20 s, all of it the command's
+     assert_eq!(kinds(2), (20_000, 0));
+ }
++
++#[test]
++fn the_wait_for_a_task_notification_is_not_the_models_time() {
++    // issue 39: a background task's notification ten minutes after the answer moved the
++    // turn's end, and the ten minutes were counted as the model's
++    use serde_json::json;
++    let ts = |s: u32| format!("2026-12-01T10:{:02}:{:02}.000Z", s / 60, s % 60);
++    let text = |s: u32, text: &str| {
++        json!({"type": "assistant", "timestamp": ts(s), "message": {"id": format!("m{s}"),
++               "stop_reason": "end_turn", "content": [{"type": "text", "text": text}]}})
++    };
++    let mut lines = vec![
++        json!({"type": "user", "timestamp": ts(0), "message": {"content": "build it"}}),
++        text(5, "It runs in the background."),
++        json!({"type": "user", "timestamp": ts(605), "message": {"content":
++               "<task-notification><task-id>bg1</task-id><status>completed</status><summary>Background command \"make\" completed (exit code 0)</summary></task-notification>"}}),
++    ];
++    let model = |lines: &[serde_json::Value]| {
++        let (state, _, _) = super::state_of_events(super::events_of(lines.to_vec()));
++        let t = state.timing.get(1).unwrap();
++        let total: u64 = t.by_kind.values().sum();
++        (t.by_kind["model"], total)
++    };
++    // the notification is the turn's last event: the model worked 5 seconds
++    assert_eq!(model(&lines).0, 5000);
++    // the model answers it 5 seconds later: 10 seconds, not 610
++    lines.push(text(610, "The build is done."));
++    assert_eq!(model(&lines).0, 10_000);
++}
