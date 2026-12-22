@@ -388,10 +388,13 @@ fn a_redacted_json_export_always_parses() {
     // and it keeps nothing the Markdown export of the same log takes out: the order id
     // (no random-looking token: capitals and digits only) stays in both, the home
     // folder in neither
-    for secret in [token, "$TK", "abcd1234efgh", "/Users/dev"] {
+    // (the message names the value by its place, never prints it: CodeQL reads a value
+    // printed from here as a secret written to a log)
+    let taken = [token, "$TK", "abcd1234efgh", "/Users/dev"];
+    for (n, value) in taken.iter().enumerate() {
         assert!(
-            md.contains(secret) || !json.contains(secret),
-            "the JSON export keeps {secret}, the Markdown one does not"
+            md.contains(value) || !json.contains(value),
+            "the JSON export keeps value {n} of the list, the Markdown one does not"
         );
     }
     assert!(md.contains(token) && json.contains(token), "the order id");
