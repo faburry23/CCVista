@@ -278,6 +278,10 @@ pub(super) struct Inner {
 /// A turn read again on a worker: the client, its subscription, the turn, the events.
 type Answer = (u64, String, u32, Vec<Event>);
 
+/// A hub kept busy by a test (`Hub::hold_for_test`); free again when dropped.
+#[doc(hidden)]
+pub struct HeldHub<'a>(#[allow(dead_code)] MutexGuard<'a, Inner>);
+
 impl Hub {
     /// A hub with no clients yet.
     pub fn new(cfg: HubConfig) -> Arc<Self> {
@@ -322,6 +326,14 @@ impl Hub {
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// For tests only: keeps the hub busy until the returned value is dropped, as a slow
+    /// tick does (a large archive listed, a long log caught up). Nothing in the product
+    /// calls it (issue 32: the server's test needed a hub that is really held).
+    #[doc(hidden)]
+    pub fn hold_for_test(&self) -> HeldHub<'_> {
+        HeldHub(self.lock())
     }
 
     /// A new client: its id and the queue of frames (JSON text) to send it. `welcome`

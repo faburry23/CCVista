@@ -367,6 +367,13 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   its name says. A proof needs one of changes.md B7's paths held from a test (a
   `sessions` frame over a large archive, `clean_now`, the recorder's poll on a large
   log). Nothing changed in the code.
+  Fixed in code 2026-12-22 (the owner chose the test hook): `Hub::hold_for_test`
+  (doc-hidden, called by no product code) keeps the hub busy from a test;
+  `crates/serve/tests/slow_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files`
+  failed before (the second new socket's handshake never finished) and passes now that
+  `connect`, `disconnect` and the whole of a pane file's answer run on blocking threads.
+  Left: the two things reported with it (a client that stops reading; a panic inside a
+  tick), untouched.
 - **33. A layout leaf named like an Object property blanks the board (proved; fixed in code 2026-12-22).**
   `panes/registry.ts`: `PANES` is `{}`, so `PANES["constructor"]` is truthy and the board
   throws outside any boundary. Reachable from an imported settings file, `ccboard config

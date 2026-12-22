@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Core and command line
+- While the app is busy with a long catch-up, a board that connects or a user pane that loads no longer stops the rest of the board from answering.
 - A redacted export no longer loses everything between a quoted "BEGIN … PRIVATE KEY"
   line and an "END" line far after it (whole turns went, and a JSON export could stop
   parsing); a real key is still replaced whole. Markers less than 8,000 characters

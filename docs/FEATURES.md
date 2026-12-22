@@ -2940,6 +2940,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/tests/server.rs::user_pane_files_are_served_under_their_csp` — CSP, `nosniff`, body; 404 for `ccboard-install.json`, a wrong extension, an unknown pane and `..%2F..%2Fserver.json`.
 - `crates/serve/tests/server.rs::a_server_that_stops_leaves_the_running_ones_file` — two servers on one app dir: the first's drop leaves `server.json` naming the second; the second's drop removes it.
 - `crates/serve/tests/slow_hub.rs::a_hub_held_by_a_hung_git_leaves_the_server_answering` — three sockets subscribed and pinging while a fake `git` hangs the hub; `/api/health` still answers within 3 s (SYS-5).
+- `crates/serve/tests/slow_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files` — the hub really held (`Hub::hold_for_test`): one socket closes, three more say hello, three pane files are asked; health answers ten times, and the three are welcomed once the hub is free (issue 32).
 - `crates/serve/src/access.rs::tests::origin_rules` — no Origin passes; matching passes; foreign fails; `x-forwarded-host` is the host compared.
 - `crates/serve/src/access.rs::tests::login_rules` — the four `refuse` cases.
 - `crates/serve/src/access.rs::tests::tokens_compare` — `same` on equal, different and shorter strings.
