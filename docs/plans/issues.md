@@ -447,6 +447,14 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   SIGHUP or a kill leaves `tailscale serve` on the old port; the webhook's alert path
   logs ureq's error unredacted; no `Host` allowlist and a 64 MiB message limit before
   hello.
+  Fixed in code 2026-12-22, three of them, each with a test that failed before:
+  to-dos "by number" sorts by number (it showed the order received; `todos.test.tsx`,
+  "number order on o", whose old expectation was the bug); `notify.idle_minutes` past
+  2^63 never fires (`notify.rs`
+  `an_idle_reminder_set_absurdly_far_never_fires_at_once`); `statusUpdatedAt` is read as
+  a decimal in both places (`follower.rs`
+  `of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not`). The rest stands
+  as reported.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 

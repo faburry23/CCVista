@@ -71,12 +71,14 @@ test("full: the checklist by priority, finished on d, number order on o", () => 
     "Write docs",
   ]);
   act(() => paneAction("todo_sort", ""));
+  // by number: 1, 2, 3, whatever order the list came in (it came 3, 1, 2; issue 38:
+  // "by number" showed the order received)
   expect(texts(".todo .todo-text")).toEqual([
-    "Write docs",
     "Parse",
     "Rendering",
+    "Write docs",
   ]);
-  fireEvent.click(document.querySelectorAll(".todo")[0]);
+  fireEvent.click(document.querySelectorAll(".todo")[2]);
   expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
   act(() => t.push(list(true)));
   expect(document.querySelector(".todo-head")?.textContent).toContain(

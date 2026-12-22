@@ -253,8 +253,8 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
 fn updated(d: &Value) -> i64 {
     ["statusUpdatedAt", "updatedAt"]
         .iter()
-        .find_map(|k| d.get(*k).and_then(Value::as_i64))
-        .unwrap_or(0)
+        .find_map(|k| d.get(*k).and_then(Value::as_f64))
+        .map_or(0, |ms| ms as i64)
 }
 
 /// Whether the file's `status` is one of the three words this build knows.

@@ -348,6 +348,29 @@ fn live_sessions_say_whether_a_session_has_a_log_yet() {
 }
 
 #[test]
+fn of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not() {
+    // issue 38: the time was read as an integer here and as a decimal elsewhere, so a
+    // file whose `statusUpdatedAt` had a fraction counted as time 0 and lost
+    let s = setup();
+    let me = std::process::id();
+    s.live_file(
+        json!({"pid": me, "sessionId": "s", "cwd": "/p", "status": "idle",
+               "statusUpdatedAt": 1_000}),
+    );
+    std::fs::write(
+        s.dirs.claude.join("sessions/2.json"),
+        json!({"pid": me, "sessionId": "s", "cwd": "/p", "status": "busy",
+               "statusUpdatedAt": 2_000.5})
+        .to_string(),
+    )
+    .unwrap();
+    let live = live_sessions(&s.dirs);
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].state, LiveState::Working);
+    assert_eq!(live[0].since, Some(2_000));
+}
+
+#[test]
 fn live_sessions_leave_out_an_ended_one_and_carry_the_pid() {
     // follow plan FLW-2: the strip and the tray show an `/exit`ed session as ended while
     // its process is still there; a pid reused after it cannot bring it back
