@@ -6111,7 +6111,7 @@ asked).
 `app/src/panes/files/files.test.tsx` (own `board(size)` helper recording sent frames; `TILE` test 1, `FULL` the rest):
 - › "at tile size: the full view asks for the project tree".
 - › "full: the project tree with marks; t shows touched files only".
-- › "full: opens on the list, no file open; the arrows and Enter open one (issue 8)" — no `file_read` and no selected row until a pick; ↓/↑ move the `.at` mark over files only; Enter opens the marked file.
+- › "full: opens on the list, no file open; the arrows and Enter open one (issue 8)" — no `file_read` and no selected row until a pick; ↓/↑ move the `.at` mark over files only; Enter opens the marked file. Not reached by any test: that the tree is drawn at all in a real window (`shell.css` `.files-tree` gives the list its height; it was empty until 2026-12-22, seen and checked in the built app on fixtures).
 - › "full: a preview read by the server; v for changes, h for versions".
 - › "a click shows the file's last change in the other panes; double-click copies the path".
 - › "the counter counts the marks: the tree's names, not the folder above (PAN-6)".

@@ -62,6 +62,14 @@ issue of its own when worked on.
   file open; a click opens one, ↓/↑ move a mark over the files and Enter opens the marked
   one. Test: `files.test.tsx` › "full: opens on the list, no file open; the arrows and
   Enter open one (issue 8)" (failed before). Left: the owner's check.
+  Seen in the app the same day (the built bundle on fixtures), and probably what this
+  issue was from the start: **the list of files was never drawn in a real window.** The
+  tree was a plain block, the list inside it as high as its rows, and its rows are drawn
+  only once it has a height, so it stayed empty and only the opened file showed. The
+  tree is now a column that gives the list its height (`shell.css` `.files-tree`). No
+  test can prove it (the test DOM has no layout and draws every row); seen in the app
+  after the change: the two touched files listed, ↓ ↓ marks the second, Enter opens it.
+  Issue 13's button was tried there too: it copied `http://127.0.0.1:<port>/?token=…&follow=any`.
 - **9. To-dos stays empty.** The owner's understanding: Claude Code writes its to-do list
   only with `CLAUDE_CODE_ENABLE_TODO_TOOLS=true`. To find out (LOG_FORMAT, the made-up
   fixtures, never a real log): which tool the current Claude Code uses for its list; then

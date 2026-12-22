@@ -811,7 +811,7 @@ function Settings() {
                   copied
                 </span>
               )}
-              <span className="dim">
+              <span className="dim setting-note">
                 {" "}
                 Anyone with this address can read your sessions: paste it only
                 where you trust. It works on this Mac only; for your other

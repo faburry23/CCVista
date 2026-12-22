@@ -71,6 +71,8 @@
   Mac opens the board with. Anyone with it can read your sessions.
 - The files pane opens on the list of files with none open: click one, or move with ↓ and
   ↑ and press Enter. It used to open the last file Claude touched.
+- The files pane draws its list of files (in the app the list stayed empty and only the
+  opened file showed).
 - Two copies of one user pane on the board each get the answers to their own `query`
   requests (both got the first answer, one of them for the wrong question).
 - Enter and Space on a button reached with Tab (a Home card, a tab, "Esc · close") press
