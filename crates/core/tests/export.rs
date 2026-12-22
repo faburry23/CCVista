@@ -486,6 +486,51 @@ fn a_value_under_a_secret_s_name_is_not_repeated_in_the_call_s_line() {
 }
 
 #[test]
+fn a_value_under_a_secret_s_name_is_replaced_whole() {
+    // issue 39 (the review of 2026-12-22, 3): the rule's value stops at a blank, a quote,
+    // `&` or a backslash, so `"password": "correct horse battery"` kept two words and a
+    // value with one of those among its first four characters stayed whole
+    use ccboard_core::export::redact::redact_fields;
+    let mut input = serde_json::json!({
+        "password": "correct horse battery",
+        "db_password": "p&ss w0rd",
+        "api_key": "ab\"cdefgh",
+        "nested": [{"Auth-Token": "a\\b c", "secret": "pässwörd"}],
+        // these stay: three characters, already replaced, a key that names no secret,
+        // a value that is no string
+        "token": "abc",
+        "passwd": "[REDACTED:github-token]",
+        "note": "correct horse battery",
+        "max_tokens": 4096,
+    });
+    let mut report = Report::default();
+    assert!(redact_fields(&mut input, &mut report));
+    assert_eq!(
+        input,
+        serde_json::json!({
+            "password": "[REDACTED:secret-field]",
+            "db_password": "[REDACTED:secret-field]",
+            "api_key": "[REDACTED:secret-field]",
+            "nested": [{"Auth-Token": "[REDACTED:secret-field]",
+                        "secret": "[REDACTED:secret-field]"}],
+            "token": "abc",
+            "passwd": "[REDACTED:github-token]",
+            "note": "correct horse battery",
+            "max_tokens": 4096,
+        })
+    );
+    assert_eq!(report.hits.len(), 5, "{:?}", report.hits);
+    assert!(report.hits.iter().all(|h| h.0 == "secret-field"));
+    // a whole document's fields go the same way
+    let mut doc = serde_json::json!({"input": {"password": "correct horse battery"}});
+    ccboard_core::export::redact::redact_document(&mut doc, &Identity::default(), &mut report);
+    assert_eq!(doc["input"]["password"], "[REDACTED:secret-field]");
+    // nothing to replace: said so
+    let mut plain = serde_json::json!({"note": "text", "token": "abc"});
+    assert!(!redact_fields(&mut plain, &mut report));
+}
+
+#[test]
 fn a_secret_only_in_a_files_original_is_redacted_in_the_review() {
     // review STO-18: the review rebuilds a file's content before its first change from the
     // raw log's `originalFile` (the adapter drops it), so a secret only there skipped the

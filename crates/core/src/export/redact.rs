@@ -7,6 +7,13 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+/// A JSON key that names a secret, as the `secret-field` rule reads it (any case).
+const SECRET_KEY: &str = r"[a-z0-9_\-]*(?:password|passwd|secret|token|api_?key)[a-z0-9_\-]*";
+
+/// A whole key that names a secret ([`redact_field`]).
+static SECRET_KEY_ONLY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!("(?i)^{SECRET_KEY}$")).expect("a valid pattern"));
+
 /// (name, pattern, group to replace; 0 = the whole match). Where a rule has more groups
 /// after that one, the first that took part is replaced ([`secret_of`]).
 pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock::new(|| {
@@ -120,7 +127,9 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         // "password": "value" in JSON / dict output (also HTML-escaped quotes)
         rule(
             "secret-field",
-            r#"(?i)(?:"|&quot;|')[a-z0-9_\-]*(?:password|passwd|secret|token|api_?key)[a-z0-9_\-]*(?:"|&quot;|')\s*:\s*(?:\\?"|&quot;|')([^"'&\\\s]{4,})"#,
+            &format!(
+                r#"(?i)(?:"|&quot;|'){SECRET_KEY}(?:"|&quot;|')\s*:\s*(?:\\?"|&quot;|')([^"'&\\\s]{{4,}})"#
+            ),
             1,
         ),
     ]
@@ -902,25 +911,20 @@ pub fn redact_fields(value: &mut serde_json::Value, report: &mut Report) -> bool
     }
 }
 
-/// `value` as the `secret-field` rule leaves it when it stands under `key` in a JSON
-/// object, or `None` when the key names no secret: the rule reads `"key": "value"`.
+/// What stands for `value` when it stands under `key` in a JSON object and the key
+/// names a secret, as the `secret-field` rule reads a name: the whole value, whatever it
+/// holds (issue 39: the rule's own value stops at a blank, a quote, `&` or a backslash,
+/// so `"password": "correct horse battery"` kept two words). `None` when the key names
+/// no secret, the value has fewer than the rule's four characters, or it was replaced
+/// already.
 fn redact_field(key: &str, value: &str, report: &mut Report) -> Option<String> {
-    let (name, pattern, group) = SECRET_RULES.iter().find(|r| r.0 == "secret-field")?;
-    let start = format!("\"{key}\": \"");
-    let text = format!("{start}{value}\"");
-    let found = pattern.captures(&text)?;
-    let secret = secret_of(&found, *group)?;
-    // the key itself, not a field written inside the value (the string pass has those)
-    if found.get(0)?.start() != 0
-        || secret.start() < start.len()
-        || secret.end() >= text.len()
-        || secret.as_str().starts_with("[REDACTED")
+    let name = "secret-field";
+    if !SECRET_KEY_ONLY.is_match(key) || value.chars().count() < 4 || value.starts_with("[REDACTED")
     {
         return None;
     }
-    report.add(name, "", 0, secret.as_str());
-    let (a, b) = (secret.start() - start.len(), secret.end() - start.len());
-    Some(format!("{}[REDACTED:{name}]{}", &value[..a], &value[b..]))
+    report.add(name, "", 0, value);
+    Some(format!("[REDACTED:{name}]"))
 }
 
 /// A text read from the log with its secrets replaced, as [`redact_secrets`] does, or
