@@ -82,7 +82,11 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   (the version) and `/panes/<id>/…`, your installed panes' own files, served with
   `Access-Control-Allow-Origin: *` because a sandboxed pane loads its scripts from an opaque
   origin. Nothing from a session is ever served there: a pane gets the session only through
-  the board, inside its sandbox.
+  the board, inside its sandbox. While `ccboard panes dev` runs, the same path also
+  serves the files of the folder being written.
+  What a pane gets through the board: every pane, whatever its manifest lists, can read
+  the session shown in its place on the board; a pane you allowed the database at
+  install can read all of it, with read-only SQL (docs/USER_PANES.md).
   The token is never shown in the address bar. Settings → "Copy the board's address with
   its token" puts the address with the token on your clipboard when you ask for it: anyone
   who has it, on this Mac, can read your sessions until ccboard next starts.
