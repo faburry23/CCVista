@@ -23,7 +23,7 @@ import {
   shown,
 } from "../lib/keys";
 import { localTime, money, parseTs, size } from "../lib/format";
-import { notify } from "../lib/notice";
+import { notify, whenCopied } from "../lib/notice";
 import {
   backToLive,
   replayLabel,
@@ -853,10 +853,12 @@ function Settings() {
                 type="button"
                 disabled={token === ""}
                 onClick={() => {
-                  api.copy(
-                    `${window.location.origin}/?token=${encodeURIComponent(token)}&follow=any`,
+                  whenCopied(
+                    api.copy(
+                      `${window.location.origin}/?token=${encodeURIComponent(token)}&follow=any`,
+                    ),
+                    () => setAddressCopied(true),
                   );
-                  setAddressCopied(true);
                 }}
               >
                 Copy the board's address with its token

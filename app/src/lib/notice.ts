@@ -27,6 +27,36 @@ export function useCurrentNotice(): string | null {
   return shown;
 }
 
+/** What the board's `copy` gives: whether the clipboard took the text. A stand-in that
+ * gives nothing (a test's `copy: () => {}`) counts as taken. */
+export type Copied = Promise<boolean> | void;
+
+export const NOT_COPIED = "not copied";
+
+/** Put `text` on the clipboard: false when the browser refused the write (the window
+ * not focused, no user action) or has no clipboard. */
+export function toClipboard(text: string): Promise<boolean> {
+  try {
+    const write = navigator.clipboard?.writeText(text);
+    return write
+      ? write.then(
+          () => true,
+          () => false,
+        )
+      : Promise.resolve(false);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
+/** Run `then` once the copy succeeded; say "not copied" when it was refused (issue 39:
+ * "copied" was said whether or not the clipboard took the text). */
+export function whenCopied(done: Copied, then: () => void): void {
+  const settle = (ok: boolean) => (ok ? then() : notify(NOT_COPIED));
+  if (done instanceof Promise) void done.then(settle, () => settle(false));
+  else then();
+}
+
 /** "copied 3 lines". */
 export function copied(text: string): string {
   const lines = text.split("\n").length;

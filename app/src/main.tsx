@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import App from "./App";
+import { toClipboard } from "./lib/notice";
 import { BoardContext, type BoardApi } from "./shell/context";
 import { useUi } from "./store/ui";
 import { attach } from "./transport/connect";
@@ -34,7 +35,7 @@ transport.connect();
 
 const api: BoardApi = {
   send: (frame) => transport.send(frame),
-  copy: (text) => void navigator.clipboard?.writeText(text),
+  copy: toClipboard,
   history: (turn, sub) => requestHistory(transport, turn, sub),
 };
 

@@ -11,7 +11,7 @@ import {
 import { useEdge } from "../lib/edge";
 import { foundText, Needle, type Found } from "../lib/find";
 import { driveSub, drivesSub, followSub, pauseSub } from "../lib/follow";
-import { copied, notify } from "../lib/notice";
+import { copied, notify, whenCopied } from "../lib/notice";
 import { LeafArgs, LeafContext, PANE_KEY, sendPaneKey } from "../lib/paneKeys";
 import { PANES } from "../panes/registry";
 import { Home } from "../shell/Home";
@@ -214,8 +214,7 @@ function Leaf({
                     select,
                     place,
                     copy: (text: string) => {
-                      api.copy(text);
-                      notify(copied(text));
+                      whenCopied(api.copy(text), () => notify(copied(text)));
                     },
                     requestHistory: (turn: number) => api.history(turn, sub),
                     filter,
