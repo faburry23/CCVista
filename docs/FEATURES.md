@@ -1380,6 +1380,7 @@ ago counts); 9.10a (`spend`, `local_day_start`, `local_week_start`).
 - `crates/core/src/store/search.rs:565` `spend(conn, from, to)` — `SELECT started, cost FROM turns WHERE cost IS NOT NULL AND started >= iso(from−1d) AND started < iso(to+1d)`, then `parse_ms` and an exact `[from, to)` compare; a turn without a cost adds 0.
 - `crates/core/src/store/index.rs:170-175` `write_turns` — `turns.started` and `turns.cost` (`t.cost_usd` from the cost slice) are what `spend` sums.
 #### Tests (STO)
+- `tests/store.rs::a_flush_that_fails_keeps_its_rows_for_the_next_one` (issue 31) — a database that refuses writes (`query_only`): `flush` errs and `pending_rows` is unchanged; the next flush writes every row once (`store/index.rs` `flush` → `write`). Not reached: the `calls` table's 5,000 cap per flush and a half line in the archive (issue 31's other parts).
 - `crates/core/tests/store.rs::the_spend_of_a_local_day_and_week` — at +02:00: Tuesday 00:00 and Monday 00:00 local; Monday-only, today-only (a turn with no cost adds 0), the week's total; at −05:00 the week starts on Monday from Monday, Tuesday and Sunday, and the next Monday at its midnight. One timestamp without milliseconds (`2026-12-06T22:10:00Z`).
 #### Shares
 - `turns` table (F-21) written by the indexer from the cost slice (F-67's `cost_usd` per turn); recording off → no rows → no spend.

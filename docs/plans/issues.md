@@ -343,7 +343,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   What Claude Code or the user saved while the question was open is overwritten.
   Reported with it: `hook_setup::merge` replaces a root or a `hooks` that is not an
   object without a word. Proposed: read again after the "y"; refuse those shapes.
-- **31. The index can lose rows (reported).** `store/index.rs` `flush` empties its
+- **31. The index can lose rows (the first: proved, fixed in code 2026-12-22, a failed flush keeps its rows; reported: the rest).** `store/index.rs` `flush` empties its
   pending rows before writing: a failed write (the database busy for more than 5 s, as
   during the `VACUUM` after a delete, or a `reindex` from the command line) drops that
   chunk's prompts, commands and findings from search until the next takeover. The `calls`

@@ -130,10 +130,22 @@ impl Indexer {
         }
     }
 
-    /// Write what changed, in one transaction.
+    /// Write what changed, in one transaction. A write that fails (the database busy
+    /// during a VACUUM or a reindex) changes nothing and keeps the rows for the next
+    /// flush: they used to be dropped, and with them that chunk of the session from
+    /// search (issue 31).
     pub fn flush(&mut self, conn: &Connection) -> rusqlite::Result<()> {
-        let tx = conn.unchecked_transaction()?;
         let pending = std::mem::take(&mut self.pending);
+        let written = self.write(conn, &pending);
+        if written.is_err() {
+            // nothing was fed meanwhile (`&mut self`): what was pending is all there is
+            self.pending = pending;
+        }
+        written
+    }
+
+    fn write(&self, conn: &Connection, pending: &Pending) -> rusqlite::Result<()> {
+        let tx = conn.unchecked_transaction()?;
         let sid = self.session_id.as_str();
         for (kind, turn, seq, text) in &pending.texts {
             if *kind == "prompts" || *kind == "answers" {

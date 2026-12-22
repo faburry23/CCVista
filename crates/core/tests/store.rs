@@ -1406,3 +1406,33 @@ fn the_spend_of_a_local_day_and_week() {
         "the next Monday"
     );
 }
+
+#[test]
+fn a_flush_that_fails_keeps_its_rows_for_the_next_one() {
+    // issue 31: `flush` emptied its pending rows before writing, so a write that failed
+    // (the database busy during a VACUUM or a reindex) dropped that chunk's prompts,
+    // commands and findings from search for good
+    let conn = db::open_in_memory().unwrap();
+    let bytes = std::fs::read(fixtures().join("mixed.jsonl")).unwrap();
+    let (adapter, events) = common::parse_bytes(&bytes);
+    use ccboard_core::adapter::Adapter as _;
+    let mut indexer = index::Indexer::new("s1");
+    indexer.feed(&events, adapter.meta(), bytes.len() as u64);
+    let waiting = indexer.pending_rows();
+    assert!(waiting > 0);
+    // the database refuses writes
+    conn.execute_batch("PRAGMA query_only = ON").unwrap();
+    assert!(indexer.flush(&conn).is_err());
+    assert_eq!(indexer.pending_rows(), waiting, "nothing dropped");
+    // and takes them again: everything is there, once
+    conn.execute_batch("PRAGMA query_only = OFF").unwrap();
+    indexer.flush(&conn).unwrap();
+    assert_eq!(indexer.pending_rows(), 0);
+    let count = |table: &str| -> i64 {
+        conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!(count("prompts"), 3);
+    assert_eq!(count("fts_prompts"), 3, "not twice");
+    assert_eq!(count("sessions"), 1);
+}

@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Core and command line
+- A write to the search index that fails (the database busy during a delete's cleanup or
+  a `reindex`) no longer drops those prompts, commands and findings from search: they
+  are written at the next one.
 - A status word in Claude Code's live file that ccboard does not know no longer reads as
   "your turn" (and "finished" was sent while Claude worked): the log decides.
 - `ccboard init` reads Claude Code's `settings.json` again after you answer `y`, so what
