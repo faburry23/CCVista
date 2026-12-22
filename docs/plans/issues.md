@@ -159,6 +159,7 @@ issue of its own when worked on.
     life, the time of the previous run's last debug-log line ("ended without quitting;
     last seen 15:23:41"), which covers SIGKILL too. With (a), repeating the Ports test
     shows which signal Ports sends.
+  Run in the app 2026-12-22 (built bundle, fixtures): TERM quits it within a second and the debug log says `stopped from outside: quitting signal="TERM"`.
 - **15. A session run by two processes at once: the archived copy may miss messages.** The
   owner opened the same session twice in the same folder (both live; closing one kept the
   other live, as note 29 wants). In Sessions the session shows, but the owner is not sure
@@ -214,6 +215,7 @@ issue of its own when worked on.
   - **`main` came back with `twelve` (a lead, the review of 2026-12-22):** every browser
     tab is labelled `main` too (`lib/window.ts`), so a tab opened with "Open the board in
     your browser" (used that day, issue 13) saves its layout over the app's `main`.
+  Run in the app 2026-12-22 (built bundle, fixtures): Close All, then New Window shows `main` again, no `w2`.
 - **17. No way to get the resume command of an archived session (2026-12-16).** (The owner said go, 2026-12-22. In code the same day: the Sessions row's menu and the replay bar; Home's ended cards have it with issue 5. Left: the owner's check.) To restart
   a session in Claude Code, the owner found it in Sessions and opened its replay: the
   replay's tab and bar offer no Copy resume command, and on Home no card showed for it, so

@@ -45,6 +45,23 @@ test("Enter and Space on a button focused with the keyboard are the button's (is
   expect(useUi.getState().zoomed).not.toBeNull();
 });
 
+test("a button behind an open screen that still has the keyboard's focus is not pressed (issue 34)", () => {
+  // seen in the app, 2026-12-22: Tab to the Home button, open Settings from the menu
+  // bar, press Space: Home opened behind Settings
+  board();
+  const behind = document.querySelector<HTMLElement>(
+    ".strip button, .tabs button",
+  )!;
+  behind.focus();
+  act(() => useUi.setState({ screen: "settings" }));
+  expect(fireEvent.keyDown(behind, { key: " " })).toBe(false);
+  expect(fireEvent.keyDown(behind, { key: "Enter" })).toBe(false);
+  // a button of the screen itself keeps its keys
+  const close = document.querySelector<HTMLElement>(".screen-close")!;
+  close.focus();
+  expect(fireEvent.keyDown(close, { key: "Enter" })).toBe(true);
+});
+
 test("with a screen open the panes behind it take no key; Escape and the screens' keys still work (issue 34)", () => {
   board();
   act(() => void fireEvent.keyDown(window, { key: "," }));
