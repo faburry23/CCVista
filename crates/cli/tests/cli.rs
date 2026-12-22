@@ -372,6 +372,20 @@ fn status_says_an_error_with_a_code_of_its_own() {
     );
 }
 
+/// A `ccboard` started by a test, killed and waited for when dropped: a failed assertion
+/// left it running, a server on a port with nobody to stop it (tests' review, 18).
+#[cfg(unix)]
+struct Reaped(std::process::Child);
+
+#[cfg(unix)]
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        // already ended and waited for: both do nothing
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn serve_stops_cleanly_on_sigterm() {
@@ -381,7 +395,7 @@ fn serve_stops_cleanly_on_sigterm() {
     // by a clean stop, shows whether the stop was clean.
     let env = Env::new();
     let bin = assert_cmd::cargo::cargo_bin("ccboard");
-    let mut serve = std::process::Command::new(bin)
+    let serve = std::process::Command::new(bin)
         .arg("serve")
         .env("CLAUDE_CONFIG_DIR", env.claude())
         .env("CCBOARD_DIR", env.app())
@@ -390,6 +404,7 @@ fn serve_stops_cleanly_on_sigterm() {
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
+    let mut serve = Reaped(serve);
     let info = env.app().join("server.json");
     let deadline = Instant::now() + std::time::Duration::from_secs(20);
     while !info.exists() && Instant::now() < deadline {
@@ -397,17 +412,17 @@ fn serve_stops_cleanly_on_sigterm() {
     }
     assert!(info.exists(), "the server never wrote server.json");
     let sent = std::process::Command::new("kill")
-        .args(["-TERM", &serve.id().to_string()])
+        .args(["-TERM", &serve.0.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
     let deadline = Instant::now() + std::time::Duration::from_secs(20);
     let status = loop {
-        if let Some(status) = serve.try_wait().unwrap() {
+        if let Some(status) = serve.0.try_wait().unwrap() {
             break Some(status);
         }
         if Instant::now() > deadline {
-            let _ = serve.kill();
+            let _ = serve.0.kill();
             break None;
         }
         std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
@@ -428,7 +443,7 @@ fn panes_dev_stops_cleanly_on_sigterm() {
     let env = Env::new();
     let bin = assert_cmd::cargo::cargo_bin("ccboard");
     let clock = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/panes/clock");
-    let mut dev = std::process::Command::new(bin)
+    let dev = std::process::Command::new(bin)
         .args(["panes", "dev", "--no-open"])
         .arg(&clock)
         .env("CLAUDE_CONFIG_DIR", env.claude())
@@ -438,6 +453,7 @@ fn panes_dev_stops_cleanly_on_sigterm() {
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
+    let mut dev = Reaped(dev);
     let info = env.app().join("server.json");
     let deadline = Instant::now() + std::time::Duration::from_secs(20);
     while !info.exists() && Instant::now() < deadline {
@@ -445,17 +461,17 @@ fn panes_dev_stops_cleanly_on_sigterm() {
     }
     assert!(info.exists(), "panes dev never wrote server.json");
     let sent = std::process::Command::new("kill")
-        .args(["-TERM", &dev.id().to_string()])
+        .args(["-TERM", &dev.0.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
     let deadline = Instant::now() + std::time::Duration::from_secs(20);
     let status = loop {
-        if let Some(status) = dev.try_wait().unwrap() {
+        if let Some(status) = dev.0.try_wait().unwrap() {
             break Some(status);
         }
         if Instant::now() > deadline {
-            let _ = dev.kill();
+            let _ = dev.0.kill();
             break None;
         }
         std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
