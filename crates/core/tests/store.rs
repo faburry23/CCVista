@@ -1534,3 +1534,73 @@ fn every_call_of_a_long_session_is_indexed() {
         "the oldest call"
     );
 }
+
+/// A prompt's log line.
+fn prompt_line(text: &str, second: u32) -> String {
+    format!(
+        "{{\"type\": \"user\", \"timestamp\": \"2026-11-24T11:00:{second:02}.000Z\", \"message\": {{\"content\": \"{text}\"}}}}\n"
+    )
+}
+
+#[test]
+fn a_write_to_the_archive_cut_short_loses_no_line() {
+    // issue 31: a write cut short (disk full) left half a line in the archive; the next
+    // poll copied the rest and read it as a line of its own, so that line was in the
+    // archive and not in the index (a prompt: later turn numbers one low)
+    let s = store();
+    let log = s._tmp.join("live.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "cut", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    let (one, two) = (
+        prompt_line("and the docs", 0),
+        prompt_line("then the tests", 1),
+    );
+    common::append(&log, one.as_bytes());
+    common::append(&log, two.as_bytes());
+    // what a write cut short leaves: the first line and half of the second
+    common::append(r.archive(), one.as_bytes());
+    common::append(r.archive(), &two.as_bytes()[..two.len() / 2]);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    assert_eq!(
+        std::fs::read(r.archive()).unwrap(),
+        std::fs::read(&log).unwrap(),
+        "a byte-for-byte mirror"
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM prompts WHERE session_id = 'cut'"),
+        5,
+        "both prompts indexed"
+    );
+    assert_eq!(
+        s.count("SELECT turns FROM sessions WHERE id = 'cut'"),
+        5,
+        "and counted"
+    );
+}
+
+#[test]
+fn a_takeover_of_an_archive_that_ends_in_half_a_line_loses_no_line() {
+    // issue 31: the same half line met by the recorder that takes the archive over
+    let s = store();
+    let log = s._tmp.join("live.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let (one, two) = (
+        prompt_line("and the docs", 0),
+        prompt_line("then the tests", 1),
+    );
+    common::append(&log, one.as_bytes());
+    common::append(&log, two.as_bytes());
+    let whole = std::fs::read(&log).unwrap();
+    let archive = s.archive.join("half.jsonl");
+    std::fs::write(&archive, &whole[..whole.len() - two.len() / 2]).unwrap();
+    let mut r = Recorder::new(&log, "half", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    assert_eq!(std::fs::read(&archive).unwrap(), whole);
+    assert_eq!(
+        s.count("SELECT count(*) FROM prompts WHERE session_id = 'half'"),
+        5,
+        "both prompts indexed"
+    );
+    assert_eq!(s.count("SELECT turns FROM sessions WHERE id = 'half'"), 5);
+}

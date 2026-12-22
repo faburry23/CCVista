@@ -75,6 +75,10 @@ pub struct Recorder {
     /// "Another records this session" was logged (once: it is tried every 2 s, and the
     /// owner's log filled with it; owner's note 30).
     busy_said: bool,
+    /// How far the archive is noted (fed to the meta and the index): the end of a whole
+    /// line. Behind the archive's size after a write cut short, which leaves half a line
+    /// (issue 31).
+    noted: u64,
 }
 
 impl Recorder {
@@ -99,6 +103,7 @@ impl Recorder {
             indexer,
             task_files: BTreeSet::new(),
             long_line_seen: false,
+            noted: 0,
         }
     }
 
@@ -185,6 +190,7 @@ impl Recorder {
         self.watchers = Watchers::default();
         self.indexer = Indexer::new(&self.session_id);
         self.indexer.set_archive(&self.archive);
+        self.noted = 0;
         if let Some(conn) = conn
             && let Err(e) = super::db::remove_session(conn, &self.session_id)
         {
@@ -197,12 +203,17 @@ impl Recorder {
         let mut chunk = Vec::new();
         loop {
             let n = reader.read_until(b'\n', &mut chunk).unwrap_or(0);
-            if n == 0 || chunk.len() >= CHUNK {
-                if !chunk.is_empty() {
-                    self.note(&chunk, conn);
-                    chunk.clear();
+            // a last line without its newline (a write cut short) is not a line yet: it
+            // is noted with its rest, when that is copied (issue 31)
+            let half = !chunk.ends_with(b"\n");
+            if n == 0 || half || chunk.len() >= CHUNK {
+                let whole = chunk.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+                if whole > 0 {
+                    self.note(&chunk[..whole], conn);
+                    self.noted += whole as u64;
                 }
-                if n == 0 {
+                chunk.clear();
+                if n == 0 || half {
                     return;
                 }
             }
@@ -298,7 +309,16 @@ impl Recorder {
             .append(true)
             .open(&self.archive)?
             .write_all(&data)?;
-        self.note(&data, conn);
+        // what the archive already held and was not noted, half a line or more (a write
+        // cut short), is noted with what follows it: whole lines only (issue 31)
+        let mut lines = Vec::new();
+        if self.noted < have {
+            src.seek(SeekFrom::Start(self.noted))?;
+            (&mut src).take(have - self.noted).read_to_end(&mut lines)?;
+        }
+        lines.extend_from_slice(&data);
+        self.note(&lines, conn);
+        self.noted = have + data.len() as u64;
         Ok(data.len() as u64)
     }
 
