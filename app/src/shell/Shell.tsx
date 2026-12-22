@@ -385,13 +385,15 @@ export function Shell({
   }, [api, connection]);
   const settings = useBoard((s) => s.settings);
   useEffect(() => applySettings(settings), [settings]);
+  // a switch to the same session again empties them too: asked again (issue 39)
+  const switches = useBoard((s) => s.subs.main.generation);
   useEffect(() => {
     // the session's bookmarks (turns stars them; b and B use them) and notes
     if (sessionId && connection === "open") {
       api.send({ type: "marks_get", sub: "main" });
       api.send({ type: "notes_get", sub: "main" });
     }
-  }, [api, sessionId, connection]);
+  }, [api, sessionId, connection, switches]);
   // system samples only while a pane that shows them is on screen (PLAN 2.2)
   const zoomed = useUi((s) => s.zoomed);
   const windowVisible = useUi((s) => s.windowVisible);

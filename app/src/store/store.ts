@@ -93,6 +93,8 @@ export interface SubState {
   /** Bumped on a session switch: panes reset. */
   generation: number;
   notes: string;
+  /** The session's notes have arrived: the notes pane saves nothing before (issue 39). */
+  notesLoaded: boolean;
   marks: number[];
   /** The bookmarks with the entry (log line) and what it was about (additions.md 5). */
   markList: Mark[];
@@ -250,6 +252,7 @@ export const emptySub = (): SubState => ({
   changed: {},
   generation: 0,
   notes: "",
+  notesLoaded: false,
   marks: [],
   markList: [],
   marksLoaded: false,

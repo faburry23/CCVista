@@ -434,6 +434,23 @@ function useSubTargets(): void {
 }
 
 /** The board's panes. `sizes` fixes leaf sizes (tests). */
+/** A subscription other than `main` asks for its session's bookmarks and notes as main
+ * does (Shell): once its session is known, and again on each switch and each connection.
+ * Without them a notes pane on its leaf showed no notes, and its first save replaced that
+ * session's (issue 39). */
+function SubSaved({ sub }: { sub: string }) {
+  const api = useBoardApi();
+  const session = useBoard((s) => s.subs[sub]?.session?.id ?? null);
+  const switches = useBoard((s) => s.subs[sub]?.generation ?? 0);
+  const open = useBoard((s) => s.connection === "open");
+  useEffect(() => {
+    if (!session || !open) return;
+    api.send({ type: "marks_get", sub });
+    api.send({ type: "notes_get", sub });
+  }, [api, sub, session, switches, open]);
+  return null;
+}
+
 export function Board({
   sizes,
 }: {
@@ -443,6 +460,12 @@ export function Board({
   const zoomed = useUi((s) => s.zoomed);
   const home = useUi((s) => s.home);
   useSubTargets();
+  // a string: a new array on every read would draw the board again each time
+  const others = useBoard((s) =>
+    Object.keys(s.subs)
+      .filter((n) => n !== "main")
+      .join(" "),
+  );
   const zoomedNode = zoomed != null ? nodeAt(tree, zoomed) : null;
   return (
     <div
@@ -450,6 +473,9 @@ export function Board({
       data-testid="board"
     >
       {home ? <Home /> : null}
+      {others
+        ? others.split(" ").map((sub) => <SubSaved key={sub} sub={sub} />)
+        : null}
       <Node
         node={tree}
         path=""

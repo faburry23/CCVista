@@ -12,6 +12,7 @@ import { attach } from "../../transport/connect";
 import { FakeTransport } from "../../transport/fake";
 import { stamp } from ".";
 import { setSub } from "../../store/sub";
+import { showHere } from "../../lib/subs";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -182,4 +183,72 @@ test("a session switch during the autosave saves the text to neither session (PA
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("a leaf on another session asks for that session's notes and saves nothing before they come (issue 39)", () => {
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  const area = () =>
+    document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  const of = (type: string) =>
+    sent.filter((f) => f.type === type && (f as { sub?: string }).sub === "s2");
+  // the pane menu's "Show another session here…"
+  act(() => void showHere("", { session: "other" }, (f) => void sent.push(f)));
+  expect(area().value).toBe("");
+  // nothing is asked before the subscription has its session: the server answers
+  // only for a session the subscription follows
+  expect([...of("notes_get"), ...of("marks_get")]).toEqual([]);
+  const session = (frames as ServerFrame[]).find((f) => f.type === "session")!;
+  act(() =>
+    t.push({
+      ...session,
+      sub: "s2",
+      session: { ...(session as { session: object }).session, id: "other" },
+    } as ServerFrame),
+  );
+  expect(of("notes_get")).toEqual([{ type: "notes_get", sub: "s2" }]);
+  expect(of("marks_get")).toEqual([{ type: "marks_get", sub: "s2" }]);
+  // typed before the saved notes arrive: not taken, not saved
+  fireEvent.change(area(), { target: { value: "typed too early" } });
+  act(() => void vi.advanceTimersByTime(5_000));
+  expect(sent.filter((f) => f.type === "notes_set")).toEqual([]);
+  expect(document.querySelector(".notes-head")?.textContent).toContain(
+    "loading…",
+  );
+  // the saved notes show; an edit after them is saved to that session
+  act(() => t.push({ type: "notes", sub: "s2", text: "other's notes" }));
+  expect(area().value).toBe("other's notes");
+  fireEvent.change(area(), { target: { value: "other's notes, more" } });
+  act(() => void vi.advanceTimersByTime(1_001));
+  expect(sent.filter((f) => f.type === "notes_set")).toEqual([
+    {
+      type: "notes_set",
+      sub: "s2",
+      session: "other",
+      text: "other's notes, more",
+    },
+  ]);
+});
+
+test("the pane swapped before another session's notes came saves nothing (issue 39)", () => {
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  act(() => void showHere("", { session: "other" }, (f) => void sent.push(f)));
+  const session = (frames as ServerFrame[]).find((f) => f.type === "session")!;
+  act(() =>
+    t.push({
+      ...session,
+      sub: "s2",
+      session: { ...(session as { session: object }).session, id: "other" },
+    } as ServerFrame),
+  );
+  fireEvent.change(document.querySelector(".notes-editor")!, {
+    target: { value: "typed too early" },
+  });
+  act(() =>
+    useUi.setState((u) => ({ tree: { ...u.tree, view: "turns" } as never })),
+  );
+  expect(document.querySelector(".notes-editor")).toBeNull();
+  act(() => void vi.advanceTimersByTime(5_000));
+  expect(sent.filter((f) => f.type === "notes_set")).toEqual([]);
 });
