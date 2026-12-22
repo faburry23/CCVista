@@ -223,6 +223,9 @@ pub const GIT_EVERY: Duration = Duration::from_secs(2);
 pub const CLEAN_EVERY: Duration = Duration::from_secs(3600);
 /// ...the first time this long after the hub's first tick, so starting stays fast.
 pub const CLEAN_FIRST: Duration = Duration::from_secs(120);
+/// While a session no entry follows holds notices, the settings are read this often
+/// (the quiet hours are judged by the minute).
+const HELD_SETTINGS_EVERY: Duration = Duration::from_secs(60);
 
 /// How often the day's and the week's spend are checked against the budget (9.10b).
 pub const BUDGET_EVERY: Duration = Duration::from_secs(60);
@@ -254,6 +257,9 @@ pub(super) struct Inner {
     wake_tx: Sender<()>,
     /// When the archive is swept next (set on the first tick).
     next_clean: Option<Instant>,
+    /// The settings `release_held` read, and the tick's time when it did: read again a
+    /// minute later, not on every tick (issue 39). None while no left session holds.
+    held_settings: Option<(Instant, BTreeMap<String, Value>)>,
     /// Each session's notifier, by session id: one however many entries follow it, so an
     /// event is posted once (review PRO-10).
     notifiers: BTreeMap<String, Notifier>,
@@ -315,6 +321,7 @@ impl Hub {
             next_system: None,
             wake_tx: wake_tx.clone(),
             next_clean: None,
+            held_settings: None,
             notifiers: BTreeMap::new(),
             budget: Notifier::default(),
             minute: None,
@@ -1657,7 +1664,7 @@ impl Inner {
         for key in keys {
             self.tick_entry(&key, now);
         }
-        self.release_held();
+        self.release_held(now);
         self.system_sample(now);
         self.live_sessions(now);
         self.heartbeat(now);
@@ -2302,10 +2309,13 @@ impl Inner {
     /// What was held during quiet hours for sessions no entry follows any more (issue 27):
     /// `notify` asks only the notifier of the session an entry follows now, so one whose
     /// entry switched to a newer session, or was closed, was never asked again. On every
-    /// tick; nothing is read while no such notifier holds anything. The summary goes out
+    /// tick; nothing is read while no such notifier holds anything, and while one does
+    /// the settings are read once a minute of the ticks' own time (issue 39: every tick
+    /// read them all, all night; the quiet hours are judged by the minute), so a changed
+    /// setting reaches these notifiers up to a minute late. The summary goes out
     /// under the old session's id once the quiet hours end, and the notifier then goes
     /// unless its session still runs (as when its last entry closes).
-    fn release_held(&mut self) {
+    fn release_held(&mut self, now: Instant) {
         let orphans: Vec<String> = self
             .notifiers
             .iter()
@@ -2320,9 +2330,17 @@ impl Inner {
             .map(|(id, _)| id.clone())
             .collect();
         if orphans.is_empty() {
+            self.held_settings = None;
             return;
         }
-        let settings = self.all_settings();
+        let fresh = |(read, _): &(Instant, _)| {
+            now.checked_duration_since(*read)
+                .is_some_and(|d| d < HELD_SETTINGS_EVERY)
+        };
+        if !self.held_settings.as_ref().is_some_and(fresh) {
+            self.held_settings = Some((now, self.all_settings()));
+        }
+        let settings = self.held_settings.clone().map(|h| h.1).unwrap_or_default();
         // no notices: nothing for the webhook, which got each one when it happened
         let (_, quiet) = self.deliver(&settings, "", None, Vec::new());
         let minute = self.minute();

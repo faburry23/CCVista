@@ -3350,6 +3350,104 @@ fn notices_held_for_quiet_hours_are_summed_up_after_the_entry_left_their_session
 }
 
 #[test]
+fn the_settings_are_read_once_a_minute_while_a_left_session_holds_notices() {
+    // issue 39 (the review of 2026-12-22, 10): while a session no entry follows held
+    // notices, every tick read every setting from the database, all night. They are read
+    // once a minute of the tick's own time; seen here by a setting changed behind the
+    // hub's back. The minute of the day is set, never read
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    settings::put(
+        &conn,
+        &[
+            ("notify.quiet_from".to_string(), json!("23:00")),
+            ("notify.quiet_to".to_string(), json!("07:00")),
+        ]
+        .into(),
+    )
+    .unwrap();
+    drop(conn);
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    hub.set_minute_for_test(2 * 60); // 02:00, inside the quiet hours
+    let touches = std::cell::Cell::new(0.0);
+    let live = |status: &str, waiting: Option<&str>| {
+        let mut v = json!({"pid": std::process::id(), "sessionId": "s1", "status": status,
+                           "cwd": s.project, "statusUpdatedAt": 1_764_000_000_000i64});
+        if let Some(w) = waiting {
+            v["waitingFor"] = json!(w);
+        }
+        std::fs::write(s.dirs.claude.join("sessions/1.json"), v.to_string()).unwrap();
+        let wake = s.dirs.app.join("wake");
+        std::fs::write(&wake, b"").unwrap();
+        touches.set(touches.get() + 1.0);
+        common::set_mtime(&wake, 1_800_000_000.0 + touches.get());
+    };
+    let posted = || notes.0.lock().unwrap().clone();
+    live("busy", None);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    // a permission prompt at 02:00: seen, and held
+    live("waiting", Some("permission prompt"));
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "status" && f["state"] == "needs_approval")
+        },
+        Duration::from_secs(10),
+        "the prompt's status",
+    );
+    assert_eq!(posted(), [], "held during the quiet hours");
+    // a newer session in the project, by its pointer: written at a time that is set, later
+    // than any clock's (never a file's own birth time; issue 36)
+    s.newer("tasks.jsonl", "s2");
+    let at = Instant::now() + Duration::from_secs(2);
+    let frames = tick_until(&hub, &rx, at, "session");
+    let session = frames.iter().find(|f| f["type"] == "session").unwrap();
+    assert_eq!(session["session"]["id"], "s2");
+    assert_eq!(posted(), [], "still quiet");
+    // the quiet hours now end at 01:00, written straight to the database a second after
+    // the hub read its settings: not read again yet, so 02:00 is still quiet
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    settings::put(
+        &conn,
+        &[("notify.quiet_to".to_string(), json!("01:00"))].into(),
+    )
+    .unwrap();
+    drop(conn);
+    hub.tick_at(at + Duration::from_secs(1));
+    hub.tick_at(at + Duration::from_secs(59));
+    assert_eq!(
+        posted(),
+        [],
+        "the settings were read again within the minute"
+    );
+    // a minute after the first read they are read again: the summary comes
+    hub.tick_at(at + Duration::from_secs(61));
+    assert_eq!(
+        posted(),
+        [(
+            "While you were away".to_string(),
+            "1 approval".to_string(),
+            "s1".to_string()
+        )]
+    );
+}
+
+#[test]
 fn a_sessions_notifier_goes_with_its_last_entry() {
     // changes.md B12 (2026-12-11): one Notifier per session id was kept for the life of the
     // app, with every call id it had seen
