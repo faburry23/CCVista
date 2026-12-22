@@ -1724,3 +1724,87 @@ fn rows_a_failed_flush_kept_are_written_at_the_next_poll_without_new_lines() {
         "once"
     );
 }
+
+#[test]
+fn a_session_a_recorder_holds_is_left_to_its_recorder() {
+    // sweep 4, finding 6: every reading command of the CLI (`index::ensure`) removed and
+    // re-indexed a session whose size differed from its row's, also one a recorder was
+    // writing at that moment: its rows went in twice
+    let s = store();
+    let log = s._tmp.join("held.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "held", &s.archive);
+    r.poll(None); // archived, with no database: no row says its size
+    assert!(r.owner);
+    assert_eq!(
+        index::ensure(&s.conn, &s.archive).unwrap(),
+        0,
+        "held: its recorder indexes it"
+    );
+    assert_eq!(s.count("SELECT count(*) FROM sessions"), 0);
+    // the same for a reindex: the rows its recorder wrote stay
+    r.close();
+    let mut r = Recorder::new(&log, "held", &s.archive);
+    r.poll(Some(&s.conn));
+    assert!(r.owner);
+    let rows = "SELECT count(*) FROM fts_prompts WHERE session_id = 'held'";
+    let had = s.count(rows);
+    assert!(had > 0);
+    assert_eq!(index::reindex(&s.conn, &s.archive).unwrap(), 0);
+    assert_eq!(s.count(rows), had, "a reindex took a held session's rows");
+    // free again: indexed as any other
+    drop(r);
+    common::append(&s.archive.join("held.jsonl"), b"\n");
+    assert_eq!(index::ensure(&s.conn, &s.archive).unwrap(), 1);
+    assert_eq!(s.count(rows), had);
+}
+
+#[test]
+fn an_archive_is_indexed_a_chunk_at_a_time() {
+    // sweep 4, finding 6: `index_file` read the log whole and kept every event until one
+    // write, where the recorder's own re-read goes a chunk at a time (review STO-6). The
+    // writes are counted: one for a small log, one per chunk for a long one.
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    let mut s = store();
+    let writes = Arc::new(AtomicUsize::new(0));
+    let counter = writes.clone();
+    let _ = s.conn.commit_hook(Some(move || {
+        counter.fetch_add(1, Relaxed);
+        false
+    }));
+    let small = s.archive.join("small.jsonl");
+    common::write_big_log(&small, 10, 2_000);
+    assert!(index::index_file(&s.conn, &small, "small").unwrap());
+    let one = writes.swap(0, Relaxed);
+    let big = s.archive.join("big.jsonl");
+    let groups = 2_000;
+    let (size, _) = common::write_big_log(&big, groups, 2_000);
+    let chunk = ccboard_core::store::archive::CHUNK as u64;
+    assert!(size > chunk && size < 2 * chunk, "{size}");
+    assert!(index::index_file(&s.conn, &big, "big").unwrap());
+    let two = writes.load(Relaxed);
+    assert_eq!(two, one + 1, "the writes for a log of two chunks");
+    // all of it is there, under the file's size
+    assert_eq!(
+        s.count("SELECT count(*) FROM prompts WHERE session_id = 'big'"),
+        groups as i64
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM calls WHERE session_id = 'big'"),
+        groups as i64
+    );
+    assert_eq!(
+        s.count("SELECT size FROM sessions WHERE id = 'big'"),
+        size as i64
+    );
+    assert_eq!(
+        s.count("SELECT turns FROM sessions WHERE id = 'big'"),
+        groups as i64
+    );
+    assert_eq!(
+        index::index_file(&s.conn, &big, "big"),
+        Ok(false),
+        "current"
+    );
+}

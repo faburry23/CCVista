@@ -297,8 +297,12 @@ pub fn parse_with_watchers(path: &Path) -> std::io::Result<(Vec<Event>, SessionM
 }
 
 /// Index one archive (or log) from scratch, unless its rows are current (same size).
-/// True when it (re)indexed.
+/// True when it (re)indexed. A session whose lock a recorder holds is left to that
+/// recorder: its size differs from its row's between an append and the flush, and its
+/// rows would go in twice (sweep 4, finding 6). The file is fed a chunk of whole lines at
+/// a time, as the recorder re-reads its archive, never whole in memory.
 pub fn index_file(conn: &Connection, path: &Path, session_id: &str) -> rusqlite::Result<bool> {
+    use std::io::BufRead;
     let Ok(size) = std::fs::metadata(path).map(|m| m.len()) else {
         return Ok(false);
     };
@@ -312,15 +316,58 @@ pub fn index_file(conn: &Connection, path: &Path, session_id: &str) -> rusqlite:
     if known == Some(size as i64) {
         return Ok(false);
     }
-    remove_session(conn, session_id)?;
-    let Ok((events, meta)) = parse_with_watchers(path) else {
+    if recorded(path, session_id) {
+        return Ok(false);
+    }
+    let Ok(file) = std::fs::File::open(path) else {
         return Ok(false);
     };
+    remove_session(conn, session_id)?;
+    let mut adapter = ClaudeAdapter::new();
+    let mut watchers = Watchers::default();
     let mut indexer = Indexer::new(session_id);
     indexer.set_archive(path);
-    indexer.feed(&events, &meta, size);
-    indexer.flush(conn)?;
-    Ok(true)
+    let mut reader = std::io::BufReader::new(file);
+    let mut chunk = Vec::new();
+    let mut fed: u64 = 0;
+    loop {
+        // a read that fails leaves the rows so far under a size that is not the file's:
+        // the next run starts again
+        let Ok(n) = reader.read_until(b'\n', &mut chunk) else {
+            return Ok(false);
+        };
+        let end = n == 0;
+        if !end && chunk.len() < super::archive::CHUNK {
+            continue;
+        }
+        let mut events = Vec::new();
+        for line in chunk.split_inclusive(|b| *b == b'\n') {
+            let new = adapter.feed(line);
+            let cwd = adapter.meta().cwd.clone();
+            let findings = watchers.feed(&new, cwd.as_deref());
+            events.extend(new);
+            events.extend(findings);
+        }
+        fed += chunk.len() as u64;
+        chunk.clear();
+        // the file's size only with its last rows: a run cut short is not "current"
+        let upto = if end {
+            size
+        } else {
+            fed.min(size.saturating_sub(1))
+        };
+        indexer.feed(&events, adapter.meta(), upto);
+        indexer.flush(conn)?;
+        if end {
+            return Ok(true);
+        }
+    }
+}
+
+/// A recorder holds the lock of the session archived at `path`.
+fn recorded(path: &Path, session_id: &str) -> bool {
+    path.parent()
+        .is_some_and(|dir| super::archive::held(dir, session_id))
 }
 
 /// Index every archived session whose rows are missing or stale. Returns how many.
@@ -338,7 +385,8 @@ pub fn ensure(conn: &Connection, archive_dir: &Path) -> rusqlite::Result<usize> 
 }
 
 /// Rebuild every archived session's rows from its archive (notes, bookmarks, layouts,
-/// settings and approvals stay). Returns how many sessions were indexed.
+/// settings and approvals stay), but for a session being recorded. Returns how many
+/// sessions were indexed.
 pub fn reindex(conn: &Connection, archive_dir: &Path) -> rusqlite::Result<usize> {
     let ids: Vec<String> = {
         let mut stmt = conn.prepare("SELECT id FROM sessions")?;
@@ -346,7 +394,10 @@ pub fn reindex(conn: &Connection, archive_dir: &Path) -> rusqlite::Result<usize>
             .collect::<Result<_, _>>()?
     };
     for id in ids {
-        remove_session(conn, &id)?;
+        // a session being recorded keeps its rows: `ensure` leaves it to its recorder
+        if !super::archive::held(archive_dir, &id) {
+            remove_session(conn, &id)?;
+        }
     }
     ensure(conn, archive_dir)
 }

@@ -648,7 +648,8 @@ pub fn remove_free_lock(dir: &Path, session_id: &str) -> bool {
     removed
 }
 
-fn held(dir: &Path, session_id: &str) -> bool {
+/// A recorder holds the session's lock.
+pub(crate) fn held(dir: &Path, session_id: &str) -> bool {
     let path = dir.join(format!("{session_id}.lock"));
     let Ok(file) = OpenOptions::new().write(true).open(&path) else {
         return false;
