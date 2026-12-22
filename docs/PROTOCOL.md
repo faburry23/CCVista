@@ -89,7 +89,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `stats` | `since?`, `project?` | |
 | `panes` | | the installed user panes (step 8.1) |
 | `query` | `pane`, `req?` (0), `sql`, `params?`, `limit?` (50; 1,000 at most) | read-only SQL for a user pane installed with the database accepted; `req` is the board's own number for the question (one counter per board), not the number the pane's frame chose |
-| `export` | `session`, `format`, `redact?: bool` (true), `full?: bool` (false), `turn?` (one turn only) | `format`: `md`, `html`, `json` or `review`; the answer is `export` |
+| `export` | `session`, `format`, `redact?: bool` (true), `full?: bool` (false), `turn?` (one turn only), `req?` | `format`: `md`, `html`, `json` or `review`; the answer is `export`; `req` is a request id that comes back on the answer and on an `error` for it |
 | `replay` | `sub?` ("main"), `session`, `speed?: number` (0 = at once, the default), `paused?: bool`, `req?` | point the subscription at an archived session, played back at that speed; with `paused: true` it starts paused at its first turn's prompt (issue 2), the rest to come on a resume, a step or a seek |
 | `replay_pause` | `sub`, `paused?: bool` (false: resume) | pause or resume a replay (the space key) |
 | `replay_speed` | `sub`, `speed` | a replay's speed from now on, from where it is (owner's note 15) |
@@ -140,7 +140,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |
 | `pane_reload` | `id` | a file of the pane `ccboard pane dev` serves changed: reload it |
 | `query` | `pane`, `req`, `result` (`{columns, rows}` or null), `error?` | reply to `query`; refused unless the pane's install accepted the database |
-| `export` | `session`, `format`, `name`, `content` | reply to `export` |
+| `export` | `session`, `format`, `name`, `content`, `req?` | reply to `export`; `req` is the request's id, when the request gave one |
 | `error` | `code`, `message`, `sub?`, `req?` | non-fatal; `req` when the request that caused it gave one ("Request ids" below) |
 | `pong` | | |
 | `live` | `sessions[{id, cwd, state, since, started, pid, has_log, turns?, cost_usd?, title?}]` (`since`, `started`, `pid` null when unknown) | every Claude Code session running now, newest first (3.2): a live process and no ended mark from the hook newer than its start; `pid` is the process (a `/clear` keeps it, with a new `id`); `cost_usd` only once the log has a `cost-state` line (issue 4: before it the total is unknown, not 0); `has_log`: its log exists (none until a first prompt; never for `claude --resume`'s picker, note 34); on change, and always right after `welcome` (an empty list when none runs, so the board can tell none from not yet; computed on the spot when the hub has not looked yet; note 30); `turns?`, `cost_usd?`, `title?` for a session the hub follows (Home's cards, note 35); the strip shows a tab per session that has a log |
