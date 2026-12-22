@@ -371,13 +371,9 @@ fn history_and_state_on_demand() {
     );
     let frames = drain(&rx);
     assert_eq!(frames[0]["history"], true);
-    assert!(
-        frames[0]["events"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|e| e["turn"] == 2)
-    );
+    let events = frames[0]["events"].as_array().unwrap();
+    assert!(!events.is_empty(), "turn 2 has events");
+    assert!(events.iter().all(|e| e["turn"] == 2));
     hub.receive(
         id,
         &json!({"type": "state_get", "sub": "main", "slice": "turns"}).to_string(),
