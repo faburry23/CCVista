@@ -14,8 +14,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A fixed "now": a test never reads the clock. */
-const NOW = Date.UTC(2026, 11, 10, 15, 0, 0);
+/** A fixed "now": a test never reads the clock. Three in the afternoon where the test
+ * runs, so "an hour ago" is the same local day in every time zone: built from a UTC time
+ * it was the next day's midnight in Tokyo, and "Ended today" was empty (issue 36). */
+const NOW = new Date(2026, 11, 10, 15, 0, 0).getTime();
 const iso = (ms: number) => new Date(ms).toISOString();
 
 const running: LiveSession[] = [
