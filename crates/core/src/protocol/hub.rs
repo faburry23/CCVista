@@ -1344,7 +1344,15 @@ impl Inner {
         if entry.follower.is_some() || entry.building {
             return None;
         }
-        self.find(&key, Instant::now())
+        let build = self.find(&key, Instant::now())?;
+        // an entry nobody subscribed to, taken up again: it is in use from here on, not
+        // only once `subscribe` runs after the read. The idle close removed it during a
+        // read longer than its wait, and the log was read a second time under the lock
+        // (issue 39). A client gone meanwhile releases it again in `subscribe`
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.empty_since = None;
+        }
+        Some(build)
     }
 
     /// The project folder of a client's subscription (the session's working folder).
@@ -2834,5 +2842,59 @@ mod tests {
         for good in ["s1", "0f8fad5b-d9cb-469f-a165-70867728950e", "agent-a1b2"] {
             assert!(safe_id(good), "{good:?}");
         }
+    }
+
+    #[test]
+    fn an_empty_entry_subscribed_again_is_not_closed_while_its_session_is_read() {
+        // issue 39 (the fourth sweep, 8): `prepare` reused an entry nobody subscribed to
+        // and left its `empty_since`, so the idle close removed it while its session was
+        // read off the lock; the log was then read a second time under the lock
+        use super::super::frames::parse_client;
+        use super::{Hub, HubConfig, IDLE_CLOSE};
+        use crate::follow::locator::encode_project;
+        use crate::paths::Dirs;
+        use std::time::{Duration, Instant};
+        let tmp = std::env::temp_dir().join(format!("ccboard-hub-reuse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("proj")).unwrap();
+        let tmp = crate::paths::canonical(&tmp).unwrap();
+        let (dirs, project) = (
+            Dirs {
+                claude: tmp.join("claude"),
+                app: tmp.join("app"),
+            },
+            tmp.join("proj"),
+        );
+        let logs = dirs.claude.join("projects").join(encode_project(&project));
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::create_dir_all(&dirs.app).unwrap();
+        let hub = Hub::new(HubConfig {
+            dirs,
+            project,
+            record: false,
+            forced_off: false,
+            shell: std::sync::Arc::new(crate::shell::NoopShell),
+        });
+        let subscribe = r#"{"type": "subscribe", "sub": "main", "project": null}"#;
+        // a folder with no session yet, and its only subscriber leaves: an empty entry
+        let (id, _rx) = hub.connect();
+        hub.receive(id, subscribe);
+        hub.receive(id, r#"{"type": "unsubscribe", "sub": "main"}"#);
+        // a session comes, and the folder is subscribed to again: read off the lock
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/mixed.jsonl"
+        );
+        std::fs::write(logs.join("s1.jsonl"), std::fs::read(fixture).unwrap()).unwrap();
+        let mut inner = hub.lock();
+        assert_eq!(inner.entries.len(), 1);
+        assert!(inner.entries.values().all(|e| e.follower.is_none()));
+        let build = inner.prepare(id, &parse_client(subscribe).unwrap());
+        assert!(build.is_some(), "the session is there to read");
+        // the read takes longer than the idle close waits
+        inner.tick(Instant::now() + IDLE_CLOSE + Duration::from_secs(1));
+        assert_eq!(inner.entries.len(), 1, "closed while its session was read");
+        drop(inner);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
