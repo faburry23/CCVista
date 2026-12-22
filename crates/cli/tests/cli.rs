@@ -74,7 +74,11 @@ impl Env {
 
     fn archive(&self, fixture: &str, id: &str) {
         let to = self.app().join("archive").join(format!("{id}.jsonl"));
-        std::fs::copy(fixtures().join(fixture), to).unwrap();
+        // written, not copied: `fs::copy` keeps the fixture's mtime on macOS, and `clean`
+        // judges an archived session's age by it against the real clock (the tests
+        // review of 2026-12-22: "recent ones stay" would fail from 2027-01-02 on)
+        let text = std::fs::read(fixtures().join(fixture)).unwrap();
+        std::fs::write(to, text).unwrap();
     }
 }
 
