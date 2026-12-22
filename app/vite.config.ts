@@ -57,5 +57,9 @@ export default defineConfig(() => ({
   test: {
     environment: "jsdom",
     setupFiles: ["src/test-setup.ts"],
+    // The tests run three hours behind UTC wherever they run ("Etc/GMT+3" is UTC-3, and
+    // has no summer time). CI's machines are on UTC, where local time and UTC are the
+    // same thing: a test that says "local, not UTC" could not fail there (issue 36).
+    env: { TZ: "Etc/GMT+3" },
   },
 }));

@@ -13,6 +13,12 @@ test("durations, sizes, money", () => {
   expect(money(4.2)).toBe("$4.20");
 });
 
+test("the tests run in a time zone that is not UTC", () => {
+  // set in vite.config.ts: on UTC the two tests below could not fail (issue 36)
+  expect(new Date(2026, 0, 5).getTimezoneOffset()).toBe(180);
+  expect(new Date(2026, 6, 5).getTimezoneOffset()).toBe(180);
+});
+
 test("localDay is the calendar day where the user is", () => {
   // 23:30 local on 5 January: the UTC day may already be the 6th
   expect(localDay(new Date(2026, 0, 5, 23, 30).getTime())).toBe("2026-01-05");

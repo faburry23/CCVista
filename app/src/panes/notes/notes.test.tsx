@@ -83,6 +83,9 @@ test("full: the saved notes, autosave a second after typing, the notes are asked
 
 test("full: Ctrl+n adds a timestamped entry; bookmarks are listed and select", () => {
   const at = new Date(2026, 10, 28, 14, 5); // the time the entry is stamped with
+  // local, not UTC: the tests' time zone is three hours behind (vite.config.ts), so a
+  // stamp made from the UTC hour would say 17:05 (issue 36)
+  expect(at.getTimezoneOffset()).toBe(180);
   vi.useFakeTimers();
   vi.setSystemTime(at);
   editor();
