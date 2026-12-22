@@ -7,7 +7,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// (name, pattern, group to replace; 0 = the whole match).
+/// (name, pattern, group to replace; 0 = the whole match). Where a rule has more groups
+/// after that one, the first that took part is replaced ([`secret_of`]).
 pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock::new(|| {
     let rule =
         |name, pattern: &str, group| (name, Regex::new(pattern).expect("a valid pattern"), group);
@@ -66,8 +67,12 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             "secret-assignment",
             // at the start of a line `NAME = value` or `NAME: value`; inside a line only
             // `NAME=value` after a blank or a quote, as a shell takes it (`cd x && DB_PASSWORD=… cmd`,
-            // `docker run -e POSTGRES_PASSWORD=…`: issue 28)
-            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*|[ \t'\x22][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*=)['\x22]?([^\s'\x22#]{4,})",
+            // `docker run -e POSTGRES_PASSWORD=…`: issue 28). The value is what stands
+            // between two quotes of one kind, on one line; with no quotes, or one that
+            // never closes, it runs to the next blank or quote, and `#` starts a comment
+            // only as its first character (issue 39: `"correct horse battery"` lost one
+            // word, `hunt#er22` four letters)
+            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*|[ \t'\x22][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
             1,
         ),
         // "password": "value" in JSON / dict output (also HTML-escaped quotes)
@@ -93,6 +98,15 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
         ),
     ])
 });
+
+/// What a rule's match replaces: its group, or the first after it that took part (the
+/// assignment rule has one per way of writing a value).
+fn secret_of<'t>(found: &regex::Captures<'t>, group: usize) -> Option<regex::Match<'t>> {
+    if group == 0 {
+        return found.get(0);
+    }
+    (group..found.len()).find_map(|i| found.get(i))
+}
 
 /// Whether `rule` can match `text` at all.
 fn may_match(rule: &str, text: &str) -> bool {
@@ -192,7 +206,7 @@ pub fn find(text: &str, random_tokens: bool) -> Vec<SecretSpan> {
             continue;
         }
         for m in pattern.captures_iter(text) {
-            if let Some(g) = m.get(*group) {
+            if let Some(g) = secret_of(&m, *group) {
                 out.push(SecretSpan {
                     rule: name,
                     start: g.start(),
@@ -332,6 +346,44 @@ mod tests {
                 find(line, false)
             );
         }
+    }
+
+    #[test]
+    fn an_assignment_s_value_is_taken_whole() {
+        // issue 39: the value ended at the first blank, quote or `#`, so a quoted
+        // passphrase kept all but its first word and a `#` inside a password kept what
+        // came after it (or, under four characters before it, the whole password)
+        let mut wrong = Vec::new();
+        for (line, secret) in [
+            (
+                "export DB_PASSWORD=\"correct horse battery\"\n",
+                "correct horse battery",
+            ),
+            ("DB_PASSWORD='it is a secret' ./run.sh\n", "it is a secret"),
+            ("DB_PASSWORD=hunt#er22-9981\n", "hunt#er22-9981"),
+            ("DB_PASSWORD=p#ssw0rd-9981\n", "p#ssw0rd-9981"),
+            // a comment starts after a blank; a quote that never closes ends at a blank
+            ("DB_PASSWORD=hunter22 # the old one\n", "hunter22"),
+            ("DB_PASSWORD=\"hunter22 and\n", "hunter22"),
+        ] {
+            let hits = find(line, false);
+            let got: Vec<_> = hits
+                .iter()
+                .map(|h| (h.rule, &line[h.start..h.end]))
+                .collect();
+            if got != [("secret-assignment", secret)] {
+                wrong.push(format!("{line:?}: {got:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert!(find("API_KEY= #todo-later\n", false).is_empty());
+        assert_eq!(
+            redact_secrets(
+                "export DB_PASSWORD=\"correct horse battery\"\n",
+                &mut Report::default()
+            ),
+            "export DB_PASSWORD=\"[REDACTED:secret-assignment]\"\n"
+        );
     }
 
     #[test]
@@ -624,7 +676,7 @@ fn redact_field(key: &str, value: &str, report: &mut Report) -> Option<String> {
     let start = format!("\"{key}\": \"");
     let text = format!("{start}{value}\"");
     let found = pattern.captures(&text)?;
-    let secret = found.get(*group)?;
+    let secret = secret_of(&found, *group)?;
     // the key itself, not a field written inside the value (the string pass has those)
     if found.get(0)?.start() != 0
         || secret.start() < start.len()
@@ -665,9 +717,8 @@ pub fn redact_secrets(text: &str, report: &mut Report) -> String {
         text = pattern
             .replace_all(&source, |c: &regex::Captures| {
                 let whole = c.get(0).unwrap();
-                let Some(secret) = c
-                    .get(*group)
-                    .filter(|s| !s.as_str().starts_with("[REDACTED"))
+                let Some(secret) =
+                    secret_of(c, *group).filter(|s| !s.as_str().starts_with("[REDACTED"))
                 else {
                     return whole.as_str().to_string();
                 };
