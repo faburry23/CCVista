@@ -179,7 +179,8 @@ impl StatusReader {
         }
     }
 
-    /// The newest file of a process that runs; one whose run ended (a mark newer than
+    /// Of the files of processes that run, the one to show ([`rank`]: one that waits for
+    /// the user, else one that works, else the newest); one whose run ended (a mark newer than
     /// its start: its pid lives on, or was taken again) counts as dead, so it hides no
     /// other process of the session (issue 26). A process that started after the mark
     /// (a resume) runs.
@@ -194,7 +195,7 @@ impl StatusReader {
                     dead = true;
                 }
                 Some(Live::Running(d)) => {
-                    if newest.as_ref().is_none_or(|n| updated(&d) > updated(n)) {
+                    if newest.as_ref().is_none_or(|n| rank(&d) > rank(n)) {
                         newest = Some(d);
                     }
                 }
@@ -248,6 +249,19 @@ fn updated(d: &Value) -> i64 {
         .iter()
         .find_map(|k| d.get(*k).and_then(Value::as_f64))
         .map_or(0, |ms| ms as i64)
+}
+
+/// Which of a session's live files is shown, the greatest: a process that waits for the
+/// user's approval or answer, then one that works, then an idle one (or one whose status
+/// word this build does not know); in one state, the file that changed last. By the
+/// time alone, a process that went idle hid one still working (issue 39).
+fn rank(d: &Value) -> (u8, i64) {
+    let state = match interpret(d).state {
+        LiveState::NeedsApproval | LiveState::NeedsInput => 2,
+        LiveState::Working => 1,
+        LiveState::YourTurn | LiveState::NotRunning => 0,
+    };
+    (state, updated(d))
 }
 
 /// Whether the file's `status` is one of the three words this build knows.
@@ -365,9 +379,9 @@ fn has_log(dirs: &Dirs, id: &str, cwd: Option<&str>) -> bool {
             .is_some_and(|t| t.exists())
 }
 
-/// (the newest file's).
+/// (the file [`rank`] puts first, as the status reader takes it).
 pub fn live_sessions(dirs: &Dirs) -> Vec<LiveSession> {
-    let mut out: Vec<(i64, LiveSession)> = Vec::new();
+    let mut out: Vec<((u8, i64), LiveSession)> = Vec::new();
     for path in json_files(&dirs.claude.join("sessions")) {
         let Some(d) = std::fs::read(&path)
             .ok()
@@ -412,9 +426,9 @@ pub fn live_sessions(dirs: &Dirs) -> Vec<LiveSession> {
             title: None,
         };
         match out.iter_mut().find(|(_, s)| s.id == session.id) {
-            Some(seen) if updated(&d) > seen.0 => *seen = (updated(&d), session),
+            Some(seen) if rank(&d) > seen.0 => *seen = (rank(&d), session),
             Some(_) => {}
-            None => out.push((updated(&d), session)),
+            None => out.push((rank(&d), session)),
         }
     }
     let mut list: Vec<LiveSession> = out.into_iter().map(|(_, s)| s).collect();

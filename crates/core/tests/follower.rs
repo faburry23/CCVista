@@ -879,6 +879,50 @@ fn a_second_process_on_the_session_is_seen_while_the_first_one_lives() {
 }
 
 #[test]
+fn of_two_processes_the_one_that_works_or_waits_is_shown_before_an_idle_one() {
+    // issue 39 (the review of 2026-12-22, 4): the file changed last was taken, so a
+    // process that went idle at 10:05 hid one working since 10:00: "your turn" (and
+    // "Claude finished") while Claude worked
+    let s = setup();
+    let me = std::process::id();
+    let sessions = s.dirs.claude.join("sessions");
+    let write = |name: &str, status: &str, waiting: Option<&str>, at: i64| {
+        let mut body =
+            json!({"pid": me, "sessionId": "s", "status": status, "statusUpdatedAt": at});
+        if let Some(w) = waiting {
+            body["waitingFor"] = json!(w);
+        }
+        std::fs::write(sessions.join(name), body.to_string()).unwrap();
+    };
+    let mut reader = StatusReader::new(&s.dirs, "s");
+    let mut both = |want: LiveState, since: i64, why: &str| {
+        let st = reader.read(LogFacts::default());
+        assert_eq!((st.state, st.since), (want, Some(since)), "{why}: {st:?}");
+        let live = live_sessions(&s.dirs);
+        assert_eq!(live.len(), 1, "{why}");
+        assert_eq!((live[0].state, live[0].since), (want, Some(since)), "{why}");
+    };
+    write("1.json", "busy", None, 3_000);
+    write("2.json", "idle", None, 5_000); // went idle later
+    both(LiveState::Working, 3_000, "busy before idle");
+    // a process that waits for the user comes before one that works, whichever it is
+    write("3.json", "waiting", Some("permission prompt"), 1_000);
+    both(LiveState::NeedsApproval, 1_000, "an approval before busy");
+    write("3.json", "waiting", Some("input needed"), 2_000);
+    both(LiveState::NeedsInput, 2_000, "a question before busy");
+    // of two in one state, the one that changed last
+    write("3.json", "busy", None, 4_000);
+    both(LiveState::Working, 4_000, "the newer of two that work");
+    write("1.json", "idle", None, 6_000);
+    write("3.json", "idle", None, 4_000);
+    both(
+        LiveState::YourTurn,
+        6_000,
+        "the newest of three that are idle",
+    );
+}
+
+#[test]
 fn a_process_that_ended_does_not_hide_one_that_runs() {
     // issue 26: of two live files the newest was taken, then found ended: not running,
     // though the session's other process (started after the mark) still runs
