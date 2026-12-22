@@ -507,15 +507,19 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `stop_signals.rs`). And a test of this file's issue 4 expected the running list on one
   exact tick (failed once on a busy machine; it now waits for it).
   The agents' findings, **reported, not proved here unless a line says so**:
-  - *A user pane with no permissions can send any client frame* (read here too:
-    `userPanes/index.tsx` hands `sel` whole to `Board.tsx` `select`, which spreads it
-    after `type` and `sub`): `settings_put` (a webhook address), `notes_set`, `shell`
-    `open_url`, `layout_put`.
-  - *`sessions_delete` with the id `.` empties the archive folder* (`safe_id` lets `.`
-    through; `remove_dir_all(archive/.)`; an agent ran the store half on made-up files).
-  - *`file_read` returns any file under the session's folder*, hidden ones too: with a
-    session started in the home folder, `~/.claude/.credentials.json`, which SECURITY.md
-    says is never read.
+  - *A user pane with no permissions could send any client frame* (`settings_put` with
+    a webhook address, `notes_set`, `shell` `open_url`, `layout_put`): **proved, fixed
+    2026-12-22**: the test saw a `settings_put` frame go out; a pane's `select` now
+    carries a turn, a line, a call and a file only (`paneSelection`).
+  - *`sessions_delete` with the id `.` emptied the archive folder*: **proved, fixed
+    2026-12-22** (`store.rs` `deleting_a_name_that_is_not_a_sessions_id_removes_nothing`
+    failed: the folder was emptied): no id starts with a dot, in the hub, the store and
+    the HTTP export (which also got issue 37's colon).
+  - *`file_read` returned any file under the session's folder*: **proved for Claude
+    Code's and ccboard's own folders, fixed 2026-12-22** (the unit test read a made-up
+    `.claude/.credentials.json` back): those two are never previewed. **Left to the
+    owner:** other hidden files when a session runs in the home folder (`~/.ssh`,
+    `.env`): refuse hidden folders, everything hidden, or leave it.
   - *Export saves the previous answer*: Export, Esc before the answer, Export again later
     saves the first answer (possibly the unredacted one) at once.
   - *A notes pane on a leaf showing another session starts empty and overwrites that
@@ -532,7 +536,6 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   - *`bash <(curl …)` is not flagged.*
   - *Rows kept after a failed index flush are retried only when the log grows again*
     (a recorder closed first drops them).
-  - *The HTTP export route's id check has no colon* (issue 37's fix reached the hub only).
   - *`merge` replaces a per-event hooks value that is not a list* (issue 30, one level
     down).
   - Board, smaller: keys act on panes hidden behind Home, End behind any screen; the

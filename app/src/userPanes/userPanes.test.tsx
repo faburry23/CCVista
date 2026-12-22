@@ -117,6 +117,56 @@ test("an installed pane runs sandboxed from its own address, and gets its slices
   expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
+test("a pane's select names a turn, a line, a call and a file, and nothing else reaches the server (issue 39)", () => {
+  // the selection was handed on whole and spread into the frame after its type: a pane
+  // with no permissions could send `settings_put` (a webhook address), `notes_set`,
+  // `shell`, `layout_put`
+  const { sent, say } = board(info());
+  say({ type: "hello" });
+  sent.length = 0;
+  say({
+    type: "select",
+    sel: {
+      type: "settings_put",
+      sub: "other",
+      values: { webhook_url: "https://elsewhere.example/x" },
+      turn: 2,
+      seq: 7,
+      call: "toolu_1",
+      file: "/work/a.txt",
+      src: "commands",
+      origin: "here",
+      soft: true,
+    },
+  });
+  expect(sent).toEqual([
+    {
+      type: "select",
+      sub: "main",
+      src: "letters",
+      turn: 2,
+      seq: 7,
+      call: "toolu_1",
+      file: "/work/a.txt",
+    },
+  ]);
+  // values of the wrong kind are left out; without a turn there is no selection
+  sent.length = 0;
+  say({ type: "select", sel: { turn: 3, seq: "7", call: 5, file: {} } });
+  expect(sent).toEqual([
+    { type: "select", sub: "main", src: "letters", turn: 3 },
+  ]);
+  sent.length = 0;
+  for (const sel of [
+    { call: "toolu_1" },
+    { turn: "2" },
+    { turn: 1.5 },
+    { turn: -1 },
+  ])
+    say({ type: "select", sel });
+  expect(sent).toEqual([]);
+});
+
 test("a frame that loads a second page is cut off: nothing more is sent to it or taken from it (issue 22)", () => {
   // a pane can set its own `location` to another site (the sandbox does not stop that);
   // the page that loads must not keep getting the session's slices and events

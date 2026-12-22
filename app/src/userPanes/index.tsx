@@ -30,6 +30,26 @@ import { useBoard, type SubState } from "../store/store";
 import { getSub, subOf, useSubName } from "../store/sub";
 import type { BoardEvent, SliceName, UserPaneInfo } from "../store/types";
 
+/** What a pane may select: a turn, with a log line, a call and a file. Anything else in
+ * the pane's message is left out, and a value of the wrong kind with it; no whole turn
+ * number, no selection (issue 39). */
+export function paneSelection(
+  sel: unknown,
+): Parameters<PaneProps["select"]>[0] | null {
+  if (!sel || typeof sel !== "object") return null;
+  const { turn, seq, call, file } = sel as Record<string, unknown>;
+  if (typeof turn !== "number" || !Number.isInteger(turn) || turn < 0)
+    return null;
+  return {
+    turn,
+    ...(typeof seq === "number" && Number.isInteger(seq) && seq >= 0
+      ? { seq }
+      : {}),
+    ...(typeof call === "string" ? { call } : {}),
+    ...(typeof file === "string" ? { file } : {}),
+  };
+}
+
 export const PING_MS = 5000;
 export const DEAD_MS = 10_000;
 /** The most a pane's settings may hold (the server refuses more too). */
@@ -147,12 +167,14 @@ export function useBridge(
           initRef.current();
           break;
         }
-        case "select":
-          if (m.sel && typeof m.sel === "object")
-            propsRef.current.select(
-              m.sel as Parameters<PaneProps["select"]>[0],
-            );
+        case "select": {
+          // only what a selection is made of, each of its own kind: the object went on
+          // whole and was spread into the frame after its type, so a pane with no
+          // permissions could send any client frame (issue 39)
+          const sel = paneSelection(m.sel);
+          if (sel) propsRef.current.select(sel);
           break;
+        }
         case "copy":
           if (typeof m.text === "string") propsRef.current.copy(m.text);
           break;

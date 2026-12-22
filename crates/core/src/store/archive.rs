@@ -696,6 +696,10 @@ pub enum Refused {
     Held,
     /// Its index rows could not be removed (nothing was).
     Index(String),
+    /// Not a session's id: empty, a dot first, or a path separator or colon in it. Such
+    /// a name joined to the archive folder is not a session's file (`.` is the folder
+    /// itself, which was emptied: issue 39).
+    NotAnId,
 }
 
 /// Delete one archived session on the user's request (owner's note 16): its index rows
@@ -708,6 +712,11 @@ pub fn delete_session(
     session_id: &str,
     notes: bool,
 ) -> Result<(), Refused> {
+    // the floor under every caller's own check: nothing outside one session's files
+    if session_id.is_empty() || session_id.starts_with('.') || session_id.contains(['/', '\\', ':'])
+    {
+        return Err(Refused::NotAnId);
+    }
     if held(dir, session_id) {
         return Err(Refused::Held);
     }

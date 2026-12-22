@@ -107,6 +107,9 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 ## What never happens
 
 - ccboard never sends input to Claude Code, never runs `claude`, and never controls it.
+- The files pane previews files of a session's folder only, and never one under Claude
+  Code's folder or ccboard's data folder, also when the session was started in your home
+  folder.
 - It never reads `~/.claude/.credentials*`, any keychain, or any environment variable
   ending in `_API_KEY`.
 - The core library contains no network code. CI fails if it ever depends on an HTTP or

@@ -692,9 +692,14 @@ fn replay_key(client: u64, sub: &str, session: &str) -> String {
 }
 
 /// An archived session's id that names a file inside the archive folder. No colon: on
-/// Windows `C:x` joined to the archive is a file on drive C (issue 37).
+/// Windows `C:x` joined to the archive is a file on drive C (issue 37). No dot first:
+/// `.` joined to the archive is the archive folder itself, which a delete then emptied
+/// (issue 39).
 pub(super) fn safe_id(session: &str) -> bool {
-    !session.is_empty() && !session.contains(['/', '\\', ':']) && !session.contains("..")
+    !session.is_empty()
+        && !session.starts_with('.')
+        && !session.contains(['/', '\\', ':'])
+        && !session.contains("..")
 }
 
 /// Events in groups whose JSON stays under [`CHUNK_BYTES`].
@@ -1077,7 +1082,8 @@ impl Inner {
                 let Some(root) = self.project_root(id, &sub) else {
                     return;
                 };
-                let p = crate::project::preview(&root, Path::new(&path));
+                let never = [self.cfg.dirs.claude.clone(), self.cfg.dirs.app.clone()];
+                let p = crate::project::preview(&root, Path::new(&path), &never);
                 let frame = ServerFrame::File {
                     sub,
                     path,
@@ -2664,6 +2670,11 @@ mod tests {
         // issue 37: on Windows `archive.join("C:x.jsonl")` is a file on drive C, outside
         // the archive; a session's id never holds a colon on any system
         for bad in ["", "a/b", r"a\b", "..", "x..y", "C:x", "C:", "a:b"] {
+            assert!(!safe_id(bad), "{bad:?}");
+        }
+        // issue 39: `archive.join(".")` is the archive folder itself, and deleting the
+        // session "." emptied it; no id starts with a dot
+        for bad in [".", ".keep", ".x"] {
             assert!(!safe_id(bad), "{bad:?}");
         }
         for good in ["s1", "0f8fad5b-d9cb-469f-a165-70867728950e", "agent-a1b2"] {

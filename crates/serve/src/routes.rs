@@ -208,7 +208,9 @@ async fn export(
     if !bearer.is_some_and(|t| same(t, &s.token)) {
         return (StatusCode::UNAUTHORIZED, "ccboard: a token is needed\n").into_response();
     }
-    if id.contains(['/', '\\']) || id.contains("..") {
+    // as the hub's `safe_id`: no separator, no colon (a drive on Windows, issue 37), no
+    // dot first (issue 39)
+    if id.is_empty() || id.starts_with('.') || id.contains(['/', '\\', ':']) || id.contains("..") {
         return (StatusCode::BAD_REQUEST, "ccboard: bad session id\n").into_response();
     }
     // loading, rendering and redacting a whole log is blocking work: never on the

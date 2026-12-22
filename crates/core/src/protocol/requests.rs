@@ -218,6 +218,7 @@ impl Inner {
                                 Some(refused("session_running", "it is being recorded"))
                             }
                             Err(Refused::Index(e)) => Some(refused("delete_failed", &e)),
+                            Err(Refused::NotAnId) => Some(refused("bad_frame", "not a session id")),
                         }
                     };
                     if let Some(answer) = answer {

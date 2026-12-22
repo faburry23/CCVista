@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Core and command line
+- Security: a delete request naming the session `.` emptied the whole archive; such a
+  name is refused everywhere. The files pane never previews a file under Claude Code's
+  folder or ccboard's data folder (a session started in the home folder could).
 - `ccboard serve` and `ccboard panes dev` stopped right after starting (Ctrl+C, `ccboard ps
   --kill`) no longer leave `server.json` behind.
 - Windows: `ccboard ps` lists `ccboard.exe` and `ccboard-app.exe`; a session id with a
@@ -298,6 +301,9 @@
 - A tester kit (`make tester`): the app with a guide, for someone trying it on their Mac.
 
 ### Your own panes
+- Security: a pane's `select` message could carry any request to the server (change a
+  setting, write notes, open an address) whatever its permissions. It now carries a
+  turn, a line, a call and a file, and nothing else.
 - A pane's settings limit (64 KB) is counted in bytes on the board as on the server: a
   large value in a non-Latin script was reported saved and then lost.
 - Install a folder as a sandboxed pane (`ccboard panes install`), with the `@ccboard/pane-sdk`

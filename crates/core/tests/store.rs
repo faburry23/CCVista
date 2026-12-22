@@ -1487,3 +1487,30 @@ fn a_log_two_processes_append_to_is_archived_whole() {
         "each prompt once"
     );
 }
+
+#[test]
+fn deleting_a_name_that_is_not_a_sessions_id_removes_nothing() {
+    // issue 39: `archive.join(".")` is the archive folder: deleting the session "." removed
+    // every archived session, kept and recorded ones too
+    let s = store();
+    s.add("mixed.jsonl", "one");
+    s.add("tasks.jsonl", "two");
+    let before = |dir: &std::path::Path| {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let had = before(&s.archive);
+    assert!(had.len() >= 2, "{had:?}");
+    for name in [".", "", "..", "a/b", "./"] {
+        assert!(
+            ccboard_core::store::archive::delete_session(&s.archive, &s.conn, name, true).is_err(),
+            "{name:?}"
+        );
+        assert_eq!(before(&s.archive), had, "{name:?}");
+    }
+}

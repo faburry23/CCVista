@@ -159,7 +159,9 @@ function Leaf({
     (sel: Omit<Selection, "origin">) => {
       const full = { src: view, ...sel };
       setSub(sub, { selection: { ...full, origin: me } });
-      api.send({ type: "select", sub, ...full });
+      // the frame's own type and subscription last: nothing in a selection replaces
+      // them (issue 39)
+      api.send({ ...full, type: "select", sub });
     },
     [api, me, view, sub],
   );

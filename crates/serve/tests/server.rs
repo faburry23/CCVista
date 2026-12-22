@@ -282,15 +282,19 @@ fn export_needs_the_token() {
     );
     assert_eq!(status, 200);
     assert!(body.contains("Fix the greeting"));
-    assert_eq!(
-        get(
-            s.port(),
-            "/api/export/..%2Fx?format=md",
-            &[("Authorization", &auth)]
-        )
-        .0,
-        400
-    );
+    // a separator, a colon (a drive on Windows, issue 37) or a dot first (issue 39)
+    for bad in ["..%2Fx", "C:x", ".x", "."] {
+        assert_eq!(
+            get(
+                s.port(),
+                &format!("/api/export/{bad}?format=md"),
+                &[("Authorization", &auth)]
+            )
+            .0,
+            400,
+            "{bad}"
+        );
+    }
     assert_eq!(
         get(
             s.port(),
