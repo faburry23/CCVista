@@ -63,24 +63,27 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         // command output with these rules, and a gap is better than prose replaced)
         //
         // `aws_secret_access_key = …` as ~/.aws/credentials writes it; in upper case it
-        // is secret-assignment's. Only this name: any lower-case `password = …` is code
+        // is secret-assignment's. Only this name: any lower-case `password = …` is code.
+        // The value has a digit with twelve characters before or after it (a name in
+        // code, `awsSecretAccessKey`, has none)
         rule(
             "aws-secret-key",
-            r"\baws_secret_access_key[ \t]*[=:][ \t]*['\x22]?([A-Za-z0-9/+]{16,}={0,2})",
+            r"\baws_secret_access_key[ \t]*[=:][ \t]*['\x22]?([A-Za-z0-9/+]{12,}[0-9][A-Za-z0-9/+]*={0,2}|[A-Za-z0-9/+]*[0-9][A-Za-z0-9/+]{12,}={0,2})",
             1,
         ),
         // `--password=value` and `--password value`: between quotes the whole value; with
-        // none, a value with a digit in it (`--password string`, `--password=PASS` are a
-        // help text's)
+        // none, four characters or more with a digit among them, up to a blank, a quote
+        // or one of the shell's `< > | & ;` (`--password string`, `--password=PASS` are
+        // a help text's, `--password 2>/dev/null` a redirection)
         rule(
             "password-flag",
-            r"(?m)(?:^|[\s'\x22])--password(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n$][^'\n]{3,})'|((?:[^\s'\x22$<\[\-0-9][^\s'\x220-9]*)?[0-9][^\s'\x22]*))",
+            r"(?m)(?:^|[\s'\x22])--password(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n$][^'\n]{3,})'|([0-9][^\s'\x22<>|&;]{3,}|[^\s'\x22<>|&;0-9$\[\-](?:[0-9][^\s'\x22<>|&;]{2,}|[^\s'\x22<>|&;0-9](?:[0-9][^\s'\x22<>|&;]+|[^\s'\x22<>|&;0-9]+[0-9][^\s'\x22<>|&;]*))))",
             1,
         ),
         // `curl -u user:password` (also `--user`), on curl's own command
         rule(
             "curl-user",
-            r"\bcurl\b[^\n|;&]*?[ \t](?:-u|--user)(?:=|[ \t]+)(?:\x22[^\s:'\x22$]+:([^\x22\n$][^\x22\n]*)\x22|'[^\s:'\x22$]+:([^'\n$][^'\n]*)'|[^\s:'\x22$]+:([^\s'\x22$][^\s'\x22]*))",
+            r"\bcurl\b[^\n|;&]*?[ \t](?:-u|--user)(?:=|[ \t]+)(?:\x22[^\s:'\x22$]+:([^\x22\n$][^\x22\n]*)\x22|'[^\s:'\x22$]+:([^'\n$][^'\n]*)'|[^\s:'\x22$<]+:([^\s'\x22$<][^\s'\x22]*))",
             1,
         ),
         // `Authorization: Basic <base64>`, also as a JSON or dict field. Base64 has a
@@ -530,6 +533,7 @@ mod tests {
             "set aws_secret_access_key in ~/.aws/credentials\n",
             "aws_secret_access_key = <your secret key>\n",
             "aws_secret_access_key = $AWS_SECRET\n",
+            "aws_secret_access_key=awsSecretAccessKey,\n",
             // password-flag
             "  -p, --password string   Password\n",
             "  -W, --password    force password prompt\n",
@@ -539,9 +543,13 @@ mod tests {
             "docker login --password-stdin registry.example\n",
             "tool --password \"$DB_PASS\" --password=$DB_PASS run\n",
             "tool --password --verbose\n",
+            "mysql -u root --password 2>/dev/null\n",
+            "mysql -u root --password 2>&1 | head\n",
+            "tool --password 3 retries\n",
             // curl-user
             "curl -u alice https://x.example:8080/api\n",
             "curl -u \"$USER:$PASS\" https://x.example\n",
+            "curl -u <user>:<token> https://x.example\n",
             "curl --user-agent \"probe: 1.0\" https://x.example\n",
             "docker run -u 1000:1000 image\n",
             "git push -u origin HEAD:main\n",
