@@ -1982,7 +1982,7 @@ fn a_fast_dangerous_command_without_a_prompt_notifies() {
     assert_eq!(
         got,
         [(
-            "ccboard found something".to_string(),
+            "ccboard found something · demo".to_string(),
             "A dangerous command (errors pane)".to_string(),
             "s1".to_string()
         )]
@@ -2032,7 +2032,7 @@ fn a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval() {
     append(&log, format!("{call}\n").as_bytes());
     hub.tick();
     let danger = (
-        "Claude needs your approval".to_string(),
+        "Claude needs your approval · demo".to_string(),
         "Needs approval · a dangerous command (commands pane)".to_string(),
         "s1".to_string(),
     );
@@ -2118,12 +2118,12 @@ fn notifications_once_per_event_with_no_session_content() {
         got,
         [
             (
-                "Claude needs your approval".to_string(),
+                "Claude needs your approval · demo".to_string(),
                 "Needs approval · a dangerous command (commands pane)".to_string(),
                 "s1".to_string()
             ),
             (
-                "Claude finished".into(),
+                "Claude finished · demo".into(),
                 "Your turn (messages pane)".into(),
                 "s1".into()
             ),

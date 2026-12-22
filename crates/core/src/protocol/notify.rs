@@ -1,6 +1,7 @@
 //! Which notifications to show (PLAN 3.7, additions.md 2.2): Claude needs approval, Claude
 //! asks a question, Claude finished, and a finding (danger or secret). The text is the
-//! state and the pane name, never anything from the session. One notification per event:
+//! state, the pane name and the project folder's name (step 6.3), never anything from the
+//! session. One notification per event:
 //! never twice for the same call, question or turn; none during a replay (the hub's rule).
 //! The desktop app also skips them while its window is visible and focused.
 
@@ -128,6 +129,17 @@ impl Notice {
             (Kind::Finding, Some("secret")) => "notify.secret",
             (kind, _) => kind.setting(),
         }
+    }
+
+    /// The notice with the project folder's name after its title ("Claude needs your
+    /// approval · demo"), so two sessions' notices are told apart (step 6.3); as it is when
+    /// the folder is not known (""). The folder's name only: never its path, never
+    /// anything from the session.
+    pub fn named(mut self, project: &str) -> Self {
+        if !project.is_empty() {
+            self.title = format!("{} · {project}", self.title);
+        }
+        self
     }
 }
 
@@ -516,6 +528,31 @@ mod tests {
             n.idle(LiveState::YourTurn, Some(0), ten_minutes, 5, 1)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn a_title_names_the_project_folder_when_known() {
+        // step 6.3: every kind's title, the body as it was; nothing added when unknown
+        let all = [
+            notice(Kind::Approval, "Claude needs your approval", "b", 1),
+            notice(Kind::Question, "Claude asks a question", "b", 1),
+            notice(Kind::Finished, "Claude finished", "b", 1),
+            found("danger", DANGER, 1),
+            notice(Kind::Idle, "Claude is waiting for you", "b", 1),
+            notice(Kind::Task, "Background task finished", "b", 1),
+            notice(Kind::Away, "While you were away", "b", 1),
+            notice(Kind::Budget, "Budget passed", "b", 0),
+            notice(Kind::Compaction, "Context nearly full", "b", 1),
+        ];
+        for n in all {
+            let named = n.clone().named("demo");
+            assert_eq!(named.title, format!("{} · demo", n.title));
+            assert_eq!(
+                (named.kind, &named.body, named.turn, named.finding),
+                (n.kind, &n.body, n.turn, n.finding)
+            );
+            assert_eq!(n.clone().named(""), n, "unknown: as it was");
+        }
     }
 
     #[test]

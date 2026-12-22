@@ -2295,6 +2295,12 @@ impl Inner {
             .and_then(|f| f.live())
             .map(|l| serde_json::to_value(l.state).ok())
             .and_then(|v| v.and_then(|v| v.as_str().map(str::to_string)));
+        // the title names the project folder when the log has said it (step 6.3)
+        let project = entry
+            .follower
+            .as_ref()
+            .map(project_name)
+            .unwrap_or_default();
         let settings = self.all_settings();
         let (shown, quiet) = self.deliver(&settings, &session, state, notices);
         let minute = self.minute();
@@ -2302,6 +2308,7 @@ impl Inner {
             return;
         };
         for n in n.quiet(shown, quiet, minute) {
+            let n = n.named(&project);
             self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
         }
     }
@@ -2676,6 +2683,18 @@ fn local_minute() -> u32 {
     now.hour() * 60 + now.minute()
 }
 
+/// The name of the folder a session works in, "" when its log has not said it: what the
+/// tray and a notification's title call the project.
+fn project_name(f: &Follower) -> String {
+    f.adapter()
+        .meta()
+        .cwd
+        .as_deref()
+        .and_then(|c| std::path::Path::new(c).file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// The tray's glance at a session (phase 9.2c): no command, no question text.
 fn tray_info(f: &Follower, live: &crate::follow::LiveStatus) -> crate::shell::TrayInfo {
     use crate::shell::Waiting;
@@ -2692,18 +2711,10 @@ fn tray_info(f: &Follower, live: &crate::follow::LiveStatus) -> crate::shell::Tr
         }
         _ => None,
     };
-    let project = f
-        .adapter()
-        .meta()
-        .cwd
-        .as_deref()
-        .and_then(|c| std::path::Path::new(c).file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
     crate::shell::TrayInfo {
         state: live.state,
         since: live.since,
-        project,
+        project: project_name(f),
         turn: f.adapter().meta().turns,
         waiting,
     }
