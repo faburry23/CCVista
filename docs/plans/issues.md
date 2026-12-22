@@ -532,7 +532,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   stop following past 256 MiB as the recorder does, or skip the line).
 - **39. The second sweep (2026-12-22, four read-only agents; each line says what was seen).**
   **Hand-over, 2026-12-22 17:56 (the session ended here; read this first).** The last
-  full `make lint && make test` seen green was on `8c2-batch` = the commit "Issue 38: an
+  full `make lint && make test` seen green was on the commit "Issue 38: an
   output path with a space…" (1074 passed). **After it, eleven commits were brought over
   from agents' worktrees and the full check was NOT run on the final tree**: seen
   passing after them were the whole board suite (478 tests), `tsc`, and the core's unit,
@@ -556,7 +556,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   run" row), and the features map (`docs/plans/handover-features-report.md`, the one
   report saved to a file). The agents' worktrees are under `.claude/worktrees` (their
   commits are all on `dev` now): `git worktree list`, then remove them. Nothing was
-  pushed: `dev` is 28 commits ahead of the merged PR 39.
+  pushed: `dev` is 24 commits ahead of the merged PR 39.
   Found while running the checks, and fixed the same day: `ccboard serve` and `panes dev`
   listened for SIGTERM and Ctrl+C only after `server.json` was written, so a signal in
   between ended the process with the file left (`panes_dev_stops_cleanly_on_sigterm`
