@@ -68,6 +68,8 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
     let dirs = Dirs::from_env();
     // the saved Recording setting, as `ccboard serve` reads it (review SYS-18)
     let record = ccboard_core::store::settings::recording(&dirs.app);
+    // watched before the server starts, as `ccboard serve` does
+    let stopped = ccboard_serve::Stop::watch()?;
     let running = start(ServeConfig {
         dirs,
         project: std::env::current_dir()?,
@@ -117,7 +119,7 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
             }
         })
     };
-    ccboard_serve::until_stopped()?;
+    stopped.wait()?;
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = watcher.join();
     drop(running);

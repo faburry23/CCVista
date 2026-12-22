@@ -48,6 +48,9 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         shell: Arc::new(NoopShell),
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
     };
+    // watched before the server starts: a signal that comes while it starts is kept for
+    // the wait below, not left to end the process with server.json behind
+    let stop = ccboard_serve::Stop::watch().context("could not watch for a stop signal")?;
     let running = start(cfg).context("could not start the server")?;
     println!("{}", running.url());
     let proxy = if a.tailscale {
@@ -61,7 +64,7 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
     };
     // on Ctrl+C or SIGTERM: the proxy first (its route goes), then the server (its
     // server.json goes); before, a signal ended the process with neither (review SYS-21)
-    ccboard_serve::until_stopped().context("could not wait for a stop signal")?;
+    stop.wait().context("could not wait for a stop signal")?;
     drop(proxy);
     drop(running);
     Ok(0)

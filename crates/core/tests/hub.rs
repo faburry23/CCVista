@@ -2864,25 +2864,29 @@ fn a_followed_session_whose_log_has_no_saved_cost_carries_no_cost() {
         Duration::from_secs(10),
         "the session frame",
     );
-    // the next look at the running sessions finds the follower
-    hub.tick_at(Instant::now() + Duration::from_secs(2));
-    let frames = drain(&rx);
-    let list = frames
-        .iter()
-        .rev()
-        .find(|f| f["type"] == "live")
-        .expect("a live frame");
-    let row = |id: &str| {
-        list["sessions"]
-            .as_array()
-            .unwrap()
+    // a later look at the running sessions finds the follower. The list is sent when it
+    // changes, and on a slow run a tick above may already have sent it: every frame so
+    // far counts, and the hub is ticked (a second ahead each time) until it is there
+    let followed_row = |frames: &[Value]| {
+        let list = frames.iter().rev().find(|f| f["type"] == "live")?;
+        let row = list["sessions"]
+            .as_array()?
             .iter()
-            .find(|r| r["id"] == id)
-            .unwrap()
-            .clone()
+            .find(|r| r["id"] == "s1")?;
+        row["turns"].is_number().then(|| row.clone())
     };
-    let followed = row("s1");
-    assert!(followed["turns"].is_number(), "{followed}");
+    let mut ahead = Duration::ZERO;
+    common::wait_until(
+        || {
+            ahead += Duration::from_secs(2);
+            hub.tick_at(Instant::now() + ahead);
+            frames.extend(drain(&rx));
+            followed_row(&frames).is_some()
+        },
+        Duration::from_secs(10),
+        "the running list with the followed session's turns",
+    );
+    let followed = followed_row(&frames).unwrap();
     assert!(followed.get("cost_usd").is_none(), "{followed}");
 }
 

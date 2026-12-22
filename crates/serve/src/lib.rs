@@ -103,32 +103,67 @@ impl Drop for Running {
     }
 }
 
-/// Block until Ctrl+C or SIGTERM (`ccboard ps --kill`): the caller then drops what it
-/// runs, so its destructors stop `tailscale serve` and remove server.json (review SYS-21).
-pub fn until_stopped() -> std::io::Result<()> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(async {
+/// Ctrl+C and SIGTERM (`ccboard ps --kill`), watched from the moment this is made: make
+/// it before the server starts, wait on it after, then drop what runs, so its destructors
+/// stop `tailscale serve` and remove server.json (review SYS-21). Watched only from the
+/// wait, a signal that came between the server's start and the wait ended the process
+/// with server.json left behind (seen 2026-12-22: `panes_dev_stops_cleanly_on_sigterm`
+/// on a busy machine). SIGHUP is not watched: `nohup` relies on it being ignored.
+pub struct Stop {
+    runtime: tokio::runtime::Runtime,
+    #[cfg(unix)]
+    term: tokio::signal::unix::Signal,
+    #[cfg(unix)]
+    int: tokio::signal::unix::Signal,
+}
+
+impl Stop {
+    /// Start watching: from here on Ctrl+C and SIGTERM no longer end the process by
+    /// themselves (on Windows, Ctrl+C is watched from the wait).
+    pub fn watch() -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
         #[cfg(unix)]
-        {
+        let (term, int) = {
             use tokio::signal::unix::{SignalKind, signal};
-            let mut term = signal(SignalKind::terminate())?;
-            tokio::select! {
-                stopped = tokio::signal::ctrl_c() => stopped,
-                _ = term.recv() => Ok(()),
+            let _in = runtime.enter();
+            (
+                signal(SignalKind::terminate())?,
+                signal(SignalKind::interrupt())?,
+            )
+        };
+        Ok(Self {
+            runtime,
+            #[cfg(unix)]
+            term,
+            #[cfg(unix)]
+            int,
+        })
+    }
+
+    /// Block until one of them comes, or has come since [`Stop::watch`].
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    pub fn wait(mut self) -> std::io::Result<()> {
+        self.runtime.block_on(async {
+            #[cfg(unix)]
+            {
+                tokio::select! {
+                    _ = self.term.recv() => Ok(()),
+                    _ = self.int.recv() => Ok(()),
+                }
             }
-        }
-        #[cfg(not(unix))]
-        {
-            tokio::signal::ctrl_c().await
-        }
-    })
+            #[cfg(not(unix))]
+            {
+                tokio::signal::ctrl_c().await
+            }
+        })
+    }
 }
 
 /// The signals that ask a program to stop, watched from the moment this is made: for the
 /// desktop app, which a kill from outside ended with no line in its log and no clean quit
-/// (issue 14). `ccboard serve` keeps [`until_stopped`]: it does not watch SIGHUP, which
+/// (issue 14). `ccboard serve` has [`Stop`]: it does not watch SIGHUP, which
 /// `nohup` relies on being ignored.
 #[cfg(unix)]
 pub struct StopSignals {
