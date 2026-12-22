@@ -525,6 +525,33 @@ fn one_finding_per_rule_turn_and_place() {
 }
 
 #[test]
+fn a_password_given_to_curl_is_named_and_a_flag_s_help_is_not() {
+    // issue 39: `curl -u user:password` matched no rule; a help text printed by a
+    // command (`--password string`) must raise nothing
+    let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+    let mut events = common::feed_json(
+        &mut adapter,
+        json!({"type": "user", "message": {"content": "one"}}),
+    );
+    events.extend(common::feed_json(&mut adapter, json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "curl -u alice:hunter22 https://x.example/api"}}]}})));
+    events.extend(common::feed_json(&mut adapter, json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "c1", "content": "  -p, --password string   Password\n  -u, --user string   User\n"}]}})));
+    let found = SecretsWatch::default().feed(&events);
+    let texts: Vec<String> = found
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::Finding(f) => Some(format!("{}{}", f.text, f.detail)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts.len(), 1, "{texts:?}");
+    assert!(
+        texts[0].starts_with("password given to curl in a command (turn 1)"),
+        "{texts:?}"
+    );
+    assert!(!texts[0].contains("hunter22"), "the value is never shown");
+}
+
+#[test]
 fn code_printed_by_a_command_is_no_secret_but_an_env_line_is() {
     // owner's note 8: `sed -n` over Rust code printed `tokens: bool,`, and the errors pane
     // said "secret assignment in command output"

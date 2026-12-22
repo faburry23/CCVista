@@ -58,6 +58,45 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             r"\b[a-z][a-z0-9+.\-]*://[^\s/:@'\x22<>]+:([^\s/@'\x22<>]+)@",
             1,
         ),
+        // Credentials given to a command or sent in a header (issue 39). Each is narrow:
+        // a flag's help text, a sentence and a `$VARIABLE` stay (the watcher reads
+        // command output with these rules, and a gap is better than prose replaced)
+        //
+        // `aws_secret_access_key = …` as ~/.aws/credentials writes it; in upper case it
+        // is secret-assignment's. Only this name: any lower-case `password = …` is code
+        rule(
+            "aws-secret-key",
+            r"\baws_secret_access_key[ \t]*[=:][ \t]*['\x22]?([A-Za-z0-9/+]{16,}={0,2})",
+            1,
+        ),
+        // `--password=value` and `--password value`: between quotes the whole value; with
+        // none, a value with a digit in it (`--password string`, `--password=PASS` are a
+        // help text's)
+        rule(
+            "password-flag",
+            r"(?m)(?:^|[\s'\x22])--password(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n$][^'\n]{3,})'|((?:[^\s'\x22$<\[\-0-9][^\s'\x220-9]*)?[0-9][^\s'\x22]*))",
+            1,
+        ),
+        // `curl -u user:password` (also `--user`), on curl's own command
+        rule(
+            "curl-user",
+            r"\bcurl\b[^\n|;&]*?[ \t](?:-u|--user)(?:=|[ \t]+)(?:\x22[^\s:'\x22$]+:([^\x22\n$][^\x22\n]*)\x22|'[^\s:'\x22$]+:([^'\n$][^'\n]*)'|[^\s:'\x22$]+:([^\s'\x22$][^\s'\x22]*))",
+            1,
+        ),
+        // `Authorization: Basic <base64>`, also as a JSON or dict field. Base64 has a
+        // capital or a digit after its first character; "authentication" has none
+        rule(
+            "basic-auth",
+            r"(?i:\bauthorization['\x22]?\s*[:=]\s*['\x22]?basic)\s+([A-Za-z0-9+/][a-z]*[A-Z0-9+/][A-Za-z0-9+/]{4,}={0,2})",
+            1,
+        ),
+        // `X-Api-Key: value`, also as a JSON or dict field: a value with a digit and
+        // eight characters before or after it (a variable's name in code has none)
+        rule(
+            "api-key-header",
+            r"(?i:\bx-api-key['\x22]?\s*[:=]\s*['\x22]?)([A-Za-z0-9_~+/\-]{8,}[0-9][A-Za-z0-9_~+/\-]*=*|[A-Za-z0-9_~+/\-]*[0-9][A-Za-z0-9_~+/\-]{8,}=*)",
+            1,
+        ),
         // KEY=value / KEY: value where the name says it is secret (.env files, configs),
         // also on a diff's added or removed line (review STO-18). The name in upper case,
         // as an environment variable is: in any case, a declaration in code (`tokens:
@@ -84,11 +123,13 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
     ]
 });
 
-/// Words a rule's match must contain. These two rules start with a case-insensitive
+/// Words a rule's match must contain. Some rules start with a case-insensitive
 /// `\b` the regex engine cannot search fast; the literal check skips most texts first.
 static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
     HashMap::from([
         ("bearer-token", Regex::new(r"(?i)bearer").unwrap()),
+        ("basic-auth", Regex::new(r"(?i)authorization").unwrap()),
+        ("api-key-header", Regex::new(r"(?i)x-api-key").unwrap()),
         // the rule's bounded span is a large pattern: only where a key is named
         ("private-key", Regex::new(r"PRIVATE KEY-----").unwrap()),
         (
@@ -387,6 +428,148 @@ mod tests {
     }
 
     #[test]
+    fn credentials_given_to_a_command_or_a_header_are_found() {
+        // issue 39: formats no rule matched (every value here is made up)
+        let cases: [(&str, &str, &str); 14] = [
+            (
+                "aws_secret_access_key = madeUp/value+made/up0001\n",
+                "aws-secret-key",
+                "madeUp/value+made/up0001",
+            ),
+            (
+                "aws_secret_access_key=madeUp/value+made/up0001\n",
+                "aws-secret-key",
+                "madeUp/value+made/up0001",
+            ),
+            (
+                "mysql --password=hunter22 -h db.example\n",
+                "password-flag",
+                "hunter22",
+            ),
+            (
+                "mysqldump --user app --password hunter22 shop\n",
+                "password-flag",
+                "hunter22",
+            ),
+            (
+                "tool --password \"correct horse battery\" run\n",
+                "password-flag",
+                "correct horse battery",
+            ),
+            (
+                "tool --password='made up words' run\n",
+                "password-flag",
+                "made up words",
+            ),
+            (
+                "curl -u alice:hunter22 https://x.example/api\n",
+                "curl-user",
+                "hunter22",
+            ),
+            (
+                "curl -s --user alice:hunter22 https://x.example/api\n",
+                "curl-user",
+                "hunter22",
+            ),
+            (
+                "curl -u \"alice:made up words\" https://x.example/api\n",
+                "curl-user",
+                "made up words",
+            ),
+            (
+                "Authorization: Basic bWFkZTp1cHZhbHVl\n",
+                "basic-auth",
+                "bWFkZTp1cHZhbHVl",
+            ),
+            (
+                "curl -H \"authorization: basic bWFkZTp1cA==\" https://x.example\n",
+                "basic-auth",
+                "bWFkZTp1cA==",
+            ),
+            (
+                "{\"Authorization\": \"Basic bWFkZTp1cHZhbHVl\"}\n",
+                "basic-auth",
+                "bWFkZTp1cHZhbHVl",
+            ),
+            (
+                "curl -H 'X-Api-Key: made-up-key-0001' https://x.example\n",
+                "api-key-header",
+                "made-up-key-0001",
+            ),
+            (
+                "headers = {\"x-api-key\": \"made-up-key-0001\"}\n",
+                "api-key-header",
+                "made-up-key-0001",
+            ),
+        ];
+        let mut wrong = Vec::new();
+        for (i, (line, rule, value)) in cases.iter().enumerate() {
+            let hits = find(line, false);
+            let got: Vec<_> = hits
+                .iter()
+                .map(|h| (h.rule, &line[h.start..h.end]))
+                .collect();
+            if got != [(*rule, *value)] {
+                let rules: Vec<_> = hits.iter().map(|h| (h.rule, h.start, h.end)).collect();
+                wrong.push(format!("case {i}: wanted {rule}, found {rules:?}"));
+            }
+            let out = redact_secrets(line, &mut Report::default());
+            if out.contains(value) || !out.contains(&format!("[REDACTED:{rule}]")) {
+                wrong.push(format!("case {i}: not replaced"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn help_texts_prose_and_variables_are_no_credentials() {
+        // issue 39: what the new rules must leave: a flag's help, a sentence, code that
+        // names a variable, another program's `-u`
+        let lines = [
+            // aws-secret-key
+            "set aws_secret_access_key in ~/.aws/credentials\n",
+            "aws_secret_access_key = <your secret key>\n",
+            "aws_secret_access_key = $AWS_SECRET\n",
+            // password-flag
+            "  -p, --password string   Password\n",
+            "  -W, --password    force password prompt\n",
+            "  --password=PASS  the password to use\n",
+            "usage: tool [--password=<password>] [--host HOST]\n",
+            "the --password option is required\n",
+            "docker login --password-stdin registry.example\n",
+            "tool --password \"$DB_PASS\" --password=$DB_PASS run\n",
+            "tool --password --verbose\n",
+            // curl-user
+            "curl -u alice https://x.example:8080/api\n",
+            "curl -u \"$USER:$PASS\" https://x.example\n",
+            "curl --user-agent \"probe: 1.0\" https://x.example\n",
+            "docker run -u 1000:1000 image\n",
+            "git push -u origin HEAD:main\n",
+            "curl -s https://x.example | sort -u k:v1\n",
+            // basic-auth
+            "Authorization: Basic authentication is required\n",
+            "WWW-Authenticate: Basic realm=\"made up\"\n",
+            "Authorization: Basic <credentials>\n",
+            "Authorization: Basic $ENCODED\n",
+            // api-key-header
+            "send the key in the X-Api-Key: header\n",
+            "x-api-key: required\n",
+            "curl -H \"x-api-key: $ANTHROPIC_API_KEY\" https://x.example\n",
+            "  'x-api-key': process.env.ANTHROPIC_API_KEY,\n",
+            "  \"x-api-key\": apiKeyFromTheEnvironment(),\n",
+        ];
+        let mut wrong = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let hits = find(line, false);
+            if !hits.is_empty() {
+                let rules: Vec<_> = hits.iter().map(|h| (h.rule, h.start, h.end)).collect();
+                wrong.push(format!("line {i}: {rules:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
     fn a_private_key_is_its_own_lines_never_the_document_between_two_markers() {
         // issue 28: `.*?` between a BEGIN and a later END took whatever lay between: a
         // BEGIN line quoted in one turn and an END line in a later one replaced the
@@ -476,6 +659,14 @@ mod tests {
         assert_eq!(
             find("DB_CREDENTIALS: abcd", false)[0].rule,
             "secret-assignment"
+        );
+        assert_eq!(
+            find("AUTHORIZATION: BASIC bWFkZTp1cHZhbHVl", false)[0].rule,
+            "basic-auth"
+        );
+        assert_eq!(
+            find("X-API-KEY: made-up-key-0001", false)[0].rule,
+            "api-key-header"
         );
     }
 
