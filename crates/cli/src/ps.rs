@@ -74,6 +74,26 @@ pub fn find(system: &System) -> Vec<Proc> {
     out
 }
 
+/// The listed processes, as (pid, start time), that still run: `started_now` is the start
+/// time of the process a pid names now, None when there is none. A pid whose process
+/// started at another time is another program's by now: never ours to kill (issue 39).
+fn still_running(
+    listed: &[(u32, u64)],
+    started_now: impl Fn(u32) -> Option<u64>,
+) -> Vec<(u32, u64)> {
+    listed
+        .iter()
+        .copied()
+        .filter(|(pid, started)| started_now(*pid) == Some(*started))
+        .collect()
+}
+
+/// How many of `total` processes were stopped: `left` still ran after the wait, `killed`
+/// of them took the hard kill.
+fn stopped(total: usize, left: usize, killed: usize) -> usize {
+    total - left + killed
+}
+
 fn age(started: u64, now: u64) -> String {
     let s = now.saturating_sub(started);
     match s {
@@ -105,12 +125,19 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
             }
             mine
         };
-        let total = pids.len();
+        // each with the start time it was listed with: a pid alone can be another
+        // program's a moment later (issue 39)
+        let listed: Vec<(u32, u64)> = procs
+            .iter()
+            .filter(|p| pids.contains(&p.pid))
+            .map(|p| (p.pid, p.started))
+            .collect();
+        let total = listed.len();
         if total == 0 {
             println!("stopped 0 of 0 process(es)");
             return Ok(0);
         }
-        for pid in &pids {
+        for (pid, _) in &listed {
             if let Some(p) = system.process(Pid::from_u32(*pid)) {
                 let _ = p.kill_with(Signal::Term);
             }
@@ -118,25 +145,30 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         // up to 5 s for a clean exit (the app's own quit waits 2 s for its server): a hard
         // kill in the middle of it lost `windows.open` and left `server.json` behind
         // (changes.md B13, 2026-12-11)
-        let mut left: Vec<u32> = pids.clone();
+        let mut left = listed.clone();
         for _ in 0..10 {
             std::thread::sleep(Duration::from_millis(500));
             system.refresh_processes(ProcessesToUpdate::All, true);
-            left = pids
-                .iter()
-                .copied()
-                .filter(|p| system.process(Pid::from_u32(*p)).is_some())
-                .collect();
+            left = still_running(&listed, |pid| {
+                system.process(Pid::from_u32(pid)).map(|p| p.start_time())
+            });
             if left.is_empty() {
                 break;
             }
         }
-        for pid in &left {
-            if let Some(p) = system.process(Pid::from_u32(*pid)) {
-                p.kill();
+        // `left` is from the last refresh, so each pid here is still the process listed
+        let mut killed = 0;
+        for (pid, _) in &left {
+            if let Some(p) = system.process(Pid::from_u32(*pid))
+                && p.kill()
+            {
+                killed += 1;
             }
         }
-        println!("stopped {} of {total} process(es)", total - left.len());
+        println!(
+            "stopped {} of {total} process(es)",
+            stopped(total, left.len(), killed)
+        );
         return Ok(0);
     }
     if procs.is_empty() {
@@ -172,7 +204,29 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::what;
+    use super::{still_running, stopped, what};
+
+    #[test]
+    fn only_the_process_that_was_listed_counts_as_still_running() {
+        // issue 39 (the fourth sweep, 11): the hard kill went by pid alone, so a pid that
+        // another program got during the 5 s wait was killed with it
+        let listed = [(10, 100), (11, 100), (12, 100)];
+        let now = |pid: u32| match pid {
+            11 => Some(100), // the same process, still there
+            12 => Some(105), // ended; another program started since has its pid
+            _ => None,       // ended
+        };
+        assert_eq!(still_running(&listed, now), [(11, 100)]);
+    }
+
+    #[test]
+    fn a_process_killed_hard_counts_as_stopped() {
+        // three asked for, one did not leave by itself and was killed hard
+        assert_eq!(stopped(3, 1, 1), 3);
+        // one that could not be killed is not stopped
+        assert_eq!(stopped(3, 1, 0), 2);
+        assert_eq!(stopped(2, 0, 0), 2);
+    }
 
     fn cmd(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|p| p.to_string()).collect()
