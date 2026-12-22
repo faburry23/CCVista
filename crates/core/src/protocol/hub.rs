@@ -276,6 +276,10 @@ pub(super) struct Inner {
     /// History answers read again from a log on workers, to send (review PRO-6).
     history_tx: Sender<Answer>,
     history_rx: Receiver<Answer>,
+    /// Answers to user panes' queries run on workers, to send: the client and the frame
+    /// (issue 39).
+    query_tx: Sender<(u64, ServerFrame)>,
+    query_rx: Receiver<(u64, ServerFrame)>,
 }
 
 /// A turn read again on a worker: the client, its subscription, the session it was read
@@ -292,6 +296,7 @@ impl Hub {
         let (wake_tx, wake_rx) = channel();
         let (built_tx, built_rx) = channel();
         let (history_tx, history_rx) = channel();
+        let (query_tx, query_rx) = channel();
         // always open: settings, layouts, notes and bookmarks live there whether or not
         // sessions are recorded; `record` gates the archive and the index only (review B.2)
         let db = crate::store::db::open(&crate::store::db_path(&cfg.dirs.app))
@@ -321,6 +326,8 @@ impl Hub {
             built_rx,
             history_tx,
             history_rx,
+            query_tx,
+            query_rx,
         };
         Arc::new(Self {
             inner: Mutex::new(inner),
@@ -406,7 +413,8 @@ impl Hub {
         };
         c.last_seen = Instant::now();
         // a user pane's SQL may run for seconds: only its permission is checked under the
-        // lock (review PRO-6 = STO-6)
+        // lock (review PRO-6 = STO-6), and it runs on a worker, as a turn read again
+        // below: this client's next frames do not wait behind it (issue 39)
         if let ClientFrame::Query {
             pane,
             req,
@@ -417,10 +425,22 @@ impl Hub {
             && inner.pane_may_query(pane)
         {
             let path = crate::store::db_path(&inner.cfg.dirs.app);
+            let (done, wake) = (inner.query_tx.clone(), inner.wake_tx.clone());
             drop(inner);
-            let answer =
-                super::requests::pane_answer(&path, pane.clone(), *req, sql, params, *limit);
-            self.lock().send(id, &answer);
+            let (pane, req, limit) = (pane.clone(), *req, *limit);
+            let (sql, params) = (sql.clone(), params.clone());
+            // the answer is sent by the next tick, which the worker wakes
+            let run = move || {
+                let answer = super::requests::pane_answer(&path, pane, req, &sql, &params, limit);
+                let _ = done.send((id, answer));
+                let _ = wake.send(());
+            };
+            if let Err(e) = std::thread::Builder::new()
+                .name("ccboard-query".into())
+                .spawn(run)
+            {
+                tracing::warn!(error = %e, "cannot start a worker for a pane's query");
+            }
             return;
         }
         // the project's file list runs `git ls-files` or walks the folder, which can take
@@ -1561,6 +1581,11 @@ impl Inner {
             if same {
                 self.send_history(id, &sub, turn, &events);
             }
+        }
+        // panes' queries answered on workers since the last tick (issue 39); a client
+        // that went away meanwhile gets nothing
+        while let Ok((id, answer)) = self.query_rx.try_recv() {
+            self.send(id, &answer);
         }
         let silent: Vec<u64> = self
             .clients

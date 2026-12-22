@@ -127,6 +127,15 @@ fn tick_until(hub: &Hub, rx: &Receiver<String>, at: Instant, kind: &str) -> Vec<
     frames
 }
 
+/// The answer to a pane's `query` already sent with `receive`: it runs on a worker and
+/// comes with a later tick (issue 39), so tick until it is there.
+fn query_answer_after(hub: &Hub, rx: &Receiver<String>) -> Value {
+    tick_until(hub, rx, Instant::now(), "query")
+        .into_iter()
+        .find(|f| f["type"] == "query")
+        .unwrap()
+}
+
 fn subscribe(hub: &Hub, id: u64, sub: &str) {
     hub.receive(
         id,
@@ -2193,9 +2202,13 @@ fn user_panes_are_listed_and_query_needs_the_accepted_permission() {
     let listed = ask(json!({"type": "panes"}));
     assert_eq!(listed[0]["panes"][1]["manifest"]["id"], "trusted");
     assert_eq!(listed[0]["panes"][1]["accepted"]["query"], true);
+    // an allowed query runs on a worker and is answered by a later tick (issue 39)
+    let asked = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        query_answer_after(&hub, &rx)
+    };
     let query = |pane: &str| {
-        ask(json!({"type": "query", "pane": pane, "req": 3, "sql": "SELECT 1 + 1 AS two"}))
-            .remove(0)
+        asked(json!({"type": "query", "pane": pane, "req": 3, "sql": "SELECT 1 + 1 AS two"}))
     };
     for refused in ["asks", "nobody", "../trusted"] {
         let r = query(refused);
@@ -2209,12 +2222,8 @@ fn user_panes_are_listed_and_query_needs_the_accepted_permission() {
     assert_eq!((ok["req"].clone(), ok.get("error")), (json!(3), None));
     assert_eq!(ok["result"]["rows"], json!([[2]]));
     let write =
-        ask(json!({"type": "query", "pane": "trusted", "req": 4, "sql": "DELETE FROM settings"}));
-    assert!(
-        write[0]["error"].as_str().unwrap().contains("read"),
-        "{}",
-        write[0]
-    );
+        asked(json!({"type": "query", "pane": "trusted", "req": 4, "sql": "DELETE FROM settings"}));
+    assert!(write["error"].as_str().unwrap().contains("read"), "{write}");
     // a pane's settings: 64 KB at most
     let big =
         ask(json!({"type": "settings_put", "values": {"pane:trusted": {"x": "y".repeat(70_000)}}}));
@@ -2527,7 +2536,7 @@ fn a_pane_in_development_is_listed_and_reloaded() {
         &json!({"type": "query", "pane": "mine", "req": 1, "sql": "SELECT 1 + 1 AS two"})
             .to_string(),
     );
-    let answer = drain(&rx).remove(0);
+    let answer = query_answer_after(&hub, &rx);
     assert_eq!(
         (answer.get("error"), answer["result"]["rows"].clone()),
         (None, json!([[2]]))
@@ -3465,21 +3474,25 @@ fn a_heavy_pane_query_never_holds_the_other_clients() {
         b,
         &json!({"type": "query", "pane": "heavy", "req": 1, "sql": "SELECT 1 + 1"}).to_string(),
     );
-    let small = drain(&rxb);
-    let small = small.iter().find(|f| f["type"] == "query").unwrap();
+    let small = query_answer_after(&hub, &rxb);
     assert_eq!(small["result"]["rows"], json!([[2]]), "{small}");
     // a count with no end: it always runs into the pane query's 5 s limit, on any
     // machine, so the other client is tested over the same 5 s everywhere
     let started = Instant::now();
-    let querying = {
-        let hub = hub.clone();
-        let sql = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
-        let frame = json!({"type": "query", "pane": "heavy", "req": 2, "sql": sql});
-        std::thread::spawn(move || hub.receive(b, &frame.to_string()))
-    };
-    let pongs = pong_times(&hub, a, &rxa, || querying.is_finished());
+    let sql =
+        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
+    let frame = json!({"type": "query", "pane": "heavy", "req": 2, "sql": sql});
+    hub.receive(b, &frame.to_string());
+    // the query runs on a worker and a tick sends its answer (issue 39): tick between
+    // the pings until b has it
+    let answers = std::cell::RefCell::new(Vec::new());
+    let pongs = pong_times(&hub, a, &rxa, || {
+        hub.tick();
+        answers.borrow_mut().extend(drain(&rxb));
+        answers.borrow().iter().any(|f| f["type"] == "query")
+    });
     let ended = Instant::now();
-    let answer = drain(&rxb);
+    let answer = answers.into_inner();
     let answer = answer.iter().find(|f| f["type"] == "query").unwrap();
     assert_eq!(
         answer["error"], "the query was stopped after 5 seconds",
@@ -3492,6 +3505,49 @@ fn a_heavy_pane_query_never_holds_the_other_clients() {
         silence < Duration::from_secs(3),
         "a waited {silence:?} for an answer while b's query ran ({} answers)",
         pongs.len()
+    );
+}
+
+#[test]
+fn a_heavy_pane_query_never_holds_its_own_windows_other_frames() {
+    // issue 39 (sweep 3, finding 1): the SQL ran inside `receive`, and one client's
+    // frames are handled in order: every other frame of that window waited up to 5 s
+    // behind each query. By order, not by the clock: the frame sent after the query is
+    // answered first, and the query's answer comes with a later tick
+    let s = setup();
+    let hub = s.hub(true);
+    let folder = s.project.join("pane");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>x</p>").unwrap();
+    std::fs::write(
+        folder.join("manifest.json"),
+        json!({"id": "heavy", "title": "heavy", "permissions": {"query": true}}).to_string(),
+    )
+    .unwrap();
+    let accepted = ccboard_core::panes::Accepted {
+        query: true,
+        network: vec![],
+    };
+    ccboard_core::panes::install(&s.dirs.app, &folder, &accepted).unwrap();
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    // a count with no end: it always runs into the pane query's 5 s limit
+    let sql =
+        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
+    hub.receive(
+        id,
+        &json!({"type": "query", "pane": "heavy", "req": 7, "sql": sql}).to_string(),
+    );
+    hub.receive(id, &json!({"type": "panes"}).to_string());
+    assert_eq!(
+        types(&drain(&rx)),
+        ["panes"],
+        "the frame after the query is answered without waiting for it"
+    );
+    let answer = query_answer_after(&hub, &rx);
+    assert_eq!(
+        (answer["req"].clone(), answer["error"].clone()),
+        (json!(7), json!("the query was stopped after 5 seconds"))
     );
 }
 
