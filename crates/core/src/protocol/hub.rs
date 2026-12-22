@@ -259,6 +259,9 @@ pub(super) struct Inner {
     notifiers: BTreeMap<String, Notifier>,
     /// The budget alerts' notifier: one for the hub, not per session (phase 9.10b).
     budget: Notifier,
+    /// The local minute of the day a test gave (`Hub::set_minute_for_test`); None in the
+    /// product, which reads the machine's clock (`local_minute`).
+    minute: Option<u32>,
     /// When the budget is next checked.
     next_budget: Option<Instant>,
     /// The Claude Code sessions running, as last sent (3.2).
@@ -275,8 +278,9 @@ pub(super) struct Inner {
     history_rx: Receiver<Answer>,
 }
 
-/// A turn read again on a worker: the client, its subscription, the turn, the events.
-type Answer = (u64, String, u32, Vec<Event>);
+/// A turn read again on a worker: the client, its subscription, the session it was read
+/// for, the turn, the events.
+type Answer = (u64, String, String, u32, Vec<Event>);
 
 /// A hub kept busy by a test (`Hub::hold_for_test`); free again when dropped.
 #[doc(hidden)]
@@ -308,6 +312,7 @@ impl Hub {
             next_clean: None,
             notifiers: BTreeMap::new(),
             budget: Notifier::default(),
+            minute: None,
             next_budget: None,
             live: Vec::new(),
             next_live: None,
@@ -334,6 +339,14 @@ impl Hub {
     #[doc(hidden)]
     pub fn hold_for_test(&self) -> HeldHub<'_> {
         HeldHub(self.lock())
+    }
+
+    /// For tests only: the local minute of the day (0..1440) the quiet hours are judged
+    /// by from now on, in place of the machine's clock (a test never depends on the
+    /// clock). Nothing in the product calls it (issue 27).
+    #[doc(hidden)]
+    pub fn set_minute_for_test(&self, minute: u32) {
+        self.lock().minute = Some(minute);
     }
 
     /// A new client: its id and the queue of frames (JSON text) to send it. `welcome`
@@ -434,12 +447,16 @@ impl Hub {
             && let Some(plan) = inner.history_plan(id, sub, *turn)
         {
             let (done, wake) = (inner.history_tx.clone(), inner.wake_tx.clone());
+            let session = inner
+                .follower_for(id, sub)
+                .map(|f| f.session().session_id.clone())
+                .unwrap_or_default();
             drop(inner);
             let (sub, turn) = (sub.clone(), *turn);
             // the answer is sent by the next tick, which the worker wakes
             let read = move || {
                 let events = plan.run().events;
-                let _ = done.send((id, sub, turn, events));
+                let _ = done.send((id, sub, session, turn, events));
                 let _ = wake.send(());
             };
             if let Err(e) = std::thread::Builder::new()
@@ -502,7 +519,11 @@ impl Hub {
             // the subscribers that had `none` meanwhile learn of the session now, not on
             // the next tick (changes.md A6, 2026-12-11); with nobody on the entry yet the
             // greeting below says it all (`switched` would mark the skipped counts sent)
-            if inner.install(built) && !inner.subscribers(&key).is_empty() {
+            // A replay asked for again (the replay bar's "start again") has its asker on
+            // the entry already: `replay` greets it, once, as for a switch (issue 38: it
+            // was greeted here and there, the first page and every slice twice)
+            let replay = matches!(frame, ClientFrame::Replay { .. });
+            if inner.install(built) && !replay && !inner.subscribers(&key).is_empty() {
                 inner.switched(&key);
             }
         }
@@ -687,9 +708,14 @@ fn replay_key(client: u64, sub: &str, session: &str) -> String {
 }
 
 /// An archived session's id that names a file inside the archive folder. No colon: on
-/// Windows `C:x` joined to the archive is a file on drive C (issue 37).
+/// Windows `C:x` joined to the archive is a file on drive C (issue 37). No dot first:
+/// `.` joined to the archive is the archive folder itself, which a delete then emptied
+/// (issue 39).
 pub(super) fn safe_id(session: &str) -> bool {
-    !session.is_empty() && !session.contains(['/', '\\', ':']) && !session.contains("..")
+    !session.is_empty()
+        && !session.starts_with('.')
+        && !session.contains(['/', '\\', ':'])
+        && !session.contains("..")
 }
 
 /// Events in groups whose JSON stays under [`CHUNK_BYTES`].
@@ -1072,7 +1098,8 @@ impl Inner {
                 let Some(root) = self.project_root(id, &sub) else {
                     return;
                 };
-                let p = crate::project::preview(&root, Path::new(&path));
+                let never = [self.cfg.dirs.claude.clone(), self.cfg.dirs.app.clone()];
+                let p = crate::project::preview(&root, Path::new(&path), &never);
                 let frame = ServerFrame::File {
                     sub,
                     path,
@@ -1173,7 +1200,7 @@ impl Inner {
         if entry.follower.is_none() {
             self.locate(&key, Instant::now());
         }
-        self.greet(id, &sub, &key, &history);
+        self.greet(id, &sub, &key, &history, false);
     }
 
     /// Point a client's subscription at an archived session played back at `speed`
@@ -1206,7 +1233,11 @@ impl Inner {
             self.release(&key);
             return;
         };
-        if let Some(old) = client.subs.insert(sub.clone(), key.clone())
+        let old = client.subs.insert(sub.clone(), key.clone());
+        // the replay the subscription is on, asked for again: it starts over, and the
+        // board starts afresh as for a switch (its selection is of a turn yet to come)
+        let again = old.as_deref() == Some(key.as_str());
+        if let Some(old) = old
             && old != key
         {
             self.release(&old);
@@ -1214,7 +1245,7 @@ impl Inner {
         if self.entries.get(&key).is_some_and(|e| e.follower.is_none()) {
             self.locate(&key, Instant::now());
         }
-        self.greet(id, &sub, &key, &HistorySpec::default());
+        self.greet(id, &sub, &key, &HistorySpec::default(), again);
         self.send_replay_state(&key);
     }
 
@@ -1417,7 +1448,7 @@ impl Inner {
 
     /// Everything a new subscription needs, in order: the session, its history in
     /// chunks, every slice, the status.
-    fn greet(&mut self, id: u64, sub: &str, key: &str, history: &HistorySpec) {
+    fn greet(&mut self, id: u64, sub: &str, key: &str, history: &HistorySpec, switched: bool) {
         let Some(entry) = self.entries.get(key) else {
             return;
         };
@@ -1438,7 +1469,7 @@ impl Inner {
                 texts.push(text);
             }
         };
-        greeting(f, sub, history, false, &mut push);
+        greeting(f, sub, history, switched, &mut push);
         for frame in extras(entry, sub) {
             push(frame);
         }
@@ -1512,8 +1543,17 @@ impl Inner {
 
     fn tick(&mut self, now: Instant) {
         // turns read again on workers since the last tick (review PRO-6)
-        while let Ok((id, sub, turn, events)) = self.history_rx.try_recv() {
-            self.send_history(id, &sub, turn, &events);
+        while let Ok((id, sub, session, turn, events)) = self.history_rx.try_recv() {
+            // the answer names only the subscription and the turn: one read for a
+            // session the subscription has left would be taken for the same turn of the
+            // session it shows now (issue 38). It is dropped; the board's request for
+            // the old session ends by itself
+            let same = self
+                .follower_for(id, &sub)
+                .is_some_and(|f| f.session().session_id == session);
+            if same {
+                self.send_history(id, &sub, turn, &events);
+            }
         }
         let silent: Vec<u64> = self
             .clients
@@ -1583,6 +1623,7 @@ impl Inner {
         for key in keys {
             self.tick_entry(&key, now);
         }
+        self.release_held();
         self.system_sample(now);
         self.live_sessions(now);
         self.heartbeat(now);
@@ -1686,7 +1727,8 @@ impl Inner {
     }
 
     /// The turn, cost and title of a running session this hub follows live, not replayed
-    /// (Home's cards, note 35); a session nobody follows keeps none of them.
+    /// (Home's cards, note 35), and its state where only the log says it; a session
+    /// nobody follows keeps none of them.
     fn fill_followed(&self, s: &mut crate::follow::LiveSession) {
         let Some(f) = self
             .entries
@@ -1704,6 +1746,13 @@ impl Inner {
         let cost = &f.state().cost;
         s.cost_usd = cost.saved.as_ref().map(|_| cost.total_usd);
         s.title = meta.title.clone();
+        // a status word this build does not know: the follower read the state from its
+        // log, and the row says the same (issue 26: it said "your turn" beside a tab
+        // that said "working"). A session nobody follows has no log read to go by.
+        if let Some(live) = f.live().filter(|l| l.inferred && l.pid == s.pid) {
+            s.state = live.state;
+            s.since = live.since;
+        }
     }
 
     /// Remove archived sessions past the retention settings. Only while recording (with
@@ -2207,12 +2256,61 @@ impl Inner {
             .and_then(|v| v.and_then(|v| v.as_str().map(str::to_string)));
         let settings = self.all_settings();
         let (shown, quiet) = self.deliver(&settings, &session, state, notices);
+        let minute = self.minute();
         let Some(n) = self.notifiers.get_mut(&session) else {
             return;
         };
-        for n in n.quiet(shown, quiet, local_minute()) {
+        for n in n.quiet(shown, quiet, minute) {
             self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
         }
+    }
+
+    /// What was held during quiet hours for sessions no entry follows any more (issue 27):
+    /// `notify` asks only the notifier of the session an entry follows now, so one whose
+    /// entry switched to a newer session, or was closed, was never asked again. On every
+    /// tick; nothing is read while no such notifier holds anything. The summary goes out
+    /// under the old session's id once the quiet hours end, and the notifier then goes
+    /// unless its session still runs (as when its last entry closes).
+    fn release_held(&mut self) {
+        let orphans: Vec<String> = self
+            .notifiers
+            .iter()
+            .filter(|(id, n)| {
+                n.holding()
+                    && !self.entries.values().any(|e| {
+                        e.follower
+                            .as_ref()
+                            .is_some_and(|f| f.session().session_id == **id)
+                    })
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        if orphans.is_empty() {
+            return;
+        }
+        let settings = self.all_settings();
+        // no notices: nothing for the webhook, which got each one when it happened
+        let (_, quiet) = self.deliver(&settings, "", None, Vec::new());
+        let minute = self.minute();
+        for session in orphans {
+            let Some(n) = self.notifiers.get_mut(&session) else {
+                continue;
+            };
+            let shown = n.quiet(Vec::new(), quiet, minute);
+            let done = !n.holding();
+            for n in shown {
+                self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+            }
+            if done && !self.live.iter().any(|s| s.id == session) {
+                self.notifiers.remove(&session);
+            }
+        }
+    }
+
+    /// The local minute of the day the quiet hours are judged by: the machine's, unless a
+    /// test set one (`Hub::set_minute_for_test`).
+    fn minute(&self) -> u32 {
+        self.minute.unwrap_or_else(local_minute)
     }
 
     /// Every setting, none without a database.
@@ -2312,7 +2410,8 @@ impl Inner {
             return;
         }
         let (shown, quiet) = self.deliver(&settings, "", None, notices);
-        let notices = self.budget.quiet(shown, quiet, local_minute());
+        let minute = self.minute();
+        let notices = self.budget.quiet(shown, quiet, minute);
         for n in notices {
             self.cfg.shell.notify(&n.title, &n.body, "", n.turn);
         }
@@ -2650,6 +2749,11 @@ mod tests {
         // issue 37: on Windows `archive.join("C:x.jsonl")` is a file on drive C, outside
         // the archive; a session's id never holds a colon on any system
         for bad in ["", "a/b", r"a\b", "..", "x..y", "C:x", "C:", "a:b"] {
+            assert!(!safe_id(bad), "{bad:?}");
+        }
+        // issue 39: `archive.join(".")` is the archive folder itself, and deleting the
+        // session "." emptied it; no id starts with a dot
+        for bad in [".", ".keep", ".x"] {
             assert!(!safe_id(bad), "{bad:?}");
         }
         for good in ["s1", "0f8fad5b-d9cb-469f-a165-70867728950e", "agent-a1b2"] {

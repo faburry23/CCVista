@@ -3,6 +3,28 @@
 ## Unreleased
 
 ### Core and command line
+- A session whose command was cut off (Claude Code killed, then resumed) no longer reads
+  "working" for ever once Claude answers. A session open in two Claude Code processes
+  shows the state of the one that changed last, and one process ending no longer hides
+  the other. A session's row on Home agrees with its tab when Claude Code writes a
+  status word this version does not know.
+- A redacted JSON export always parses (a replacement could cut an escaped character
+  in half). A secret set as `NAME="two words"` or holding a `#` is replaced whole.
+- A heredoc written with `cat` or `tee` is flagged again when its body holds `$(…)` or
+  backticks under an unquoted end word (the shell runs those while writing the file).
+- "While you were away" also comes for a session the tab left during quiet hours (it was
+  lost when a newer session took the tab).
+- A dangerous command on a `~/…` path is flagged also when the home folder is under a
+  temporary folder.
+- Search and `ccboard query` see every tool call of a long session (the `calls` table
+  kept only the newest 5,000 of each pass).
+- A background task whose output file is in a folder with a space in its name has its
+  output again. A named pipe in the project folder no longer hangs the files pane.
+- Security: a delete request naming the session `.` emptied the whole archive; such a
+  name is refused everywhere. The files pane never previews a file under Claude Code's
+  folder or ccboard's data folder (a session started in the home folder could).
+- `ccboard serve` and `ccboard panes dev` stopped right after starting (Ctrl+C, `ccboard ps
+  --kill`) no longer leave `server.json` behind.
 - Windows: `ccboard ps` lists `ccboard.exe` and `ccboard-app.exe`; a session id with a
   colon is refused where an archived session is named.
 - While the app is busy with a long catch-up, a board that connects or a user pane that loads no longer stops the rest of the board from answering.
@@ -69,6 +91,24 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Documents corrected: the hook registers four events (SessionEnd too); the webhook gets
+  the budget and context notifications as well; SECURITY lists git on the project folder
+  and every program ccboard runs; the schema's finding kinds include `loop`.
+- Security: Export never saves the answer to an earlier click (an unredacted file could
+  be saved by a click that asked for a redacted one). The page pane checks an address
+  from a saved or imported layout as it checks a typed one.
+- A notes pane on a leaf showing another session reads that session's notes first; it
+  no longer replaces them with what was typed into an empty box.
+- A layout or a setting saved while the board was disconnected is sent when the
+  connection is back, not lost.
+- A pane added or moved after a click on a turn no longer pauses the board. Escape
+  closes a filter box that lost the keyboard's focus. A game no longer keeps the keys
+  after Alt+arrow moved to another pane. The tests pane goes back to a turn's run when
+  the turn is selected again.
+- The timeline counts a command that was still running when a queued prompt started the
+  next turn as the command's time, not the model's. ⏮ on a replay sends the session once.
+- An old turn's events that arrive after the tab moved to another session are no longer
+  shown as that session's turn.
 - To-dos sorted "by number" are in number order (they were in the order received).
 - Settings → "Copy the board's address with its token": the address a browser on this
   Mac opens the board with. Anyone with it can read your sessions.
@@ -80,7 +120,8 @@
   requests (both got the first answer, one of them for the wrong question).
 - Enter and Space on a button reached with Tab (a Home card, a tab, "Esc · close") press
   it; and while a screen is open (Settings, Sessions, Help…) keys no longer act on the
-  panes behind it (Ctrl+w closed one, `z` zoomed).
+  panes behind it (Ctrl+w closed one, `z` zoomed). A button left focused behind an open
+  screen is not pressed by Enter or Space.
 - An installed pane whose frame goes to another page is cut off from the board (nothing
   sent, nothing taken, "failed · reload"): a pane without network permission could
   leave its sandbox that way and keep receiving the session.
@@ -194,6 +235,9 @@
 - Settings, layouts, notes and bookmarks are kept with recording off too.
 
 ### Desktop app (macOS)
+- Help → Turn on Claude Code's to-do tools…: shows the one line it adds to Claude Code's
+  settings, asks, and adds it, so the To-dos pane has a list to show on every model; the
+  same item takes it out again. A value you set yourself is left alone.
 - Install hook… leaves Claude Code's settings alone, and says so, when the file or its
   `hooks` is not the shape it expects (it used to replace that part).
 - A saved window that cannot be opened no longer stops the app from starting; a failed save
@@ -290,5 +334,10 @@
 - A tester kit (`make tester`): the app with a guide, for someone trying it on their Mac.
 
 ### Your own panes
+- Security: a pane's `select` message could carry any request to the server (change a
+  setting, write notes, open an address) whatever its permissions. It now carries a
+  turn, a line, a call and a file, and nothing else.
+- A pane's settings limit (64 KB) is counted in bytes on the board as on the server: a
+  large value in a non-Latin script was reported saved and then lost.
 - Install a folder as a sandboxed pane (`ccboard panes install`), with the `@ccboard/pane-sdk`
   package, a dev loop (`ccboard pane dev`) and four examples.

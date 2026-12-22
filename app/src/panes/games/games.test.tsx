@@ -203,3 +203,17 @@ test("a new best is sent once, even where updaters run twice (StrictMode; PAN-22
     { type: "settings_put", values: { "games.runner.best": score() } },
   ]);
 });
+
+test("a game whose pane lost the board's focus leaves the keys to the board (issue 34)", () => {
+  board("runner");
+  expect(document.activeElement).toBe(game());
+  // Alt+→ is the board's even in a game: the focus goes to the pane on the right
+  act(
+    () => void fireEvent.keyDown(game(), { key: "ArrowRight", altKey: true }),
+  );
+  expect(useUi.getState().focused).toBe("s");
+  // the game's element still has the browser's focus, so the next keys come to it
+  expect(document.activeElement).toBe(game());
+  key("z"); // the board's zoom, on the pane that has the board's focus now
+  expect(useUi.getState().zoomed).toBe("s");
+});

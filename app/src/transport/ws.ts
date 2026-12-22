@@ -56,6 +56,9 @@ export class WsTransport implements Transport {
   private stopped = false;
   private ping: unknown = null;
   private retry: unknown = null;
+  /** What the user saved while there was no connection (a layout, settings): sent as
+   * the next one opens, before the board reads the server's (issue 35). */
+  private held: ClientFrame[] = [];
 
   constructor(private o: WsOptions) {}
 
@@ -76,6 +79,7 @@ export class WsTransport implements Transport {
       );
       if (this.o.subscribe) ws.send(JSON.stringify(this.o.subscribe));
       for (const f of this.o.then ?? []) ws.send(JSON.stringify(f));
+      for (const f of this.held.splice(0)) ws.send(JSON.stringify(f));
       this.emitState("open");
       this.schedulePing();
     };
@@ -133,6 +137,8 @@ export class WsTransport implements Transport {
   send(frame: ClientFrame): void {
     if (this.ws && this.ws.readyState === 1)
       this.ws.send(JSON.stringify(frame));
+    else if (frame.type === "layout_put" || frame.type === "settings_put")
+      this.held.push(frame);
   }
 
   onFrame(cb: (f: ServerFrame) => void): () => void {

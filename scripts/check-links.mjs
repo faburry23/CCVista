@@ -7,7 +7,17 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SKIP_DIRS = new Set([".git", "node_modules", "target", "dist", "gen"]);
+// "worktrees": Claude Code's agents work in copies of the repository under
+// .claude/worktrees; their files are those copies' business (seen 2026-12-22: lint
+// failed on them)
+const SKIP_DIRS = new Set([
+  ".git",
+  "node_modules",
+  "target",
+  "dist",
+  "gen",
+  "worktrees",
+]);
 
 function markdownFiles(dir) {
   const found = [];

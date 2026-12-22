@@ -1,7 +1,7 @@
 // Board keys that belong to something else (issue 34): a button focused with the
 // keyboard keeps Enter and Space; with a screen open the panes behind it get no key.
 import { act, fireEvent, render } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
 import type { ServerFrame } from "../store/types";
@@ -56,6 +56,12 @@ test("a button behind an open screen that still has the keyboard's focus is not 
   act(() => useUi.setState({ screen: "settings" }));
   expect(fireEvent.keyDown(behind, { key: " " })).toBe(false);
   expect(fireEvent.keyDown(behind, { key: "Enter" })).toBe(false);
+  // the same for one focused by a click (Windows and Linux focus a clicked button; the
+  // Mac's web view does not): the browser must not press it either
+  const matches = vi.spyOn(behind, "matches").mockReturnValue(false);
+  expect(fireEvent.keyDown(behind, { key: " " })).toBe(false);
+  expect(fireEvent.keyDown(behind, { key: "Enter" })).toBe(false);
+  matches.mockRestore();
   // a button of the screen itself keeps its keys
   const close = document.querySelector<HTMLElement>(".screen-close")!;
   close.focus();
@@ -77,4 +83,45 @@ test("with a screen open the panes behind it take no key; Escape and the screens
   expect(useUi.getState().screen).toBe("help");
   act(() => void fireEvent.keyDown(window, { key: "Escape" }));
   expect(useUi.getState().screen).toBeNull();
+});
+
+/** `/`, a word typed, and the focus taken from the box (a click on the pane). */
+function filterThenLeave(word: string) {
+  act(() => void fireEvent.keyDown(window, { key: "/" }));
+  const box = document.querySelector<HTMLInputElement>(".filter-box")!;
+  expect(document.activeElement).toBe(box);
+  fireEvent.change(box, { target: { value: word } });
+  act(() => box.blur());
+  expect(document.activeElement).not.toBe(box);
+}
+
+test("Escape closes a filter box that lost the keyboard's focus, and clears its filter (issue 34)", () => {
+  board();
+  filterThenLeave("make");
+  expect(useUi.getState().filters.f).toBe("make");
+  act(() => void fireEvent.keyDown(window, { key: "Escape" }));
+  expect(useUi.getState().filters.f).toBe("");
+  expect(useUi.getState().filterOpen).toBeNull();
+  expect(document.querySelector(".filter-box")).toBeNull();
+});
+
+test("the box of a pane the board's focus has left is closed by Escape too (issue 34)", () => {
+  board();
+  filterThenLeave("make");
+  act(() => useUi.setState({ focused: "s" })); // a click in the other pane
+  act(() => void fireEvent.keyDown(window, { key: "Escape" }));
+  expect(useUi.getState().filters.f).toBe("");
+  expect(document.querySelector(".filter-box")).toBeNull();
+});
+
+test("zoomed, Escape leaves the zoom first, then closes the box (issue 34)", () => {
+  board();
+  filterThenLeave("make");
+  act(() => void fireEvent.keyDown(window, { key: "z" }));
+  expect(useUi.getState().zoomed).toBe("f");
+  act(() => void fireEvent.keyDown(window, { key: "Escape" }));
+  expect(useUi.getState().zoomed).toBeNull();
+  expect(document.querySelector(".filter-box")).not.toBeNull();
+  act(() => void fireEvent.keyDown(window, { key: "Escape" }));
+  expect(document.querySelector(".filter-box")).toBeNull();
 });

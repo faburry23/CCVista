@@ -7,6 +7,7 @@
 mod hook_menu;
 mod menu;
 mod shell;
+mod todo_menu;
 mod tray;
 mod windows;
 

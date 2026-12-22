@@ -71,6 +71,17 @@ fn event(e: &Event, calls: &HashMap<String, ToolCall>) -> Value {
 
 /// The JSON export.
 pub fn render(t: &Transcript, o: &Options) -> String {
+    serialize(&document(t, o))
+}
+
+/// A document as the export's text.
+pub fn serialize(doc: &Value) -> String {
+    serde_json::to_string_pretty(doc).unwrap_or_default() + "\n"
+}
+
+/// The JSON export before it is text: a redacted export cleans its strings here, where
+/// none is escaped (issue 39).
+pub fn document(t: &Transcript, o: &Options) -> Value {
     let calls: HashMap<String, ToolCall> = t
         .events
         .iter()
@@ -87,12 +98,11 @@ pub fn render(t: &Transcript, o: &Options) -> String {
         .collect();
     let mut session = serde_json::to_value(&t.meta).unwrap_or(json!({}));
     session["log"] = json!(t.path);
-    let doc = json!({
+    json!({
         "format": FORMAT,
         "session": session,
         "exported_at": super::now_iso(),
         "only": o.only,
         "events": events,
-    });
-    serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n"
+    })
 }

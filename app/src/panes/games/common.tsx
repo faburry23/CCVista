@@ -144,7 +144,9 @@ export function GameFrame({
       role="application"
       aria-label={label}
       onKeyDown={(e) => {
-        if (boardKeeps(e)) return;
+        // without the board's focus (Alt+arrow moved it; the element keeps the
+        // browser's) the keys are the board's again (issue 34)
+        if (!focused || boardKeeps(e)) return;
         e.preventDefault();
         e.stopPropagation();
         onKey(e.key);

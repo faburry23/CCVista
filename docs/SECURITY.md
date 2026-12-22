@@ -18,14 +18,15 @@ prints the same list with the real paths on your machine and the port in use.
 | `<app dir>/debug-log.on` | at every start: only whether it exists |
 | `<app dir>/debug-runs/<pid>.json` | while the debug log is on, at start: the marks of earlier runs, to say which ended without quitting |
 | `<app dir>/debug-logs/` | while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits, and the time on the last line of a run that never quit; `ccboard debug send` and Help → Save debug logs… copy them |
-| `~/.claude/settings.json` | the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where |
+| `~/.claude/settings.json` | the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where. The app's Help → Turn on (or off) Claude Code's to-do tools… item: only whether `env` has `CLAUDE_CODE_ENABLE_TODO_TOOLS` |
 | `<app dir>/panes/<id>/` | your installed panes' files, served to the board under a strict Content-Security-Policy (step 8.1) |
 | a settings file you name | only `ccboard config import <file>` or the settings screen's Import…: the file you pick, nothing else |
 | `<app dir>/rules.toml` | your own risk rules (step 6.1), when the file exists; read again when it changes |
+| the followed session's project folder, through `git` | `git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows (with git's file-system monitor and hooks turned off); nothing when the folder is no git repository |
 | the session's project folder | only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link |
 | a background task's output file, as Claude Code named it in the log (or the archive's copy) | while that task is open in the tasks pane: its last 40 lines, read from its last 256 KB once a second; and, while recording is on, every 5 s when it grew, to copy it into the archive (only files whose name ends in `.output`) |
 | a previous version's folder under `~/.claude` | only when you run the import command for it and say yes: its archived sessions, notes, bookmarks, layouts and keys |
-| the machine's host name (the `hostname` program, run once per export) | so your user name and host name can be replaced in the text; the only program ccboard runs besides read-only `git` commands |
+| the machine's host name (the `hostname` program, run once per export) | so your user name and host name can be replaced in the text. The other programs ccboard runs: read-only `git` commands; `ditto` (macOS) to zip the debug logs for `ccboard debug send`; your system's opener for `ccboard panes dev`; `tailscale` only with `--tailscale`. Never `claude` |
 
 If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.claude`.
 
@@ -34,6 +35,7 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 | Path | When | What |
 |---|---|---|
 | `~/.claude/settings.json` | only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` | the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions) |
+| `~/.claude/settings.json` | only when you say yes to the app's Help → Turn on Claude Code's to-do tools… (or Turn off…) | one line in `env`, `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"`, added or taken out; shown before it is written; a value you set yourself, or a file or `env` of another shape, is left as it is and said so |
 | `~/.claude/.settings.json.<pid>.tmp` | for a moment, while settings.json is written | the new file before it replaces the old one; removed if the write fails |
 | `<app dir>/rules.toml` | only when you press Settings → Advanced → Edit rules… and there is none | a template: every built-in rule named, as comments, and two example rules, commented out; never over your file |
 | `<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it) | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
@@ -92,7 +94,7 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 
 - Only when you set a webhook URL in the settings (`webhook_url`): the server posts
   `{"event", "session", "turn", "state", "kind"}` to it for the notification events
-  (approval, question, finished, finding, idle, task). Nothing else of the session; the session field
+  (approval, question, finished, finding, idle, task, budget, compaction). Nothing else of the session; the session field
   is the session's id. The posts come from the server (`ccboard-serve`), never from the
   core.
 - Only when you click Settings → Send a test: one post of
@@ -106,6 +108,9 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 ## What never happens
 
 - ccboard never sends input to Claude Code, never runs `claude`, and never controls it.
+- The files pane previews files of a session's folder only, and never one under Claude
+  Code's folder or ccboard's data folder, also when the session was started in your home
+  folder.
 - It never reads `~/.claude/.credentials*`, any keychain, or any environment variable
   ending in `_API_KEY`.
 - The core library contains no network code. CI fails if it ever depends on an HTTP or

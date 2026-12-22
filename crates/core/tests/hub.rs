@@ -62,6 +62,24 @@ impl Setup {
         path
     }
 
+    /// A session started after the one followed: its log, and the hook's pointer to it
+    /// written at a time that is set and later than any clock's. A log alone counts as
+    /// newer by its birth time against the clock read when the first was picked, and a
+    /// file system that stamps births coarsely can put it before (issue 36).
+    fn newer(&self, fixture: &str, id: &str) -> PathBuf {
+        let log = self.log(fixture, id);
+        let pointers = self.dirs.app.join("sessions");
+        std::fs::create_dir_all(&pointers).unwrap();
+        let pointer = pointers.join(format!("{id}.json"));
+        std::fs::write(
+            &pointer,
+            json!({"session_id": id, "cwd": self.project, "transcript_path": log}).to_string(),
+        )
+        .unwrap();
+        set_mtime(&pointer, 4_000_000_000.0);
+        log
+    }
+
     fn hub(&self, record: bool) -> Arc<Hub> {
         Hub::new(HubConfig {
             dirs: self.dirs.clone(),
@@ -265,7 +283,7 @@ fn a_new_session_in_the_project_is_sent_as_a_switch() {
     let (id, rx) = hub.connect();
     subscribe(&hub, id, "main");
     drain(&rx);
-    s.log("tasks.jsonl", "second");
+    s.newer("tasks.jsonl", "second");
     let frames = tick_until(
         &hub,
         &rx,
@@ -1106,6 +1124,31 @@ fn a_replay_steps_seeks_changes_speed_and_starts_again() {
         (state["turn"].clone(), state["done"].clone()),
         (start["turn"].clone(), json!(false))
     );
+}
+
+#[test]
+fn a_replay_asked_for_again_is_greeted_once() {
+    // issue 38: the replay bar's "start again" asks for the replay its subscription is
+    // already on; the hub greeted it twice (the whole first page and every slice, twice)
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (live, live_rx) = hub.connect();
+    subscribe(&hub, live, "main");
+    hub.tick(); // the recorder archives s1
+    drain(&live_rx);
+    let (id, rx) = hub.connect();
+    let count = |frames: &[Value], kind: &str| frames.iter().filter(|f| f["type"] == kind).count();
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
+    let first = drain(&rx);
+    assert_eq!(count(&first, "session"), 1, "{:?}", types(&first));
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
+    let again = drain(&rx);
+    assert_eq!(count(&again, "session"), 1, "{:?}", types(&again));
+    assert_eq!(count(&again, "replay_state"), 1, "{:?}", types(&again));
+    // the one greeting starts the board afresh, as the first of the two did
+    let session = again.iter().find(|f| f["type"] == "session").unwrap();
+    assert_eq!(session["switched"], true);
 }
 
 #[test]
@@ -2864,25 +2907,29 @@ fn a_followed_session_whose_log_has_no_saved_cost_carries_no_cost() {
         Duration::from_secs(10),
         "the session frame",
     );
-    // the next look at the running sessions finds the follower
-    hub.tick_at(Instant::now() + Duration::from_secs(2));
-    let frames = drain(&rx);
-    let list = frames
-        .iter()
-        .rev()
-        .find(|f| f["type"] == "live")
-        .expect("a live frame");
-    let row = |id: &str| {
-        list["sessions"]
-            .as_array()
-            .unwrap()
+    // a later look at the running sessions finds the follower. The list is sent when it
+    // changes, and on a slow run a tick above may already have sent it: every frame so
+    // far counts, and the hub is ticked (a second ahead each time) until it is there
+    let followed_row = |frames: &[Value]| {
+        let list = frames.iter().rev().find(|f| f["type"] == "live")?;
+        let row = list["sessions"]
+            .as_array()?
             .iter()
-            .find(|r| r["id"] == id)
-            .unwrap()
-            .clone()
+            .find(|r| r["id"] == "s1")?;
+        row["turns"].is_number().then(|| row.clone())
     };
-    let followed = row("s1");
-    assert!(followed["turns"].is_number(), "{followed}");
+    let mut ahead = Duration::ZERO;
+    common::wait_until(
+        || {
+            ahead += Duration::from_secs(2);
+            hub.tick_at(Instant::now() + ahead);
+            frames.extend(drain(&rx));
+            followed_row(&frames).is_some()
+        },
+        Duration::from_secs(10),
+        "the running list with the followed session's turns",
+    );
+    let followed = followed_row(&frames).unwrap();
     assert!(followed.get("cost_usd").is_none(), "{followed}");
 }
 
@@ -3195,6 +3242,92 @@ fn coming_back_to_a_session_with_an_open_prompt_does_not_notify_again() {
 }
 
 #[test]
+fn notices_held_for_quiet_hours_are_summed_up_after_the_entry_left_their_session() {
+    // issue 27: an entry that switched to a newer session during quiet hours left the
+    // old session's notifier holding its notices, and nothing asked it again: its
+    // "While you were away" never came. The minute of the day is set, never read
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    settings::put(
+        &conn,
+        &[
+            ("notify.quiet_from".to_string(), json!("23:00")),
+            ("notify.quiet_to".to_string(), json!("07:00")),
+        ]
+        .into(),
+    )
+    .unwrap();
+    drop(conn);
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    hub.set_minute_for_test(2 * 60); // 02:00, inside the quiet hours
+    let touches = std::cell::Cell::new(0.0);
+    let live = |status: &str, waiting: Option<&str>| {
+        let mut v = json!({"pid": std::process::id(), "sessionId": "s1", "status": status,
+                           "cwd": s.project, "statusUpdatedAt": 1_764_000_000_000i64});
+        if let Some(w) = waiting {
+            v["waitingFor"] = json!(w);
+        }
+        std::fs::write(s.dirs.claude.join("sessions/1.json"), v.to_string()).unwrap();
+        let wake = s.dirs.app.join("wake");
+        std::fs::write(&wake, b"").unwrap();
+        touches.set(touches.get() + 1.0);
+        common::set_mtime(&wake, 1_800_000_000.0 + touches.get());
+    };
+    let posted = || notes.0.lock().unwrap().clone();
+    live("busy", None);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    // a permission prompt at 02:00: seen, and held
+    live("waiting", Some("permission prompt"));
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "status" && f["state"] == "needs_approval")
+        },
+        Duration::from_secs(10),
+        "the prompt's status",
+    );
+    assert_eq!(posted(), [], "held during the quiet hours");
+    // a newer session in the project, by its pointer: written at a time that is set, later
+    // than any clock's (never a file's own birth time; issue 36)
+    s.newer("tasks.jsonl", "s2");
+    let at = Instant::now() + Duration::from_secs(2);
+    let frames = tick_until(&hub, &rx, at, "session");
+    let session = frames.iter().find(|f| f["type"] == "session").unwrap();
+    assert_eq!(session["session"]["id"], "s2");
+    assert_eq!(posted(), [], "still quiet");
+    // 07:30: the old session's notices come as one summary, under its own id
+    hub.set_minute_for_test(7 * 60 + 30);
+    hub.tick_at(at + Duration::from_secs(1));
+    assert_eq!(
+        posted(),
+        [(
+            "While you were away".to_string(),
+            "1 approval".to_string(),
+            "s1".to_string()
+        )]
+    );
+    // once
+    hub.tick_at(at + Duration::from_secs(2));
+    hub.tick_at(at + Duration::from_secs(10));
+    assert_eq!(posted().len(), 1);
+}
+
+#[test]
 fn a_sessions_notifier_goes_with_its_last_entry() {
     // changes.md B12 (2026-12-11): one Notifier per session id was kept for the life of the
     // app, with every call id it had seen
@@ -3448,7 +3581,7 @@ fn a_second_subscriber_gets_the_drift_counts_and_a_switch_to_a_clean_log_sends_z
     let second = skipped(&drain(&rxb)).expect("the second board's counts");
     assert_eq!(second["counts"], first["counts"]);
     // a new session with no skipped lines: the boards hear its counts are none
-    s.log("tasks.jsonl", "second");
+    s.newer("tasks.jsonl", "second");
     let frames = tick_until(
         &hub,
         &rxa,
@@ -4176,4 +4309,48 @@ fn a_setting_for_a_rule_that_does_not_exist_is_refused() {
         &json!({"type": "settings_put", "values": {"rules.rm-recursive.level": "off"}}).to_string(),
     );
     assert_eq!(drain(&rx)[0]["type"], "settings");
+}
+
+#[test]
+fn a_status_word_this_build_does_not_know_is_read_from_the_log_in_the_running_list_too() {
+    // issue 26: the followed session's own status took the log's word for an unknown
+    // `status` ("working" while a call runs), but its row in the running list still
+    // said "your turn"
+    let s = setup();
+    let prompt = json!({"type": "user", "message": {"role": "user", "content": "go"}});
+    let call = json!({"type": "assistant", "message": {"stop_reason": "tool_use",
+        "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "make"}}]}});
+    std::fs::write(s.logs().join("s1.jsonl"), format!("{prompt}\n{call}\n")).unwrap();
+    std::fs::write(
+        s.dirs.claude.join("sessions/1.json"),
+        json!({"pid": std::process::id(), "sessionId": "s1", "cwd": s.project,
+               "status": "compacting", "startedAt": 1_000})
+        .to_string(),
+    )
+    .unwrap();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    let row = |frames: &[Value]| {
+        let list = frames.iter().rev().find(|f| f["type"] == "live")?;
+        let row = list["sessions"]
+            .as_array()?
+            .iter()
+            .find(|r| r["id"] == "s1")?;
+        row["turns"].is_number().then(|| row.clone())
+    };
+    let mut ahead = Duration::ZERO;
+    common::wait_until(
+        || {
+            ahead += Duration::from_secs(2);
+            hub.tick_at(Instant::now() + ahead);
+            frames.extend(drain(&rx));
+            row(&frames).is_some()
+        },
+        Duration::from_secs(10),
+        "the running list with the followed session",
+    );
+    let row = row(&frames).unwrap();
+    assert_eq!(row["state"], "working", "{row}");
 }

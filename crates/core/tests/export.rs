@@ -347,6 +347,70 @@ fn a_planted_env_secret_is_redacted_in_every_format() {
 }
 
 #[test]
+fn a_redacted_json_export_always_parses() {
+    // issue 39: the rendered JSON was redacted a second time as text, where a string is
+    // escaped: the `n` of a `\n` glued to the token after it made a random-looking one
+    // (`\[REDACTED:token?]`, no JSON escape), and a value before `\"` took the backslash
+    // with it (the string ended early)
+    let dir = common::TempDir::new();
+    let token = "A1B2C3D4E5F6G7H8J9K0L1M2N3P4Q5R6S7T8U9V0";
+    let mut log = std::fs::read_to_string(fixtures().join("mixed.jsonl")).unwrap();
+    let line = |v: serde_json::Value| format!("{v}\n");
+    log += &line(
+        serde_json::json!({"type": "user", "timestamp": "2026-11-24T10:01:00.000Z",
+        "message": {"role": "user",
+            "content": format!("the order id is\n{token}\nplease look it up")}}),
+    );
+    log += &line(
+        serde_json::json!({"type": "assistant", "timestamp": "2026-11-24T10:01:01.000Z",
+        "message": {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "toolu_run", "name": "Bash",
+                "input": {"command": "docker run -e \"API_TOKEN=$TK\" img"}},
+            {"type": "tool_use", "id": "toolu_login", "name": "mcp__vault__login",
+                "input": {"api_key": "abcd1234efgh", "note": "C:\\Users\\dev \"quoted\""}}]}}),
+    );
+    let path = dir.join("mixed.jsonl");
+    std::fs::write(&path, log).unwrap();
+    let t = Transcript::load(&path).unwrap();
+    let who = Identity {
+        home: "/Users/dev".into(),
+        user: "dev".into(),
+        host: String::new(),
+    };
+    let md = exported(&t, "md", &who);
+    let json = exported(&t, "json", &who);
+    let doc: serde_json::Value =
+        serde_json::from_str(&json).unwrap_or_else(|e| panic!("no JSON ({e}):\n{json}"));
+    // what the export says is still there, each string as it was written
+    let texts = doc.to_string();
+    assert!(texts.contains("please look it up"), "{json}");
+    assert!(texts.contains(r#"-e \"API_TOKEN="#), "{json}");
+    // and it keeps nothing the Markdown export of the same log takes out: the order id
+    // (no random-looking token: capitals and digits only) stays in both, the home
+    // folder in neither
+    // (the message names the value by its place, never prints it: CodeQL reads a value
+    // printed from here as a secret written to a log)
+    let taken = [token, "$TK", "abcd1234efgh", "/Users/dev"];
+    for (n, value) in taken.iter().enumerate() {
+        assert!(
+            md.contains(value) || !json.contains(value),
+            "the JSON export keeps value {n} of the list, the Markdown one does not"
+        );
+    }
+    assert!(md.contains(token) && json.contains(token), "the order id");
+    // a string under a key that names a secret is still the secret-field rule's
+    let login = doc["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == "toolu_login")
+        .unwrap();
+    assert_eq!(login["input"]["api_key"], "[REDACTED:secret-field]");
+    assert_eq!(login["input"]["note"], "C:\\Users\\dev \"quoted\"");
+    assert!(!json.contains("/Users/dev"), "{json}");
+}
+
+#[test]
 fn a_secret_only_in_a_files_original_is_redacted_in_the_review() {
     // review STO-18: the review rebuilds a file's content before its first change from the
     // raw log's `originalFile` (the adapter drops it), so a secret only there skipped the

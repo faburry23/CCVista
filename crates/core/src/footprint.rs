@@ -118,7 +118,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "`~/.claude/settings.json`",
         "",
-        "the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where",
+        "the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where. The app's Help → Turn on (or off) Claude Code's to-do tools… item: only whether `env` has `CLAUDE_CODE_ENABLE_TODO_TOOLS`",
     ),
     row(
         Read,
@@ -137,6 +137,12 @@ pub const ROWS: &[Row] = &[
         "`<app dir>/rules.toml`",
         "",
         "your own risk rules (step 6.1), when the file exists; read again when it changes",
+    ),
+    row(
+        Read,
+        "the followed session's project folder, through `git`",
+        "",
+        "`git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows (with git's file-system monitor and hooks turned off); nothing when the folder is no git repository",
     ),
     row(
         Read,
@@ -164,6 +170,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
+        "`~/.claude/settings.json`",
+        "only when you say yes to the app's Help → Turn on Claude Code's to-do tools… (or Turn off…)",
+        "one line in `env`, `\"CLAUDE_CODE_ENABLE_TODO_TOOLS\": \"1\"`, added or taken out; shown before it is written; a value you set yourself, or a file or `env` of another shape, is left as it is and said so",
+    ),
+    row(
+        Write,
         "`~/.claude/.settings.json.<pid>.tmp`",
         "for a moment, while settings.json is written",
         "the new file before it replaces the old one; removed if the write fails",
@@ -172,7 +184,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "the machine's host name (the `hostname` program, run once per export)",
         "when an export is made with secrets redacted (the board, the HTTP API, `ccboard export --redact`)",
-        "so your user name and host name can be replaced in the text; the only program ccboard runs besides read-only `git` commands",
+        "so your user name and host name can be replaced in the text. The other programs ccboard runs: read-only `git` commands; `ditto` (macOS) to zip the debug logs for `ccboard debug send`; your system's opener for `ccboard panes dev`; `tailscale` only with `--tailscale`. Never `claude`",
     ),
     row(
         Write,

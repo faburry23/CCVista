@@ -98,6 +98,17 @@ issue of its own when worked on.
     `TaskGet`, `TaskList` (tools-reference.md); ccboard already reads `TaskCreate` and
     `TaskUpdate`, and `TodoWrite` (`adapter/claude/todo.rs`, LOG_FORMAT §7), so the pane
     needs no change: only the setting. The docs call the transcript's format internal.
+  - **Looked at with fixtures 2026-12-22:** the pane does fill from both tool families:
+    `tests/state/todos.rs` (`tasks.jsonl`: `TaskCreate` / `TaskUpdate`; `todowrite.jsonl`:
+    `TodoWrite`), and in the built app on the `mixed` fixture the To-dos pane showed
+    "to-do 0/1 done · Shipping it". Nothing to fix in the pane.
+  - **Built 2026-12-22** (the owner: next to Install hook…, app only, a value already set
+    is the user's): Help → "Turn on Claude Code's to-do tools…", one item whose name
+    follows the file ("Turn off…" when the line is there). `todo_menu.rs`,
+    `hook_setup.rs` `set_todo_tools`; six tests, on files in a temp folder. The pane's
+    hint now names the item and says `=1`. **Left: the owner's check** in the built app
+    (the dialog, the yes, the line in the real file, a new session with a to-do list):
+    it was not clicked here, since it writes the owner's real settings.
 - **10. Help's filter finds nothing for "help with mis".** The owner thinks it searches the
   first word only. The phrase may simply not be in the help; to retry with a phrase that
   is (for example "Save debug logs").
@@ -191,6 +202,14 @@ issue of its own when worked on.
     owner's debug log: an "archive: recording stopped" line for that session. Also found:
     the status reader keeps the first process's live file while its pid lives, so with two
     processes the board can say "your turn" while the other works (issue 26).
+  - **Tried with made-up logs 2026-12-22 (the owner: "investigate with fixtures"):**
+    `tests/store.rs::a_log_two_processes_append_to_is_archived_whole`: two writers on one
+    log, 80 whole lines, the recorder looking while one of them has written half a line.
+    It passed without any change: the archive is the log byte for byte, each prompt
+    indexed once. So the loss is not reproduced; what remains is the "recording stopped"
+    path above (`only_one_recorder_records_and_a_replaced_log_stops_it` covers it), to be
+    looked for in the owner's debug log. Not tried, and not possible with a fixture: two
+    writes landing inside one line.
 - **16. A second window comes back without its layout.** (Fixed in code 2026-12-22, the owner's choice: ⌘N shows a hidden window before it makes one; only the choosing of the window has a test, the showing needs the app. Left: the owner's check, and the browser tab's `main` label below.) Two windows: `main` on `ten`,
   the second on `twelve`. ⌘W on the second, then ⌘N: the window that comes back (the
   lowest free label, so `w2` again, `windows.rs` `next_label`) shows `ten`, `main`'s
@@ -333,7 +352,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   their modes: a `run.command` inside a pane would be started by one frame from any
   token holder. The only caller sends `rules.toml`. Proposed: only `rules.toml` (and the
   `.diff` files Ctrl+O writes, if they go through it).
-- **26. Claude's state can be wrong (the first: proved, fixed in code 2026-12-22 for the followed session, not for the running-sessions list; reported: the rest).** An unknown
+- **26. Claude's state can be wrong (the first four: proved, fixed in code 2026-12-22; left: the owner's check, and the reused pid, the owner's call).** An unknown
   or missing `status` in the live file reads as "your turn", not inferred
   (`follow/status.rs`): a new Claude Code status value would say "your turn" and send
   "finished" while Claude works. A call that never gets a result (Claude Code killed
@@ -342,11 +361,30 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   reader keeps the first live file while its pid lives (two processes on one session).
   A crashed session's pid taken by another program makes it "running" again when there
   is no ended mark.
+  Fixed 2026-12-22, each test seen failing first: the running list's row takes the
+  followed session's state when the status word is unknown (`hub.rs` `fill_followed`;
+  `tests/hub.rs::a_status_word_this_build_does_not_know_is_read_from_the_log_in_the_running_list_too`;
+  a session nobody follows still reads "your turn"); the main thread's answer
+  (`end_turn` or `stop_sequence`) forgets its calls without a result, a subagent's stay
+  (`adapter/claude/assistant.rs`; `tests/adapter.rs::an_answer_forgets_the_calls_that_never_got_a_result`);
+  the status reader looks at every live file on each read and counts a process whose
+  run ended as dead (`follow/status.rs` `scan`; `tests/follower.rs`
+  `a_second_process_on_the_session_is_seen_while_the_first_one_lives`,
+  `a_process_that_ended_does_not_hide_one_that_runs`). **Open, the owner's call:** the
+  reused pid (a crashed session with no ended mark whose pid another program took reads
+  as running: telling them apart needs the process's name or start time).
 - **27. Notifications can repeat or be lost (the repeat: proved, fixed in code 2026-12-22; reported: the lost "While you were away").** After a session's entry is
   closed for idleness (30 s without a subscriber) its notifier goes, so coming back to a
   session with an open prompt posts "needs your approval" again, and the webhook too. A
   notifier holding notices for quiet hours whose entry switched to a newer session never
   posts its "While you were away".
+  The lost summary: **proved, fixed in code 2026-12-22** (`hub.rs` `release_held`, on
+  every tick: a notifier that holds notices and that no entry follows is asked once the
+  quiet hours end, under the old session's id; `tests/hub.rs`
+  `notices_held_for_quiet_hours_are_summed_up_after_the_entry_left_their_session`,
+  failed with that one call switched off). The quiet hours are judged by a minute the
+  test sets (`Hub::set_minute_for_test`, doc-hidden, DECISIONS). Not exercised: the
+  entry closed for idleness while holding (the same code path, by reading).
 - **28. Secrets that an export keeps (both proved; fixed in code 2026-12-22; the private-key rule bounded at 8,000 characters and the assignment's false alarms kept: the owner's choice, 2026-12-22).** `export/redact.rs`: a secret
   assignment not at the start of a line (`cd app && DB_PASSWORD=hunter22 npm run x`,
   `docker run -e POSTGRES_PASSWORD=…`) matches no rule: it stays in a redacted export and
@@ -368,6 +406,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   table keeps only the newest 5,000 calls per flush (it reads ids back from the capped
   state). A write to the archive cut short (disk full) leaves a half line: one line lost,
   and if it was a prompt, later turn numbers in the index are one low.
+  The `calls` table: **proved, fixed 2026-12-22** (`store.rs`
+  `every_call_of_a_long_session_is_indexed` gave 5,000 for 5,001 calls): the indexer
+  keeps a copy of each changed call until its flush (DECISIONS). The half line after a
+  write cut short: an agent's patch and tests exist (the recorder remembers how far it
+  noted), **not applied yet**.
 - **32. The server's two async workers still wait on the hub's lock (read).**
   `routes.rs`: `hub.connect()`, `hub.disconnect()` and `dev_pane()` (on every `/panes/`
   request) run on them; while the hub is held (changes.md B7's slow paths) two such calls
@@ -385,7 +428,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   log). Nothing changed in the code.
   Fixed in code 2026-12-22 (the owner chose the test hook): `Hub::hold_for_test`
   (doc-hidden, called by no product code) keeps the hub busy from a test;
-  `crates/serve/tests/slow_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files`
+  `crates/serve/tests/held_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files`
   failed before (the second new socket's handshake never finished) and passes now that
   `connect`, `disconnect` and the whole of a pane file's answer run on blocking threads.
   Left: the two things reported with it (a client that stops reading; a panic inside a
@@ -394,12 +437,22 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `panes/registry.ts`: `PANES` is `{}`, so `PANES["constructor"]` is truthy and the board
   throws outside any boundary. Reachable from an imported settings file, `ccboard config
   import`, `?pane=constructor`; once in `last`, every start is blank.
-- **34. Board keys (the first two: proved, fixed in code 2026-12-22; reported: the filter box that lost focus, the game's keyboard).** Enter and Space on a focused button or link (a Home
+- **34. Board keys (all four: proved, fixed in code 2026-12-22; left: the owner's check).** Enter and Space on a focused button or link (a Home
   card, a strip tab, "Esc · close") are taken by the board and the button does nothing;
   with a screen open, `Ctrl+w`, `j`, `k`, `z` act on the panes behind it. Esc cannot close
   a filter box that lost focus. A game keeps the keyboard after Alt+arrow moved the
   board's focus away.
-- **35. Things lost or crossed on the board (the notes pane's typing and the two leaves' `query` replies: proved, fixed in code 2026-12-22; reported: the rest).** The
+  2026-12-22, later: with a screen open, Enter and Space on any button or link outside
+  it are taken, however it got the focus (`keys34.test.tsx`, failed before for a button
+  focused by a click). In the Mac app this fix is **proved by the test only, not
+  re-driven**: on two later runs (the second on a bundle with this change) Tab sent to
+  the window did not move the focus to Home (Enter after three Tabs went to the pane),
+  and why was not found; the first run, which found the bug, was while the owner was
+  away from the Mac. Tried instead: click Home, Settings from the menu, Space, Esc: Home
+  stayed as it was, which says only that a click did not leave the focus on the button
+  there. That a click focuses a button on Windows and Linux is what browsers of those
+  systems do in general; it was not checked in this app there.
+- **35. Things lost or crossed on the board (the notes pane's typing, the two leaves' `query` replies, a pane drawn after a click pausing the board, a layout or setting saved while disconnected: proved, fixed in code 2026-12-22; reported: the rest).** The
   notes pane's last second of typing is lost when its full view unmounts (zoom, type,
   Esc within a second). A layout or setting changed while disconnected is dropped and
   the server's older one replaces it on reconnect. A pane added or changed after a click
@@ -407,6 +460,14 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `query` replies (each numbers its requests from 1). `useOldOutputs` never asks again
   after an empty answer, and asks once per call instead of once per turn. The transport
   never notices a dead connection (pings are sent, pongs not tracked).
+  `useOldOutputs`, read again 2026-12-22 (an agent, read only): both halves are as
+  reported in the code (`commands/data.ts:106-120`: the id goes into `asked` before the
+  answer and is never taken out; the guard is per call, the request per turn), but
+  neither is against what is written: every comment and the review that made the hook
+  say "once per call", and nothing says when to ask again. An empty answer comes when
+  the board is not connected (the request is dropped, the 10 s wait ends with nothing).
+  Asking again needs a rule (on reopen, after a reconnect, or after a timeout only) and
+  "once per turn" is a cost change: **the owner's call**, nothing changed.
 - **36. Tests bound to the clock or the machine (the first: proved with `TZ=Asia/Tokyo`, fixed 2026-12-22, its "now" is built from local time; reported: the rest).** `Home.test.tsx` builds
   "today" from a UTC time: it fails between UTC+9 and UTC+9:30. `tests/watchers.rs`
   `classify_cases` reads `$HOME` (a home under `/tmp` changes its results).
@@ -414,6 +475,16 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `cli.rs::carry_over_of_a_20_mb_log_is_fast` assert wall-clock bounds inside `make
   test`. `a_new_session_in_the_project_is_sent_as_a_switch` depends on a file's birth
   time being later than a clock read (coarse timestamps on Linux).
+  The rest, 2026-12-22 (an agent ran the suites in a copy with `HOME=/tmp/h`: watchers
+  and six hub tests failed there before, pass after; here the watchers were run so
+  after the change): a path written with `~` is never a temporary one (`risk.rs`
+  `outside`; a product change, DECISIONS), so `$HOME` under `/tmp` no longer changes a
+  result (a home inside the test's own project folder still would); the never-ending
+  query asserts "not before the limit" and no upper bound; the 20 MB carry-over asserts
+  its 50 ms only in a release build (nothing runs it there: **the owner's call** whether
+  it joins `make bench`); the two hub tests of a newer session write the hook's pointer
+  with a set time (`Setup::newer`), the bare log's switch stays covered by
+  `locator.rs` with set birth times. The Linux failure itself was never seen.
 - **37. Windows only (reported, none run there).** A failed open of the log on one poll
   restarts the whole log (`tailer.rs` `file_id` None); an export id such as `C:x` leaves
   the archive (`safe_id` refuses `/`, `\` and `..`, not `:`); the hook command is written
@@ -453,8 +524,109 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   2^63 never fires (`notify.rs`
   `an_idle_reminder_set_absurdly_far_never_fires_at_once`); `statusUpdatedAt` is read as
   a decimal in both places (`follower.rs`
-  `of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not`). The rest stands
-  as reported.
+  `of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not`). A fourth the same day: a pane's `settings.set` counts its 64 KB in bytes, as the server
+  does (`userPanes.test.tsx`, "the 64 KB of a pane's settings are bytes", failed before).
+  Two more the same day: a `history` answer that comes after the subscription moved to
+  another session is dropped by the hub (`hub_slow_history.rs`
+  `a_history_answer_that_comes_after_the_subscription_moved_on_is_dropped`, failed
+  before; DECISIONS); the help now says plain words match whole words only (read in
+  `search.rs` `fts_query`: each word quoted, no prefix). Not said in the help, and the
+  owner's call: the board's search is case-sensitive, `ccboard grep -i` is not.
+  The rest stands as reported.
+  Two more, **proved, fixed 2026-12-22**: a background task's output path with a space
+  in a folder's name gave no path at all (`background.rs` unit test); the file preview
+  waited for ever on a named pipe, and the hub with it (`project.rs` unit
+  `a_named_pipe_is_not_opened`, timed out before). Agents' patches with tests that
+  exist and are **not applied yet**: a replay's time from a nested `"timestamp"`
+  (`tailer.rs` `line_ms`), `config import` refusing a setting for no built-in rule, a
+  worker that fails to start (no test possible without a hook). A file without
+  newlines read whole: needs a rule for a line that is too long (**the owner's call**:
+  stop following past 256 MiB as the recorder does, or skip the line).
+- **39. The second sweep (2026-12-22, four read-only agents; each line says what was seen).**
+  **Hand-over, 2026-12-22 (the session ended here; read this first).** Everything the
+  agents committed is on `dev` and their worktrees are removed. Nothing was pushed
+  (PR 39 is merged, so a push needs a new pull request). **Not applied, to redo from
+  the lines of issues 31 and 38 above** (the patches existed only in the ended
+  session; issue 26's three were redone the same evening): the half line of issue 31, `line_ms`'s nested timestamp, `config
+  import`'s rule check, `spawn_build` clearing `building`. **Reviews that came back
+  and are not acted on:** the tests' own (`docs/plans/handover-tests-report.md`, its
+  first fixed), the features map (`docs/plans/handover-features-report.md`), the
+  planning files (TODO's Backlog contradicts its ticked lines; owner checks missing
+  for about 17 fixes, issues 22, 34 and 15 in no TODO section; step ids used in two
+  senses; `phase-2-fixes.md` all done), and the user-facing docs (corrected the same evening: the hook's four
+  events, the webhook's events, SCHEMA's `loop`, SECURITY's programs and its git row,
+  SPEC's updater line; still open: "Ended today" on Home tests the start day, the
+  pane marker "paused · filter active", PROTOCOL's optional marks, one "While you were
+  away" per session, `y` in the files pane missing from the help). **The log-parsing sweep's findings, reported only:** a
+  zero-usage assistant line empties the context gauge (`state/cost.rs`); a `system`
+  line with no known tag becomes a prompt (`adapter/claude/mod.rs`); a background
+  agent stopped with `TaskStop` stays running; findings appended after the whole
+  chunk; a late task notification counted as model time; token counts near the
+  largest number overflow; `Skipped` unbounded per `type`.
+  Found while running the checks, and fixed the same day: `ccboard serve` and `panes dev`
+  listened for SIGTERM and Ctrl+C only after `server.json` was written, so a signal in
+  between ended the process with the file left (`panes_dev_stops_cleanly_on_sigterm`
+  failed once on a busy machine; now `ccboard_serve::Stop`, watched before the start;
+  `stop_signals.rs`). And a test of this file's issue 4 expected the running list on one
+  exact tick (failed once on a busy machine; it now waits for it).
+  The agents' findings, **reported, not proved here unless a line says so**:
+  - *A user pane with no permissions could send any client frame* (`settings_put` with
+    a webhook address, `notes_set`, `shell` `open_url`, `layout_put`): **proved, fixed
+    2026-12-22**: the test saw a `settings_put` frame go out; a pane's `select` now
+    carries a turn, a line, a call and a file only (`paneSelection`).
+  - *`sessions_delete` with the id `.` emptied the archive folder*: **proved, fixed
+    2026-12-22** (`store.rs` `deleting_a_name_that_is_not_a_sessions_id_removes_nothing`
+    failed: the folder was emptied): no id starts with a dot, in the hub, the store and
+    the HTTP export (which also got issue 37's colon).
+  - *`file_read` returned any file under the session's folder*: **proved for Claude
+    Code's and ccboard's own folders, fixed 2026-12-22** (the unit test read a made-up
+    `.claude/.credentials.json` back): those two are never previewed. **Decided by the
+    owner, 2026-12-22, not built yet:** when the session's folder is the home folder,
+    the hidden folders directly under it (`.ssh`, `.aws`, `.config` and the like) are
+    never previewed; a project's own hidden files (`.env`, `.github`) still are. Not
+    taken: refusing everything hidden everywhere; leaving it.
+  - *Export saves the previous answer*: **proved, fixed 2026-12-22** (the test saw
+    `unredacted.md` saved by a later click): the store's answer is cleared as the screen
+    opens and as the button asks. Left: a late answer to a first click that lands after
+    a second click is still saved (the `export` frame names no request).
+  - *A notes pane on a leaf showing another session starts empty and overwrites that
+    session's notes*: **proved, fixed 2026-12-22** (the test saw a `notes_set` go to the
+    other session): every subscription asks for its notes and bookmarks once its
+    session is known; the editor is read-only ("loading…") until they come. Left: with
+    no database the pane stays on "loading…" (its saves were dropped before too).
+  - *The page pane frames a layout's `args.url` without the `pageUrl` check*: **proved,
+    fixed 2026-12-22** (the test saw an iframe on the board's own origin): a layout's
+    address goes through `pageUrl` as a typed one does; a refused one is no address.
+  - *A redacted JSON export can stop parsing*: **proved, fixed 2026-12-22**
+    (`export.rs::a_redacted_json_export_always_parses`): the second pass runs over the
+    document's strings and keys before it is made text. Found on the way, open: a tool
+    call's `summary` repeats a secret input value (`vault · login abcd1234efgh`) and
+    that stays in a redacted export, Markdown and JSON.
+  - *`secret-assignment` replaces part of a quoted value with spaces, or of one with
+    `#`*: **proved, fixed 2026-12-22** (`redact.rs` unit
+    `an_assignment_s_value_is_taken_whole`).
+  - *Settings → Import… applies a file at once* (`archive_days`, `webhook_url`), where
+    `ccboard config import` lists and asks; the exported file holds `webhook_url`.
+    **Decided by the owner, 2026-12-22, not built yet:** the screen lists what would
+    change and asks, as `ccboard config import` does. Not taken: applying at once
+    without `webhook_url` and the archive limits; leaving it.
+  - *A heredoc body left out by the reader can still run commands*: **proved, fixed
+    2026-12-22** (`watchers.rs::a_heredoc_body_with_a_command_substitution_is_read`):
+    under an end word with no quotes, a body holding `$(` or a backtick is read.
+  - *`bash <(curl …)` is not flagged.*
+  - *Rows kept after a failed index flush are retried only when the log grows again*
+    (a recorder closed first drops them).
+  - *`merge` replaces a per-event hooks value that is not a list* (issue 30, one level
+    down).
+  - Board, smaller: keys act on panes hidden behind Home, End behind any screen; the
+    files pane's Enter opens a marked file no longer listed; two files panes on one
+    session, one stays on "reading…"; Enter on Search's "more" opens the hit; a query
+    answer nobody waits for stays in the store; a task id with a quote breaks the tasks
+    pane's selector; notes are not reset on a session switch.
+  - Redaction, smaller: formats no rule matches (`aws_secret_access_key = …`,
+    `--password=`, `curl -u user:pass`, `Authorization: Basic`, `X-Api-Key:`);
+    anonymizing turns `git@github.com:org/repo` into `[email]:org/repo`. Linux: the
+    archive and the database take the default file mode (0644).
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 
@@ -464,6 +636,12 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   one, DECISIONS). Left: the owner's check (a `[1m]` session at about 180k: no notification,
   the cost pane says "/ 1.0M … · 1M window"); the threshold part ("Verify first" (a) and
   (b)); the `PreCompact` / `PostCompact` hook.
+
+- **The threshold part, 2026-12-22 (the owner: "investigate with fixtures"):** nothing a
+  made-up log can show. When Claude Code compacts is a fact about Claude Code, and the
+  fixtures' `compact_boundary` lines carry whatever numbers they were written with.
+  `AUTOCOMPACT_SHARE` is unchanged; "Verify first" (a) and (b) are still the owner's,
+  from `/context` on a 200k session.
 
 - **Seen (owner, the eight-hour test of e390165):** a notification "88 % of the context · 0
   turns to auto-compact" for a session on `claude-opus-5-5[1m]`. Claude Code's `/context`

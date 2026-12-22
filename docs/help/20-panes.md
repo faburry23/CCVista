@@ -43,6 +43,13 @@ turns turns the mark off.
 Claude's to-do list as it keeps it. {key:toggle_done} shows finished items,
 {key:todo_sort} sorts by priority or by number.
 
+Claude Code keeps a to-do list only when its to-do tools are on, and by default only some
+models have them. In the desktop app, Help → Turn on Claude Code's to-do tools… shows the
+one line it would add to Claude Code's settings (`"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"`
+under `env`), asks, and adds it; new sessions then have the tools (Claude Code 2.1.233 or
+later). The same item, then named Turn off…, takes the line out. A value you set there
+yourself is never changed.
+
 ## Recap (`recap`)
 
 One card per turn: time, commands, files changed, tests, cost and anything flagged.
@@ -121,7 +128,8 @@ of the whole machine too (the same unit as the gauge above), and their memory.
 ## Notes (`notes`)
 
 Your notes for the session, kept with it. {key:new_entry} starts a new timestamped entry.
-Bookmarks are listed here too.
+Bookmarks are listed here too. On a pane showing another session the box says "loading…"
+and takes no typing until that session's notes have come.
 
 ## Files (`files`)
 

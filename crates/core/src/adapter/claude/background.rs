@@ -118,9 +118,11 @@ fn bash_start(
 fn output_file(output: &str) -> Option<String> {
     const MARK: &str = "Output is being written to: ";
     let rest = &output[output.find(MARK)? + MARK.len()..];
-    let word: String = rest.chars().take_while(|c| !c.is_whitespace()).collect();
-    let end = word.find(".output")? + ".output".len();
-    Some(word[..end].to_string())
+    // to the first ".output" of the line, not of the first word: a folder's name may
+    // hold a space (issue 38)
+    let line = rest.lines().next()?;
+    let end = line.find(".output")? + ".output".len();
+    Some(line[..end].to_string())
 }
 
 /// The background event in a `<task-notification>`, when it names a task (by
@@ -167,6 +169,13 @@ mod tests {
     fn output_files_and_exit_codes() {
         let text = "Command running in background with ID: bg1. Output is being written to: /tmp/bg1.output. You will";
         assert_eq!(output_file(text).as_deref(), Some("/tmp/bg1.output"));
+        // issue 38: a folder with a space in its name; the path ended at the space and,
+        // with no ".output" in that first word, there was no path at all
+        let spaced = "Command running in background with ID: bg2. Output is being written to: /Users/dev/My Projects/tasks/bg2.output. You will be notified.";
+        assert_eq!(
+            output_file(spaced).as_deref(),
+            Some("/Users/dev/My Projects/tasks/bg2.output")
+        );
         assert_eq!(exit_code_in("failed (exit code 1)"), Some(1));
         assert_eq!(exit_code_in("completed"), None);
         // review ADP-4: the command's own text may say "exit code " first (the finding's

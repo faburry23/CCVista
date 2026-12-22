@@ -205,6 +205,10 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Owner checks (built and tested; only you can check these, in the built app)
 
+- [ ] **Issue 9** Help → Turn on Claude Code's to-do tools…: the dialog shows the line and
+  the file; Yes adds it to `~/.claude/settings.json` and nothing else changes; a new
+  Claude Code session keeps a to-do list and the To-dos pane shows it; Turn off… takes
+  the line out.
 - [ ] **4.3 and B.15a–c** the Web page pane (steps.md 4.3): a YouTube watch address in the
   pane with `CCBOARD_DEBUG=1`: what the page shows (a player that does not start, "video
   player configuration error", "browser not supported", a blank page); zoom and un-zoom
@@ -300,13 +304,26 @@ Steps of the old PLAN section 14; each one's full text is in
   in the log (21, fixed in code 2026-12-22), a user pane can leave its sandbox by navigating (22, the bridge closes at a second load; a
   gap is left), two
   subscriptions share one replay (23, fixed in code), `task_output` reads any path (24, fixed in code), `open_path`
-  opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26; an unknown status word fixed in code), notifications
-  repeated or lost (27; the repeat fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
-  (29, fixed in code), `init` writes a stale copy (30, fixed in code), the index can lose rows (31; a failed write fixed in code), the server waits on
-  the hub's lock (32), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),
+  opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26, fixed in code but the reused pid: the owner's call), notifications
+  repeated or lost (27, both fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
+  (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; a failed write and the calls past 5,000 fixed in code, the half line not yet), the server waits on
+  the hub's lock (32, fixed in code), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),
   things lost or crossed on the board (35; the notes' last second and two leaves' query replies fixed in code), tests
-  bound to the clock (36; Home.test's time zone fixed), Windows only
-  (37), smaller ones (38).
+  bound to the clock (36, fixed; the 50 ms of the 20 MB carry-over runs nowhere now: the owner's call), Windows only
+  (37; an id with a colon and `ccboard ps` fixed in code, the rest needs a Windows machine), smaller ones (38; fixed in code: to-dos by number, the idle
+  reminder, a decimal status time, a pane's settings in bytes, a late history answer, an
+  output path with a space, a preview of a named pipe, ⏮ greeting twice, a call's time
+  across a queued prompt; the rest in issues.md).
+
+- [ ] **39. The second sweep of 2026-12-22** (four reviewers): fixed in code: a user
+  pane's `select` could send any frame, the session id `.` emptied the archive, the files
+  pane could preview Claude Code's and ccboard's own folders, `serve` and `panes dev`
+  killed while starting left `server.json`, Export saving an earlier answer, a notes
+  pane on another session's leaf, the page pane's address from a layout, a redacted JSON
+  export that does not parse, `secret-assignment` cutting a value, a heredoc body with
+  `$(…)`. Decided by the owner 2026-12-22 and to build next: hidden folders under
+  the home folder never previewed; Settings → Import… lists and asks. Open, each line
+  in issues.md: the smaller ones; the hand-over note at the top of issue 39 lists what is owed.
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guessed a 200k window below 200k instead of reading the `model` attachment's

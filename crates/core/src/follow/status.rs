@@ -129,13 +129,12 @@ pub struct LogFacts {
     pub answered: bool,
 }
 
-/// Reads the live status of one session, remembering which file holds it.
+/// Reads the live status of one session.
 #[derive(Debug)]
 pub struct StatusReader {
     sessions_dir: PathBuf,
     app_dir: PathBuf,
     session_id: String,
-    file: Option<PathBuf>,
 }
 
 impl StatusReader {
@@ -146,7 +145,6 @@ impl StatusReader {
             sessions_dir: dirs.claude.join("sessions"),
             app_dir: dirs.app.clone(),
             session_id: session_id.to_string(),
-            file: None,
         }
     }
 
@@ -155,20 +153,13 @@ impl StatusReader {
     /// (follow plan FLW-2: an `/exit`ed session whose last event is an answer showed
     /// "your turn" for ever).
     pub fn read(&mut self, facts: LogFacts) -> LiveStatus {
-        let cached = self
-            .file
-            .as_deref()
-            .and_then(|f| read_live(f, &self.session_id));
-        // a cached file whose process died is looked past: a resumed session has a new
-        // file (review FOL-3)
-        let found = match cached {
-            Some(Live::Running(d)) => Some(Live::Running(d)),
-            _ => self.scan(),
-        };
+        // every file, every time: a session can be open in two processes, and a resumed
+        // one has a new file (review FOL-3; issue 26: the first file found was kept
+        // while its process lived, so the second process's state was never seen)
+        let found = self.scan();
         let (app, id) = (&self.app_dir, &self.session_id);
         match found {
-            // a process that started after the mark (a resume) runs
-            Some(Live::Running(d)) if !ended_since_start(app, id, &d) => {
+            Some(Live::Running(d)) => {
                 let mut status = interpret(&d);
                 // a status word this build does not know, or none: what the log says,
                 // not "your turn" (issue 26: that sent "finished" while Claude worked);
@@ -182,24 +173,29 @@ impl StatusReader {
                 }
                 status
             }
-            Some(Live::Running(_) | Live::Dead) => LiveStatus::default(),
+            Some(Live::Dead) => LiveStatus::default(),
             None if ended_at(app, id).is_some() => LiveStatus::default(),
             None => infer(facts),
         }
     }
 
-    fn scan(&mut self) -> Option<Live> {
-        self.file = None;
-        let mut newest: Option<(Value, PathBuf)> = None;
+    /// The newest file of a process that runs; one whose run ended (a mark newer than
+    /// its start: its pid lives on, or was taken again) counts as dead, so it hides no
+    /// other process of the session (issue 26). A process that started after the mark
+    /// (a resume) runs.
+    fn scan(&self) -> Option<Live> {
+        let mut newest: Option<Value> = None;
         let mut dead = false;
         for path in json_files(&self.sessions_dir) {
             match read_live(&path, &self.session_id) {
+                Some(Live::Running(d))
+                    if ended_since_start(&self.app_dir, &self.session_id, &d) =>
+                {
+                    dead = true;
+                }
                 Some(Live::Running(d)) => {
-                    let newer = newest
-                        .as_ref()
-                        .is_none_or(|(n, _)| updated(&d) > updated(n));
-                    if newer {
-                        newest = Some((d, path));
+                    if newest.as_ref().is_none_or(|n| updated(&d) > updated(n)) {
+                        newest = Some(d);
                     }
                 }
                 Some(Live::Dead) => dead = true,
@@ -207,10 +203,7 @@ impl StatusReader {
             }
         }
         match newest {
-            Some((d, path)) => {
-                self.file = Some(path);
-                Some(Live::Running(d))
-            }
+            Some(d) => Some(Live::Running(d)),
             None if dead => Some(Live::Dead),
             None => None,
         }

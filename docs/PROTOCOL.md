@@ -61,7 +61,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `subscribe` | `sub`, `project: string\|null`, `session?: string`, `any?: bool`, `history: "all"\|"tail"\|number` | follow a session |
 | `unsubscribe` | `sub` | |
 | `select` | `sub`, `turn`, `call?`, `file?`, `seq?` (the clicked entry's log line), `src?` (the pane) | the user selected something |
-| `history` | `sub`, `turn` | events of one turn no longer in the client's window |
+| `history` | `sub`, `turn` | events of one turn no longer in the client's window. An answer read for a session the subscription has left by the time it is ready is not sent (the answer names no session) |
 | `state_get` | `sub`, `slice` | full snapshot of one slice |
 | `notes_get` | `sub` | |
 | `notes_set` | `sub`, `session`, `text?` | `session` is the one the notes were typed for: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |

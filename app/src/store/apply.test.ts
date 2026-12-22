@@ -207,6 +207,27 @@ describe("each frame type", () => {
     expect(s.subs.main.recording).toBeNull();
   });
 
+  test("a switch forgets the old session's notes until the new one's come (issue 39)", () => {
+    const session = (id: string, switched: boolean): ServerFrame =>
+      ({
+        type: "session",
+        sub: "main",
+        session: { id, path: `${id}.jsonl` },
+        meta: {},
+        switched,
+      }) as ServerFrame;
+    const old = replay([
+      session("old", false),
+      { type: "notes", sub: "main", text: "old's notes" },
+    ] as ServerFrame[]);
+    expect([old.subs.main.notes, old.subs.main.notesLoaded]).toEqual([
+      "old's notes",
+      true,
+    ]);
+    const s = replay([session("new", true)], old);
+    expect([s.subs.main.notes, s.subs.main.notesLoaded]).toEqual(["", false]);
+  });
+
   test("a tick's changes to a slice arrive as one frame, applied in order", () => {
     // review PRO-14
     const s = replay([

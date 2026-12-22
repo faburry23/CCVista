@@ -74,7 +74,11 @@ impl Env {
 
     fn archive(&self, fixture: &str, id: &str) {
         let to = self.app().join("archive").join(format!("{id}.jsonl"));
-        std::fs::copy(fixtures().join(fixture), to).unwrap();
+        // written, not copied: `fs::copy` keeps the fixture's mtime on macOS, and `clean`
+        // judges an archived session's age by it against the real clock (the tests
+        // review of 2026-12-22: "recent ones stay" would fail from 2027-01-02 on)
+        let text = std::fs::read(fixtures().join(fixture)).unwrap();
+        std::fs::write(to, text).unwrap();
     }
 }
 
@@ -812,8 +816,11 @@ fn carry_over_of_a_20_mb_log_is_fast() {
     let took = start.elapsed();
     assert_eq!(code, 0);
     assert!(out.contains("- [in_progress] Ship it"), "{out}");
-    let limit = if cfg!(debug_assertions) { 5_000 } else { 50 };
-    assert!(took.as_millis() < limit, "the hook took {took:?}");
+    // the budget is --release's; a debug build (`make test`) only has to finish: its
+    // time is the machine's (issue 36)
+    if !cfg!(debug_assertions) {
+        assert!(took.as_millis() < 50, "the hook took {took:?}");
+    }
 }
 
 // ---- init -----------------------------------------------------------------------------

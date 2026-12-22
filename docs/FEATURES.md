@@ -564,6 +564,7 @@ another encoded name by its logs' `cwd` (locator.rs:448), the sweep constants
 - `crates/core/tests/follower.rs::an_ended_session_is_not_running_never_inferred` — FLW-2: inferred before the mark, NotRunning after, a process started after the mark runs.
 - `crates/core/tests/follower.rs::live_sessions_say_whether_a_session_has_a_log_yet` — note 34: `has_log` false until `projects/<encoded>/<id>.jsonl` exists.
 - `crates/core/tests/follower.rs::live_sessions_leave_out_an_ended_one_and_carry_the_pid` — pid carried; ended after start hidden; started after the mark shown.
+- `crates/core/tests/follower.rs::of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not` — two live files for one session, the newer with `statusUpdatedAt` 2000.5: its state and time are the ones listed (issue 38).
 - `crates/core/tests/follower.rs::an_ended_mark_hides_only_the_process_that_ended` — note 29: a mark naming another pid leaves this one running (strip and status).
 - `crates/core/tests/follower.rs::inference_when_claude_code_wrote_no_live_file` — `infer`'s four outcomes and `inferred: true`.
 - `crates/core/tests/follower.rs::a_resumed_session_is_found_after_its_process_died` — FOL-3: a new `<pid>.json` for the same session is found after the cached one died.
@@ -765,6 +766,7 @@ SPEC 8 step 4 and E.3; PROTOCOL.md `subscribe.history: "all"|"tail"|number`, `sn
 - `tests/hub.rs::a_history_answer_names_its_turn_even_when_empty` — turns 2 and 999 both answered with `turn`.
 - `tests/hub.rs::deltas_of_one_poll_keep_the_order_new_entries_arrived_in`, `tests/hub.rs::one_big_poll_never_drops_a_client_that_keeps_up` — `coalesce` and the per-slice `deltas` frame.
 - `tests/hub_slow_history.rs::a_blocked_reread_of_an_old_turn_does_not_delay_another_sessions_frames` — a reread blocked on a pipe; `receive` returns at once; the answer comes when the pipe opens, with `turn 1`.
+- `tests/hub_slow_history.rs::a_history_answer_that_comes_after_the_subscription_moved_on_is_dropped` — the reread of session a's turn 1 waits on a pipe, the subscription moves to session b, the reread ends: no `history` frame is sent (issue 38; `hub.rs` `Answer` carries the session, `tick` compares it).
 #### Shares
 - `Follower::{history, kept, dropped, events_of_turn, reread_plan, poll, catch_up}` and `RereadPlan::run` with F-07's follower half (FOL owns `HISTORY_MAX`/`HISTORY_MAX_BYTES`/`MAX_READ_PER_POLL`); `json_size` (`follow::follower`) for the chunk cut; `SLICES` and `State::snapshot` with F-04; `Inner.history_tx/rx` (F-28); the `snapshot`/`events`/`state` frames with F-41 (the board's routing, `before`, `more`).
 #### Not covered
@@ -883,6 +885,7 @@ hooks stay). Code promises the docs do not say: one start-up notification when t
 points to a gone program or lacks an event; two questions (what runs; carry to-dos over?).
 
 #### Code (SYS)
+- `app/src-tauri/src/todo_menu.rs` (issue 9) — Help → "Turn on / Turn off Claude Code's to-do tools…": `ID` `menu:todo-tools`; `label` by `hook_setup::todo_tools` (`On` → Turn off, else Turn on); `act` says and stops on a value that is not ours, else shows `question` (the exact line and the file), and on yes `apply` on a thread (read again, `hook_setup::set_todo_tools`, written with `hook_menu::write_at` only when something changed), a notification, the label refreshed. Core: `crates/core/src/hook_setup.rs` `TODO_VAR`, `TodoTools`, `todo_tools`, `set_todo_tools` (pure; refuses a non-object file or `env`, and a value that is not `"1"`). Tests: `todo_menu.rs` unit tests (label; on and off through real files in a temp folder; refused shapes left byte for byte; the question's text), `crates/core/tests/hook_setup.rs::the_to_do_tools_setting_is_one_line_added_and_taken_out_again`, `::the_to_do_tools_setting_never_replaces_what_the_user_wrote`. Not reached: the dialog and the click (the owner's check); that Claude Code then has the tools (its documentation, read 2026-12-15).
 - `app/src-tauri/src/hook_menu.rs:22` `ID` — `menu:hook`.
 - `app/src-tauri/src/hook_menu.rs:26` `State` / `:37` `state` / `:46` `label` — Missing → "Install hook…", Elsewhere (other path or missing events) → "Update hook…", Here → "Remove hook…".
 - `app/src-tauri/src/hook_menu.rs:57` `moved` — an absolute registered program that does not exist.
@@ -1166,6 +1169,7 @@ SPEC 3.7 and E.2.2 (four kinds; text is the state and the pane name, never conte
 - `hub.rs:2411` `local_minute` — the machine's local minute, read here only.
 #### Tests (PRO)
 - `notify.rs::tests::a_second_prompt_notifies_with_no_other_state_between` — two prompts/questions in a row each notify; the same key once; a repeated `Working` is silent.
+- `notify.rs::tests::an_idle_reminder_set_absurdly_far_never_fires_at_once` — `idle` with minutes at u64::MAX and i64::MAX + 1 posts nothing; 5 minutes set and 10 waited still posts (issue 38).
 - `notify.rs::tests::each_event_once_and_finished_only_after_working` — `YourTurn` without `Working` before it is nothing; bodies; once per prompt.
 - `notify.rs::tests::a_risky_prompt_sends_one_notification` — a held danger becomes the approval's body; its result sends nothing; a danger without a prompt is said at its result.
 - `notify.rs::tests::a_fast_dangerous_command_without_a_prompt_notifies` — `[result, finding]` in one batch notifies; across two polls too.
@@ -1255,7 +1259,7 @@ Phase 9.2a (`notify.idle_minutes`, 0 off, read on the 5 s heartbeat), 9.2b (`not
 - `Inner.notifiers` and `Notifier.away` with F-13; settings `notify.idle_minutes`, `notify.task`, `notify.quiet_from`, `notify.quiet_to` with F-24/F-51; `Kind::Task` from `EventBody::BackgroundEvent` (F-03/F-69).
 - `log_settings` (hub.rs:74) reports whether quiet hours are set, in the debug header (F-36).
 #### Not covered
-- No hub-level test of quiet hours or of the idle reminder (`send_status` → `n.idle`): the hub paths at hub.rs:1948-1957 and 1997-2002 are untested; only the `Notifier` methods are.
+- Quiet hours at the hub: `tests/hub.rs::notices_held_for_quiet_hours_are_summed_up_after_the_entry_left_their_session` (issue 27: the minute of the day set with the doc-hidden `Hub::set_minute_for_test`; `Inner::release_held` asks, on every tick, the notifiers that hold notices and that no entry follows). No hub-level test of the idle reminder (`send_status` → `n.idle`): only the `Notifier` method is tested.
 - `local_minute()` is the clock: the hub path cannot be tested without the clock; the unit tests pass the minute. Acceptable given the design (hub.rs:2409-2410 comment).
 - Quiet window spanning midnight through the hub: untested (unit only).
 - A summary held in `away` for a session whose entry was closed is never released (see F-13 finding).
@@ -1622,6 +1626,7 @@ lock is retried every 2 s (`RETRY_LOCK`). None of these constants are in SPEC or
 #### Tests (STO)
 - `crates/core/tests/store.rs::the_recorder_archives_and_indexes` — a byte-for-byte mirror; 6 fts_commands, 3 prompts, 3 turns, the sessions row's turns/project; an appended prompt is archived and indexed; meta.json exists.
 - `crates/core/tests/store.rs::only_one_recorder_records_and_a_replaced_log_stops_it` — the second recorder gets 0 and is not owner; a shorter log sets `stopped` and the archive stays.
+- `crates/core/tests/store.rs::a_log_two_processes_append_to_is_archived_whole` — two append handles on one log, 80 whole lines, polls landing on a half-written line: the archive equals the log, 80 prompts each indexed once (issue 15; passed without a change).
 - `crates/core/tests/store.rs::tool_results_are_copied_but_never_read` — `<id>/tool-results/b1.txt` is copied byte for byte.
 - `crates/core/tests/store.rs::a_line_longer_than_a_chunk_is_archived` — a line of CHUNK+1024 bytes is archived within 4 polls; 3 prompts indexed (STO-7).
 - `crates/core/tests/store.rs::without_a_database_the_recorder_keeps_no_index_rows` — `poll(None)` archives and `pending_rows() == 0` (STO-10).
@@ -1731,7 +1736,7 @@ The code promises more: `KEEP_HOURS` 24 is a constant (`archive.rs:40`); a dry r
 #### Shares
 - Settings keys `archive_days`, `archive_max_mb`, `archive.keep_projects` with F-24 (store) and F-51 (the settings screen, `app/src/shell/Screens.tsx:78-79, 799-803`); the hub reads them in `clean()` (`hub.rs:1606-1618`), 0 or unset → None.
 - `<id>.keep` and `project_kept` with F-52 (sessions screen: `SessionsKeep`, `SessionsKeepProject`, `SessionsDelete` frames, `requests.rs:190-259`; `sessions_reply` marks rows and sends `archive_bytes` + `db_bytes`, `requests.rs:333-349`).
-- `hub.rs:643` `safe_id` is the only validation of an id before `delete_session`/`set_kept`.
+- `safe_id` (no dot first, no separator, no colon; issue 39 added the dot: `.` named the archive folder itself and a delete emptied it) is the hub's check of an id before `delete_session`/`set_kept`; `archive::delete_session` has the same floor of its own (`Refused::NotAnId`), and the HTTP export route the same rule. Tests: `hub.rs` unit `an_id_that_could_leave_the_archive_folder_is_refused`, `tests/store.rs::deleting_a_name_that_is_not_a_sessions_id_removes_nothing`, `serve/tests/server.rs` (the export's 400s).
 - `vacuum_later` (`requests.rs:801-813`) runs `db::vacuum` on the `ccboard-vacuum` thread after any delete.
 - `ack:<pane>:<session>` settings keys with F-64 and F-69 (errors/tasks panes' cleared entries).
 - `diffs_dir` / `remove_diffs` with F-26.
@@ -2899,8 +2904,8 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/src/lib.rs:44` `HELLO_TIMEOUT` — 10 s; tests pass 1 s.
 - `crates/serve/src/lib.rs:62` `Running::url` — `http://<addr>/?token=<token>`.
 - `crates/serve/src/lib.rs:71` `Running::shutdown` — oneshot stop to axum, stop to the hub thread, joins the server thread, removes `server.json` only when its pid and port are this server's (SYS-20).
-- `crates/serve/src/lib.rs:93` `Running::wait` — joins the server thread (unused by the CLI, which uses `until_stopped`).
-- `crates/serve/src/lib.rs:108` `until_stopped` — a current-thread runtime that waits on Ctrl+C or SIGTERM (unix), Ctrl+C alone elsewhere.
+- `crates/serve/src/lib.rs:93` `Running::wait` — joins the server thread (unused by the CLI, which uses `Stop`).
+- `crates/serve/src/lib.rs:108` `Stop` (`watch`, `wait`) — Ctrl+C and SIGTERM watched from `watch`, which `ccboard serve` and `panes dev` call before `start`; `wait` blocks until one came (also one that came before the wait); Ctrl+C alone, from the wait, elsewhere. Test: `tests/stop_signals.rs` (`a_signal_before_the_wait_is_kept`, inside the one test of that binary).
 - `crates/serve/src/lib.rs:130` `new_token` — 32 bytes from `getrandom::fill` as 64 hex chars; `expect`s a random source.
 - `crates/serve/src/lib.rs:137` `start` — builds the hub with `WebhookShell(cfg.shell)`, spawns `hub.run`, a 2-worker tokio runtime, binds `127.0.0.1:<port>`, serves `routes::router` with graceful shutdown then `shutdown_timeout(500 ms)` (issues.md 1), writes `<app>/server.json` `{port, pid}`.
 - `crates/serve/src/lib.rs:193` `running_port` — reads `server.json`, checks the pid is alive (`follow::status::pid_alive`), returns the port.
@@ -2913,12 +2918,12 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/src/routes.rs:63` `router` — `/`, `/api/health`, `/api/export/{id}`, `/ws`, `/panes/{id}/{*path}`, fallback `file`; all behind `gate`.
 - `crates/serve/src/routes.rs:76` `gate` — `refuse` → 403; notes each new login once on stderr with the `--allow` hint when `allow` is empty.
 - `crates/serve/src/routes.rs:102` `no_store` / `:109` `embedded` / `:117` `mime` / `:132` `index` / `:136` `file` — the embedded board with a MIME table by extension, `Cache-Control: no-store`, 404 otherwise.
-- `crates/serve/src/routes.rs:143` `pane_file` — a user pane's file (the dev pane first), under its CSP, `nosniff`, `Access-Control-Allow-Origin: *` (PAN owns the CSP; listed here because the route is the server's).
+- `crates/serve/src/routes.rs:143` `pane_file` — a user pane's file (the dev pane first), under its CSP, `nosniff`, `Access-Control-Allow-Origin: *` (PAN owns the CSP; listed here because the route is the server's). Its whole answer (`pane_file_now`: the hub's dev pane, the file read) runs on a blocking thread (issue 32).
 - `crates/serve/src/routes.rs:185` `health` — `{"ok":true,"version"}` with no token.
 - `crates/serve/src/routes.rs:190` `export` — `Authorization: Bearer <token>` compared with `same`; refuses ids with `/`, `\`, `..` (400); renders on `spawn_blocking` (SYS-5).
 - `crates/serve/src/routes.rs:222` `export_body` — `format` (default md), `full`, `turn`, `redact` (default on) → `render_redacted` or `render`; 404 when the archive has no `<id>.jsonl`; 400 on an unknown format.
 - `crates/serve/src/routes.rs:248` `ws` — `origin_ok` else 403 "reload the page"; upgrades to `session`.
-- `crates/serve/src/routes.rs:256` `session` — waits `s.hello` for the first text frame (else close 4408); it must be `hello` with a matching token (else close 4403); `hub.connect`; two blocking relays (hub → socket through a 64-slot mpsc; socket → hub through another 64-slot mpsc on a blocking thread calling `hub.receive` + `hub.wake`); close 1013 when the hub's channel closes; drains the inbox before `hub.disconnect`.
+- `crates/serve/src/routes.rs:256` `session` — waits `s.hello` for the first text frame (else close 4408); it must be `hello` with a matching token (else close 4403); `hub.connect`; two blocking relays (hub → socket through a 64-slot mpsc; socket → hub through another 64-slot mpsc on a blocking thread calling `hub.receive` + `hub.wake`); close 1013 when the hub's channel closes; drains the inbox before `hub.disconnect`. `hub.connect` and `hub.disconnect` run on blocking threads, never on an async worker (issue 32).
 - `crates/serve/src/tailscale.rs:13` `cli` — `tailscale` on PATH else `/Applications/Tailscale.app/Contents/MacOS/Tailscale`.
 - `crates/serve/src/tailscale.rs:27` `serve_command` — `tailscale serve http://127.0.0.1:<port>` (foreground).
 - `crates/serve/src/tailscale.rs:36` `dns_name` — `tailscale status --json` → `Self.DNSName` without the trailing dot.
@@ -2941,7 +2946,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/tests/server.rs::user_pane_files_are_served_under_their_csp` — CSP, `nosniff`, body; 404 for `ccboard-install.json`, a wrong extension, an unknown pane and `..%2F..%2Fserver.json`.
 - `crates/serve/tests/server.rs::a_server_that_stops_leaves_the_running_ones_file` — two servers on one app dir: the first's drop leaves `server.json` naming the second; the second's drop removes it.
 - `crates/serve/tests/slow_hub.rs::a_hub_held_by_a_hung_git_leaves_the_server_answering` — three sockets subscribed and pinging while a fake `git` hangs the hub; `/api/health` still answers within 3 s (SYS-5).
-- `crates/serve/tests/slow_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files` — the hub really held (`Hub::hold_for_test`): one socket closes, three more say hello, three pane files are asked; health answers ten times, and the three are welcomed once the hub is free (issue 32).
+- `crates/serve/tests/held_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files` — the hub really held (`Hub::hold_for_test`): one socket closes, three more say hello, three pane files are asked; health answers ten times, and the three are welcomed once the hub is free (issue 32).
 - `crates/serve/src/access.rs::tests::origin_rules` — no Origin passes; matching passes; foreign fails; `x-forwarded-host` is the host compared.
 - `crates/serve/src/access.rs::tests::login_rules` — the four `refuse` cases.
 - `crates/serve/src/access.rs::tests::tokens_compare` — `same` on equal, different and shorter strings.
@@ -2963,7 +2968,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 #### Not covered
 - SPEC 8 item 6, "the server closes a connection silent for 60 s": no code in `crates/serve` does this; the 1013 reason text says "too far behind, or silent", but whether a silent client is dropped is the hub's decision (PRO, F-28). No serve test sends nothing for 60 s.
 - Close 1013 (`routes.rs:306`) has no test (would need the hub to drop a client).
-- `until_stopped` on Windows (Ctrl+C only) is untested; `serve_stops_cleanly_on_sigterm` is `#[cfg(unix)]`.
+- `Stop` on Windows (Ctrl+C only, from the wait) is untested; `serve_stops_cleanly_on_sigterm` is `#[cfg(unix)]`.
 - `--tailscale` end to end (`cli()`, `dns_name`, `Proxy::start`) has no test: it needs a tailnet. The only Tailscale tests are the header gate and the argv.
 - The first-login stderr line (`routes.rs:85-97`) is not asserted.
 - `export` with `turn=`, `redact=0`, `full=1`, `format=html|json|review` over HTTP: only `format=md` is exercised; the other branches rely on STO's renderer tests.
@@ -3135,7 +3140,7 @@ menu bar (desktop app)".
 - `app/src/shell/hash.test.ts` › "every hash the menu bar sends is one the board accepts (PLAN 9.1)", "the grammar: screens, keys, layouts, theme, density; anything else is ignored", "the actions do what their keys do".
 - `app/src/shell/Help.test.tsx` › "#screen/help opens it too (the desktop app's Help menu)"; `app/src/shell/PaneMenu.test.tsx` › "the menu bar opens the pane menu at Save layout as… and at Load layout…"; `app/src/shell/Strip.test.tsx` › "h opens Home and again closes it; Escape leaves it; #key/home opens it (note 35)"; `app/src/App.test.tsx` › "#sessions in the address opens the sessions screen (the tray's menu)".
 - `app/src/shell/keys34.test.tsx` (issue 34) › "Enter and Space on a button focused with the keyboard are the button's" (not prevented; `z` on it still zooms) and "with a screen open the panes behind it take no key; Escape and the screens' keys still work" (`z`, `j`, `k`, `/`, Ctrl+w change nothing; `?` swaps the screen, Escape closes it) — `Shell.tsx` `keyboardFocused`, `OVER_A_SCREEN`. Not reached: a real browser's `:focus-visible` after a click (jsdom gives every focused button the ring).
-- `app/src/shell/keys34.test.tsx` › "a button behind an open screen that still has the keyboard's focus is not pressed (issue 34)" — the strip button focused, Settings open: Space and Enter on it are taken; the screen's own "Esc · close" keeps Enter. Run in the app 2026-12-22 (the built bundle on fixtures): Tab to Home then Enter opens Home; File → Close All then New Window shows `main` again (issue 16, the log says "a hidden window shown again"); a TERM signal quits within a second and the log says "stopped from outside: quitting" (issue 14). Not run there: letter keys (`z`, `j`, Ctrl+w), which the background window control cannot send.
+- `app/src/shell/keys34.test.tsx` › "a button behind an open screen that still has the keyboard's focus is not pressed (issue 34)" — the strip button focused, Settings open: Space and Enter on it are taken; the screen's own "Esc · close" keeps Enter. Run in the app 2026-12-22 (the built bundle on fixtures): Tab to Home then Enter opens Home; File → Close All then New Window shows `main` again (issue 16, the log says "a hidden window shown again"); a TERM signal quits within a second and the log says "stopped from outside: quitting" (issue 14). Not run there: letter keys (`z`, `j`, Ctrl+w), which the background window control cannot send. The same test covers a button focused by a click (Windows and Linux); that the web view then skips the press was not seen in the app.
 
 #### Shares
 - `menu-actions.json` read by `app/src-tauri/src/menu.rs:449` (SYS, F-33's app half): the one list both sides test against.
@@ -3633,6 +3638,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `crates/cli/src/queries.rs:480` `QueryArgs` / `:494` `query` — requires an existing DB ("no database yet"), `open_readonly`, `query_readonly` with `--params` and `--limit`; table or `--json`.
 - `crates/cli/src/ps.rs:27` `what` — `ccboard-app` → `app`; `ccboard <sub>` → the subcommand; others None.
 - `crates/cli/src/ps.rs:43` `find` — every process whose argv[0] file name is ours, with cwd, start time, RSS, sorted by start.
+- `crates/cli/src/ps.rs` `tests::a_windows_program_name_is_known_too` — `ccboard.exe`, `CCBOARD.EXE`, `ccboard-app.exe` are ours; `ccboard-helper.exe` is not (issue 37). `crates/core/src/protocol/hub.rs` `tests::an_id_that_could_leave_the_archive_folder_is_refused` — `safe_id` refuses `C:x`, `a:b`, slashes and `..` (issue 37).
 - `crates/cli/src/ps.rs:80` `run` — `--kill [pids]`: only ours (others "left alone"), TERM, a fixed 1 s wait, then KILL the rest; the table `PID RUNNING MEM WHAT FOLDER ARGS` else "no ccboard processes" (exit 1).
 - `crates/cli/src/audit.rs:8` `listen` / `:15` `run` — the footprint `ROWS` with `resolve(claude, app)`, the listen row replaced by `running_port`'s answer; Windows `\`; the closing two lines.
 - `crates/cli/src/import.rs:42` `run` — `<claude dir>/ccview/archive` logs and sizes; nothing to import → exit 1; asks unless `--yes`; copies `<id>.jsonl`, `<id>.meta.json`, the `<id>/` tree (never over an existing file), notes and marks, layouts (skipping `<time>-<pid>.json` run state), keys (into `keys` unless set), `index::ensure`.
@@ -3687,7 +3693,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `follow::status::live_sessions` with F-05 (clean skips running sessions).
 - `hook_setup::*`, `write_atomic_synced` with F-08 (app half).
 - `footprint::{ROWS, resolve, Act}` with SECURITY.md's generated tables (STO/DOC) and F-37.
-- `ccboard_serve::{start, ServeConfig, HELLO_TIMEOUT, until_stopped, running_port}` with F-30.
+- `ccboard_serve::{start, ServeConfig, HELLO_TIMEOUT, Stop, running_port}` with F-30.
 
 #### Not covered
 - README says "`ccboard --help` lists every command"; `dump-frames` and `follow` are hidden by design (DECISIONS 3.1 hides dump-frames). Fine; the sentence could say "every user command".
@@ -5305,6 +5311,7 @@ calls only `onChange` (see Not covered).
 #### Code (PAN)
 - `app/src/userPanes/index.tsx:33-39` `PING_MS`, `DEAD_MS`, `SETTINGS_MAX`, `settingsKey` — 5 s pings, 10 s to "failed", 64 KB, the `pane:<id>` key.
 - `app/src/userPanes/index.tsx:42-53` `propsData` — the data half of `PaneProps` sent to the page (mode, size, visible, focused, zoomed, selection, filter, atLatest).
+- `app/src/userPanes/index.tsx` `paneSelection` (issue 39) — what a pane's `select` message may carry: a whole `turn`, and `seq`, `call`, `file` of their own kinds; everything else is left out. Before, the object went whole to `Board.tsx` `select`, which spread it after the frame's `type`: a pane with no permissions could send any client frame. `Board.tsx` now puts `type` and `sub` last too. Test: `userPanes.test.tsx` "a pane's select names a turn, a line, a call and a file, and nothing else reaches the server (issue 39)".
 - `app/src/userPanes/index.tsx:57-70` `sliceData`, `readSlices` — a keyed slice becomes `{...rest, entries}`; `events`, `status`, `session` are not slices and are sent on their own.
 - `app/src/userPanes/index.tsx:75-320` `useBridge` — the whole bridge: `init` on `hello` and on a `generation` change (:98-110, :266-269, review PAN-3); pane→board messages `select`, `copy`, `found`, `history`, `query`, `settings.get`, `settings.set` (:118-223); `query` refused without `permissions.query && accepted.query` (:163-170) and with a non-integer `req` (:173-176, review PRO-20), else sent as a `query` frame with `pane`, `req`, `sql`, `params` (strings), `limit` (:177-187); replies arrive through `useBoard.subscribe` on `queryReplies` keyed `<id>:<req>` and are deleted once delivered (:229-250); `props` posted when its JSON changes (:253-258); slices/events/status posted from a store subscription on the leaf's sub (:259-293), events only above `sentSeq`; ping loop (:296-310): a hidden *active* pane is not dead (PAN-4), any message clears `failed` (:122-123).
 - `app/src/userPanes/index.tsx:322-356` `makeView` — one component for both modes; `pane_reload` (`paneReloads[id]`) triggers `reload()` (:329-336); an active pane renders `null` while `!visible` (:337); the iframe has `sandbox="allow-scripts"`, `referrerPolicy="no-referrer"`, `src=/panes/<id>/<entry>` (:345-352); "`<id>` failed · reload" button (:340-344).
@@ -5325,6 +5332,7 @@ calls only `onChange` (see Not covered).
 - `app/src/userPanes/userPanes.test.tsx` › "two leaves of one pane each get their own query's answer (issue 35)" — two frames of `letters` both ask `req: 1`; the two frames sent carry different numbers; the answers, pushed in the other order, reach each frame once, as `req: 1`, with its own rows; the store is empty after. Not reached: an answer arriving after its frame was closed (it stays in the store).
 - › "a query asked before the frame's load event is still answered (issue 35)" — query, then the frame's `load`, then the answer: the reply arrives.
 - › "settings are the pane's own, 64 KB at most" — `settings_put` under `pane:letters`; `settings.get` reads it back; a 70,000-char value is refused with the 64 KB error.
+- `app/src/userPanes/userPanes.test.tsx` › "the 64 KB of a pane's settings are bytes, as the server counts them (issue 38)" — 40,000 two-byte letters are refused by the board, nothing sent.
 - › "a pane that stops answering shows failed · reload" — 16 s of fake time without a pong shows "letters failed · reload".
 - › "a frame that loads a second page is cut off: nothing more is sent to it or taken from it (issue 22)" — after a second `load` of one frame: "failed · reload", no `init` for a hello, no `query` sent on, no slice posted; reload makes a new frame that is greeted. The PAN-4 clock test also checks that a new frame's first load (an active pane shown again) is not taken for one (`userPanes/index.tsx` `loaded`, `left`). Not reached: the navigation itself (browser behaviour, not run); a foreign page between its commit and its `load` event, or one that never finishes loading, still has the bridge.
 - › "ccboard pane dev: the board shows that pane alone and reloads it on a change" — `?pane=letters` gives a one-leaf tree and no `layout_get`; `pane_reload` makes a new iframe.
@@ -5814,14 +5822,14 @@ SPEC 7.3 row `todos` (the list from both mechanisms); LOG_FORMAT §7; the hook's
 Appendix D "todos" (the checklist; finished toggle; sort); help/20-panes.md To-dos (`d`,
 `o`); E.1.3 row (flashes the items whose status changed in that turn, never scrolls).
 #### Code (PAN)
-- `app/src/panes/todos/index.tsx:13-27` `TodoItem`, `Todos`; :29-34 `EMPTY_HINT` (the `CLAUDE_CODE_ENABLE_TODO_TOOLS=true` advice), `CARRIED`; :36-40 `MARK` (☑ ◐ ☐); :42-49 manifest — `timeline: false`, passive, `["todos"]`, `tile: false`.
+- `app/src/panes/todos/index.tsx:13-27` `TodoItem`, `Todos`; :29-34 `EMPTY_HINT` (the Help item and the `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` advice, issue 9), `CARRIED`; :36-40 `MARK` (☑ ◐ ☐); :42-49 manifest — `timeline: false`, passive, `["todos"]`, `tile: false`.
 - `:52-66` `ordered` (priority, unset last, then numeric id); `:68-69` `text` (`active_form` while in progress); `:71-79` `Counters` ("done/total").
 - `:81-172` `Full` — the flash effect by `changed_turn` (skips `src === "todos"`); `d` (`toggle_done`), `o` (`todo_sort`); filter on subject + active_form; `useFindCount`; the head ("N/M done", "N finished hidden, d shows them", sort hint, "updated in turn N", or the carried-over note); items with mark, text, `P<n>`, "turn N"; a click selects `{turn: changed_turn}` and pauses; "✓ everything on the list is done".
 - Keys handled: `toggle_done`, `todo_sort`.
 #### Tests (PAN)
 `app/src/panes/todos/todos.test.tsx` (`TILE` test 1; `FULL` the rest):
 - › "at tile size: the full view, the checklist".
-- › "full: the checklist by priority, finished on d, number order on o".
+- › "full: the checklist by priority, finished on d, number order on o" — `o` sorts 1, 2, 3 for a list received 3, 1, 2 (issue 38).
 - › "full: no list yet says how to get one".
 - › "the counter counts the marks: the text each line shows (PAN-6)".
 `app/src/linking.test.tsx` › "to-dos: the items that changed in the selected turn flash".
@@ -6106,8 +6114,8 @@ asked).
 - `:157-199` `Row`, `rows()` — folders before files, sorted by relative path, depth.
 - `:202-217` `useProject` — sends `project_files {sub}` when visible, connected, a session exists, and the count of changed files moves; returns `s.project`.
 - `:219-236` `Preview` — sends `file_read {sub, path}` on path/visible/version-count change; shows `s.file` when its `path` matches, with `note`.
-- `:238-433` `Full` — root = `project.root ?? session.cwd`; `t`/`v`/`h`; the selection effect (`:253-266`); filter on the path; `useFindCount` on labels; `current = picked ?? newest touched`; `showChange` (`:298-308`); `g`; Ctrl+O menu; `y` → `@rel`, `Y` → full path; the hint line (incl. "the list stops at 20,000 files"); a `VirtualList` tree (`atLatest false`, `estimate 20`) with `data-path`, marks, double-click copies; the detail: `Versions` / `Changes` / `Preview`.
-- Keys handled: `files_touched`, `files_view`, `files_history`, `sync`, `open_editor`, `copy`, `copy_more`.
+- `:238-433` `Full` — root = `project.root ?? session.cwd`; `t`/`v`/`h`; the selection effect (`:253-266`); filter on the path; `useFindCount` on labels; no file open until one is picked (issue 8, 2026-12-22): `opened = picked`, `mark` = the file the arrows are on (`step`, over file rows only, revealed in the list), `current = mark ?? picked` for `g`, Ctrl+O and the copies; `open(path)` = pick + `showChange` (a click, or Enter on the mark); `showChange` (`:298-308`); `g`; Ctrl+O menu; `y` → `@rel`, `Y` → full path; the hint line (incl. "the list stops at 20,000 files"); a `VirtualList` tree (`atLatest false`, `estimate 20`) with `data-path`, marks, double-click copies; the detail: `Versions` / `Changes` / `Preview`.
+- Keys handled: `files_touched`, `files_view`, `files_history`, `sync`, `open_editor`, `copy`, `copy_more`, `next_entry`, `prev_entry`, `expand`.
 #### Tests (PAN)
 `app/src/panes/files/files.test.tsx` (own `board(size)` helper recording sent frames; `TILE` test 1, `FULL` the rest):
 - › "at tile size: the full view asks for the project tree".
@@ -7414,6 +7422,11 @@ implements the four required ones and opts into the rest.
 - **Recent projects** — `crates/core/src/follow/locator.rs:701` `recent_projects(claude_dir, limit)`: the `cwd`s of the most recently written logs, newest first, one stat per log (FOL-4). Tested in `locator.rs::project_folder_under_another_name_is_found_by_cwd`. Used by the app's first-run / project picker (SYS to confirm the caller). Fits no id; propose **"F-82 Recent projects list (first run, project picker)"** or fold into F-05.
 - **Project folder found under another encoded name** — `locator.rs:448` `project_dir` + `:464` `learn_cwds`: a Claude Code project folder whose name does not encode to the folder (a moved project, a different encoder) is found by the `cwd` in its logs. Part of F-05 as written above; worth its own line in FEATURES if the owner wants F-05 to stay "the order of sources".
 - **The project's file list and preview** — `crates/core/src/project.rs:31` `files`, `:47` `git_files` (`git ls-files --cached --others --exclude-standard -z`, read-only, `core.fsmonitor` not run per STA-14), `:68` `walk` (skips `SKIP_DIRS` and hidden folders, cut at `MAX_FILES` 20,000), `:112` `preview` (inside the project only after `canonicalize`, 512 KiB cap, binary refused); tests `project.rs::tests::listing_the_files_runs_no_program_the_repository_names` *(unix)*, `::tests::a_folder_without_git_is_walked_without_the_noise`, `::tests::previews_stay_inside_the_project_and_skip_binaries`. This is **F-66 Files pane**'s core half (PAN); listed here because the file was in FOL's reading list. Hand-off below.
+- **The preview's own-folder rule (issue 39)** — `project::preview(root, path, never)`: nothing under a folder in `never`, which the hub fills with Claude Code's folder and ccboard's data folder (a session started in the home folder has both inside its project: the credentials file, `server.json` with the token, the archive). Test: `project.rs` unit `claude_codes_and_ccboards_own_folders_are_never_previewed`. Not covered: other hidden files of a home folder (`~/.ssh`, `.env`): the owner's call, issue 39.
+- **The preview opens regular files only (issue 38)** — a named pipe, socket or device gets "cannot read it" (opening a pipe waits for a writer for ever, under the hub's lock). Test: `project.rs` unit `a_named_pipe_is_not_opened`. The `calls` table (issue 31): `index.rs` `Pending.calls` holds the entries, copied in `feed`; `tests/store.rs::every_call_of_a_long_session_is_indexed`. A background task's output path with spaces (issue 38): `background.rs` `output_file`, unit `output_files_and_exit_codes`.
+- **Two more of issue 38** — a replay asked for again is greeted once (`hub.rs` `greet(…, switched)`, `Hub::receive` skips `switched` for a `replay` frame; `tests/hub.rs::a_replay_asked_for_again_is_greeted_once`); a call running across a prompt keeps its time (`state/timing.rs` `calls` holds the call's turn, split at the prompt; `tests/state/timing.rs::a_call_running_when_a_queued_prompt_starts_the_next_turn_keeps_its_time`).
+- **Brought over from agents' worktrees, 2026-12-22 (each test reported failing first)** — issue 38: `panes/tests/reveal38.test.tsx` (the tests pane's `revealKey`). Issue 34: `panes/games/games.test.tsx` › "a game whose pane lost the board's focus leaves the keys to the board (issue 34)"; `shell/keys34.test.tsx`, the three tests that use `filterThenLeave`. Issue 35: `layout/pause35.test.tsx`; `transport/ws.test.ts` › "a layout or a setting saved while disconnected goes out when the connection is back (issue 35)". Issue 39: `shell/Screens.test.tsx` › "export: an answer to an earlier click is never saved by a later one (issue 39)"; `panes/notes/notes.test.tsx` (two tests, `notesLoaded` in `store/store.ts`, `SubSaved` in `layout/Board.tsx`) and `store/apply.test.ts` › "a switch forgets the old session's notes until the new one's come (issue 39)" (not seen failing); `panes/page/page.test.tsx` › "a layout's address is checked as a typed one is: the board's own and a script are no address (issue 39)"; `tests/export.rs::a_redacted_json_export_always_parses` (`export/json.rs` `document`/`serialize`, `redact.rs` `redact_document`); `export/redact.rs` unit `an_assignment_s_value_is_taken_whole`; `tests/watchers.rs::a_heredoc_body_with_a_command_substitution_is_read`. Not reached: a late answer to a first Export click after a second; the notes pane with no database.
+- **Issue 26, 2026-12-22** — `follow/status.rs` `StatusReader::scan` (every live file on each read; an ended run counts as dead): `tests/follower.rs::{a_second_process_on_the_session_is_seen_while_the_first_one_lives, a_process_that_ended_does_not_hide_one_that_runs}`. `adapter/claude/assistant.rs` (the main thread's answer forgets its unanswered calls; `BoundedMap::retain`): `tests/adapter.rs::an_answer_forgets_the_calls_that_never_got_a_result`. `hub.rs` `fill_followed` (the row's state from the follower when inferred): `tests/hub.rs::a_status_word_this_build_does_not_know_is_read_from_the_log_in_the_running_list_too`. Not reached: a reused pid; an unfollowed session with an unknown status word.
 - **Debug log plumbing** in `crates/core/src/paths.rs:85-170` (`DEBUG_LOG`, `DEBUG_FLAG`, `debug_wanted`, `current_debug_log`, `debug_log`; tests `paths.rs::tests::the_flag_file_turns_the_debug_log_on`) — **F-36**'s (SYS). Not FOL's; noted so SYS cites the right lines.
 
 #### PRO
@@ -7515,7 +7528,7 @@ Behaviour the code has that no F-entry or document names:
 - **Commands' `Ctrl+O`** opens a Bash/edit call's file without a menu (`Full.tsx:239-247`) — help's Commands section does not list `{key:open_editor}`.
 - **Diffs' `Y`** copies a unified patch with `---/+++` headers (`:544-564`); **files' double-click** copies the full path; **web's `Y`** copies "title url" lines; **errors' `y`** copies title + detail.
 - **Tasks: "moved to background after the 2-min timeout"** label and the once-a-second elapsed clock only while Claude works (`tasks/index.tsx:62-72`).
-- **The to-dos empty hint** with `CLAUDE_CODE_ENABLE_TODO_TOOLS=true` (`todos/index.tsx:29-32`).
+- **The to-dos empty hint** with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and the Help item (`todos/index.tsx:29-33`).
 - **Context: the permission mode is amber for `auto`/`bypassPermissions`** (`context/index.tsx:28, :53-57`).
 - **Cost: "assuming a 1M window"** past 200k (`cost/index.tsx:110`).
 - **Plot's context series** sampled while the board is open (`plot/index.tsx:86-107`).

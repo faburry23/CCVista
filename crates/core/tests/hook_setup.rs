@@ -257,3 +257,58 @@ fn an_install_without_session_end_reports_it_and_merge_adds_only_that() {
     );
     assert_eq!(registered(&merged).map(|h| h.missing), Some(vec![]));
 }
+
+#[test]
+fn the_to_do_tools_setting_is_one_line_added_and_taken_out_again() {
+    // issue 9 (the owner, 2026-12-15 and 2026-12-22): Claude Code has its to-do tools
+    // only with this variable; ccboard offers to write it, and nothing else
+    use ccboard_core::hook_setup::{TODO_VAR, TodoTools, set_todo_tools, todo_tools};
+    assert_eq!(TODO_VAR, "CLAUDE_CODE_ENABLE_TODO_TOOLS");
+    // nothing there: on adds the line, everything else stays
+    let mine = json!({"model": "x", "hooks": {"Stop": []}});
+    assert_eq!(todo_tools(&mine), TodoTools::Unset);
+    let on = set_todo_tools(mine.clone(), true).unwrap();
+    assert_eq!(
+        on,
+        json!({"model": "x", "hooks": {"Stop": []},
+               "env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}})
+    );
+    assert_eq!(todo_tools(&on), TodoTools::On);
+    // on twice changes nothing; off takes the line out, and the `env` it emptied
+    assert_eq!(set_todo_tools(on.clone(), true).unwrap(), on);
+    assert_eq!(set_todo_tools(on, false).unwrap(), mine);
+    // the user's other variables stay, both ways
+    let others = json!({"env": {"FOO": "bar"}});
+    let on = set_todo_tools(others.clone(), true).unwrap();
+    assert_eq!(
+        on,
+        json!({"env": {"FOO": "bar", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}})
+    );
+    assert_eq!(set_todo_tools(on, false).unwrap(), others);
+    // off with nothing set changes nothing
+    assert_eq!(set_todo_tools(others.clone(), false).unwrap(), others);
+}
+
+#[test]
+fn the_to_do_tools_setting_never_replaces_what_the_user_wrote() {
+    use ccboard_core::hook_setup::{TodoTools, set_todo_tools, todo_tools};
+    // another value is the user's: read as such, left alone both ways
+    for theirs in [json!("0"), json!("true"), json!(1), json!(null)] {
+        let s = json!({"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": theirs}});
+        assert!(matches!(todo_tools(&s), TodoTools::Other(_)), "{theirs}");
+        for on in [true, false] {
+            let said = set_todo_tools(s.clone(), on).unwrap_err();
+            assert!(said.contains("nothing changed"), "{said}");
+        }
+    }
+    // a file or an `env` of another shape is refused, not replaced
+    for odd in [
+        json!(["mine"]),
+        json!({"env": ["mine"]}),
+        json!({"env": "mine"}),
+    ] {
+        assert_eq!(todo_tools(&odd), TodoTools::Unset);
+        let said = set_todo_tools(odd.clone(), true).unwrap_err();
+        assert!(said.contains("nothing changed"), "{said}");
+    }
+}

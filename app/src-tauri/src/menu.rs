@@ -33,9 +33,10 @@ pub const RELEASES: &str = "https://github.com/faburry23/ccboard/releases";
 const NEW_WINDOW: &str = "menu:new-window";
 /// Help → Open the board in your browser (owner's note 36): the app opens it.
 const OPEN_BROWSER: &str = "menu:open-browser";
-/// Every item the app acts on itself (no hash): those seven and the hook's (9.6c).
+/// Every item the app acts on itself (no hash): those seven, the hook's (9.6c) and the
+/// to-do tools' (issue 9).
 #[cfg(test)]
-const APP_SIDE: [&str; 8] = [
+const APP_SIDE: [&str; 9] = [
     NEW_WINDOW,
     OPEN_BROWSER,
     DATA_FOLDER,
@@ -44,6 +45,7 @@ const APP_SIDE: [&str; 8] = [
     SAVE_LOGS,
     UPDATES,
     crate::hook_menu::ID,
+    crate::todo_menu::ID,
 ];
 
 /// The tick item for the debug log flag, kept to follow the file.
@@ -210,6 +212,8 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let save = MenuItem::with_id(app, SAVE_LOGS, "Save debug logs…", true, None::<&str>)?;
     // Install / Update / Remove hook… (9.6c): optional, labelled for what is registered
     let hook = crate::hook_menu::item(app)?;
+    // Turn on / off Claude Code's to-do tools… (issue 9): optional, beside the hook's
+    let todo = crate::todo_menu::item(app)?;
     let mut help_refs = refs(&help_items);
     let sep4 = line()?;
     help_refs.push(&browser);
@@ -219,6 +223,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     help_refs.push(&flag);
     help_refs.push(&save);
     help_refs.push(&hook);
+    help_refs.push(&todo);
     let sep5 = line()?;
     let updates = MenuItem::with_id(app, UPDATES, "Check for updates…", true, None::<&str>)?;
     help_refs.push(&sep5);
@@ -290,6 +295,7 @@ fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
         }
         SAVE_LOGS => save_logs(app),
         crate::hook_menu::ID => crate::hook_menu::act(app),
+        crate::todo_menu::ID => crate::todo_menu::act(app),
         UPDATES => {
             if let Err(e) = app.opener().open_url(RELEASES, None::<&str>) {
                 tracing::warn!(error = %e, "menu: the releases page did not open");

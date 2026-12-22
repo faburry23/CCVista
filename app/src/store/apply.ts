@@ -240,6 +240,9 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
           marks: [],
           markList: [],
           marksLoaded: false,
+          // and its notes, saved as this one's, would replace this one's (issue 39)
+          notes: "",
+          notesLoaded: false,
           generation: s.generation + 1,
         };
       }
@@ -325,7 +328,7 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
     case "skipped":
       return { skipped: f.counts, skippedShapes: f.shapes ?? {} };
     case "notes":
-      return { notes: f.text };
+      return { notes: f.text, notesLoaded: true };
     case "marks":
       return {
         marks: f.turns,

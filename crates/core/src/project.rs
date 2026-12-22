@@ -109,7 +109,11 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
 
 /// The preview of `path`: only a file inside `root` (links that lead out are refused),
 /// never more than [`MAX_PREVIEW`] bytes, nothing for a binary file.
-pub fn preview(root: &Path, path: &Path) -> Preview {
+///
+/// Nothing under a folder in `never` either (Claude Code's own and ccboard's own: a
+/// session started in the home folder has both inside its project folder, with the
+/// credentials file and the server's token; issue 39).
+pub fn preview(root: &Path, path: &Path, never: &[PathBuf]) -> Preview {
     let none = |note: &str| Preview {
         content: None,
         note: note.into(),
@@ -120,6 +124,15 @@ pub fn preview(root: &Path, path: &Path) -> Preview {
     let Some(real) = inside(root, path) else {
         return none("outside the project folder: not read");
     };
+    let own = |dir: &PathBuf| dir.canonicalize().is_ok_and(|d| real.starts_with(d));
+    if never.iter().any(own) {
+        return none("Claude Code's or ccboard's own folder: not read");
+    }
+    // only a regular file is opened: opening a named pipe waits for a writer, for ever,
+    // and the hub with it (issue 38)
+    if !real.is_file() {
+        return none("cannot read it");
+    }
     let Ok(file) = std::fs::File::open(&real) else {
         return none("cannot read it");
     };
@@ -216,31 +229,87 @@ mod tests {
     }
 
     #[test]
+    fn claude_codes_and_ccboards_own_folders_are_never_previewed() {
+        // issue 39: with a session started in the home folder, a `file_read` frame got
+        // `~/.claude/.credentials.json` back (SECURITY.md: never read), and ccboard's own
+        // server.json with its token
+        let d = scratch("own");
+        for (dir, file) in [(".claude", ".credentials.json"), ("appdata", "server.json")] {
+            std::fs::create_dir_all(d.join(dir).join("deep")).unwrap();
+            std::fs::write(d.join(dir).join(file), "secret").unwrap();
+            std::fs::write(d.join(dir).join("deep/x.txt"), "secret").unwrap();
+        }
+        let never = [d.join(".claude"), d.join("appdata"), d.join("not-there")];
+        for path in [
+            ".claude/.credentials.json",
+            ".claude/deep/x.txt",
+            "appdata/server.json",
+            "src/../appdata/deep/x.txt",
+        ] {
+            let p = preview(&d, &d.join(path), &never);
+            assert_eq!(
+                (p.content, p.note.as_str()),
+                (None, "Claude Code's or ccboard's own folder: not read"),
+                "{path}"
+            );
+        }
+        // the rest of the folder is read as before
+        assert_eq!(
+            preview(&d, &d.join("src/a.py"), &never).content.as_deref(),
+            Some("print(1)\n")
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_named_pipe_is_not_opened() {
+        // issue 38: opening a pipe waits for a writer, for ever, and the hub with it
+        let d = scratch("fifo");
+        let pipe = d.join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success(), "mkfifo");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (root, path) = (d.clone(), pipe.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(preview(&root, &path, &[]));
+        });
+        let got = rx.recv_timeout(std::time::Duration::from_secs(5));
+        if got.is_err() {
+            // let the reader stuck in `open` go: a writer opens the pipe and closes it
+            drop(std::fs::OpenOptions::new().write(true).open(&pipe));
+        }
+        let _ = std::fs::remove_dir_all(&d);
+        let p = got.expect("the preview waited on a named pipe");
+        assert_eq!((p.content, p.note.as_str()), (None, "cannot read it"));
+    }
+
+    #[test]
     fn previews_stay_inside_the_project_and_skip_binaries() {
         let d = scratch("read");
         assert_eq!(
-            preview(&d, &d.join("src/a.py")).content.as_deref(),
+            preview(&d, &d.join("src/a.py"), &[]).content.as_deref(),
             Some("print(1)\n")
         );
-        assert_eq!(preview(&d, &d.join("img.bin")).note, "binary file");
+        assert_eq!(preview(&d, &d.join("img.bin"), &[]).note, "binary file");
         assert_eq!(
-            preview(&d, &d.join("gone.txt")).note,
+            preview(&d, &d.join("gone.txt"), &[]).note,
             "file no longer exists"
         );
         let outside = std::env::temp_dir().join(format!("ccboard-outside-{}", std::process::id()));
         std::fs::write(&outside, "secret").unwrap();
-        assert_eq!(preview(&d, &outside).content, None);
+        assert_eq!(preview(&d, &outside, &[]).content, None);
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(&outside, d.join("link")).unwrap();
-            let p = preview(&d, &d.join("link"));
+            let p = preview(&d, &d.join("link"), &[]);
             assert_eq!(
                 (p.content, p.note.as_str()),
                 (None, "outside the project folder: not read")
             );
         }
         assert_eq!(
-            preview(&d, &d.join("src/../../etc")).content,
+            preview(&d, &d.join("src/../../etc"), &[]).content,
             None,
             "no way out with .."
         );

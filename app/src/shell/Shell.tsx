@@ -186,7 +186,14 @@ export function boardKey(
       else if (ui.screen != null) useUi.setState({ screen: null });
       else if (ui.home) useUi.setState({ home: false });
       else if (ui.zoomed != null) useUi.setState({ zoomed: null });
-      else useUi.setState({ filters: { ...ui.filters, [ui.focused]: "" } });
+      else {
+        // the focused pane's filter, and the open filter box with its pane's filter:
+        // a box that lost the keyboard's focus (a click on the pane) stayed open, and
+        // only Escape typed in it closed it (issue 34)
+        const filters = { ...ui.filters, [ui.focused]: "" };
+        if (ui.filterOpen != null) filters[ui.filterOpen] = "";
+        useUi.setState({ filters, filterOpen: null });
+      }
       return true;
     case "prev_turn":
       moveTurn(-1, send);
@@ -378,13 +385,15 @@ export function Shell({
   }, [api, connection]);
   const settings = useBoard((s) => s.settings);
   useEffect(() => applySettings(settings), [settings]);
+  // a switch to the same session again empties them too: asked again (issue 39)
+  const switches = useBoard((s) => s.subs.main.generation);
   useEffect(() => {
     // the session's bookmarks (turns stars them; b and B use them) and notes
     if (sessionId && connection === "open") {
       api.send({ type: "marks_get", sub: "main" });
       api.send({ type: "notes_get", sub: "main" });
     }
-  }, [api, sessionId, connection]);
+  }, [api, sessionId, connection, switches]);
   // system samples only while a pane that shows them is on screen (PLAN 2.2)
   const zoomed = useUi((s) => s.zoomed);
   const windowVisible = useUi((s) => s.windowVisible);
@@ -469,13 +478,17 @@ export function Shell({
       // (a Home card, a strip tab, "Esc · close"): the board took them and the button
       // did nothing (issue 34). One focused by a click is not: the keys after a click
       // in a pane stay the pane's
-      if ((name === "Enter" || e.key === " ") && keyboardFocused(target)) {
-        // but not a button left behind an open screen with the focus still on it
-        // (Tab to Home, Settings from the menu bar, Space: Home opened behind it;
-        // seen in the app, 2026-12-22): that press is taken and does nothing
-        if (ui.screen != null && !target?.closest?.(".screen"))
+      if (name === "Enter" || e.key === " ") {
+        // a button left behind an open screen with the focus still on it, however it
+        // got it (Tab to Home, Settings from the menu bar, Space: Home opened behind
+        // it, seen in the app 2026-12-22; a click may leave the focus on a button
+        // too, on Windows and Linux, not checked there): that press is taken and does nothing
+        const control = target?.closest?.("button, a[href], [role=button]");
+        if (ui.screen != null && control && !control.closest(".screen")) {
           e.preventDefault();
-        return;
+          return;
+        }
+        if (keyboardFocused(target)) return;
       }
       if (inApp() && (e.metaKey || e.ctrlKey) && !e.altKey) {
         // Cmd+ / Cmd- / Cmd+0: the text size, saved with the settings (the owner,

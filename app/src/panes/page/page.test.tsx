@@ -248,3 +248,46 @@ for (const [address, label] of [
     expect(ids.length).toBeGreaterThan(0);
     for (const id of ids) expect(id).toMatch(new RegExp(`^${label}/p`));
   });
+
+test("a layout's address is checked as a typed one is: the board's own and a script are no address (issue 39)", () => {
+  const refused = [
+    `${window.location.origin}/panes/x/index.html`,
+    "javascript:alert(1)",
+  ];
+  for (const url of refused) {
+    // a browser tab: no frame at all, the empty state and an empty address field
+    board(FULL, { url });
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.querySelector(".page-slot")?.textContent).toContain(
+      "Type an address",
+    );
+    expect((screen.getByLabelText("address") as HTMLInputElement).value).toBe(
+      "",
+    );
+    expect(screen.queryByLabelText("open in a new tab")).toBeNull();
+    reset();
+    // the tile names no page
+    board(TILE, { url });
+    expect(document.querySelector(".page-tile")?.textContent).toContain(
+      "No page",
+    );
+    reset();
+    // the desktop app: its webview is never shown that address
+    window.history.replaceState(null, "", "/?app=1");
+    const sent = board(FULL, { url });
+    expect(pages(sent)).not.toContain("show");
+    reset();
+    window.history.replaceState(null, "", "/");
+  }
+  // an ordinary address still loads, as the address it is checked to
+  board(FULL, { url: "https://example.com/docs" });
+  expect(document.querySelector(".page-slot iframe")?.getAttribute("src")).toBe(
+    "https://example.com/docs",
+  );
+  reset();
+  // with no scheme it is the https page, not a path on the board
+  board(FULL, { url: "example.com" });
+  expect(document.querySelector(".page-slot iframe")?.getAttribute("src")).toBe(
+    "https://example.com/",
+  );
+});

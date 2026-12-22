@@ -67,6 +67,9 @@ function Tile() {
 function Full(props: PaneProps) {
   const api = useBoardApi();
   const saved = useSub((s) => s.notes);
+  // nothing is typed or saved before the session's notes have come: what was typed
+  // over an empty editor would replace them (issue 39)
+  const loaded = useSub((s) => s.notesLoaded);
   const session = useSub((s) => s.session?.id ?? null);
   const sub = useSubName();
   const marks = useSub((s) => s.marks);
@@ -118,13 +121,14 @@ function Full(props: PaneProps) {
   );
   const change = useCallback(
     (next: string) => {
+      if (!loaded) return;
       editing.current = true;
       editFor.current = session;
       unsaved.current = session ? { session, text: next } : null;
       setText(next);
       setState("editing");
     },
-    [session],
+    [session, loaded],
   );
   const newEntry = useCallback(() => {
     const head = stamp(new Date(), turn);
@@ -151,13 +155,14 @@ function Full(props: PaneProps) {
       <ShowsMore when={shown.size < blocks.length} />
       <div className="dim notes-head">
         notes · {hint("new_entry", keys)} new entry ·{" "}
-        {state === "saved" ? "saved" : "saving…"}
+        {!loaded ? "loading…" : state === "saved" ? "saved" : "saving…"}
       </div>
       <textarea
         ref={area}
         className="notes-editor"
         aria-label="notes"
         value={text}
+        readOnly={!loaded}
         onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
           // the board's keys skip text fields; this one is the pane's own

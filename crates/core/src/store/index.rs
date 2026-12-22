@@ -3,7 +3,7 @@
 //! code path: the recorder as it archives a live session, and [`index_file`] for an
 //! archive (`reindex`, or a session whose archive grew while nothing recorded it).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use rusqlite::{Connection, params};
@@ -12,6 +12,7 @@ use super::db::remove_session;
 use crate::adapter::Adapter;
 use crate::adapter::claude::ClaudeAdapter;
 use crate::model::{Event, EventBody, SessionMeta};
+use crate::state::calls::CallEntry;
 use crate::state::diff::{diffs_for, is_file_change};
 use crate::state::turns::normalize;
 use crate::state::{Op, State};
@@ -26,7 +27,9 @@ struct Pending {
     texts: Vec<(&'static str, u32, u64, String)>,
     findings: Vec<(u32, u64, crate::model::Finding)>,
     turns: BTreeSet<u32>,
-    calls: BTreeSet<String>,
+    /// The entries themselves, as they were when fed: the state keeps only the newest
+    /// `MAX_ENTRIES`, too few to read them back at the flush (issue 31).
+    calls: BTreeMap<String, CallEntry>,
     files: BTreeSet<String>,
     tests: BTreeSet<String>,
 }
@@ -81,7 +84,12 @@ impl Indexer {
                         self.pending.turns.insert(key.parse().unwrap_or(0));
                         continue;
                     }
-                    "calls" => &mut self.pending.calls,
+                    "calls" => {
+                        if let Some(c) = self.state.calls.get(key) {
+                            self.pending.calls.insert(key.clone(), c.clone());
+                        }
+                        continue;
+                    }
                     "files" => &mut self.pending.files,
                     "tests" => &mut self.pending.tests,
                     _ => continue,
@@ -189,8 +197,12 @@ impl Indexer {
         Ok(())
     }
 
-    fn write_calls(&self, tx: &Connection, ids: &BTreeSet<String>) -> rusqlite::Result<()> {
-        for c in ids.iter().filter_map(|id| self.state.calls.get(id)) {
+    fn write_calls(
+        &self,
+        tx: &Connection,
+        calls: &BTreeMap<String, CallEntry>,
+    ) -> rusqlite::Result<()> {
+        for c in calls.values() {
             tx.execute(
                 "INSERT OR REPLACE INTO calls(session_id, id, turn, seq, tool, summary, command, status, duration_ms,
                  exit_code, output_head, output_tail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",

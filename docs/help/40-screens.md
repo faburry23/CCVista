@@ -108,7 +108,9 @@ Claude's answers and your notes. Type words (or a regular expression) and pick a
 you want only one. A search with any of `. ^ $ * + ? { } [ ] \ | ( )` in it is a regular
 expression when it is a valid one, so `main.rs` also finds `mainXrs`; put `\` before such
 a character to search for it as itself (`main\.rs`). Text that is no valid regular
-expression, or that repeats a repetition (`C++`, `a**`), is searched as typed. Enter or a click on a hit opens that session as a replay with the hit's
+expression, or that repeats a repetition (`C++`, `a**`), is searched as typed. Plain words
+match whole words only: `zebr` does not find "zebras"; search `zebr.*` (a regular
+expression) for the start of a word. Enter or a click on a hit opens that session as a replay with the hit's
 turn selected, so every pane shows it; the replay bar's "back to live" returns. `y` on a
 hit copies its line; "more" shows the next fifty.
 
@@ -128,7 +130,7 @@ browser tab downloads the file.
 ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, Save layout as…, New Window (⌘N): another window on the board, with its own layout and pinned session (when the last window was closed, which only hides it, ⌘N brings that window back as it was), Close Window), Edit, View (Zoom
 pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
 Keys, Open the board in your browser, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
-Install hook…,
+Install hook…, Turn on Claude Code's to-do tools…,
 Check for updates…). Every item does what its key does. Check for updates… opens the
 releases page in your browser, where the newest version is; ccboard itself never asks
 the internet. Open the board in your browser opens this board as a tab of your browser,

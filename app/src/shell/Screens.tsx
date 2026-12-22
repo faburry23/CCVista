@@ -785,7 +785,7 @@ function Settings() {
               )}
               <span className="dim">
                 {" "}
-                the same four events, posted as JSON: the state only, never the
+                every notification, posted as JSON: the state only, never the
                 session's content
               </span>
             </td>
@@ -1362,6 +1362,9 @@ function Export() {
   // phase 9.3d: only the selected turn, ticked by default when a turn is selected
   const selected = useBoard((s) => s.subs.main.selection?.turn ?? null);
   const [oneTurn, setOneTurn] = useState(selected != null);
+  // an answer that came with no screen open (asked for, then Esc) is not this screen's:
+  // it may have been asked for without redaction (issue 39)
+  useEffect(() => useBoard.setState({ exported: null }), []);
   useEffect(() => {
     if (!asked || !exported || exported.session !== session) return;
     if (inApp()) {
@@ -1462,6 +1465,8 @@ function Export() {
         onClick={() => {
           const known = useBoard.getState().errors;
           newestBefore.current = known[known.length - 1] ?? null;
+          // only an answer that comes after this click is saved (issue 39)
+          useBoard.setState({ exported: null });
           setAsked(true);
           api.send(
             oneTurn && selected != null

@@ -157,3 +157,108 @@ fn a_blocked_reread_of_an_old_turn_does_not_delay_another_sessions_frames() {
     );
     assert_eq!(answer.unwrap()["turn"], 1);
 }
+
+/// Whether nothing has the pipe open for reading any more (a writer's open without
+/// waiting then fails).
+fn no_reader(pipe: &Path) -> bool {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(O_NONBLOCK)
+        .open(pipe)
+        .is_err()
+}
+
+#[test]
+fn a_history_answer_that_comes_after_the_subscription_moved_on_is_dropped() {
+    // issue 38: the answer names only the subscription and the turn. Read on a worker,
+    // it could arrive after the subscription switched to another session, and the board
+    // took it for that session's turn of the same number
+    let tmp = TempDir::new();
+    let dirs = Dirs {
+        claude: tmp.join("claude"),
+        app: tmp.join("app"),
+    };
+    std::fs::create_dir_all(dirs.claude.join("sessions")).unwrap();
+    std::fs::create_dir_all(&dirs.app).unwrap();
+    let (a, b) = (tmp.join("a"), tmp.join("b"));
+    let cwd = a.to_string_lossy();
+    let line = |v: Value| format!("{v}\n");
+    let mut text = line(json!({"type": "user", "cwd": cwd, "message": {"content": "first"}}));
+    text += &line(json!({"type": "user", "cwd": cwd, "message": {"content": "second"}}));
+    for i in 0..=HISTORY_MAX {
+        text += &line(
+            json!({"type": "assistant", "message": {"stop_reason": "end_turn",
+            "content": [{"type": "text", "text": format!("line {i}")}]}}),
+        );
+    }
+    let log_a = log_dir(&dirs, &a).join("sa.jsonl");
+    std::fs::write(&log_a, text).unwrap();
+    let mixed = std::fs::read_to_string(fixtures().join("mixed.jsonl")).unwrap();
+    std::fs::write(
+        log_dir(&dirs, &b).join("sb.jsonl"),
+        mixed.replace("/Users/dev/demo", &b.to_string_lossy()),
+    )
+    .unwrap();
+    let hub = Hub::new(HubConfig {
+        dirs,
+        project: a.clone(),
+        record: false,
+        forced_off: false,
+        shell: Arc::new(NoopShell),
+    });
+    let (id, rx) = hub.connect();
+    let subscribe = |project: &Path| {
+        let sub = json!({"type": "subscribe", "sub": "main", "project": project, "history": "all"});
+        hub.receive(id, &sub.to_string());
+    };
+    subscribe(&a);
+    for _ in 0..3 {
+        hub.tick();
+    }
+    // a's log becomes a pipe: the reread of turn 1 waits on it
+    std::fs::remove_file(&log_a).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&log_a).status();
+    assert!(made.unwrap().success(), "mkfifo");
+    let release = Release(log_a.clone());
+    hub.receive(
+        id,
+        &json!({"type": "history", "sub": "main", "turn": 1}).to_string(),
+    );
+    // the subscription moves to session b while the reread waits
+    while rx.try_recv().is_ok() {}
+    subscribe(&b);
+    let mut on_b = false;
+    wait_until(
+        || {
+            hub.tick();
+            on_b |= rx
+                .try_iter()
+                .map(|t| serde_json::from_str::<Value>(&t).unwrap())
+                .any(|f| f["type"] == "session" && f["session"]["id"] == "sb");
+            on_b
+        },
+        Duration::from_secs(10),
+        "the subscription to show session b",
+    );
+    // the reread's open returns, it reads to the end and lets go of the pipe
+    drop(release);
+    wait_until(
+        || no_reader(&log_a),
+        Duration::from_secs(10),
+        "the reread to finish with a's log",
+    );
+    // its answer is for session a: nothing is sent for it. (The frame would be there on
+    // the first ticks; the window is how long this looks for what must not come.)
+    let deadline = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < deadline {
+        hub.tick();
+        let late = rx
+            .try_iter()
+            .map(|t| serde_json::from_str::<Value>(&t).unwrap())
+            .find(|f| f["type"] == "events" && f["history"] == true);
+        assert!(
+            late.is_none(),
+            "an answer for a session no longer shown: {late:?}"
+        );
+    }
+}

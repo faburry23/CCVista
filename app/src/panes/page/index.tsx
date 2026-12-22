@@ -64,6 +64,12 @@ function youtubeWatch(u: URL): string | null {
   return watch.href;
 }
 
+/** The address a leaf's args hold, checked as a typed one is: a saved or imported layout
+ * can hold anything (a script, the board's own origin), and what `pageUrl` refuses is no
+ * address. It stays in the args as it was; the pane shows its empty state (issue 39). */
+const argsUrl = (args: Record<string, unknown>): string =>
+  (typeof args.url === "string" ? pageUrl(args.url) : null) ?? "";
+
 const hostOf = (url: string) => {
   try {
     return new URL(url).host;
@@ -73,7 +79,7 @@ const hostOf = (url: string) => {
 };
 
 function Tile(props: PaneProps) {
-  const url = String(props.args.url ?? "");
+  const url = argsUrl(props.args);
   useKeptPage(props, url);
   return (
     <div className="page-tile">
@@ -226,7 +232,7 @@ function useNativePage(
 function Full(props: PaneProps) {
   const api = useBoardApi();
   const app = inApp();
-  const url = String(props.args.url ?? "");
+  const url = argsUrl(props.args);
   const [draft, setDraft] = useState(url);
   const [wrong, setWrong] = useState(false);
   // the browser tab's back: the addresses typed before (a framed page's own history

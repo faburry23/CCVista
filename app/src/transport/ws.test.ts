@@ -161,3 +161,37 @@ test("the token moves from the address to sessionStorage", () => {
   expect(window.location.search).toBe("?x=1");
   expect(takeToken(window.location, store)).toBe("abc");
 });
+
+test("a layout or a setting saved while disconnected goes out when the connection is back (issue 35)", () => {
+  const { t, timers } = setup();
+  t.connect();
+  FakeSocket.made[0].open();
+  FakeSocket.made[0].close();
+  // the board saves as if connected: these were dropped, and the server's older layout
+  // and settings, read on the new connection, replaced the user's
+  t.send({ type: "layout_put", name: "last", tree: { view: "turns" } });
+  t.send({ type: "settings_put", values: { theme: "light" } });
+  t.send({ type: "replay_step", sub: "main" }); // anything else is dropped as before
+  timers.find((x) => x.ms === BACKOFF[0])?.fn();
+  const ws = FakeSocket.made[1];
+  const states: string[] = [];
+  // sent before the board hears "open" and asks for the layout and the settings
+  t.onState((s) => states.push(`${s} after ${ws.sent.length}`));
+  ws.open();
+  expect(ws.sent.map((s) => JSON.parse(s))).toEqual([
+    { type: "hello", v: 1, token: "tok", client: "board" },
+    { type: "subscribe", sub: "main", project: null, history: "all" },
+    { type: "layout_put", name: "last", tree: { view: "turns" } },
+    { type: "settings_put", values: { theme: "light" } },
+  ]);
+  expect(states).toEqual(["open after 4"]);
+  // once sent they are not sent again
+  ws.close();
+  timers[timers.length - 1].fn();
+  FakeSocket.made[2].open();
+  expect(FakeSocket.made[2].sent.map((s) => JSON.parse(s).type)).toEqual([
+    "hello",
+    "subscribe",
+  ]);
+  t.close();
+});

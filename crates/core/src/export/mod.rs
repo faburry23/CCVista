@@ -72,7 +72,9 @@ pub fn render(t: &Transcript, format: &str, o: &Options) -> Option<String> {
 /// transcript's strings (prompts, commands, inputs, outputs, notes) first, so a secret
 /// is caught where its rule can see it, then the rendered text, which also anonymizes
 /// (review STO-4: a rendered diff, quote, HTML tag or JSON string hid
-/// `NAME=value` from the line-start rule).
+/// `NAME=value` from the line-start rule). The JSON export's second pass is over the
+/// document's strings, not its text: there a string is escaped, and a replacement that
+/// took half an escape left a document nothing could parse (issue 39).
 pub fn render_redacted(
     t: &Transcript,
     format: &str,
@@ -92,6 +94,15 @@ pub fn render_redacted(
             })
             .collect();
         clean.originals = Some(originals);
+    }
+    if format == "json" {
+        let one = match o.turn {
+            Some(turn) => clean.only_turn(turn),
+            None => clean,
+        };
+        let mut doc = json::document(&one, o);
+        redact::redact_document(&mut doc, who, report);
+        return Some(json::serialize(&doc));
     }
     let text = render(&clean, format, o)?;
     Some(redact::redact(&text, who, report))

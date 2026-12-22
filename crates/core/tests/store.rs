@@ -1436,3 +1436,101 @@ fn a_flush_that_fails_keeps_its_rows_for_the_next_one() {
     assert_eq!(count("fts_prompts"), 3, "not twice");
     assert_eq!(count("sessions"), 1);
 }
+
+#[test]
+fn a_log_two_processes_append_to_is_archived_whole() {
+    // issue 15: the same session open in two Claude Code processes, both appending to
+    // one log. Each appends whole lines; a poll may come when one has written half of
+    // its line. Nothing is skipped and nothing is copied twice
+    use std::io::Write;
+    let s = store();
+    let log = s._tmp.join("two.jsonl");
+    std::fs::write(&log, b"").unwrap();
+    let open = || std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+    let (mut a, mut b) = (open(), open());
+    let line = |who: &str, n: usize| {
+        format!(
+            "{{\"type\": \"user\", \"timestamp\": \"2026-11-24T10:{:02}:{:02}.000Z\", \"message\": {{\"content\": \"{who} says {n}\"}}}}\n",
+            n / 60,
+            n % 60
+        )
+    };
+    let mut r = Recorder::new(&log, "two", &s.archive);
+    for n in 0..40 {
+        let (text, other) = (line("a", 2 * n), line("b", 2 * n + 1));
+        // a writes half of its line, the recorder looks, a finishes, b writes all of its
+        let half = text.len() / 2;
+        a.write_all(&text.as_bytes()[..half]).unwrap();
+        r.poll(Some(&s.conn));
+        a.write_all(&text.as_bytes()[half..]).unwrap();
+        b.write_all(other.as_bytes()).unwrap();
+        if n % 3 == 0 {
+            r.poll(Some(&s.conn));
+        }
+    }
+    for _ in 0..3 {
+        r.poll(Some(&s.conn));
+    }
+    assert!(r.stopped.is_none(), "{:?}", r.stopped);
+    assert_eq!(
+        std::fs::read(r.archive()).unwrap(),
+        std::fs::read(&log).unwrap(),
+        "the archive is the log, byte for byte"
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM prompts WHERE session_id = 'two'"),
+        80
+    );
+    assert_eq!(
+        s.count("SELECT count(DISTINCT text) FROM prompts WHERE session_id = 'two'"),
+        80,
+        "each prompt once"
+    );
+}
+
+#[test]
+fn deleting_a_name_that_is_not_a_sessions_id_removes_nothing() {
+    // issue 39: `archive.join(".")` is the archive folder: deleting the session "." removed
+    // every archived session, kept and recorded ones too
+    let s = store();
+    s.add("mixed.jsonl", "one");
+    s.add("tasks.jsonl", "two");
+    let before = |dir: &std::path::Path| {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let had = before(&s.archive);
+    assert!(had.len() >= 2, "{had:?}");
+    for name in [".", "", "..", "a/b", "./"] {
+        assert!(
+            ccboard_core::store::archive::delete_session(&s.archive, &s.conn, name, true).is_err(),
+            "{name:?}"
+        );
+        assert_eq!(before(&s.archive), had, "{name:?}");
+    }
+}
+
+#[test]
+fn every_call_of_a_long_session_is_indexed() {
+    // issue 31: the calls were read back from the state at the flush, which keeps the
+    // newest MAX_ENTRIES: the older ones of a long archive never reached the table
+    let s = store();
+    let path = s.archive.join("long.jsonl");
+    let calls = ccboard_core::state::MAX_ENTRIES + 1;
+    common::write_big_log(&path, calls, 2);
+    assert!(index::index_file(&s.conn, &path, "long").unwrap());
+    assert_eq!(
+        s.count("SELECT count(*) FROM calls WHERE session_id = 'long'"),
+        calls as i64
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM calls WHERE session_id = 'long' AND id = 'toolu_0'"),
+        1,
+        "the oldest call"
+    );
+}
