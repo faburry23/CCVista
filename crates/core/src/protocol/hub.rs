@@ -1397,8 +1397,9 @@ impl Inner {
     }
 
     /// A tick found a new session: read it on a worker, installed on a later tick.
-    fn spawn_build(&self, build: Build) {
+    fn spawn_build(&mut self, build: Build) {
         let (tx, wake) = (self.built_tx.clone(), self.wake_tx.clone());
+        let key = build.key.clone();
         let spawned = std::thread::Builder::new()
             .name("ccboard-follow".into())
             .spawn(move || {
@@ -1407,6 +1408,11 @@ impl Inner {
             });
         if let Err(e) = spawned {
             tracing::warn!(error = %e, "cannot start a worker to read a session");
+            // nothing will be installed: the entry is no longer building, so the next
+            // look for its session tries again (it stayed "building" for ever; issue 38)
+            if let Some(entry) = self.entries.get_mut(&key) {
+                entry.building = false;
+            }
         }
     }
 
