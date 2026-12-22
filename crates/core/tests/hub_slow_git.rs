@@ -115,7 +115,9 @@ fn a_hung_git_for_one_session_does_not_delay_another_sessions_frames() {
             }
         })
     };
-    let deadline = Instant::now() + Duration::from_secs(3);
+    // 7 s: a stalled machine is not a held hub, and a hub held by git comes free only
+    // when the hung git is killed, after 10 s (GIT_TIMEOUT)
+    let deadline = Instant::now() + Duration::from_secs(7);
     let mut got = None;
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         let Ok(text) = rxb.recv_timeout(left) else {

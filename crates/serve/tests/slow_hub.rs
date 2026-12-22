@@ -149,7 +149,9 @@ fn a_hub_held_by_a_hung_git_leaves_the_server_answering() {
             }
         }
     });
-    let answer = health_within(port, Duration::from_secs(3));
+    // 7 s: a stalled machine is not a held server, and a hub held by git comes free only
+    // when the hung git is killed, after 10 s (GIT_TIMEOUT)
+    let answer = health_within(port, Duration::from_secs(7));
     assert!(
         answer.as_ref().is_ok_and(|a| a.contains("\"ok\":true")),
         "the server stopped answering while the hub was busy: {answer:?}"

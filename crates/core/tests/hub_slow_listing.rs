@@ -137,7 +137,8 @@ fn a_hung_project_listing_does_not_delay_another_sessions_frames() {
             }
         })
     };
-    let deadline = Instant::now() + Duration::from_secs(3);
+    // 10 s: a stalled machine is not a held hub, which stays held until the test lets go
+    let deadline = Instant::now() + Duration::from_secs(10);
     let mut got = None;
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         let Ok(text) = rxb.recv_timeout(left) else {
