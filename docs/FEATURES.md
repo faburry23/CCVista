@@ -1624,6 +1624,7 @@ lock is retried every 2 s (`RETRY_LOCK`). None of these constants are in SPEC or
 #### Tests (STO)
 - `crates/core/tests/store.rs::the_recorder_archives_and_indexes` — a byte-for-byte mirror; 6 fts_commands, 3 prompts, 3 turns, the sessions row's turns/project; an appended prompt is archived and indexed; meta.json exists.
 - `crates/core/tests/store.rs::only_one_recorder_records_and_a_replaced_log_stops_it` — the second recorder gets 0 and is not owner; a shorter log sets `stopped` and the archive stays.
+- `crates/core/tests/store.rs::a_log_two_processes_append_to_is_archived_whole` — two append handles on one log, 80 whole lines, polls landing on a half-written line: the archive equals the log, 80 prompts each indexed once (issue 15; passed without a change).
 - `crates/core/tests/store.rs::tool_results_are_copied_but_never_read` — `<id>/tool-results/b1.txt` is copied byte for byte.
 - `crates/core/tests/store.rs::a_line_longer_than_a_chunk_is_archived` — a line of CHUNK+1024 bytes is archived within 4 polls; 3 prompts indexed (STO-7).
 - `crates/core/tests/store.rs::without_a_database_the_recorder_keeps_no_index_rows` — `poll(None)` archives and `pending_rows() == 0` (STO-10).

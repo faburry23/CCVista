@@ -98,6 +98,11 @@ issue of its own when worked on.
     `TaskGet`, `TaskList` (tools-reference.md); ccboard already reads `TaskCreate` and
     `TaskUpdate`, and `TodoWrite` (`adapter/claude/todo.rs`, LOG_FORMAT §7), so the pane
     needs no change: only the setting. The docs call the transcript's format internal.
+  - **Looked at with fixtures 2026-12-22:** the pane does fill from both tool families:
+    `tests/state/todos.rs` (`tasks.jsonl`: `TaskCreate` / `TaskUpdate`; `todowrite.jsonl`:
+    `TodoWrite`), and in the built app on the `mixed` fixture the To-dos pane showed
+    "to-do 0/1 done · Shipping it". Nothing to fix in the pane; the setting's two menu
+    items still wait for the owner's word.
 - **10. Help's filter finds nothing for "help with mis".** The owner thinks it searches the
   first word only. The phrase may simply not be in the help; to retry with a phrase that
   is (for example "Save debug logs").
@@ -191,6 +196,14 @@ issue of its own when worked on.
     owner's debug log: an "archive: recording stopped" line for that session. Also found:
     the status reader keeps the first process's live file while its pid lives, so with two
     processes the board can say "your turn" while the other works (issue 26).
+  - **Tried with made-up logs 2026-12-22 (the owner: "investigate with fixtures"):**
+    `tests/store.rs::a_log_two_processes_append_to_is_archived_whole`: two writers on one
+    log, 80 whole lines, the recorder looking while one of them has written half a line.
+    It passed without any change: the archive is the log byte for byte, each prompt
+    indexed once. So the loss is not reproduced; what remains is the "recording stopped"
+    path above (`only_one_recorder_records_and_a_replaced_log_stops_it` covers it), to be
+    looked for in the owner's debug log. Not tried, and not possible with a fixture: two
+    writes landing inside one line.
 - **16. A second window comes back without its layout.** (Fixed in code 2026-12-22, the owner's choice: ⌘N shows a hidden window before it makes one; only the choosing of the window has a test, the showing needs the app. Left: the owner's check, and the browser tab's `main` label below.) Two windows: `main` on `ten`,
   the second on `twelve`. ⌘W on the second, then ⌘N: the window that comes back (the
   lowest free label, so `w2` again, `windows.rs` `next_label`) shows `ten`, `main`'s
@@ -470,6 +483,12 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   one, DECISIONS). Left: the owner's check (a `[1m]` session at about 180k: no notification,
   the cost pane says "/ 1.0M … · 1M window"); the threshold part ("Verify first" (a) and
   (b)); the `PreCompact` / `PostCompact` hook.
+
+- **The threshold part, 2026-12-22 (the owner: "investigate with fixtures"):** nothing a
+  made-up log can show. When Claude Code compacts is a fact about Claude Code, and the
+  fixtures' `compact_boundary` lines carry whatever numbers they were written with.
+  `AUTOCOMPACT_SHARE` is unchanged; "Verify first" (a) and (b) are still the owner's,
+  from `/context` on a 200k session.
 
 - **Seen (owner, the eight-hour test of e390165):** a notification "88 % of the context · 0
   turns to auto-compact" for a session on `claude-opus-5-5[1m]`. Claude Code's `/context`
