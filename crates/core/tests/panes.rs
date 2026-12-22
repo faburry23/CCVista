@@ -97,6 +97,9 @@ fn the_csp_allows_the_accepted_origins_only() {
     assert!(none.contains("connect-src 'none'"));
     assert!(none.contains("default-src 'none'"));
     assert!(none.contains("frame-ancestors 'self'"));
+    // issue 39 (sweep 3, finding 15): the page opened by itself, as a tab, is sandboxed
+    // as it is in the board's frame: scripts, and no same origin
+    assert!(none.ends_with("; sandbox allow-scripts"), "{none}");
     let one = panes::csp(&Accepted {
         query: false,
         network: vec!["https://api.example.com".into()],

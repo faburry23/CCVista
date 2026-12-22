@@ -320,7 +320,9 @@ pub fn dev(folder: &Path) -> Result<Installed, PaneError> {
 
 /// The Content-Security-Policy an installed pane's files are served with: its own files
 /// only, and the network origins the user accepted (none by default); it may be framed
-/// only by the board (the server's own origin, `'self'`).
+/// only by the board (the server's own origin, `'self'`). `sandbox allow-scripts` is what
+/// the board's iframe has: the page opened by itself, as a tab, runs without the server's
+/// origin too (issue 39).
 pub fn csp(accepted: &Accepted) -> String {
     let connect = if accepted.network.is_empty() {
         "'none'".to_string()
@@ -330,6 +332,7 @@ pub fn csp(accepted: &Accepted) -> String {
     format!(
         "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
          img-src 'self' data:; font-src 'self'; connect-src {connect}; \
-         form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+         form-action 'none'; base-uri 'none'; frame-ancestors 'self'; \
+         sandbox allow-scripts"
     )
 }

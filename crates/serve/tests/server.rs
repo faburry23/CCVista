@@ -381,6 +381,8 @@ fn user_pane_files_are_served_under_their_csp() {
         "the origin was not accepted at install: {text}"
     );
     assert!(lower.contains("x-content-type-options: nosniff"));
+    // issue 39: sandboxed by the header too, for a page opened outside the board's frame
+    assert!(lower.contains("; sandbox allow-scripts\r\n"), "{text}");
     assert!(text.ends_with("<p>letters</p>"));
     for missing in [
         "/panes/letters/ccboard-install.json",
