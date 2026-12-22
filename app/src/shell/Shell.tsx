@@ -469,13 +469,17 @@ export function Shell({
       // (a Home card, a strip tab, "Esc · close"): the board took them and the button
       // did nothing (issue 34). One focused by a click is not: the keys after a click
       // in a pane stay the pane's
-      if ((name === "Enter" || e.key === " ") && keyboardFocused(target)) {
-        // but not a button left behind an open screen with the focus still on it
-        // (Tab to Home, Settings from the menu bar, Space: Home opened behind it;
-        // seen in the app, 2026-12-22): that press is taken and does nothing
-        if (ui.screen != null && !target?.closest?.(".screen"))
+      if (name === "Enter" || e.key === " ") {
+        // a button left behind an open screen with the focus still on it, however it
+        // got it (Tab to Home, Settings from the menu bar, Space: Home opened behind
+        // it, seen in the app 2026-12-22; a click focuses a button on Windows and
+        // Linux): that press is taken and does nothing
+        const control = target?.closest?.("button, a[href], [role=button]");
+        if (ui.screen != null && control && !control.closest(".screen")) {
           e.preventDefault();
-        return;
+          return;
+        }
+        if (keyboardFocused(target)) return;
       }
       if (inApp() && (e.metaKey || e.ctrlKey) && !e.altKey) {
         // Cmd+ / Cmd- / Cmd+0: the text size, saved with the settings (the owner,

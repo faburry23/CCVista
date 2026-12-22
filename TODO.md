@@ -302,11 +302,12 @@ Steps of the old PLAN section 14; each one's full text is in
   subscriptions share one replay (23, fixed in code), `task_output` reads any path (24, fixed in code), `open_path`
   opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26; an unknown status word fixed in code), notifications
   repeated or lost (27; the repeat fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
-  (29, fixed in code), `init` writes a stale copy (30, fixed in code), the index can lose rows (31; a failed write fixed in code), the server waits on
-  the hub's lock (32), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),
+  (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; a failed write fixed in code), the server waits on
+  the hub's lock (32, fixed in code), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),
   things lost or crossed on the board (35; the notes' last second and two leaves' query replies fixed in code), tests
   bound to the clock (36; Home.test's time zone fixed), Windows only
-  (37), smaller ones (38).
+  (37; an id with a colon and `ccboard ps` fixed in code, the rest needs a Windows machine), smaller ones (38; three fixed in code: to-dos by number, the idle
+  reminder, a decimal status time).
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guessed a 200k window below 200k instead of reading the `model` attachment's

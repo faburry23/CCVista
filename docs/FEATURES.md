@@ -564,6 +564,7 @@ another encoded name by its logs' `cwd` (locator.rs:448), the sweep constants
 - `crates/core/tests/follower.rs::an_ended_session_is_not_running_never_inferred` — FLW-2: inferred before the mark, NotRunning after, a process started after the mark runs.
 - `crates/core/tests/follower.rs::live_sessions_say_whether_a_session_has_a_log_yet` — note 34: `has_log` false until `projects/<encoded>/<id>.jsonl` exists.
 - `crates/core/tests/follower.rs::live_sessions_leave_out_an_ended_one_and_carry_the_pid` — pid carried; ended after start hidden; started after the mark shown.
+- `crates/core/tests/follower.rs::of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not` — two live files for one session, the newer with `statusUpdatedAt` 2000.5: its state and time are the ones listed (issue 38).
 - `crates/core/tests/follower.rs::an_ended_mark_hides_only_the_process_that_ended` — note 29: a mark naming another pid leaves this one running (strip and status).
 - `crates/core/tests/follower.rs::inference_when_claude_code_wrote_no_live_file` — `infer`'s four outcomes and `inferred: true`.
 - `crates/core/tests/follower.rs::a_resumed_session_is_found_after_its_process_died` — FOL-3: a new `<pid>.json` for the same session is found after the cached one died.
@@ -1166,6 +1167,7 @@ SPEC 3.7 and E.2.2 (four kinds; text is the state and the pane name, never conte
 - `hub.rs:2411` `local_minute` — the machine's local minute, read here only.
 #### Tests (PRO)
 - `notify.rs::tests::a_second_prompt_notifies_with_no_other_state_between` — two prompts/questions in a row each notify; the same key once; a repeated `Working` is silent.
+- `notify.rs::tests::an_idle_reminder_set_absurdly_far_never_fires_at_once` — `idle` with minutes at u64::MAX and i64::MAX + 1 posts nothing; 5 minutes set and 10 waited still posts (issue 38).
 - `notify.rs::tests::each_event_once_and_finished_only_after_working` — `YourTurn` without `Working` before it is nothing; bodies; once per prompt.
 - `notify.rs::tests::a_risky_prompt_sends_one_notification` — a held danger becomes the approval's body; its result sends nothing; a danger without a prompt is said at its result.
 - `notify.rs::tests::a_fast_dangerous_command_without_a_prompt_notifies` — `[result, finding]` in one batch notifies; across two polls too.
@@ -2941,7 +2943,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/tests/server.rs::user_pane_files_are_served_under_their_csp` — CSP, `nosniff`, body; 404 for `ccboard-install.json`, a wrong extension, an unknown pane and `..%2F..%2Fserver.json`.
 - `crates/serve/tests/server.rs::a_server_that_stops_leaves_the_running_ones_file` — two servers on one app dir: the first's drop leaves `server.json` naming the second; the second's drop removes it.
 - `crates/serve/tests/slow_hub.rs::a_hub_held_by_a_hung_git_leaves_the_server_answering` — three sockets subscribed and pinging while a fake `git` hangs the hub; `/api/health` still answers within 3 s (SYS-5).
-- `crates/serve/tests/slow_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files` — the hub really held (`Hub::hold_for_test`): one socket closes, three more say hello, three pane files are asked; health answers ten times, and the three are welcomed once the hub is free (issue 32).
+- `crates/serve/tests/held_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files` — the hub really held (`Hub::hold_for_test`): one socket closes, three more say hello, three pane files are asked; health answers ten times, and the three are welcomed once the hub is free (issue 32).
 - `crates/serve/src/access.rs::tests::origin_rules` — no Origin passes; matching passes; foreign fails; `x-forwarded-host` is the host compared.
 - `crates/serve/src/access.rs::tests::login_rules` — the four `refuse` cases.
 - `crates/serve/src/access.rs::tests::tokens_compare` — `same` on equal, different and shorter strings.
@@ -3135,7 +3137,7 @@ menu bar (desktop app)".
 - `app/src/shell/hash.test.ts` › "every hash the menu bar sends is one the board accepts (PLAN 9.1)", "the grammar: screens, keys, layouts, theme, density; anything else is ignored", "the actions do what their keys do".
 - `app/src/shell/Help.test.tsx` › "#screen/help opens it too (the desktop app's Help menu)"; `app/src/shell/PaneMenu.test.tsx` › "the menu bar opens the pane menu at Save layout as… and at Load layout…"; `app/src/shell/Strip.test.tsx` › "h opens Home and again closes it; Escape leaves it; #key/home opens it (note 35)"; `app/src/App.test.tsx` › "#sessions in the address opens the sessions screen (the tray's menu)".
 - `app/src/shell/keys34.test.tsx` (issue 34) › "Enter and Space on a button focused with the keyboard are the button's" (not prevented; `z` on it still zooms) and "with a screen open the panes behind it take no key; Escape and the screens' keys still work" (`z`, `j`, `k`, `/`, Ctrl+w change nothing; `?` swaps the screen, Escape closes it) — `Shell.tsx` `keyboardFocused`, `OVER_A_SCREEN`. Not reached: a real browser's `:focus-visible` after a click (jsdom gives every focused button the ring).
-- `app/src/shell/keys34.test.tsx` › "a button behind an open screen that still has the keyboard's focus is not pressed (issue 34)" — the strip button focused, Settings open: Space and Enter on it are taken; the screen's own "Esc · close" keeps Enter. Run in the app 2026-12-22 (the built bundle on fixtures): Tab to Home then Enter opens Home; File → Close All then New Window shows `main` again (issue 16, the log says "a hidden window shown again"); a TERM signal quits within a second and the log says "stopped from outside: quitting" (issue 14). Not run there: letter keys (`z`, `j`, Ctrl+w), which the background window control cannot send.
+- `app/src/shell/keys34.test.tsx` › "a button behind an open screen that still has the keyboard's focus is not pressed (issue 34)" — the strip button focused, Settings open: Space and Enter on it are taken; the screen's own "Esc · close" keeps Enter. Run in the app 2026-12-22 (the built bundle on fixtures): Tab to Home then Enter opens Home; File → Close All then New Window shows `main` again (issue 16, the log says "a hidden window shown again"); a TERM signal quits within a second and the log says "stopped from outside: quitting" (issue 14). Not run there: letter keys (`z`, `j`, Ctrl+w), which the background window control cannot send. The same test covers a button focused by a click (Windows and Linux); that the web view then skips the press was not seen in the app.
 
 #### Shares
 - `menu-actions.json` read by `app/src-tauri/src/menu.rs:449` (SYS, F-33's app half): the one list both sides test against.
@@ -3633,6 +3635,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `crates/cli/src/queries.rs:480` `QueryArgs` / `:494` `query` — requires an existing DB ("no database yet"), `open_readonly`, `query_readonly` with `--params` and `--limit`; table or `--json`.
 - `crates/cli/src/ps.rs:27` `what` — `ccboard-app` → `app`; `ccboard <sub>` → the subcommand; others None.
 - `crates/cli/src/ps.rs:43` `find` — every process whose argv[0] file name is ours, with cwd, start time, RSS, sorted by start.
+- `crates/cli/src/ps.rs` `tests::a_windows_program_name_is_known_too` — `ccboard.exe`, `CCBOARD.EXE`, `ccboard-app.exe` are ours; `ccboard-helper.exe` is not (issue 37). `crates/core/src/protocol/hub.rs` `tests::an_id_that_could_leave_the_archive_folder_is_refused` — `safe_id` refuses `C:x`, `a:b`, slashes and `..` (issue 37).
 - `crates/cli/src/ps.rs:80` `run` — `--kill [pids]`: only ours (others "left alone"), TERM, a fixed 1 s wait, then KILL the rest; the table `PID RUNNING MEM WHAT FOLDER ARGS` else "no ccboard processes" (exit 1).
 - `crates/cli/src/audit.rs:8` `listen` / `:15` `run` — the footprint `ROWS` with `resolve(claude, app)`, the listen row replaced by `running_port`'s answer; Windows `\`; the closing two lines.
 - `crates/cli/src/import.rs:42` `run` — `<claude dir>/ccview/archive` logs and sizes; nothing to import → exit 1; asks unless `--yes`; copies `<id>.jsonl`, `<id>.meta.json`, the `<id>/` tree (never over an existing file), notes and marks, layouts (skipping `<time>-<pid>.json` run state), keys (into `keys` unless set), `index::ensure`.
@@ -5821,7 +5824,7 @@ Appendix D "todos" (the checklist; finished toggle; sort); help/20-panes.md To-d
 #### Tests (PAN)
 `app/src/panes/todos/todos.test.tsx` (`TILE` test 1; `FULL` the rest):
 - › "at tile size: the full view, the checklist".
-- › "full: the checklist by priority, finished on d, number order on o".
+- › "full: the checklist by priority, finished on d, number order on o" — `o` sorts 1, 2, 3 for a list received 3, 1, 2 (issue 38).
 - › "full: no list yet says how to get one".
 - › "the counter counts the marks: the text each line shows (PAN-6)".
 `app/src/linking.test.tsx` › "to-dos: the items that changed in the selected turn flash".

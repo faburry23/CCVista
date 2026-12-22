@@ -80,7 +80,8 @@
   requests (both got the first answer, one of them for the wrong question).
 - Enter and Space on a button reached with Tab (a Home card, a tab, "Esc · close") press
   it; and while a screen is open (Settings, Sessions, Help…) keys no longer act on the
-  panes behind it (Ctrl+w closed one, `z` zoomed).
+  panes behind it (Ctrl+w closed one, `z` zoomed). A button left focused behind an open
+  screen is not pressed by Enter or Space.
 - An installed pane whose frame goes to another page is cut off from the board (nothing
   sent, nothing taken, "failed · reload"): a pane without network permission could
   leave its sandbox that way and keep receiving the session.

@@ -385,7 +385,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   log). Nothing changed in the code.
   Fixed in code 2026-12-22 (the owner chose the test hook): `Hub::hold_for_test`
   (doc-hidden, called by no product code) keeps the hub busy from a test;
-  `crates/serve/tests/slow_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files`
+  `crates/serve/tests/held_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files`
   failed before (the second new socket's handshake never finished) and passes now that
   `connect`, `disconnect` and the whole of a pane file's answer run on blocking threads.
   Left: the two things reported with it (a client that stops reading; a panic inside a
@@ -399,6 +399,12 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   with a screen open, `Ctrl+w`, `j`, `k`, `z` act on the panes behind it. Esc cannot close
   a filter box that lost focus. A game keeps the keyboard after Alt+arrow moved the
   board's focus away.
+  2026-12-22, later: with a screen open, Enter and Space on any button or link outside
+  it are taken, however it got the focus (`keys34.test.tsx`, failed before for a button
+  focused by a click). In the Mac app this part is **proved by the test only**: the
+  background window control could not move the focus with Tab a second time, and the
+  Mac's web view does not focus a clicked button (tried: click Home, Settings from the
+  menu, Space, Esc: Home stayed as it was). Windows and Linux focus a clicked button.
 - **35. Things lost or crossed on the board (the notes pane's typing and the two leaves' `query` replies: proved, fixed in code 2026-12-22; reported: the rest).** The
   notes pane's last second of typing is lost when its full view unmounts (zoom, type,
   Esc within a second). A layout or setting changed while disconnected is dropped and
