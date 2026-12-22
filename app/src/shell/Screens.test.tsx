@@ -22,6 +22,9 @@ import { Shell } from "./Shell";
 import { setSub } from "../store/sub";
 
 afterEach(() => {
+  // a test that set the date and failed before its last line left it set for the
+  // tests after it (issue 36)
+  vi.useRealTimers();
   vi.restoreAllMocks();
   reset();
 });
@@ -525,7 +528,6 @@ test("sessions: the day view shows a year of days; a click filters the table to 
     query: null,
     req: expect.stringMatching(/^sessions-/),
   });
-  vi.useRealTimers();
 });
 
 test("export: an error answer or a lost connection ends the wait", () => {
