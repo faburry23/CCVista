@@ -399,7 +399,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   What Claude Code or the user saved while the question was open is overwritten.
   Reported with it: `hook_setup::merge` replaces a root or a `hooks` that is not an
   object without a word. Proposed: read again after the "y"; refuse those shapes.
-- **31. The index can lose rows (the first: proved, fixed in code 2026-12-22, a failed flush keeps its rows; reported: the rest).** `store/index.rs` `flush` empties its
+- **31. The index can lose rows (all three: proved, fixed in code 2026-12-22).** `store/index.rs` `flush` empties its
   pending rows before writing: a failed write (the database busy for more than 5 s, as
   during the `VACUUM` after a delete, or a `reindex` from the command line) drops that
   chunk's prompts, commands and findings from search until the next takeover. The `calls`
@@ -409,8 +409,14 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   The `calls` table: **proved, fixed 2026-12-22** (`store.rs`
   `every_call_of_a_long_session_is_indexed` gave 5,000 for 5,001 calls): the indexer
   keeps a copy of each changed call until its flush (DECISIONS). The half line after a
-  write cut short: an agent's patch and tests exist (the recorder remembers how far it
-  noted), **not applied yet**.
+  write cut short: **proved, fixed 2026-12-22** (`store/archive.rs`: the recorder
+  remembers in `noted` how far it noted the archive, the end of a whole line; a takeover
+  notes up to the last newline, and a copy notes from `noted` on, so half a line is read
+  with its rest and not as two broken lines). Tests in `tests/store.rs`, both failed
+  before: `a_write_to_the_archive_cut_short_loses_no_line` (prompts 3, not 5) and
+  `a_takeover_of_an_archive_that_ends_in_half_a_line_loses_no_line` (prompts 4, not 5).
+  Nothing of this issue shows in the app. The rows a failed flush kept, when the log
+  does not grow again: issue 39 below.
 - **32. The server's two async workers still wait on the hub's lock (read).**
   `routes.rs`: `hub.connect()`, `hub.disconnect()` and `dev_pane()` (on every `/panes/`
   request) run on them; while the hub is held (changes.md B7's slow paths) two such calls
@@ -536,33 +542,125 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   Two more, **proved, fixed 2026-12-22**: a background task's output path with a space
   in a folder's name gave no path at all (`background.rs` unit test); the file preview
   waited for ever on a named pipe, and the hub with it (`project.rs` unit
-  `a_named_pipe_is_not_opened`, timed out before). Agents' patches with tests that
-  exist and are **not applied yet**: a replay's time from a nested `"timestamp"`
-  (`tailer.rs` `line_ms`), `config import` refusing a setting for no built-in rule, a
-  worker that fails to start (no test possible without a hook). A file without
-  newlines read whole: needs a rule for a line that is too long (**the owner's call**:
-  stop following past 256 MiB as the recorder does, or skip the line).
+  `a_named_pipe_is_not_opened`, timed out before).
+  Three more the same day, redone from this file's lines (the agents' patches were gone
+  with the session that ended):
+  a replay's line time, **proved, fixed**: `tailer.rs` `line_ms` takes `"timestamp"`
+  only in the line's outermost object and steps over strings whole (DECISIONS); unit
+  tests `line_time_tests::a_line_s_time_is_its_own_timestamp_not_one_nested_in_it` (the
+  nested 2099 time was returned before) and
+  `::a_replay_does_not_wait_for_a_nested_time_far_ahead` (the lines were due at
+  [0, 2275394400000, 2275394400000] ms, not [0, 1000, 2000]).
+  A settings import, **proved, fixed**: `config::plan` refuses a `rules.<name>.…`
+  setting for no built-in rule with the hub's words ("no built-in rule has that name")
+  and nothing of the file is written; the check is `watch::risk::unknown_rule` now, and
+  the hub uses the same (`tests/store.rs`
+  `an_import_refuses_a_setting_for_a_rule_that_does_not_exist`; `plan` returned Ok
+  before). Only that check moved: an import still does not make `settings_put`'s other
+  check (a pane's 64 KB). The test calls `config::import`; that `ccboard config import`
+  and Settings → Import… go through it is by reading.
+  A worker that cannot start, **fixed by reading, under no test**: `hub.rs`
+  `spawn_build` clears the entry's `building`, so the next look for the session tries
+  again (a failed thread spawn cannot be made to happen without a hook in the code;
+  `tests/hub.rs` passes as before).
+  A file without newlines read whole: needs a rule for a line that is too long (**the
+  owner's call**: stop following past 256 MiB as the recorder does, or skip the line).
 - **39. The second sweep (2026-12-22, four read-only agents; each line says what was seen).**
-  **Hand-over, 2026-12-22 (the session ended here; read this first).** Everything the
-  agents committed is on `dev` and their worktrees are removed. Nothing was pushed
-  (PR 39 is merged, so a push needs a new pull request). **Not applied, to redo from
-  the lines of issues 31 and 38 above** (the patches existed only in the ended
-  session; issue 26's three were redone the same evening): the half line of issue 31, `line_ms`'s nested timestamp, `config
-  import`'s rule check, `spawn_build` clearing `building`. **Reviews that came back
-  and are not acted on:** the tests' own (`docs/plans/handover-tests-report.md`, its
-  first fixed), the features map (`docs/plans/handover-features-report.md`), the
+  **Hand-over, 2026-12-22 (read this first; brought up to date the same evening).**
+  Everything the agents committed is on `dev` and their worktrees are removed. Nothing
+  was pushed (PR 39 is merged, so a push needs a new pull request).
+  **Applied since the first note:** the four fixes whose patches were gone with the
+  ended session, redone from the lines of issues 31 and 38 above (the half line of
+  issue 31, `line_ms`'s nested timestamp, `config import`'s rule check, `spawn_build`
+  clearing `building`), and issue 26's three. **Fixed since, each on its line below:**
+  `bash <(curl …)`, the failed flush's retry, the per-event hooks value, the board's
+  smaller ones (but the notes on a session switch), the redaction's smaller ones, the
+  file modes, the call line that repeated a secret, and four of the log-parsing
+  sweep's seven.
+  **Reviews that came back and are not acted on:** the tests' own
+  (`docs/plans/handover-tests-report.md`, its first fixed), the features map
+  (`docs/plans/handover-features-report.md`), the third sweep
+  ([handover-sweep3-report.md](handover-sweep3-report.md): the shell, the SDK, the
+  adapter and the server; fifteen findings, read only, none proved: one medium, a user
+  pane with no permissions can flood the board and the server with `history` and
+  `query` requests, the rest small; four of them counted in the owner's logs, below),
+  the pane SDK review ([handover-sdk-report.md](handover-sdk-report.md), read only: the
+  SDK cannot be had outside the repository and has no README, several documented
+  behaviours differ from the code, some calls can wait for ever; its ranking is at its
+  top), the
   planning files (TODO's Backlog contradicts its ticked lines; owner checks missing
   for about 17 fixes, issues 22, 34 and 15 in no TODO section; step ids used in two
   senses; `phase-2-fixes.md` all done), and the user-facing docs (corrected the same evening: the hook's four
   events, the webhook's events, SCHEMA's `loop`, SECURITY's programs and its git row,
-  SPEC's updater line; still open: "Ended today" on Home tests the start day, the
+  SPEC's updater line; "Ended today" on Home is fixed in code, below; still open: the
   pane marker "paused · filter active", PROTOCOL's optional marks, one "While you were
-  away" per session, `y` in the files pane missing from the help). **The log-parsing sweep's findings, reported only:** a
-  zero-usage assistant line empties the context gauge (`state/cost.rs`); a `system`
-  line with no known tag becomes a prompt (`adapter/claude/mod.rs`); a background
-  agent stopped with `TaskStop` stays running; findings appended after the whole
-  chunk; a late task notification counted as model time; token counts near the
-  largest number overflow; `Skipped` unbounded per `type`.
+  away" per session, `y` in the files pane missing from the help).
+  **Two patches kept, not applied**
+  ([item3-findings-order.patch](handover-patches/item3-findings-order.patch),
+  [item4-timing.patch](handover-patches/item4-timing.patch)). The commit that kept them
+  says both change snapshot fixtures and that the agent that wrote them stopped there;
+  the fixture changes are not in the patches, and neither patch was applied or run
+  again. Each needs the owner's decision:
+  - *item3, where a finding sits.* Today the follower adds a chunk's findings after the
+    chunk's last event, so a first turn's finding comes after the turns that followed
+    it, and that turn's kept events have none. The patch moves the watchers into
+    `Follower::feed`, so a finding comes right after the events of the line that caused
+    it, as the archive and the index make them (the patch's words). Its test:
+    `tests/follower.rs::a_finding_sits_right_after_the_event_that_caused_it` (the batch,
+    the ring, a turn's kept events, a start at the log's end). To decide: whether the
+    order of events in every batch and snapshot may change so.
+  - *item4, whose time the wait for a task notification is.* Today a background task's
+    notification that comes long after the answer moves the turn's end, and the wait
+    counts as the model's. The patch counts it as nobody's when no call is running
+    (`state/timing.rs`, a hidden `idle` taken out of "model"). Its test:
+    `tests/state/timing.rs::the_wait_for_a_task_notification_is_not_the_models_time` (a
+    notification 600 s after a 5 s answer: model 5 s, and 10 s once Claude answers it,
+    not 610). To decide: whether a turn's kinds may then sum to less than the turn
+    lasted (by reading the patch: the idle time is in no kind).
+  **The log-parsing sweep's seven findings:** four fixed in code 2026-12-22, each with
+  a test that failed before. *A zero-usage assistant line empties the context gauge*:
+  the cost slice takes the context size only from a main-chain line whose input and
+  cache counts are not all zero (`state/cost.rs` `usage`; the output count is not
+  looked at); `tests/state/cost.rs::an_answer_with_no_usage_numbers_leaves_the_context_gauge`
+  (context 0, not 176000, before; the test also holds the share and the forecast; that
+  the 0 re-armed "Context nearly full" is the commit's reading, not asserted).
+  *A `system` line with no known tag becomes a prompt*: a `system` / `local_command`
+  line whose text has none of LOG_FORMAT §4's tags emits nothing, its reminders and
+  tagged notices are kept (`adapter/claude/user.rs` `classify_command`);
+  `tests/adapter.rs::a_local_command_line_without_a_known_tag_starts_no_turn` (the
+  line's text was a `UserPrompt` of turn 1 before). *Token counts near the largest
+  number overflow*: the sums saturate (`TokenSums::add`, the context size, the per-turn
+  tokens in `cost.rs`, a turn's output tokens in `turns.rs`) and the forecast adds its
+  growth as floats; `tests/state/cost.rs::token_counts_near_the_largest_number_stop_there`
+  (it panicked before, "attempt to add with overflow"; a release build wrapped, by the
+  commit's reading). *`Skipped` unbounded per `type`*: the first 64 kinds (`KINDS_MAX`)
+  are counted under their own name, every later one under "other" (`OTHER_KIND`), the
+  total loses nothing (`adapter/mod.rs`);
+  `tests/adapter.rs::the_kinds_of_unknown_shapes_are_bounded` (1000 kinds where 65 are
+  allowed, before). Two are the patches above (findings appended after the whole chunk;
+  a late task notification counted as model time). One is still reported only: a
+  background agent stopped with `TaskStop` stays running.
+  **The third sweep's four guesses, counted in the owner's logs 2026-12-22** (the opt-in
+  test, `tests/real_logs.rs::the_shapes_the_third_sweep_asks_about`, numbers only; the
+  counts are in [LOG_FORMAT.md](../LOG_FORMAT.md#counts-from-real-logs-2026-12-22)). The
+  counter skips sidechain lines; "the next prompt" is the next user line with no result
+  that is not meta; "a command tag" is `<command-name>` or `<local-command` at the
+  text's start, no other tag. Within that:
+  - *Finding 9* (text beside a `tool_result` dropped without a count): **not seen in
+    real logs**, 0 of 13661 user lines with a result hold a text block too. Nothing to
+    build.
+  - *Finding 11* (usage counted on every line of a message without `apiBlockIndex`):
+    **not seen in real logs**. 27694 assistant lines carry it, 21 do not, and no message
+    id written on several lines is without it. Nothing to build.
+  - *Finding 5* (a typed prompt that starts with one of Claude Code's tags is no
+    prompt): of the user lines without a result, 1385 have the origin human, 304 none,
+    154 another; the 241 that start with a command tag all have none. Command lines
+    carry no origin, so "origin human means a prompt" is **safe to build**. Not built.
+  - *Finding 10* (a text line with `stop_reason` null counts as the final answer): 7
+    text lines have no stop reason (of 4300: `end_turn` 1469, `tool_use` 2803,
+    `stop_sequence` 21), and all 7 were the last text before the next prompt or the
+    log's end. The report's tightening of `is_final` would lose them: **do not build
+    it.**
   Found while running the checks, and fixed the same day: `ccboard serve` and `panes dev`
   listened for SIGTERM and Ctrl+C only after `server.json` was written, so a signal in
   between ended the process with the file left (`panes_dev_stops_cleanly_on_sigterm`
@@ -601,9 +699,15 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     address goes through `pageUrl` as a typed one does; a refused one is no address.
   - *A redacted JSON export can stop parsing*: **proved, fixed 2026-12-22**
     (`export.rs::a_redacted_json_export_always_parses`): the second pass runs over the
-    document's strings and keys before it is made text. Found on the way, open: a tool
+    document's strings and keys before it is made text. Found on the way: a tool
     call's `summary` repeats a secret input value (`vault · login abcd1234efgh`) and
-    that stays in a redacted export, Markdown and JSON.
+    that stayed in a redacted export. **Proved, fixed 2026-12-22**
+    (`export.rs::a_value_under_a_secret_s_name_is_not_repeated_in_the_call_s_line`, over
+    Markdown, HTML and JSON; it failed before on Markdown): in the export
+    (`export/mod.rs` `secrets_out`) a call's input strings directly under a key that
+    names a secret are replaced as the `secret-field` rule does (`redact_fields`), and
+    the call's line is made again from the cleaned input. The board's own line is
+    unchanged (DECISIONS).
   - *`secret-assignment` replaces part of a quoted value with spaces, or of one with
     `#`*: **proved, fixed 2026-12-22** (`redact.rs` unit
     `an_assignment_s_value_is_taken_whole`).
@@ -616,20 +720,100 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   - *A heredoc body left out by the reader can still run commands*: **proved, fixed
     2026-12-22** (`watchers.rs::a_heredoc_body_with_a_command_substitution_is_read`):
     under an end word with no quotes, a body holding `$(` or a backtick is read.
-  - *`bash <(curl …)` is not flagged.*
-  - *Rows kept after a failed index flush are retried only when the log grows again*
-    (a recorder closed first drops them).
+  - *`bash <(curl …)` is not flagged*: **proved, fixed 2026-12-22**
+    (`watchers.rs::a_shell_fed_a_download_by_process_substitution_is_flagged`, failed
+    before): `risk.rs` `split` gives the command before a `<( … )` the group's last
+    command as what is piped into it, so the existing `pipe-to-shell` rule finds
+    `bash <(curl …)`, `sh <(wget …)` and `bash < <(curl …)`; no new rule. As with a
+    pipe, only a shell and only a download: `diff <(curl …) <(curl …)` and
+    `bash <(cat install.sh)` raise nothing.
+  - *Rows kept after a failed index flush are retried only when the log grows again*:
+    **proved, fixed 2026-12-22** (`store.rs`
+    `rows_a_failed_flush_kept_are_written_at_the_next_poll_without_new_lines`: prompts
+    3, not 4, before): the recorder remembers that its last flush failed
+    (`archive.rs` `flush_failed`) and tries again at every poll that copies nothing; the
+    warning is logged once until a write goes through. Not changed, no failing test: a
+    recorder closed before the retry. The commit says its rows come back with the next
+    `index::ensure` or takeover because the session's row still holds the old size,
+    seen passing in a test that was not kept.
   - *`merge` replaces a per-event hooks value that is not a list* (issue 30, one level
-    down).
-  - Board, smaller: keys act on panes hidden behind Home, End behind any screen; the
-    files pane's Enter opens a marked file no longer listed; two files panes on one
-    session, one stays on "reading…"; Enter on Search's "more" opens the hit; a query
-    answer nobody waits for stays in the store; a task id with a quote breaks the tasks
-    pane's selector; notes are not reset on a session switch.
-  - Redaction, smaller: formats no rule matches (`aws_secret_access_key = …`,
-    `--password=`, `curl -u user:pass`, `Authorization: Basic`, `X-Api-Key:`);
-    anonymizing turns `git@github.com:org/repo` into `[email]:org/repo`. Linux: the
-    archive and the database take the default file mode (0644).
+    down): **proved, fixed 2026-12-22**: `hook_setup::unmergeable` names it ("an event
+    in its "hooks" is not a list"), so `ccboard init` and the app's Install hook…
+    refuse the file and leave it as it is. Only the four events ccboard registers; what
+    another event holds is never looked at. Tests, each failed before:
+    `hook_setup.rs::an_event_whose_hooks_are_not_a_list_is_not_merged_over`, and the
+    shape `{"hooks": {"Stop": {…}}}` added to
+    `cli.rs::init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not` and
+    `hook_menu.rs::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is`.
+  - Board, smaller. **Fixed in code 2026-12-22, each test seen failing first; left: the
+    owner's check of the first five** (TODO, "Owner checks"):
+    - *Keys act on panes hidden behind Home, End behind any screen*: on Home only `h`,
+      Escape and the keys that open a screen act (`Shell.tsx`; the focused pane's own
+      keys are not read there, so `h` leaves Home also over a files pane, where `h` is
+      the file's versions); End behind a screen or Home is left to the browser.
+      `shell/keys39.test.tsx`: "behind Home the panes take no key; h, Escape and the
+      screens' keys still work", "on Home h leaves it even when the focused pane has
+      its own h", "with a screen open End is the screen's, not the pane's behind it"
+      (the fourth is the test's own check that the keys reach a pane with nothing over
+      it).
+    - *Home's "Ended today" listed the sessions that started today* (the user-facing
+      docs' review): a row is today's by `last_update`, the time of its last line; a row
+      without it goes by its start (`Home.tsx` `isToday`). `shell/home39.test.tsx`, "a
+      session that started yesterday and ended today is under Ended today". That such
+      a row stood under "Older" after a search is the commit's reading, not in the test.
+    - *Enter on Search's "more" opens the hit*: Enter on a button of the search screen
+      is left to the button (`Search.tsx` `onKey`). `shell/search39.test.tsx`, 'Enter on
+      "more" loads more and opens no hit': no replay is sent and the key is not taken;
+      that the key then becomes the click is the browser's, and the test clicks.
+    - *The files pane's Enter opens a marked file no longer listed*: Enter acts only on
+      a mark that has a row; the mark is kept (`panes/files/index.tsx`).
+      `panes/files/files39.test.tsx`, "Enter does not open a marked file the list no
+      longer shows".
+    - *Two files panes on one session, one stays on "reading…"*: a preview keeps the
+      last answer for its own file; the store still holds only the newest (`Preview`).
+      `files39.test.tsx`, "two files panes on one session each keep their own file's
+      preview".
+    - *A query answer nobody waits for stays in the store*: the bridge keeps the numbers
+      of the queries a frame still waits for; an answer under any other number is
+      dropped as it arrives (`userPanes/index.tsx` `waiting`).
+      `userPanes/query39.test.tsx`, "the answer to a query of a pane closed meanwhile
+      is not kept" and "the answer to a query asked before the frame's reload is not
+      kept". Nothing to see in the app.
+    - *A task id with a quote breaks the tasks pane's selector*: the id is escaped
+      (`CSS.escape`, `panes/tasks/index.tsx`). `panes/tasks/tasks39.test.tsx`, "a
+      selection landing on a task whose id holds a quote scrolls to it". Needs a
+      crafted log to see.
+    - *Notes are not reset on a session switch*: not among these fixes. The features
+      map names `store/apply.test.ts` › "a switch forgets the old session's notes until
+      the new one's come (issue 39)", not seen failing.
+  - Redaction, smaller. **Proved, fixed in code 2026-12-22:**
+    - *Formats no rule matches*: five rules in `export/redact.rs`, which the secrets
+      watcher names too: `aws-secret-key` (`aws_secret_access_key = …`),
+      `password-flag` (`--password=…`, `--password …`), `curl-user`
+      (`curl -u user:pass`, `--user`), `basic-auth` (`Authorization: Basic …`),
+      `api-key-header` (`X-Api-Key: …`). Each is narrow, and the gaps are kept on
+      purpose (DECISIONS says what each needs): a flag's help text, a sentence, a
+      placeholder and a `$VARIABLE` stay. Narrowed the same day after `--password
+      2>/dev/null`, `curl -u <user>:<token>` and `aws_secret_access_key=awsSecretAccessKey,`
+      were taken for credentials. Tests: `redact.rs` units
+      `credentials_given_to_a_command_or_a_header_are_found` (14 cases; no rule matched
+      any before) and `help_texts_prose_and_variables_are_no_credentials` (what must
+      stay; the five lines of the narrowing failed before it);
+      `watchers.rs::a_password_given_to_curl_is_named_and_a_flag_s_help_is_not` (no
+      finding before).
+    - *Anonymizing turns `git@github.com:org/repo` into `[email]:org/repo`*: the user
+      `git` on a host stays when a path follows the colon or `://` stands before it;
+      any other user is still replaced (`redact.rs` `ssh_remote`).
+      `export.rs::an_ssh_remote_is_no_email_address`.
+  - *The archive and the database take the default file mode (0644)* (reported for
+    Linux; the same on macOS): **proved, fixed 2026-12-22, Unix only**: a new archive
+    log, its `meta.json`, the copies of tool results and task outputs and a new
+    database are created 0600 (SQLite gives its `-wal` and `-shm` the database's mode);
+    a file already there keeps the mode it has. `store.rs`
+    `the_archive_and_the_database_are_made_for_their_user_only` (all six files were 644
+    before; the copy of a task output is not among the six, it is made by the same
+    function as a tool result's). Not changed: the folders, the `.lock` and `.keep`
+    files, and files made before this build.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 
