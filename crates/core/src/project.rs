@@ -110,10 +110,10 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
 /// The preview of `path`: only a file inside `root` (links that lead out are refused),
 /// never more than [`MAX_PREVIEW`] bytes, nothing for a binary file.
 ///
-/// Nothing under a folder in `never` either (Claude Code's own and ccboard's own: a
-/// session started in the home folder has both inside its project folder, with the
-/// credentials file and the server's token; issue 39), and nothing in a hidden folder
-/// of `home` when the project folder is the home folder itself.
+/// Nothing under a folder in `never` either, nor a file named there (Claude Code's own
+/// and ccboard's own: a session started in the home folder has both inside its project
+/// folder, with the credentials file and the server's token; issue 39), and nothing in a
+/// hidden folder of `home` when the project folder is the home folder or one above it.
 pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>) -> Preview {
     let none = |note: &str| Preview {
         content: None,
@@ -164,19 +164,28 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>)
     }
 }
 
-/// True when the project folder is the home folder and `real` (a file inside it, links
-/// resolved) lies in one of its hidden folders: `~/.ssh`, `~/.aws`, `~/.config` hold
-/// keys and tokens, and a session started in the home folder has them all inside its
-/// project (issue 39, the owner's choice). A hidden file of the home folder itself and
-/// a project's own hidden folders are read.
+/// What [`preview`] never reads, as the hub passes it: Claude Code's own folder,
+/// ccboard's own, and Claude Code's own file in the home folder (`~/.claude.json`: it
+/// stands beside the folder and can hold MCP servers' keys; issue 39).
+pub fn never_previewed(claude: &Path, app: &Path, home: Option<&Path>) -> Vec<PathBuf> {
+    let mut never = vec![claude.to_path_buf(), app.to_path_buf()];
+    never.extend(home.map(|h| h.join(".claude.json")));
+    never
+}
+
+/// True when the project folder is the home folder or one above it (`/Users`, `/`) and
+/// `real` (a file inside it, links resolved) lies in one of the home folder's hidden
+/// folders: `~/.ssh`, `~/.aws`, `~/.config` hold keys and tokens, and a session started
+/// there has them all inside its project (issue 39, the owner's choice). A hidden file
+/// of the home folder itself and a project's own hidden folders are read.
 fn home_hidden(root: &Path, real: &Path, home: &Path) -> bool {
     let (Ok(root), Ok(home)) = (root.canonicalize(), home.canonicalize()) else {
         return false;
     };
-    if root != home {
+    if !home.starts_with(&root) {
         return false;
     }
-    let Ok(rest) = real.strip_prefix(&root) else {
+    let Ok(rest) = real.strip_prefix(&home) else {
         return false;
     };
     let mut parts = rest.components();
@@ -292,6 +301,75 @@ mod tests {
         let project = d.join("code");
         assert!(read(&project, "code/.github/ci.yml", &d).content.is_some());
         assert!(read(&d, ".ssh/config", &project).content.is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_project_folder_above_the_home_folder_hides_its_hidden_folders_too() {
+        // issue 39 (the review of 2026-12-22, 2a): a session started in `/Users` or `/`
+        // has the home folder inside its project folder, and `~/.ssh/…` was read
+        let d = scratch("above");
+        let home = d.join("home");
+        for dir in ["home/.ssh/deep", "other/.ssh", "home/code/.github"] {
+            std::fs::create_dir_all(d.join(dir)).unwrap();
+        }
+        for file in [
+            "home/.ssh/config",
+            "home/.ssh/deep/x.txt",
+            "other/.ssh/config",
+            "home/code/.github/ci.yml",
+            "home/.profile",
+        ] {
+            std::fs::write(d.join(file), "text").unwrap();
+        }
+        let read = |path: &str| preview(&d, &d.join(path), &[], Some(&home));
+        for path in ["home/.ssh/config", "home/.ssh/deep/x.txt"] {
+            let p = read(path);
+            assert_eq!(
+                (p.content, p.note.as_str()),
+                (None, "a hidden folder of your home folder: not read"),
+                "{path}"
+            );
+        }
+        // outside the home folder, further down in it, and its own hidden files: read
+        for path in [
+            "other/.ssh/config",
+            "home/code/.github/ci.yml",
+            "home/.profile",
+            ".hidden/k",
+            "src/a.py",
+        ] {
+            assert!(read(path).content.is_some(), "{path}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn claude_codes_own_file_in_the_home_folder_is_never_previewed() {
+        // issue 39 (the review of 2026-12-22, 2c): `~/.claude.json` stands beside Claude
+        // Code's folder and can hold MCP servers' keys; as a hidden file of the home
+        // folder it was read
+        let d = scratch("claudejson");
+        std::fs::create_dir_all(d.join(".claude")).unwrap();
+        std::fs::create_dir_all(d.join("appdata")).unwrap();
+        std::fs::write(d.join(".claude.json"), "secret").unwrap();
+        std::fs::write(d.join(".profile"), "text").unwrap();
+        let never = never_previewed(&d.join(".claude"), &d.join("appdata"), Some(&d));
+        let root = d.parent().unwrap();
+        for root in [d.as_path(), root] {
+            let p = preview(root, &d.join(".claude.json"), &never, Some(&d));
+            assert_eq!(
+                (p.content, p.note.as_str()),
+                (None, "Claude Code's or ccboard's own folder: not read"),
+                "{root:?}"
+            );
+        }
+        // the home folder's other hidden files are read (the owner's choice, 2026-12-22)
+        assert!(
+            preview(&d, &d.join(".profile"), &never, Some(&d))
+                .content
+                .is_some()
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
