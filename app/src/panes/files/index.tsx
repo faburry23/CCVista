@@ -349,7 +349,9 @@ function Full(props: PaneProps) {
     setPicked(path);
     showChange(path);
   };
-  usePaneKey("expand", () => mark && open(mark));
+  // only a mark the list shows: one filtered out (t, the filter) has no row to see, and
+  // Enter opened it all the same (issue 39)
+  usePaneKey("expand", () => mark && markedRow != null && open(mark));
   usePaneKey("sync", () => current && showChange(current));
   // phase 9.4b, note 11: the file at its first line, or the session's diff of it, picked
   // in a menu at the file
