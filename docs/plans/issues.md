@@ -329,7 +329,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   session with an open prompt posts "needs your approval" again, and the webhook too. A
   notifier holding notices for quiet hours whose entry switched to a newer session never
   posts its "While you were away".
-- **28. Secrets that an export keeps (the assignment inside a line: proved, fixed in code 2026-12-22; reported: the private-key rule).** `export/redact.rs`: a secret
+- **28. Secrets that an export keeps (both proved; fixed in code 2026-12-22).** `export/redact.rs`: a secret
   assignment not at the start of a line (`cd app && DB_PASSWORD=hunter22 npm run x`,
   `docker run -e POSTGRES_PASSWORD=…`) matches no rule: it stays in a redacted export and
   raises no finding. The private-key rule, run over the whole document, replaces

@@ -14,7 +14,12 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
     vec![
         rule(
             "private-key",
-            r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+            // between the markers only what a key holds: base64, blanks, the PEM headers
+            // (`Proc-Type: 4,ENCRYPTED`), a written-out `\n`, and what a quote, a diff or
+            // a JSON list puts before a line (`>`, `|`, `+`, `-`, quotes). With `.*?` a
+            // BEGIN quoted in one turn and an END in a later one took the turns between
+            // (issue 28)
+            r#"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[A-Za-z0-9+/=\s\\,:\->|"']*?-----END [A-Z0-9 ]*PRIVATE KEY-----"#,
             0,
         ),
         rule("anthropic-key", r"\bsk-ant-[A-Za-z0-9_\-]{20,}", 0),
@@ -319,6 +324,40 @@ mod tests {
                 "{line:?}: {:?}",
                 find(line, false)
             );
+        }
+    }
+
+    #[test]
+    fn a_private_key_is_its_own_lines_never_the_document_between_two_markers() {
+        // issue 28: `.*?` between a BEGIN and a later END took whatever lay between: a
+        // BEGIN line quoted in one turn and an END line in a later one replaced the
+        // turns between them (and broke a JSON export)
+        let quoted = "grep found `-----BEGIN RSA PRIVATE KEY-----` in docs/x.md.\n\n## Turn 2\n\nhello (world); `a | b`\n\nand the end marker is -----END RSA PRIVATE KEY-----\n";
+        assert!(
+            find(quoted, false).iter().all(|h| h.rule != "private-key"),
+            "{:?}",
+            find(quoted, false)
+        );
+        // a key is found whole: plain, with its PEM headers, and with `\n` written out
+        // as in a JSON string
+        let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDu\n";
+        for key in [
+            format!("-----BEGIN PRIVATE KEY-----\n{body}-----END PRIVATE KEY-----"),
+            format!(
+                "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,0A1B\n\n{body}-----END RSA PRIVATE KEY-----"
+            ),
+            format!(
+                "-----BEGIN OPENSSH PRIVATE KEY-----\\n{}-----END OPENSSH PRIVATE KEY-----",
+                body.replace('\n', "\\n")
+            ),
+        ] {
+            let text = format!("before\n{key}\nafter");
+            let hits: Vec<_> = find(&text, false)
+                .into_iter()
+                .filter(|h| h.rule == "private-key")
+                .collect();
+            assert_eq!(hits.len(), 1, "{key}");
+            assert_eq!(&text[hits[0].start..hits[0].end], key);
         }
     }
 
