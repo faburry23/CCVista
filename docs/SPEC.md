@@ -121,7 +121,8 @@ If a step seems to need one of these, stop and ask the owner.
   command, the file being edited, or "thinking"), the project name, the turn number.
   Under it, always, a row of tabs: **🏠 Home** first (a view of every session as a card in
   place of the panes: the running ones with state, turn and cost, those ended today (the
-  archive's, and every session seen to end since the board loaded, its tab hidden or not,
+  archive's that started today and no longer run, and every session seen to end today
+  since the board loaded, its tab hidden or not,
   with ENDED, Open and Copy resume command: issue 5), older ones by search; key `h`, View → Home; owner's note 35), then one tab per running
   session, the oldest on the left, each once it has a conversation (a log: `claude
   --resume`'s picker never gets one, note 34), and **+** last, which goes to Home; clicking
@@ -242,7 +243,7 @@ and every hint in the interface shows the current key. Defaults:
 | `help` | `?` | the help screen (phase 9) | board |
 | `search` | `S` | the search screen (phase 9) | board |
 | `copy_board` | `Ctrl+y` | copy the board as text (phase 9) | board |
-| `open_editor` | `Ctrl+o` | files, diffs: open the file in your editor (phase 9); in diffs a menu at the entry offers the file, this turn's diff of it or the session's (in files, the file or the session's diff), written to `<app dir>/diffs/`, one file per scope (`file_diff`, owner's note 11) | entries |
+| `open_editor` | `Ctrl+o` | files, diffs, commands: open the file in your editor (phase 9; in commands the file a file edit changed, at its first changed line, at once: any other command says "not a file edit"); in diffs a menu at the entry offers the file, this turn's diff of it or the session's (in files, the file or the session's diff), written to `<app dir>/diffs/`, one file per scope (`file_diff`, owner's note 11) | entries |
 | `diff_side` | `v` | diffs: side by side or unified (phase 9) | pane |
 | `find_next` / `find_prev` | `Ctrl+g` / `Ctrl+Shift+g` | commands, diffs, messages, errors, turns: the next / previous match of the filter (step 9.9) | pane |
 
@@ -557,7 +558,8 @@ contains the secret.
 One SQLite file, WAL mode, one writer (the follower's recorder thread). Tables:
 `sessions`, `turns`, `prompts` (text), `answers` (text), `calls` (command, status,
 duration, output head and tail), `files`, `file_versions`, `tests`, `findings`,
-`notes`, `bookmarks`, `layouts`, `settings`, plus FTS5 tables `fts_prompts`,
+`notes`, `bookmarks`, `layouts`, `settings`, `approvals` (the commands approved by
+hand), plus FTS5 tables `fts_prompts`,
 `fts_answers`, `fts_commands`, `fts_paths`, `fts_notes`. The text tables exist so
 that user scripts and user panes can answer questions with SQL (step 1.11, phase 8).
 `docs/SCHEMA.md` documents every table and column and is generated from the code. Queries: search, sessions list, stats
@@ -810,7 +812,7 @@ in one must change in the other (changes.md B16, 2026-12-11).
 | `notify.budget` | on | phase 9.10: the budget notification (the webhook's event `budget`) |
 | `outliers` | on | phase 9.12: mark a turn that cost at least 3× the session's median turn and at least $0.25 (5 costed turns at least) with ⬆ in the turns, recap and cost panes |
 | `notify.compaction_share`, `notify.compaction` | 0.85, on | phase 9.11: one "Context nearly full" notification when a session's context first passes that share of the window (0: never), again only after it fell 0.1 under it (a compaction or `/clear`); the cost pane's context bar has a tick there and its forecast turns amber past it (the webhook's event `compaction`) |
-| `notify.quiet_from`, `notify.quiet_to` | empty (off) | phase 9: local `HH:MM`; notifications held between them, one summary after |
+| `notify.quiet_from`, `notify.quiet_to` | empty (off) | phase 9: local `HH:MM`; notifications held between them, one summary after for each session that held any (and one for the budget's) |
 | `editor_url` | empty (off) | phase 9: `vscode://file/{path}:{line}` and the like; only the schemes listed in step 9.4 |
 | `font_sans`, `font_mono` | empty (the bundled Inter, JetBrains Mono) | CSS font-family lists; a bare name is quoted and the bundled font follows it |
 | `ui_scale` | 1 | the board's text size (Cmd+ and Cmd- in the app) |
@@ -964,7 +966,7 @@ kind field is written `<variant>_kind` on the wire (`notice_kind`, `context_kind
 | `ContextInfo` | `context_kind: Model\|Mode\|Permission\|Skills\|SkillUsed\|Mcp\|Instructions\|Agents\|Environment`, `text` |
 | `Notice` | `notice_kind: String`, one of `command` (a slash command or `! cmd`), `command_output`, `task_notification`, `system_reminder`, `subagent_prompt` (a sidechain user line), `interrupt` (a user line), `interrupted` (a second result), `compact_summary`, `turn_duration`, `server_tool` (a tool the API runs itself, its name as `text`; owner's note 5); `text` |
 | `Compaction` | `trigger`, `pre_tokens`, `post_tokens` |
-| `Finding` | `finding_kind: Danger\|Secret\|Claim\|Loop` (`Loop` from phase 9), `level: Danger\|Caution`, `text`, `detail`, `call_id: Option<String>` |
+| `Finding` | `finding_kind: Danger\|Secret\|Claim\|Loop` (`Loop` from phase 9), `level: Danger\|Caution\|Info` (`Info`: a claim), `text`, `detail`, `call_id: Option<String>`, `quiet: bool` (on the wire only when true: marked, never notified) |
 
 `SessionMeta` (from `Adapter::meta()`, not an event): `session_id`, `project`, `cwd`,
 `title`, `claude_version`, `started`, `turns`, `git_branch`.
