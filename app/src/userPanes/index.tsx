@@ -170,9 +170,15 @@ export function useBridge(
   // one frame on, nothing is sent to it and nothing is taken from it, and it shows
   // "failed · reload", which makes a new frame on the pane's own page (issue 22)
   const loads = useRef(0);
-  // this frame's open queries: the number sent to the server → the number the frame
-  // gave, and when
-  const asked = useRef(new Map<number, { req: unknown; at: number }>());
+  // this pane's open queries: the number sent to the server → the number the frame
+  // gave, when, and which frame: one remade since (an active pane hidden and shown;
+  // a reload forgets them all) neither counts them nor hears their answers
+  const asked = useRef(
+    new Map<
+      number,
+      { req: unknown; at: number; el: HTMLIFrameElement | null }
+    >(),
+  );
   // what the frame on screen has open and has sent this second (issue 39); a frame
   // remade (a reload, an active pane shown again) starts from nothing
   const use = useRef(noUse(null));
@@ -295,7 +301,7 @@ export function useBridge(
           }
           const now = Date.now();
           for (const [wire, q] of asked.current)
-            if (now - q.at >= QUERY_WAIT_MS) {
+            if (now - q.at >= QUERY_WAIT_MS || q.el !== frame.current) {
               // nobody waits for it any more: its answer, if one comes, is dropped
               asked.current.delete(wire);
               waiting.delete(wire);
@@ -309,7 +315,11 @@ export function useBridge(
             break;
           }
           wireReq += 1;
-          asked.current.set(wireReq, { req: m.req, at: now });
+          asked.current.set(wireReq, {
+            req: m.req,
+            at: now,
+            el: frame.current,
+          });
           waiting.add(wireReq);
           api.send({
             type: "query",
@@ -402,15 +412,16 @@ export function useBridge(
           // only the frame that asked hears it, under the number it gave
           const wire = Number(k.slice(id.length + 1));
           if (!asked.current.has(wire)) continue;
-          const req = asked.current.get(wire)?.req;
+          const q = asked.current.get(wire);
           asked.current.delete(wire);
           waiting.delete(wire);
-          postRef.current({
-            type: "reply",
-            req,
-            value: v.result,
-            error: v.error,
-          });
+          if (q?.el === frame.current)
+            postRef.current({
+              type: "reply",
+              req: q.req,
+              value: v.result,
+              error: v.error,
+            });
           // delivered: forget it, or a pane that asks every second grows the store all day
           useBoard.setState((cur) => {
             const rest = { ...cur.queryReplies };
@@ -419,7 +430,7 @@ export function useBridge(
           });
         }
       }),
-    [id],
+    [frame, id],
   );
 
   // board → pane: props, slices, events, status as they change

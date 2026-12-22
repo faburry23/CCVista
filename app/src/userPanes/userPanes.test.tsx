@@ -810,3 +810,98 @@ test("three messages that got no answer are answered: an inherited settings key,
     50,
   ]);
 });
+
+test("an active pane hidden and shown: the new frame's queries are its own, the old frame's answers are dropped (issue 39)", () => {
+  // the open queries were forgotten only at a reload: after a hide and show the old
+  // frame's four still counted against the new one, and their answers reached it under
+  // the old frame's numbers
+  const clock: UserPaneInfo = {
+    manifest: {
+      ...info(true).manifest,
+      id: "clock",
+      kind: "active",
+    },
+    accepted: { query: true, network: [] },
+  };
+  const sent: ClientFrame[] = [];
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  act(() => t.push({ type: "panes", panes: [clock] }));
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "clock" },
+      second: { view: "commands" },
+    },
+    focused: "s",
+  });
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ f: { w: 400, h: 500 }, s: { w: 400, h: 500 } }} />
+    </BoardContext.Provider>,
+  );
+  const sayTo = (iframe: HTMLIFrameElement, m: Record<string, unknown>) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { ccboard: 1, ...m },
+          source: iframe.contentWindow,
+        }),
+      );
+    });
+  const queries = () =>
+    sent.filter((f) => f.type === "query") as unknown as {
+      req: number;
+      sql: string;
+    }[];
+  const old = listen();
+  for (let req = 1; req <= 4; req++)
+    sayTo(old.iframe, { type: "query", req, sql: `select ${req}` });
+  expect(queries().length).toBe(4);
+  // commands zoomed and back: the clock's frame is gone, then a new one
+  act(() => useUi.setState({ zoomed: "s" }));
+  act(() => useUi.setState({ zoomed: null }));
+  const now = listen();
+  expect(now.iframe).not.toBe(old.iframe);
+  sayTo(now.iframe, { type: "query", req: 1, sql: "select 'new'" });
+  expect(now.got.filter((m) => m.type === "reply")).toEqual([]);
+  expect(queries().map((f) => f.sql)).toEqual([
+    "select 1",
+    "select 2",
+    "select 3",
+    "select 4",
+    "select 'new'",
+  ]);
+  // the old frame's first answer, then the new frame's own
+  for (const [i, value] of [
+    [0, "old"],
+    [4, "new"],
+  ] as const)
+    act(() =>
+      t.push({
+        type: "query",
+        pane: "clock",
+        req: queries()[i].req,
+        result: { columns: ["x"], rows: [[value]] },
+      }),
+    );
+  expect(now.got.filter((m) => m.type === "reply")).toEqual([
+    {
+      ccboard: 1,
+      type: "reply",
+      req: 1,
+      value: { columns: ["x"], rows: [["new"]] },
+      error: undefined,
+    },
+  ]);
+  // neither answer is kept: the old frame's was dropped as it arrived
+  expect(useBoard.getState().queryReplies).toEqual({});
+});
