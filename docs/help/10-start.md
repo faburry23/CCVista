@@ -13,8 +13,8 @@ session running), with how long it has been so. Next to it: the project, the tur
 A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
 ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
 card: the running ones with their state, turn and cost, the ones that ended today (a
-session that ends while Home is open stays there as ENDED, with Open and Copy resume
-command, whether or not its tab was hidden), and a search over older ones; a click on a card shows that session on the board. {key:home}
+session that ends while the board is open stays there for the rest of that day as ENDED,
+with Open and Copy resume command, whether or not its tab was hidden), and a search over older ones; a click on a card shows that session on the board. {key:home}
 opens Home (except in a focused files pane, where {key:files_history} is the file's
 versions); press it again, or Escape, to go back. A session's tab shows its state, how long
 a working one has worked, and its project; click it to put that session on the board (see
@@ -61,8 +61,11 @@ board pauses: the other panes go to the turn you are reading and follow your scr
 turns pane's highlight shows where you are. The strip says "⏸ paused · catching up in
 20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`,
 or scrolling the pane you read back to its bottom. After a while without a key or a scroll
-the board catches up by itself (Settings → Catch up after). A filter in a pane pauses
-nothing. Notifications, the strip's state and the menu bar icon stay live while you read.
+the board catches up by itself (Settings → Catch up after). A filter in a pane does not
+pause the board: that pane shows "⏸ paused · filter active, Esc" in its bottom corner,
+which says only that its own list is held on the filter (it shows what matches, and
+catching up does not move it); the board is not paused and the other panes go on.
+`Escape` clears the filter and the marker. Notifications, the strip's state and the menu bar icon stay live while you read.
 "Follow" is the word for the
 session the board shows ([which session](#which-session-the-board-shows)).
 
