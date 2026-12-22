@@ -96,6 +96,10 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to the address in
   the box.
 
+- The board itself asks no other site for anything: a link opens in your browser only
+  when you click it, and an image named in a message is shown as its address, not loaded
+  (issue 21). The Web page pane loads the address you type, in a view of its own.
+
 ## What never happens
 
 - ccboard never sends input to Claude Code, never runs `claude`, and never controls it.

@@ -56,7 +56,20 @@ function Link({ href, children }: { href?: string; children?: ReactNode }) {
     </a>
   );
 }
-const MD = { a: Link };
+/** An image named in a message is drawn as its address, never loaded: the address comes
+ * from the log (a prompt, a pasted page, an answer), and loading it would tell that host
+ * the message was read, with whatever the address carries (issue 21; SECURITY.md: the
+ * board sends nothing). */
+function Image({ src, alt }: { src?: unknown; alt?: string }) {
+  const address = typeof src === "string" ? src : "";
+  return (
+    <span className="dim">
+      [image{alt ? `: ${alt}` : ""}
+      {address ? ` · ${address}` : ""}]
+    </span>
+  );
+}
+const MD = { a: Link, img: Image };
 
 const NOTICE_LABELS: Record<string, (t: string) => string> = {
   command: (t) => `ran ${t}`,

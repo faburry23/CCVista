@@ -36,6 +36,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- The messages pane shows an image in a prompt or an answer as its address instead of
+  loading it: showing a message no longer contacts the site an image names.
 - A replay opened from Home no longer arrives finished with its buttons greyed: it waits at
   its first turn, paused, with everything read; step through it, pick a speed, or resume to
   see the rest at once. A replay's tab comes back at the speed it was opened with, and ⏮ at

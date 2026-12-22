@@ -289,7 +289,7 @@ Steps of the old PLAN section 14; each one's full text is in
   each entry in issues.md says whether it was proved by a test, read again, or only
   reported): dangerous commands the rules miss (20, fixed in code 2026-12-22 but for heredocs and
   `rm -rf ../..`), the messages pane loads images named
-  in the log (21), a user pane can leave its sandbox by navigating (22), two
+  in the log (21, fixed in code 2026-12-22), a user pane can leave its sandbox by navigating (22), two
   subscriptions share one replay (23), `task_output` reads any path (24), `open_path`
   opens any file in ccboard's folder (25), Claude's state wrong (26), notifications
   repeated or lost (27), secrets an export keeps (28), the debug log keeps command words

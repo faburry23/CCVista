@@ -5540,6 +5540,7 @@ rows).
 - `:268-454` `Full` — `n` toggles notes; history on demand (`:286-305`: a selected turn below `live[0].turn` fetches `requestHistory`, shown detached with the "⟲ history from turn N … press f" bar; cleared when `atLatest`); the "older entries not shown" line when the ring is full or `olderEvents > 0` (`:309-310`); the revealed-note rule (`:311-325`); filter; `useNewDivider`; `useJump`; `useFind`; `current` = the prompt of the landed/stepped row; sticky `TurnHead`; ↑/↓ step prompts; `sync`, `expand` (a prompt), `copy` (the text); `VirtualList` with `onUserTop`.
 - Keys handled: `notes_toggle`, `next_entry`, `prev_entry`, `sync`, `expand`, `copy`, `find_next`, `find_prev`.
 #### Tests (PAN)
+- `messages.test.tsx` › "an image named in a message is drawn as its address, never loaded (issue 21)" — `![alt](https://…)` and a reference-style image render no `img` and no `src`, only "[image: alt · address]" (`index.tsx` `Image`, in `MD` beside `Link`).
 `app/src/panes/messages/messages.test.tsx` (tile size `TILE` test 1; `FULL` the rest):
 - › "at tile size: the full view; n toggles notes (additions 9.1)".
 - › "full: prompts and answers as Markdown, notes on n, no raw HTML".
