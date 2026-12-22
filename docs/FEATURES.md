@@ -2252,6 +2252,7 @@ chars, short user names only in paths and before `@`.
 - `crates/core/src/export/redact.rs::tests::finds_rules_and_spans` — github and aws spans; a short hex is nothing.
 - `crates/core/src/export/redact.rs::tests::random_tokens_but_not_hashes_or_paths` — random token found only with the flag; hex and dashed folder names not; `==` padding; byte offsets next to multi-byte chars.
 - `crates/core/src/export/redact.rs::tests::a_declaration_in_code_is_no_secret_assignment` — `tokens: bool,` etc. are nothing; `API_TOKEN=`, `export DB_PASSWORD=`, `SECRET_KEY:`, `-API_KEY=` are (note 8).
+- `crates/core/src/export/redact.rs::tests::an_assignment_inside_a_command_line_is_found` (issue 28) — `cd app && DB_PASSWORD=… npm run x`, `docker run -e POSTGRES_PASSWORD=…`, `env API_KEY='…'`, `$ GITHUB_TOKEN="…"` each give one `secret-assignment` over the value alone; `the API_KEY: see the vault`, `MAX_TOKENS == limit`, `SECRET_LEN = 4096`, `?MY_TOKEN=…` in a URL give none. Not reached: the private-key rule over a whole document (issue 28's second part).
 - `crates/core/src/export/redact.rs::tests::the_prefilters_keep_every_match` — BEARER, `export API_KEY=`, `DB_CREDENTIALS:` still match.
 - `crates/core/src/export/redact.rs::tests::an_assignment_on_a_diff_line_is_found` — `-API_KEY=…`, `+ export SMTP_PASSWORD=…` found; `--api_key=` not (STO-18).
 #### Shares

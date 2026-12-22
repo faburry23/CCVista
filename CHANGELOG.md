@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Core and command line
+- A redacted export and the secrets watcher now find a secret set inside a command line
+  (`cd app && DB_PASSWORD=… npm run x`, `docker run -e POSTGRES_PASSWORD=…`), not only
+  at the start of a line.
 - The risk rules no longer flag a script that is only written with a heredoc
   (`cat > x.sh <<EOF … rm -rf … EOF`); one a shell may run still is, and your own rules
   still read the whole command. `rm -rf ../..` and

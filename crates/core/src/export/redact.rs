@@ -58,7 +58,10 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         // `key: value` is secret-field's and the random-token rule's)
         rule(
             "secret-assignment",
-            r"(?m)^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*['\x22]?([^\s'\x22#]{4,})",
+            // at the start of a line `NAME = value` or `NAME: value`; inside a line only
+            // `NAME=value` after a blank, as a shell takes it (`cd x && DB_PASSWORD=… cmd`,
+            // `docker run -e POSTGRES_PASSWORD=…`: issue 28)
+            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*|[ \t][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*=)['\x22]?([^\s'\x22#]{4,})",
             1,
         ),
         // "password": "value" in JSON / dict output (also HTML-escaped quotes)
@@ -277,6 +280,44 @@ mod tests {
                 hits.iter().map(|h| h.rule).collect::<Vec<_>>(),
                 ["secret-assignment"],
                 "{line:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_assignment_inside_a_command_line_is_found() {
+        // issue 28: the rule looked at the start of a line only, so a variable set in
+        // front of a command or given to `docker run -e` stayed in a redacted export
+        for (line, secret) in [
+            ("cd app && DB_PASSWORD=hunter22 npm run x\n", "hunter22"),
+            (
+                "docker run -e POSTGRES_PASSWORD=s3cr3t-pw postgres\n",
+                "s3cr3t-pw",
+            ),
+            ("env API_KEY='abcd1234' ./run.sh\n", "abcd1234"),
+            ("$ GITHUB_TOKEN=\"ghx-1234\" gh api user\n", "ghx-1234"),
+        ] {
+            let hits = find(line, false);
+            assert_eq!(
+                hits.iter()
+                    .map(|h| (h.rule, &line[h.start..h.end]))
+                    .collect::<Vec<_>>(),
+                [("secret-assignment", secret)],
+                "{line:?}"
+            );
+        }
+        // inside a line only `NAME=value`, written as a shell writes it: prose and code
+        // with the word in them stay
+        for line in [
+            "the API_KEY: see the vault\n",
+            "if MAX_TOKENS == limit {\n",
+            "let x = SECRET_LEN = 4096;\n",
+            "curl https://x.example/?MY_TOKEN=abcd1234\n",
+        ] {
+            assert!(
+                find(line, false).is_empty(),
+                "{line:?}: {:?}",
+                find(line, false)
             );
         }
     }
