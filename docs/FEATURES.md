@@ -6690,6 +6690,7 @@ additions 5 / review PAN-1, PAN-27 (`notes_set` carries `session`; a switch drop
 - › "full: the saved notes, autosave a second after typing, the notes are asked for" (`FULL`).
 - › "full: Ctrl+n adds a timestamped entry; bookmarks are listed and select" (`FULL`).
 - › "a switch inside the save window writes nothing to the new session (review PAN-1)".
+- › "what was typed in the last second is saved when the editor goes away (issue 35)" — type, 500 ms, the pane swapped: one `notes_set` with the text, none later (`index.tsx` `unsaved`, sent at unmount only while the board still shows that session; the two switch tests below keep it from saving after a switch).
 - › "a session switch during the autosave saves the text to neither session (PAN-25)".
 - 9.2 renderings: both.
 #### Shares

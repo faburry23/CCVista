@@ -48,6 +48,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Notes: what you typed in the last second is saved when the editor goes away (leaving
+  its zoom, swapping the pane); before, it was lost.
 - Ctrl+O's "diff of this turn" and "diff of the session" no longer refuse a file changed
   through shell commands ("the file could not be rebuilt from the log"): the diff then
   shows each change as the log has it, and says so on its first line. A file changed

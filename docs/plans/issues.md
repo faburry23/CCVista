@@ -360,7 +360,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   with a screen open, `Ctrl+w`, `j`, `k`, `z` act on the panes behind it. Esc cannot close
   a filter box that lost focus. A game keeps the keyboard after Alt+arrow moved the
   board's focus away.
-- **35. Things lost or crossed on the board (read: the first; reported: the rest).** The
+- **35. Things lost or crossed on the board (the first: proved, fixed in code 2026-12-22; reported: the rest).** The
   notes pane's last second of typing is lost when its full view unmounts (zoom, type,
   Esc within a second). A layout or setting changed while disconnected is dropped and
   the server's older one replaces it on reconnect. A pane added or changed after a click
@@ -368,7 +368,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `query` replies (each numbers its requests from 1). `useOldOutputs` never asks again
   after an empty answer, and asks once per call instead of once per turn. The transport
   never notices a dead connection (pings are sent, pongs not tracked).
-- **36. Tests bound to the clock or the machine (reported).** `Home.test.tsx` builds
+- **36. Tests bound to the clock or the machine (the first: proved with `TZ=Asia/Tokyo`, fixed 2026-12-22, its "now" is built from local time; reported: the rest).** `Home.test.tsx` builds
   "today" from a UTC time: it fails between UTC+9 and UTC+9:30. `tests/watchers.rs`
   `classify_cases` reads `$HOME` (a home under `/tmp` changes its results).
   `query.rs::a_query_that_never_ends_is_stopped_after_five_seconds` and
