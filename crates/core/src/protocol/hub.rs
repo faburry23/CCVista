@@ -1658,7 +1658,10 @@ impl Inner {
         };
         let meta = f.adapter().meta();
         s.turns = Some(meta.turns);
-        s.cost_usd = Some(f.state().cost.total_usd);
+        // a cost only once Claude Code saved one: before the first `cost-state` line the
+        // total is unknown, and 0 would read as "$0.00" on Home's card (issue 4)
+        let cost = &f.state().cost;
+        s.cost_usd = cost.saved.as_ref().map(|_| cost.total_usd);
         s.title = meta.title.clone();
     }
 

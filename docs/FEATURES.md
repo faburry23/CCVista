@@ -6153,7 +6153,7 @@ tokens, sidechain usage excluded from the context gauge.
 - `CostState` event (F-01/F-02 adapter `cost_state`); `Usage` event (F-03 `usage`).
 - `since_saved`/`TokenSums` with F-61/F-18.
 - `Cost.context_share` → F-17 (compaction notification, notify.rs); `Cost.total_usd` → F-16
-  budget and Home's `cost_usd` (`hub.rs:1592`).
+  budget and Home's `cost_usd` (`hub.rs` `fill_followed`; only once `cost.saved` is set, issue 4: `tests/hub.rs::a_followed_session_whose_log_has_no_saved_cost_carries_no_cost`).
 - `Compaction` event also → errors `compacted` (F-64).
 #### Not covered
 - Two models in one session: `since_saved` prices each at its own rate; only one model is in any fixture.

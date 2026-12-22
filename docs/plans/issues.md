@@ -13,7 +13,7 @@ Closed ones: [archive/issues.md](../archive/issues.md).
 Seen by the owner in the app; not looked at in the code yet unless said. Each becomes an
 issue of its own when worked on.
 
-- **4. Home: this session's card shows $0.** The card of a long session (this
+- **4. Home: this session's card shows $0.** (The false $0: fixed in code 2026-12-22, the card shows no cost until a `cost-state` line is read. Still to find out with the owner: why that long session had none; its cost pane tells.) The card of a long session (this
   conversation, title "pnpm not found") shows a cost of 0 while a new session's shows
   15 ¢. The `live` frame carries `cost_usd` only for a session the hub follows (PROTOCOL
   `live`); whether 0 means "not followed" shown as a cost is to find out.

@@ -2772,6 +2772,58 @@ fn the_running_sessions_list_carries_the_turn_and_cost_of_a_followed_session() {
 }
 
 #[test]
+fn a_followed_session_whose_log_has_no_saved_cost_carries_no_cost() {
+    // issue 4: Home showed "$0.00" for a session whose log has no `cost-state` line yet:
+    // the total is unknown then, not zero
+    let s = setup();
+    s.log("claims.jsonl", "s1"); // usage lines, no `cost-state`
+    let live = |n: u32, id: &str, cwd: &str| {
+        std::fs::write(
+            s.dirs.claude.join(format!("sessions/{n}.json")),
+            json!({"pid": std::process::id(), "sessionId": id, "cwd": cwd,
+                   "status": "busy", "startedAt": 1_000 * u64::from(n)})
+            .to_string(),
+        )
+        .unwrap();
+    };
+    live(1, "s1", s.project.to_str().unwrap());
+    live(2, "elsewhere", "/work/other");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames.iter().any(|f| f["type"] == "session")
+        },
+        Duration::from_secs(10),
+        "the session frame",
+    );
+    // the next look at the running sessions finds the follower
+    hub.tick_at(Instant::now() + Duration::from_secs(2));
+    let frames = drain(&rx);
+    let list = frames
+        .iter()
+        .rev()
+        .find(|f| f["type"] == "live")
+        .expect("a live frame");
+    let row = |id: &str| {
+        list["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let followed = row("s1");
+    assert!(followed["turns"].is_number(), "{followed}");
+    assert!(followed.get("cost_usd").is_none(), "{followed}");
+}
+
+#[test]
 fn a_history_answer_larger_than_one_chunk_says_more_until_the_last() {
     // review 2026-12-02: the board gathered only the first chunk of a turn's history; now
     // every chunk but the last carries `more: true`

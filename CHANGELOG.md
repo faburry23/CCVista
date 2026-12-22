@@ -41,6 +41,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Home's card of a session whose cost Claude Code has not saved yet shows no cost instead
+  of "$0.00".
 - A background agent in the agents pane says "running in the background" while it runs,
   not Claude Code's launch notice ("Async agent launched successfully…").
 - `Escape` on a pane's filter keeps the pane on the entry of the match you were on instead
