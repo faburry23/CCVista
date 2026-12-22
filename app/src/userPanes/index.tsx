@@ -30,8 +30,13 @@ import { useBoard, type SubState } from "../store/store";
 import { getSub, subOf, useSubName } from "../store/sub";
 import type { BoardEvent, SliceName, UserPaneInfo } from "../store/types";
 
+/** The most characters a pane's selection may carry in `call` or in `file`: it goes to
+ * the server and to every board on the session (issue 39). */
+export const SELECT_TEXT_MAX = 4096;
+
 /** What a pane may select: a turn, with a log line, a call and a file. Anything else in
- * the pane's message is left out, and a value of the wrong kind with it; no whole turn
+ * the pane's message is left out, and a value of the wrong kind or a string too long
+ * with it; no whole turn
  * number, no selection (issue 39). */
 export function paneSelection(
   sel: unknown,
@@ -45,8 +50,12 @@ export function paneSelection(
     ...(typeof seq === "number" && Number.isInteger(seq) && seq >= 0
       ? { seq }
       : {}),
-    ...(typeof call === "string" ? { call } : {}),
-    ...(typeof file === "string" ? { file } : {}),
+    ...(typeof call === "string" && call.length <= SELECT_TEXT_MAX
+      ? { call }
+      : {}),
+    ...(typeof file === "string" && file.length <= SELECT_TEXT_MAX
+      ? { file }
+      : {}),
   };
 }
 
