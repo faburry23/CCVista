@@ -79,6 +79,9 @@ pub struct Recorder {
     /// line. Behind the archive's size after a write cut short, which leaves half a line
     /// (issue 31).
     noted: u64,
+    /// The last write of index rows failed: the indexer kept them, and the next poll
+    /// writes them, new lines or not (issue 39).
+    flush_failed: bool,
 }
 
 impl Recorder {
@@ -104,6 +107,7 @@ impl Recorder {
             task_files: BTreeSet::new(),
             long_line_seen: false,
             noted: 0,
+            flush_failed: false,
         }
     }
 
@@ -126,6 +130,13 @@ impl Recorder {
             tracing::warn!(session = %self.session_id, error = %e, "archive: copying the log failed");
             0
         });
+        // the rows a failed write kept: again now, when no new line just tried (issue 39)
+        if n == 0
+            && self.flush_failed
+            && let Some(conn) = conn
+        {
+            self.flush(conn);
+        }
         if self.next_copies.is_none_or(|t| Instant::now() >= t) {
             self.next_copies = Some(Instant::now() + Duration::from_secs(5));
             self.copy_tool_results();
@@ -191,6 +202,7 @@ impl Recorder {
         self.indexer = Indexer::new(&self.session_id);
         self.indexer.set_archive(&self.archive);
         self.noted = 0;
+        self.flush_failed = false;
         if let Some(conn) = conn
             && let Err(e) = super::db::remove_session(conn, &self.session_id)
         {
@@ -246,9 +258,18 @@ impl Recorder {
         };
         let size = std::fs::metadata(&self.archive).map_or(0, |m| m.len());
         self.indexer.feed(&events, self.adapter.meta(), size);
-        if let Err(e) = self.indexer.flush(conn) {
-            tracing::warn!(session = %self.session_id, error = %e, "index: writing rows failed");
+        self.flush(conn);
+    }
+
+    fn flush(&mut self, conn: &Connection) {
+        let written = self.indexer.flush(conn);
+        // said once until a write goes through: it is tried again at every poll
+        if let Err(e) = &written
+            && !self.flush_failed
+        {
+            tracing::warn!(session = %self.session_id, error = %e, "index: writing rows failed; trying again at each poll");
         }
+        self.flush_failed = written.is_err();
     }
 
     fn copy(&mut self, conn: Option<&Connection>) -> std::io::Result<u64> {

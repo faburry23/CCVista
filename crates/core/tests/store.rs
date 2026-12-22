@@ -1625,3 +1625,31 @@ fn an_import_refuses_a_setting_for_a_rule_that_does_not_exist() {
         "rules.enabled": false, "rules.sudo.level": "off", "rules.chmod-777.notify": false}});
     assert_eq!(config::import(&s.conn, &file).unwrap().settings.len(), 3);
 }
+
+#[test]
+fn rows_a_failed_flush_kept_are_written_at_the_next_poll_without_new_lines() {
+    // issue 39: the rows a failed flush kept were tried again only when the log grew;
+    // a session that had ended stayed without them
+    let s = store();
+    let log = s._tmp.join("live.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "retry", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    common::append(&log, prompt_line("and the docs", 0).as_bytes());
+    // the database refuses writes while the line is archived
+    s.conn.execute_batch("PRAGMA query_only = ON").unwrap();
+    assert!(r.poll(Some(&s.conn)) > 0, "archived all the same");
+    s.conn.execute_batch("PRAGMA query_only = OFF").unwrap();
+    let prompts = "SELECT count(*) FROM prompts WHERE session_id = 'retry'";
+    assert_eq!(s.count(prompts), 3, "the flush failed");
+    // the log does not grow again
+    assert_eq!(r.poll(Some(&s.conn)), 0);
+    assert_eq!(s.count(prompts), 4, "written at the next poll");
+    assert_eq!(s.count("SELECT turns FROM sessions WHERE id = 'retry'"), 4);
+    assert_eq!(r.poll(Some(&s.conn)), 0);
+    assert_eq!(
+        s.count("SELECT count(*) FROM fts_prompts WHERE session_id = 'retry'"),
+        4,
+        "once"
+    );
+}
