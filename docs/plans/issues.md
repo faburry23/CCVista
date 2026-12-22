@@ -315,7 +315,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   their modes: a `run.command` inside a pane would be started by one frame from any
   token holder. The only caller sends `rules.toml`. Proposed: only `rules.toml` (and the
   `.diff` files Ctrl+O writes, if they go through it).
-- **26. Claude's state can be wrong (read: the first; reported: the rest).** An unknown
+- **26. Claude's state can be wrong (the first: proved, fixed in code 2026-12-22 for the followed session, not for the running-sessions list; reported: the rest).** An unknown
   or missing `status` in the live file reads as "your turn", not inferred
   (`follow/status.rs`): a new Claude Code status value would say "your turn" and send
   "finished" while Claude works. A call that never gets a result (Claude Code killed

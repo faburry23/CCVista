@@ -559,6 +559,7 @@ another encoded name by its logs' `cwd` (locator.rs:448), the sweep constants
 - `crates/core/tests/locator.rs::with_none_running_any_takes_an_ended_session_only_when_it_is_the_only_kind` — a quiet old log beats an ended recent one; alone, the ended one.
 - `crates/core/tests/locator.rs::without_live_files_a_late_pointer_does_not_take_any_over` — FOL-1's after-the-pick rule kept for old Claude Codes.
 - `crates/core/tests/follower.rs::live_status_states` — busy/idle/waiting+permission prompt/waiting+dialog open → the four states, with detail and since.
+- issue 26, in `live_status_states`: a `status` that is not `busy`, `idle` or `waiting` (or none) with a live process is read from the log's facts (`open_call` → working, `inferred: true`, the file's pid and time kept); with nothing in the log, your turn as before. Not reached: `live_sessions` (the tabs and Home's cards of sessions not followed) has no log facts and still reads such a status as your turn.
 - `crates/core/tests/follower.rs::other_sessions_and_dead_processes` — another session's file is ignored; a dead pid is `NotRunning`, not inferred.
 - `crates/core/tests/follower.rs::an_ended_session_is_not_running_never_inferred` — FLW-2: inferred before the mark, NotRunning after, a process started after the mark runs.
 - `crates/core/tests/follower.rs::live_sessions_say_whether_a_session_has_a_log_yet` — note 34: `has_log` false until `projects/<encoded>/<id>.jsonl` exists.

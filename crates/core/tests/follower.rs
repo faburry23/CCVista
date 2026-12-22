@@ -253,6 +253,24 @@ fn live_status_states() {
         json!({"pid": me, "sessionId": "s", "status": "waiting", "waitingFor": "dialog open"}),
     );
     assert_eq!(read(&mut reader).state, LiveState::NeedsInput);
+    // issue 26: a status this build does not know (a new Claude Code word), or none, is
+    // not "your turn": that sent "finished" while Claude worked. The log says what it
+    // can; the process and the time are still the file's
+    let working = LogFacts {
+        open_call: true,
+        ..LogFacts::default()
+    };
+    for status in [json!("compacting"), serde_json::Value::Null] {
+        s.live_file(json!({"pid": me, "sessionId": "s", "status": status, "statusUpdatedAt": now}));
+        let st = reader.read(working);
+        assert_eq!(
+            (st.state, st.inferred, st.pid, st.since),
+            (LiveState::Working, true, Some(me), Some(now)),
+            "{status}"
+        );
+        // with nothing in the log to go by, a live process is the user's turn, as before
+        assert_eq!(read(&mut reader).state, LiveState::YourTurn, "{status}");
+    }
 }
 
 #[test]

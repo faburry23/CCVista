@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Core and command line
+- A status word in Claude Code's live file that ccboard does not know no longer reads as
+  "your turn" (and "finished" was sent while Claude worked): the log decides.
 - `ccboard init` reads Claude Code's `settings.json` again after you answer `y`, so what
   was saved while its question was open is kept; and it refuses a settings file that is
   not an object, or whose `hooks` is not one, instead of replacing it.
