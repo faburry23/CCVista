@@ -778,6 +778,17 @@ fn alnum_at(text: &str, i: usize, before: bool) -> bool {
     c.is_some_and(|c| c.is_ascii_alphanumeric())
 }
 
+/// Whether the address at `start..end` is git's user on a host, not a person's e-mail:
+/// `git@github.com:org/repo` or `ssh://git@github.com/org/repo` (issue 39). Only the
+/// user `git`: `alice@build.example.com:/srv` names a person and stays an address.
+fn ssh_remote(text: &str, start: usize, end: usize) -> bool {
+    let path_follows = text[end..]
+        .strip_prefix(':')
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| !c.is_whitespace());
+    text[start..end].starts_with("git@") && (path_follows || text[..start].ends_with("://"))
+}
+
 /// Replace every match of `pattern` whose neighbours pass `ok` with `with`.
 fn replace_checked(
     text: &str,
@@ -952,7 +963,9 @@ fn anonymize(mut text: String, who: &Identity) -> String {
             .collect();
         text = text.replace(&format!("{encoded}-"), "-~-"); // Claude Code's folder names
     }
-    text = EMAIL.replace_all(&text, "[email]").into_owned();
+    text = replace_checked(&text, &EMAIL, &|_| "[email]".into(), &|t, start, end| {
+        !ssh_remote(t, start, end)
+    });
     if who.host.len() >= 5 {
         let host = Regex::new(&format!(r"\b{}\b", regex::escape(&who.host))).unwrap();
         text = host.replace_all(&text, "[host]").into_owned();

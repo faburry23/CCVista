@@ -252,6 +252,37 @@ fn redaction_replaces_secrets_and_anonymizes() {
 }
 
 #[test]
+fn an_ssh_remote_is_no_email_address() {
+    // issue 39: `git@github.com:org/repo` came out as `[email]:org/repo`
+    let who = Identity::default();
+    for (i, (text, wanted)) in [
+        (
+            "git remote add origin git@github.com:org/repo.git\n",
+            "git remote add origin git@github.com:org/repo.git\n",
+        ),
+        (
+            "origin\tssh://git@github.com/org/repo.git (fetch)\n",
+            "origin\tssh://git@github.com/org/repo.git (fetch)\n",
+        ),
+        // an address stays one: before a colon, at a line's end, and with a path
+        // after it when it is a person's
+        ("ask bob@example.com: he knows\n", "ask [email]: he knows\n"),
+        ("write to bob@example.com:\n", "write to [email]:\n"),
+        ("mail git@example.com about it\n", "mail [email] about it\n"),
+        (
+            "scp x alice@build.example.com:/srv/x\n",
+            "scp x [email]:/srv/x\n",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let out = redact(text, &who, &mut Report::default());
+        assert_eq!(out, *wanted, "case {i}");
+    }
+}
+
+#[test]
 fn one_turn_only() {
     // phase 9.3d: every format keeps only the turn asked for; the file is named for it
     use ccboard_core::export::export_name;
