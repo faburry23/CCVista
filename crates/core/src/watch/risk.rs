@@ -158,9 +158,12 @@ fn outside(path: &str, project: Option<&str>) -> Option<bool> {
         return None;
     }
     let full = normalize(&expand_home(path));
-    if TEMP_DIRS
-        .iter()
-        .any(|t| full == *t || full.starts_with(&format!("{t}/")))
+    // only a path written from the root can be a temporary one: `~` is the user's home
+    // wherever that is, also when the home itself is under /tmp (issue 36)
+    if path.starts_with('/')
+        && TEMP_DIRS
+            .iter()
+            .any(|t| full == *t || full.starts_with(&format!("{t}/")))
     {
         return None;
     }

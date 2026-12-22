@@ -62,6 +62,24 @@ impl Setup {
         path
     }
 
+    /// A session started after the one followed: its log, and the hook's pointer to it
+    /// written at a time that is set and later than any clock's. A log alone counts as
+    /// newer by its birth time against the clock read when the first was picked, and a
+    /// file system that stamps births coarsely can put it before (issue 36).
+    fn newer(&self, fixture: &str, id: &str) -> PathBuf {
+        let log = self.log(fixture, id);
+        let pointers = self.dirs.app.join("sessions");
+        std::fs::create_dir_all(&pointers).unwrap();
+        let pointer = pointers.join(format!("{id}.json"));
+        std::fs::write(
+            &pointer,
+            json!({"session_id": id, "cwd": self.project, "transcript_path": log}).to_string(),
+        )
+        .unwrap();
+        set_mtime(&pointer, 4_000_000_000.0);
+        log
+    }
+
     fn hub(&self, record: bool) -> Arc<Hub> {
         Hub::new(HubConfig {
             dirs: self.dirs.clone(),
@@ -265,7 +283,7 @@ fn a_new_session_in_the_project_is_sent_as_a_switch() {
     let (id, rx) = hub.connect();
     subscribe(&hub, id, "main");
     drain(&rx);
-    s.log("tasks.jsonl", "second");
+    s.newer("tasks.jsonl", "second");
     let frames = tick_until(
         &hub,
         &rx,
@@ -3199,6 +3217,92 @@ fn coming_back_to_a_session_with_an_open_prompt_does_not_notify_again() {
 }
 
 #[test]
+fn notices_held_for_quiet_hours_are_summed_up_after_the_entry_left_their_session() {
+    // issue 27: an entry that switched to a newer session during quiet hours left the
+    // old session's notifier holding its notices, and nothing asked it again: its
+    // "While you were away" never came. The minute of the day is set, never read
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    settings::put(
+        &conn,
+        &[
+            ("notify.quiet_from".to_string(), json!("23:00")),
+            ("notify.quiet_to".to_string(), json!("07:00")),
+        ]
+        .into(),
+    )
+    .unwrap();
+    drop(conn);
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    hub.set_minute_for_test(2 * 60); // 02:00, inside the quiet hours
+    let touches = std::cell::Cell::new(0.0);
+    let live = |status: &str, waiting: Option<&str>| {
+        let mut v = json!({"pid": std::process::id(), "sessionId": "s1", "status": status,
+                           "cwd": s.project, "statusUpdatedAt": 1_764_000_000_000i64});
+        if let Some(w) = waiting {
+            v["waitingFor"] = json!(w);
+        }
+        std::fs::write(s.dirs.claude.join("sessions/1.json"), v.to_string()).unwrap();
+        let wake = s.dirs.app.join("wake");
+        std::fs::write(&wake, b"").unwrap();
+        touches.set(touches.get() + 1.0);
+        common::set_mtime(&wake, 1_800_000_000.0 + touches.get());
+    };
+    let posted = || notes.0.lock().unwrap().clone();
+    live("busy", None);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    // a permission prompt at 02:00: seen, and held
+    live("waiting", Some("permission prompt"));
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "status" && f["state"] == "needs_approval")
+        },
+        Duration::from_secs(10),
+        "the prompt's status",
+    );
+    assert_eq!(posted(), [], "held during the quiet hours");
+    // a newer session in the project, by its pointer: written at a time that is set, later
+    // than any clock's (never a file's own birth time; issue 36)
+    s.newer("tasks.jsonl", "s2");
+    let at = Instant::now() + Duration::from_secs(2);
+    let frames = tick_until(&hub, &rx, at, "session");
+    let session = frames.iter().find(|f| f["type"] == "session").unwrap();
+    assert_eq!(session["session"]["id"], "s2");
+    assert_eq!(posted(), [], "still quiet");
+    // 07:30: the old session's notices come as one summary, under its own id
+    hub.set_minute_for_test(7 * 60 + 30);
+    hub.tick_at(at + Duration::from_secs(1));
+    assert_eq!(
+        posted(),
+        [(
+            "While you were away".to_string(),
+            "1 approval".to_string(),
+            "s1".to_string()
+        )]
+    );
+    // once
+    hub.tick_at(at + Duration::from_secs(2));
+    hub.tick_at(at + Duration::from_secs(10));
+    assert_eq!(posted().len(), 1);
+}
+
+#[test]
 fn a_sessions_notifier_goes_with_its_last_entry() {
     // changes.md B12 (2026-12-11): one Notifier per session id was kept for the life of the
     // app, with every call id it had seen
@@ -3452,7 +3556,7 @@ fn a_second_subscriber_gets_the_drift_counts_and_a_switch_to_a_clean_log_sends_z
     let second = skipped(&drain(&rxb)).expect("the second board's counts");
     assert_eq!(second["counts"], first["counts"]);
     // a new session with no skipped lines: the boards hear its counts are none
-    s.log("tasks.jsonl", "second");
+    s.newer("tasks.jsonl", "second");
     let frames = tick_until(
         &hub,
         &rxa,

@@ -259,6 +259,9 @@ pub(super) struct Inner {
     notifiers: BTreeMap<String, Notifier>,
     /// The budget alerts' notifier: one for the hub, not per session (phase 9.10b).
     budget: Notifier,
+    /// The local minute of the day a test gave (`Hub::set_minute_for_test`); None in the
+    /// product, which reads the machine's clock (`local_minute`).
+    minute: Option<u32>,
     /// When the budget is next checked.
     next_budget: Option<Instant>,
     /// The Claude Code sessions running, as last sent (3.2).
@@ -309,6 +312,7 @@ impl Hub {
             next_clean: None,
             notifiers: BTreeMap::new(),
             budget: Notifier::default(),
+            minute: None,
             next_budget: None,
             live: Vec::new(),
             next_live: None,
@@ -335,6 +339,14 @@ impl Hub {
     #[doc(hidden)]
     pub fn hold_for_test(&self) -> HeldHub<'_> {
         HeldHub(self.lock())
+    }
+
+    /// For tests only: the local minute of the day (0..1440) the quiet hours are judged
+    /// by from now on, in place of the machine's clock (a test never depends on the
+    /// clock). Nothing in the product calls it (issue 27).
+    #[doc(hidden)]
+    pub fn set_minute_for_test(&self, minute: u32) {
+        self.lock().minute = Some(minute);
     }
 
     /// A new client: its id and the queue of frames (JSON text) to send it. `welcome`
@@ -1603,6 +1615,7 @@ impl Inner {
         for key in keys {
             self.tick_entry(&key, now);
         }
+        self.release_held();
         self.system_sample(now);
         self.live_sessions(now);
         self.heartbeat(now);
@@ -2227,12 +2240,61 @@ impl Inner {
             .and_then(|v| v.and_then(|v| v.as_str().map(str::to_string)));
         let settings = self.all_settings();
         let (shown, quiet) = self.deliver(&settings, &session, state, notices);
+        let minute = self.minute();
         let Some(n) = self.notifiers.get_mut(&session) else {
             return;
         };
-        for n in n.quiet(shown, quiet, local_minute()) {
+        for n in n.quiet(shown, quiet, minute) {
             self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
         }
+    }
+
+    /// What was held during quiet hours for sessions no entry follows any more (issue 27):
+    /// `notify` asks only the notifier of the session an entry follows now, so one whose
+    /// entry switched to a newer session, or was closed, was never asked again. On every
+    /// tick; nothing is read while no such notifier holds anything. The summary goes out
+    /// under the old session's id once the quiet hours end, and the notifier then goes
+    /// unless its session still runs (as when its last entry closes).
+    fn release_held(&mut self) {
+        let orphans: Vec<String> = self
+            .notifiers
+            .iter()
+            .filter(|(id, n)| {
+                n.holding()
+                    && !self.entries.values().any(|e| {
+                        e.follower
+                            .as_ref()
+                            .is_some_and(|f| f.session().session_id == **id)
+                    })
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        if orphans.is_empty() {
+            return;
+        }
+        let settings = self.all_settings();
+        // no notices: nothing for the webhook, which got each one when it happened
+        let (_, quiet) = self.deliver(&settings, "", None, Vec::new());
+        let minute = self.minute();
+        for session in orphans {
+            let Some(n) = self.notifiers.get_mut(&session) else {
+                continue;
+            };
+            let shown = n.quiet(Vec::new(), quiet, minute);
+            let done = !n.holding();
+            for n in shown {
+                self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+            }
+            if done && !self.live.iter().any(|s| s.id == session) {
+                self.notifiers.remove(&session);
+            }
+        }
+    }
+
+    /// The local minute of the day the quiet hours are judged by: the machine's, unless a
+    /// test set one (`Hub::set_minute_for_test`).
+    fn minute(&self) -> u32 {
+        self.minute.unwrap_or_else(local_minute)
     }
 
     /// Every setting, none without a database.
@@ -2332,7 +2394,8 @@ impl Inner {
             return;
         }
         let (shown, quiet) = self.deliver(&settings, "", None, notices);
-        let notices = self.budget.quiet(shown, quiet, local_minute());
+        let minute = self.minute();
+        let notices = self.budget.quiet(shown, quiet, minute);
         for n in notices {
             self.cfg.shell.notify(&n.title, &n.body, "", n.turn);
         }

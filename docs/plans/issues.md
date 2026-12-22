@@ -366,6 +366,13 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   session with an open prompt posts "needs your approval" again, and the webhook too. A
   notifier holding notices for quiet hours whose entry switched to a newer session never
   posts its "While you were away".
+  The lost summary: **proved, fixed in code 2026-12-22** (`hub.rs` `release_held`, on
+  every tick: a notifier that holds notices and that no entry follows is asked once the
+  quiet hours end, under the old session's id; `tests/hub.rs`
+  `notices_held_for_quiet_hours_are_summed_up_after_the_entry_left_their_session`,
+  failed with that one call switched off). The quiet hours are judged by a minute the
+  test sets (`Hub::set_minute_for_test`, doc-hidden, DECISIONS). Not exercised: the
+  entry closed for idleness while holding (the same code path, by reading).
 - **28. Secrets that an export keeps (both proved; fixed in code 2026-12-22; the private-key rule bounded at 8,000 characters and the assignment's false alarms kept: the owner's choice, 2026-12-22).** `export/redact.rs`: a secret
   assignment not at the start of a line (`cd app && DB_PASSWORD=hunter22 npm run x`,
   `docker run -e POSTGRES_PASSWORD=…`) matches no rule: it stays in a redacted export and

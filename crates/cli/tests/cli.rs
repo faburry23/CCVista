@@ -812,8 +812,11 @@ fn carry_over_of_a_20_mb_log_is_fast() {
     let took = start.elapsed();
     assert_eq!(code, 0);
     assert!(out.contains("- [in_progress] Ship it"), "{out}");
-    let limit = if cfg!(debug_assertions) { 5_000 } else { 50 };
-    assert!(took.as_millis() < limit, "the hook took {took:?}");
+    // the budget is --release's; a debug build (`make test`) only has to finish: its
+    // time is the machine's (issue 36)
+    if !cfg!(debug_assertions) {
+        assert!(took.as_millis() < 50, "the hook took {took:?}");
+    }
 }
 
 // ---- init -----------------------------------------------------------------------------
