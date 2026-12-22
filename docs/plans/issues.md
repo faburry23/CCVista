@@ -324,7 +324,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   reader keeps the first live file while its pid lives (two processes on one session).
   A crashed session's pid taken by another program makes it "running" again when there
   is no ended mark.
-- **27. Notifications can repeat or be lost (reported).** After a session's entry is
+- **27. Notifications can repeat or be lost (the repeat: proved, fixed in code 2026-12-22; reported: the lost "While you were away").** After a session's entry is
   closed for idleness (30 s without a subscriber) its notifier goes, so coming back to a
   session with an open prompt posts "needs your approval" again, and the webhook too. A
   notifier holding notices for quiet hours whose entry switched to a newer session never

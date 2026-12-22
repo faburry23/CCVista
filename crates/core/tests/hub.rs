@@ -3099,6 +3099,73 @@ fn none_subscribers_are_greeted_when_another_clients_subscribe_finds_the_session
 }
 
 #[test]
+fn coming_back_to_a_session_with_an_open_prompt_does_not_notify_again() {
+    // issue 27: the session's notifier went with its entry after 30 s without a
+    // subscriber, and with it what it had posted: coming back to a session whose
+    // permission prompt was still open posted "needs your approval" again
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let touches = std::cell::Cell::new(0.0);
+    let live = |status: &str, waiting: Option<&str>| {
+        let mut v = json!({"pid": std::process::id(), "sessionId": "s1", "status": status,
+                           "cwd": s.project, "statusUpdatedAt": 1_764_000_000_000i64});
+        if let Some(w) = waiting {
+            v["waitingFor"] = json!(w);
+        }
+        std::fs::write(s.dirs.claude.join("sessions/1.json"), v.to_string()).unwrap();
+        let wake = s.dirs.app.join("wake");
+        std::fs::write(&wake, b"").unwrap();
+        touches.set(touches.get() + 1.0);
+        common::set_mtime(&wake, 1_800_000_000.0 + touches.get());
+    };
+    let posted = || notes.0.lock().unwrap().len();
+    // running before the hub's first look at the running sessions (it looks once a second)
+    live("busy", None);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    live("waiting", Some("permission prompt"));
+    common::wait_until(
+        || {
+            hub.tick();
+            posted() == 1
+        },
+        Duration::from_secs(10),
+        "the prompt's notification",
+    );
+    // nobody looks at it for more than the idle close; the prompt stays open
+    hub.receive(id, r#"{"type": "unsubscribe", "sub": "main"}"#);
+    hub.tick_at(Instant::now() + Duration::from_secs(31));
+    assert_eq!(
+        (hub.followers(), hub.notifiers()),
+        (0, 1),
+        "kept while it runs"
+    );
+    subscribe(&hub, id, "main");
+    common::wait_until(
+        || {
+            hub.tick();
+            drain(&rx).iter().any(|f| f["type"] == "status")
+        },
+        Duration::from_secs(10),
+        "the session's status again",
+    );
+    hub.tick();
+    hub.tick();
+    assert_eq!(posted(), 1, "{:?}", notes.0.lock().unwrap());
+}
+
+#[test]
 fn a_sessions_notifier_goes_with_its_last_entry() {
     // changes.md B12 (2026-12-11): one Notifier per session id was kept for the life of the
     // app, with every call id it had seen

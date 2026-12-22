@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Core and command line
+- Coming back to a session whose permission prompt or question is still open no longer
+  notifies (and calls the webhook) a second time.
 - A write to the search index that fails (the database busy during a delete's cleanup or
   a `reindex`) no longer drops those prompts, commands and findings from search: they
   are written at the next one.

@@ -1174,6 +1174,7 @@ SPEC 3.7 and E.2.2 (four kinds; text is the state and the pane name, never conte
 - `tests/hub.rs::a_fast_dangerous_command_without_a_prompt_notifies` — through the hub: one `ccboard found something` for session `s1`, once.
 - `tests/hub.rs::a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval` — status says prompt before the call's line lands; the approval still says "dangerous"; one danger in all.
 - `tests/hub.rs::notifications_once_per_event_with_no_session_content` — nothing for the log's past; held danger → one approval notice; `Claude finished`; `notify.finished: false` silences the next; the webhook still gets it.
+- `tests/hub.rs::coming_back_to_a_session_with_an_open_prompt_does_not_notify_again` (issue 27) — a running session's permission prompt posted once; unsubscribed for 31 s (the entry closes, the notifier stays while the session runs); subscribed again: still one notification. The notifier goes when the session leaves the running list (`hub.rs` `live_sessions`). Not reached: notices held for quiet hours by an entry that switched to a newer session (issue 27's second part).
 - `tests/hub.rs::two_targets_on_one_session_share_selections_and_notify_once` — two entries, one notification.
 #### Shares
 - `Inner.notifiers: BTreeMap<session id, Notifier>` with F-14 (idle, task, quiet), F-17 (`context`), and `Inner.budget` is the hub-wide `Notifier` of F-16.

@@ -1546,7 +1546,11 @@ impl Inner {
                     .as_ref()
                     .is_some_and(|f| f.session().session_id == session)
             });
-            if !followed && self.notifiers.get(&session).is_some_and(|n| !n.holding()) {
+            // nor while the session still runs: what it has posted must be remembered,
+            // or coming back to an open prompt posts it again (issue 27); it goes when
+            // the session leaves the running list (`live_sessions`)
+            let runs = self.live.iter().any(|s| s.id == session);
+            if !followed && !runs && self.notifiers.get(&session).is_some_and(|n| !n.holding()) {
                 self.notifiers.remove(&session);
             }
         }
@@ -1638,6 +1642,17 @@ impl Inner {
             return;
         }
         self.live = live;
+        // the notifiers kept for running sessions nobody follows (issue 27) go with them
+        let followed: std::collections::BTreeSet<String> = self
+            .entries
+            .values()
+            .filter_map(|e| e.follower.as_ref())
+            .map(|f| f.session().session_id.clone())
+            .collect();
+        let live = &self.live;
+        self.notifiers.retain(|id, n| {
+            n.holding() || followed.contains(id) || live.iter().any(|s| &s.id == id)
+        });
         // the hub's side of the board's following decisions (note 20): ids and states
         tracing::debug!(
             sessions = %self.live.iter().map(|s| format!("{}:{:?}", s.id, s.state)).collect::<Vec<_>>().join(","),
