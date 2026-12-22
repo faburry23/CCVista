@@ -284,6 +284,8 @@ Steps of the old PLAN section 14; each one's full text is in
   (15), a second window loses its layout (16), no resume command for an archived session
   (17, 2026-12-16), the find box remembers its place per word (18, 2026-12-16), a background
   agent shows the launch notice (19, 2026-12-16).
+  Fixed in code 2026-12-22, left: the owner's check of each: 6, 7 (when a match was
+  stepped to) and 18 (Esc forgets the place, the owner's choice).
 
 - [ ] **20 to 38. Found by the code review of 2026-12-22** (seven reviewers, one per area;
   each entry in issues.md says whether it was proved by a test, read again, or only

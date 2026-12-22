@@ -357,6 +357,11 @@ function Full(props: PaneProps) {
     textOf: drawnText,
     rowOf: (key) => `[data-row="${key}"]`,
     expand: (r) => setOpen((m) => new Map(m).set(r.seq, true)),
+    // Esc on the filter: stay on the match's entry, and the linked panes with it
+    onLeave: (r) => {
+      props.pause();
+      props.place(r.turn);
+    },
     props,
   });
   const promptAt = (i: number | null) =>

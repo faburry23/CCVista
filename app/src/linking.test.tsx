@@ -203,6 +203,25 @@ test("a wheel scroll in messages sets the board's turn softly: turns highlights 
   expect(sent.filter((f) => f.type === "select")).toHaveLength(1);
 });
 
+test("catching up forgets the turn a scroll placed, so turns stops highlighting it; a clicked turn stays (issue 6)", () => {
+  two("messages", "turns");
+  const list = pane("messages").querySelector(".vlist")!;
+  fireEvent.wheel(list);
+  list.scrollTop = 100_000;
+  fireEvent.scroll(list);
+  expect(useBoard.getState().subs.main.selection).toMatchObject({
+    turn: 3,
+    soft: true,
+  });
+  fireEvent.keyDown(window, { key: "f" });
+  expect(useBoard.getState().subs.main.selection).toBeNull();
+  expect(pane("turns").querySelector(".turn-line.selected")).toBeNull();
+  // a click is the user's choice: catching up keeps it
+  fireEvent.click(pane("turns").querySelector('.turn-line[data-turn="2"]')!);
+  fireEvent.keyDown(window, { key: "f" });
+  expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
+});
+
 // One paused state for the board (owner's note 38, step 3.13). The test DOM has no
 // layout: a list's heights are set by hand, and a scroll is the user's after a wheel.
 function userScroll(view: string, top: number) {

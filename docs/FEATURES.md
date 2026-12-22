@@ -4491,6 +4491,7 @@ SPEC 3.2 "Selection" (`docs/SPEC.md:155-158`), E.1.2 (what a selection is: `{tur
 - `linking.test.tsx` › "to-dos: the items that changed in the selected turn flash".
 - `linking.test.tsx` › "small list panes are their full view: a click on a turn selects it (additions 9.1)".
 - `linking.test.tsx` › "a wheel scroll in messages sets the board's turn softly: turns highlights it, nothing is sent; a click still is (note 38)" — `selection {turn 3, soft: true, src: messages}`, no `select` frame; a click sends one.
+- `linking.test.tsx` › "catching up forgets the turn a scroll placed, so turns stops highlighting it; a clicked turn stays (issue 6)" — `f` after a wheel scroll: `selection` null, no `.turn-line.selected`; after a click, `f` keeps the turn (`lib/follow.ts` `followSub`).
 - `lib/VirtualList.reveal.test.tsx` › "a new selection on the same row reveals it again; a render alone does not (BRD-4)".
 #### Shares
 - `SubState.selection` (per subscription) with F-41, F-42/F-50 (the Shell's `[`/`]`/`B`/search jump write `main`'s: `shell/Shell.tsx:46,108,517`), F-48 (a selection pauses the board), F-49 (`useFind` drops its place on a new selection), every pane (`PaneProps.selection`, `select`, `place`).
@@ -4674,6 +4675,7 @@ SPEC 3.3 "Filter" (`docs/SPEC.md:185-189`): `/` opens a text box, only matching 
 - `lib/find.test.tsx` › "useFind: prev before any step goes to the last; no filter, no count".
 - `lib/find.test.tsx` › "useFind: the place survives new entries; a gone entry moves to the first match".
 - `lib/find.test.tsx` › "useFind: a new needle starts over; a selection takes the list back".
+- `lib/find.test.tsx` › "useFind: clearing the filter stays on the entry the find was on, once, and forgets the place (issues 7, 18)" — after a step, an empty filter gives that entry's index in the whole list as `reveal` once and calls `onLeave` with it (messages and commands pause and `place` its turn); the same word again counts from no place and its first Enter is the first match; cleared without a step, nothing.
 - `lib/find.test.tsx` › "useFind: a match in the hidden part of a collapsed entry opens it".
 - `lib/find.test.tsx` › "useFind: the current mark stays when its row draws itself again (BRD-9)".
 - `following.test.tsx` › "a filter keeps the pane paused past the countdown; f leaves it; Escape clears it" — the box via `paneAction("filter")`, typing, the marker, Escape.

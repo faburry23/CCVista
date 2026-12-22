@@ -191,6 +191,11 @@ export function Full(props: PaneProps) {
     textOf,
     rowOf: (id) => `[data-call=${JSON.stringify(id)}]`,
     expand: (c) => setOpen((m) => new Map(m).set(c.seq, true)),
+    // Esc on the filter: stay on the match's entry, and the linked panes with it
+    onLeave: (c) => {
+      props.pause();
+      props.place(c.turn);
+    },
     props,
   });
   const current =

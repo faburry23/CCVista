@@ -117,7 +117,8 @@ folder after `/exit`. A pin moves with it.
 and every place the text appears in them is marked. A long entry that is folded shows the
 first line with a match in place of its last line, after "…", and its first line says how
 many matches it has ("· 3 matches"); {key:expand} opens it. `Escape` clears the filter and
-the marks.
+the marks; the pane stays on the entry of the match you were on (in messages and commands
+the other panes come to its turn), and the same word typed again starts at its first match.
 
 The box counts the matches ("12 matches", then "3 of 12"). `Enter` in the box goes to the
 next one and `Shift+Enter` to the previous, as the ↓ and ↑ beside it do; with the focus in

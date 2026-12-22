@@ -37,7 +37,7 @@ issue of its own when worked on.
     Asking `sessions` again is not enough (the index holds only recorded sessions).
     Proposed: the store keeps the sessions that left `live` (`endedSeen`), hidden or not,
     and Home draws them under "Ended today" with ENDED, Open and Copy resume command.
-- **6. Linked board: the turns highlight stays behind after `f`.** Scroll the messages
+- **6. Linked board: the turns highlight stays behind after `f`.** (Fixed in code 2026-12-22; left: the owner's check.) Scroll the messages
   pane (small): the board pauses and the other panes follow; after a little scrolling
   messages loses the focus; `f` brings every pane to the end, but turns keeps the turn it
   was moved to highlighted until messages is clicked again. Maybe cosmetic.
@@ -46,7 +46,7 @@ issue of its own when worked on.
     (`followSub`, `lib/follow.ts`) and the 20 s catch-up clear `paused` but not that
     selection, and the catch-up's own scroll is not a user scroll. Proposed: `followSub`
     clears a soft selection (a click's stays).
-- **7. Filter: Esc jumps to an unrelated turn.** (Seen again 2026-12-16: Esc closes the box
+- **7. Filter: Esc jumps to an unrelated turn.** (Fixed in code 2026-12-22 for a filter with a match stepped to; a filter cleared before any Enter still keeps the list's offset. Left: the owner's check.) (Seen again 2026-12-16: Esc closes the box
   and the pane loses the line the find was on.) `/` "help was missing" in messages goes to
   turn 15, scrolling works; Esc to close the filter moves messages to turn 3, and the
   linked panes do not move with it.
@@ -221,7 +221,7 @@ issue of its own when worked on.
   Sessions, its replay tab or bar, its Home card). Not to be built until the owner says so.
   The owner resumed it in the end with Claude Code's own picker (`claude --resume`), not
   through ccboard.
-- **18. The find box remembers its place per word, so Enter seems to skip (2026-12-16).**
+- **18. The find box remembers its place per word, so Enter seems to skip (2026-12-16).** (The owner chose 2026-12-22: Esc forgets the place. Fixed in code the same day; left: the owner's check.)
   In zoomed commands, `/` "python" and Enter: "6/42". At 9, Esc, `/` "python" again and
   Enter: 10/42; at 16 the same gives 17/42.
   - **Read in the code** (`app/src/lib/find.tsx:255-283`, `useFind`): the place is kept

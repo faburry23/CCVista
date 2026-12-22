@@ -153,12 +153,14 @@ function List({
   selection = null,
   setFound,
   onReveal,
+  onLeave,
 }: {
   items: Item[];
   filter: string;
   selection?: Selection | null;
   setFound(f: Found | null): void;
   onReveal(i: number | null): void;
+  onLeave?(key: string): void;
 }) {
   const [open, setOpen] = useState(new Set<string>());
   const find = useFind({
@@ -167,6 +169,7 @@ function List({
     textOf: (it) => it.text,
     rowOf: (k) => `[data-k="${k}"]`,
     expand: (it) => setOpen((o) => new Set(o).add(it.key)),
+    onLeave: (it) => onLeave?.(it.key),
     props: { filter, setFound, selection },
   });
   onReveal(find.reveal);
@@ -191,6 +194,7 @@ function setup(items: Item[], filter = "ab") {
   const target = new EventTarget();
   const setFound = vi.fn<(f: Found | null) => void>();
   const reveals: (number | null)[] = [];
+  const left: string[] = [];
   const view = (its: Item[], f: string, sel: Selection | null = null) => (
     <LeafContext.Provider value={target}>
       <List
@@ -199,6 +203,7 @@ function setup(items: Item[], filter = "ab") {
         selection={sel}
         setFound={setFound}
         onReveal={(i) => reveals.push(i)}
+        onLeave={(k) => left.push(k)}
       />
     </LeafContext.Provider>
   );
@@ -223,6 +228,8 @@ function setup(items: Item[], filter = "ab") {
     last,
     current,
     reveal: () => reveals[reveals.length - 1],
+    reveals,
+    left,
     rerender: (its: Item[], f = filter, sel: Selection | null = null) =>
       r.rerender(view(its, f, sel)),
   };
@@ -293,6 +300,33 @@ test("useFind: a new needle starts over; a selection takes the list back", () =>
   f.rerender(ITEMS, "none", { turn: 2, origin: "leaf:x" });
   expect(f.reveal()).toBeNull(); // the selection's own reveal applies again
   expect(f.current()).toEqual(["b", 0]); // the counter's place stays
+});
+
+test("useFind: clearing the filter stays on the entry the find was on, once, and forgets the place (issues 7, 18)", () => {
+  // the pane shows only the matching entries while it filters, all of them after
+  const matching = ITEMS.filter((it) => it.key !== "b");
+  const f = setup(matching);
+  f.key("find_next");
+  f.key("find_next");
+  f.key("find_next"); // c, the second of the two shown
+  expect(f.reveal()).toBe(1);
+  f.reveals.length = 0;
+  f.rerender(ITEMS, ""); // Esc
+  // c in the whole list, given to the list once: then the list is the user's again
+  expect(f.reveals).toContain(2);
+  expect(f.reveal()).toBeNull();
+  expect(f.left).toEqual(["c"]);
+  // the same word again starts at the first match, not after the old place (issue 18)
+  f.rerender(matching, "ab");
+  expect(f.last()).toEqual({ index: -1, total: 3 });
+  f.key("find_next");
+  expect(f.last()).toEqual({ index: 0, total: 3 });
+  expect(f.current()).toEqual(["a", 0]);
+  // cleared without a step: nothing to stay on
+  const g = setup(matching);
+  g.rerender(ITEMS, "");
+  expect(g.reveals.every((r) => r == null)).toBe(true);
+  expect(g.left).toEqual([]);
 });
 
 test("useFind: a match in the hidden part of a collapsed entry opens it", () => {

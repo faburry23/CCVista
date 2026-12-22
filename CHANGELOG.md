@@ -41,6 +41,10 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- `Escape` on a pane's filter keeps the pane on the entry of the match you were on instead
+  of jumping to an early turn, and the same word typed again starts at its first match
+  instead of after the old place. Catching up (`f`) no longer leaves the turns pane
+  highlighting the turn a scroll had reached.
 - A layout whose pane is named `constructor` or `toString` (an imported settings file)
   shows "unknown pane" instead of a blank board.
 - The messages pane shows an image in a prompt or an answer as its address instead of
