@@ -91,6 +91,10 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Settings → Import… lists what the file would change and asks before applying it (it
+  applied at once, a webhook address and the archive's limits included).
+- With a session started in your home folder, the files pane never previews a file in
+  one of its hidden folders (`~/.ssh`, `~/.aws`, `~/.config`).
 - Documents corrected: the hook registers four events (SessionEnd too); the webhook gets
   the budget and context notifications as well; SECURITY lists git on the project folder
   and every program ccboard runs; the schema's finding kinds include `loop`.

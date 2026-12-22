@@ -600,6 +600,18 @@ test("settings: Import… reads the file and sends its settings and layouts (pha
         target: { files: [file] },
       }),
   );
+  // issue 39 (the owner, 2026-12-22): the file is listed and asked about first, as
+  // `ccboard config import` does; nothing is sent or applied before the yes
+  const list = await screen.findByRole("group", { name: "import these?" });
+  expect(list.textContent).toContain("theme");
+  expect(list.textContent).toContain('"light"');
+  expect(list.textContent).toContain("work");
+  expect(list.textContent).not.toContain("games.snake.best");
+  expect(sent.some((f) => f.type === "settings_put")).toBe(false);
+  expect(sent.some((f) => f.type === "layout_put")).toBe(false);
+  expect(useUi.getState().theme).not.toBe("light");
+  fireEvent.click(screen.getByRole("button", { name: "Import these" }));
+  expect(screen.queryByRole("group", { name: "import these?" })).toBeNull();
   await waitFor(() =>
     expect(sent.some((f) => f.type === "layout_put" && f.name === "work")).toBe(
       true,
@@ -615,6 +627,42 @@ test("settings: Import… reads the file and sends its settings and layouts (pha
     tree: { view: "commands" },
   });
   expect(useUi.getState().theme).toBe("light");
+});
+
+test("settings: Import… changes nothing when the answer is Cancel, and says so when the file changes nothing (issue 39)", async () => {
+  const { sent } = board();
+  key(",");
+  const pick = (settings: Record<string, unknown>) =>
+    act(
+      () =>
+        void fireEvent.change(screen.getByLabelText("import settings"), {
+          target: {
+            files: [
+              new File(
+                [JSON.stringify({ ccboard: 1, settings, layouts: {} })],
+                "ccboard-settings.json",
+                { type: "application/json" },
+              ),
+            ],
+          },
+        }),
+    );
+  pick({ webhook_url: "https://elsewhere.example/hook" });
+  const list = await screen.findByRole("group", { name: "import these?" });
+  expect(list.textContent).toContain("https://elsewhere.example/hook");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("group", { name: "import these?" })).toBeNull();
+  expect(sent.some((f) => f.type === "settings_put")).toBe(false);
+  expect(useBoard.getState().settings.webhook_url).not.toBe(
+    "https://elsewhere.example/hook",
+  );
+  // a file whose settings are the ones here already: no question
+  useBoard.setState({ settings: { ...useBoard.getState().settings, x: 1 } });
+  pick({ x: 1 });
+  await waitFor(() =>
+    expect(document.body.textContent).toContain("nothing to change"),
+  );
+  expect(screen.queryByRole("group", { name: "import these?" })).toBeNull();
 });
 
 test("settings: Export… gathers the settings and every layout into one file", () => {

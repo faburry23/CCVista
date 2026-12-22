@@ -33,7 +33,8 @@ where you trust. It works on this Mac only (for your other devices, see
 
 Settings → Export… saves your settings and saved layouts as one file
 (`ccboard-settings.json`); Import… on another machine, or after a fresh start, merges it
-back: each setting replaced, each layout by name. Your own panes' settings and the games'
+back: it lists what the file would change and asks ("Import these" or "Cancel"), then
+each setting is replaced, each layout by name. Your own panes' settings and the games'
 best scores stay where they are. From a terminal: `ccboard config export <file>` and
 `ccboard config import <file>` (it shows what will change and asks first).
 

@@ -321,8 +321,8 @@ Steps of the old PLAN section 14; each one's full text is in
   killed while starting left `server.json`, Export saving an earlier answer, a notes
   pane on another session's leaf, the page pane's address from a layout, a redacted JSON
   export that does not parse, `secret-assignment` cutting a value, a heredoc body with
-  `$(…)`. Decided by the owner 2026-12-22 and to build next: hidden folders under
-  the home folder never previewed; Settings → Import… lists and asks. Open, each line
+  `$(…)`. Decided by the owner 2026-12-22 and built: hidden folders under the home
+  folder never previewed; Settings → Import… lists and asks. Open, each line
   in issues.md: the smaller ones; the hand-over note at the top of issue 39 lists what is owed.
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost

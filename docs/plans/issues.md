@@ -581,7 +581,9 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   - *`file_read` returned any file under the session's folder*: **proved for Claude
     Code's and ccboard's own folders, fixed 2026-12-22** (the unit test read a made-up
     `.claude/.credentials.json` back): those two are never previewed. **Decided by the
-    owner, 2026-12-22, not built yet:** when the session's folder is the home folder,
+    owner, 2026-12-22, built the same day** (`project.rs` `home_hidden`; unit test
+    `the_home_folders_hidden_folders_are_never_previewed`, failed before; the hub's
+    passing of the home folder is not under a test): when the session's folder is the home folder,
     the hidden folders directly under it (`.ssh`, `.aws`, `.config` and the like) are
     never previewed; a project's own hidden files (`.env`, `.github`) still are. Not
     taken: refusing everything hidden everywhere; leaving it.
@@ -607,7 +609,8 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     `an_assignment_s_value_is_taken_whole`).
   - *Settings → Import… applies a file at once* (`archive_days`, `webhook_url`), where
     `ccboard config import` lists and asks; the exported file holds `webhook_url`.
-    **Decided by the owner, 2026-12-22, not built yet:** the screen lists what would
+    **Decided by the owner, 2026-12-22, built the same day** (`Screens.tsx`
+    `ConfigFile`; two tests in `Screens.test.tsx`, failed before): the screen lists what would
     change and asks, as `ccboard config import` does. Not taken: applying at once
     without `webhook_url` and the archive limits; leaving it.
   - *A heredoc body left out by the reader can still run commands*: **proved, fixed

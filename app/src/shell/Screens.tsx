@@ -361,7 +361,8 @@ function readText(file: File): Promise<string> {
 
 /** Settings and saved layouts as a file (phase 9.5b): Export… builds it from the settings
  * and each layout (layouts_list, then layout_get for each name); Import… reads the file
- * you pick, here in the page, and sends settings_put and layout_put. */
+ * you pick, here in the page, lists what it would change and, after "Import these", sends
+ * settings_put and layout_put. */
 /** How long Export… waits for the layouts it asked for: one that does not come (an error
  * for its name, a lost connection) left the button on "exporting…" (review BRD-22). */
 export const EXPORT_WAIT_MS = 5000;
@@ -373,6 +374,11 @@ function ConfigFile() {
   const [want, setWant] = useState<string[] | null>(null);
   const got = useRef<Record<string, unknown>>({});
   const asked = useRef(false);
+  /** What a picked file would change, waiting for the yes. */
+  const [plan, setPlan] = useState<{
+    settings: [string, unknown][];
+    layouts: [string, unknown][];
+  } | null>(null);
   const finish = (trees: Record<string, unknown>) => {
     const values = Object.fromEntries(
       Object.entries(useBoard.getState().settings).filter(([k]) =>
@@ -432,19 +438,38 @@ function ConfigFile() {
     const values = Object.fromEntries(
       Object.entries(data.settings ?? {}).filter(([k]) => keptSetting(k)),
     );
+    // only what the file would change is listed and, after the yes, sent (issue 39,
+    // the owner 2026-12-22: a file applied at once could set a webhook address or the
+    // archive's limits unseen; `ccboard config import` lists and asks, and so does this)
+    const now = useBoard.getState().settings;
+    const same = (a: unknown, b: unknown) =>
+      JSON.stringify(a) === JSON.stringify(b);
+    const changed = Object.entries(values).filter(([k, v]) => !same(now[k], v));
     const trees = Object.entries(data.layouts ?? {});
-    if (Object.keys(values).length) {
+    if (changed.length === 0 && trees.length === 0) {
+      notify("nothing to change: these settings are already here");
+      return;
+    }
+    setPlan({ settings: changed, layouts: trees });
+  };
+  const apply = () => {
+    if (!plan) return;
+    const values = Object.fromEntries(plan.settings);
+    if (plan.settings.length) {
       api.send({ type: "settings_put", values });
       const next = { ...useBoard.getState().settings, ...values };
       applySettings(next);
       useBoard.setState({ settings: next });
     }
-    for (const [name, tree] of trees)
+    for (const [name, tree] of plan.layouts)
       api.send({ type: "layout_put", name, tree });
     notify(
-      `imported ${Object.keys(values).length} settings and ${trees.length} layouts`,
+      `imported ${plan.settings.length} settings and ${plan.layouts.length} layouts`,
     );
+    setPlan(null);
   };
+  const shown = (v: unknown) =>
+    v === undefined ? "(unset)" : JSON.stringify(v);
   return (
     <p>
       Settings and layouts as a file:{" "}
@@ -464,9 +489,40 @@ function ConfigFile() {
           type="file"
           accept="application/json,.json"
           aria-label="import settings"
-          onChange={(e) => void pick(e.target.files?.[0])}
+          onChange={(e) => {
+            void pick(e.target.files?.[0]);
+            // the same file picked again asks again
+            e.target.value = "";
+          }}
         />
       </label>
+      {plan && (
+        <span role="group" aria-label="import these?" className="import-plan">
+          <br />
+          This file would change:
+          {plan.settings.map(([k, v]) => (
+            <span key={`s:${k}`}>
+              <br />
+              <code>{k}</code>: {shown(useBoard.getState().settings[k])} →{" "}
+              {shown(v)}
+            </span>
+          ))}
+          {plan.layouts.map(([name]) => (
+            <span key={`l:${name}`}>
+              <br />
+              layout <code>{name}</code>:{" "}
+              {names.includes(name) ? "replaced" : "added or replaced"}
+            </span>
+          ))}
+          <br />
+          <button type="button" onClick={apply}>
+            Import these
+          </button>{" "}
+          <button type="button" onClick={() => setPlan(null)}>
+            Cancel
+          </button>
+        </span>
+      )}
     </p>
   );
 }
