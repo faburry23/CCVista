@@ -581,6 +581,63 @@ pub fn redact_value(value: &mut serde_json::Value, report: &mut Report) {
     }
 }
 
+/// A whole JSON document redacted as [`redact`] does a text, string by string and never
+/// across one's end (issue 39: over the document's text a replacement could take half
+/// of an escape, `\n` or `\"`, and the result did not parse). Keys are cleaned as the
+/// text pass cleaned them, and a string under a key that names a secret
+/// (`"api_key": "…"`) is still seen by the `secret-field` rule. Replacements are reported
+/// with line 0.
+pub fn redact_document(value: &mut serde_json::Value, who: &Identity, report: &mut Report) {
+    use serde_json::Value;
+    let clean = |s: &str, report: &mut Report| {
+        let secrets = redact_in_log(s, report).unwrap_or_else(|| s.to_string());
+        anonymize(secrets, who)
+    };
+    match value {
+        Value::String(s) => *s = clean(s, report),
+        Value::Array(items) => {
+            for v in items {
+                redact_document(v, who, report);
+            }
+        }
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (key, mut v) in std::mem::take(map) {
+                if let Value::String(s) = &mut v
+                    && let Some(field) = redact_field(&key, s, report)
+                {
+                    *s = field;
+                }
+                redact_document(&mut v, who, report);
+                out.insert(clean(&key, report), v);
+            }
+            *map = out;
+        }
+        _ => {}
+    }
+}
+
+/// `value` as the `secret-field` rule leaves it when it stands under `key` in a JSON
+/// object, or `None` when the key names no secret: the rule reads `"key": "value"`.
+fn redact_field(key: &str, value: &str, report: &mut Report) -> Option<String> {
+    let (name, pattern, group) = SECRET_RULES.iter().find(|r| r.0 == "secret-field")?;
+    let start = format!("\"{key}\": \"");
+    let text = format!("{start}{value}\"");
+    let found = pattern.captures(&text)?;
+    let secret = found.get(*group)?;
+    // the key itself, not a field written inside the value (the string pass has those)
+    if found.get(0)?.start() != 0
+        || secret.start() < start.len()
+        || secret.end() >= text.len()
+        || secret.as_str().starts_with("[REDACTED")
+    {
+        return None;
+    }
+    report.add(name, "", 0, secret.as_str());
+    let (a, b) = (secret.start() - start.len(), secret.end() - start.len());
+    Some(format!("{}[REDACTED:{name}]{}", &value[..a], &value[b..]))
+}
+
 /// A text read from the log with its secrets replaced, as [`redact_secrets`] does, or
 /// `None` when it holds none; each replacement is reported with line 0 (found in the
 /// log, before rendering).
