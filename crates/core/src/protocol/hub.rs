@@ -686,9 +686,10 @@ fn replay_key(client: u64, sub: &str, session: &str) -> String {
     format!("replay:{client}:{sub}:{session}")
 }
 
-/// An archived session's id that names a file inside the archive folder.
+/// An archived session's id that names a file inside the archive folder. No colon: on
+/// Windows `C:x` joined to the archive is a file on drive C (issue 37).
 pub(super) fn safe_id(session: &str) -> bool {
-    !session.is_empty() && !session.contains(['/', '\\']) && !session.contains("..")
+    !session.is_empty() && !session.contains(['/', '\\', ':']) && !session.contains("..")
 }
 
 /// Events in groups whose JSON stays under [`CHUNK_BYTES`].
@@ -2638,4 +2639,21 @@ pub fn error(code: &str, message: &str, sub: Option<&str>) -> ServerFrame {
 /// A JSON value for any serializable reply.
 pub(super) fn value(v: &impl serde::Serialize) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_id;
+
+    #[test]
+    fn an_id_that_could_leave_the_archive_folder_is_refused() {
+        // issue 37: on Windows `archive.join("C:x.jsonl")` is a file on drive C, outside
+        // the archive; a session's id never holds a colon on any system
+        for bad in ["", "a/b", r"a\b", "..", "x..y", "C:x", "C:", "a:b"] {
+            assert!(!safe_id(bad), "{bad:?}");
+        }
+        for good in ["s1", "0f8fad5b-d9cb-469f-a165-70867728950e", "agent-a1b2"] {
+            assert!(safe_id(good), "{good:?}");
+        }
+    }
 }

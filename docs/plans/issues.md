@@ -420,6 +420,13 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   unquoted when its path has no space (wrong under Git Bash); `ccboard ps` does not know
   `ccboard.exe`; AltGr characters (`[`, `]` on German or Spanish keyboards) are not board
   keys.
+  Fixed in code 2026-12-22, the two parts a test on any system can prove: an id with a
+  colon is refused (`hub.rs` `safe_id`; test
+  `protocol::hub::tests::an_id_that_could_leave_the_archive_folder_is_refused`) and
+  `ccboard ps` knows `ccboard.exe` and `ccboard-app.exe` (`ps.rs` `what`; test
+  `ps::tests::a_windows_program_name_is_known_too`); both failed before. Left, needing a
+  Windows machine to see: the failed open that restarts the log, the hook command's
+  quoting under Git Bash, the AltGr keys.
 - **38. Smaller (reported).** A paced replay stalls on a nested `"timestamp"` far in the
   future (`tailer.rs` `line_ms`); `has_log` lacks the locator's folder fallback (no tab
   for a session whose folder has another name); a file without newlines is read whole in

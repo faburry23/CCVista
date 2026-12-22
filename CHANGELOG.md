@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Core and command line
+- Windows: `ccboard ps` lists `ccboard.exe` and `ccboard-app.exe`; a session id with a
+  colon is refused where an archived session is named.
 - While the app is busy with a long catch-up, a board that connects or a user pane that loads no longer stops the rest of the board from answering.
 - A redacted export no longer loses everything between a quoted "BEGIN … PRIVATE KEY"
   line and an "END" line far after it (whole turns went, and a JSON export could stop
