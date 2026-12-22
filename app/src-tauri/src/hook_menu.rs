@@ -434,7 +434,12 @@ mod tests {
             carry_over: false,
             updating: false,
         };
-        for odd in [r#"{"hooks": ["mine"], "model": "x"}"#, r#"["mine"]"#] {
+        // and an event's hooks that are not a list (issue 39)
+        for odd in [
+            r#"{"hooks": ["mine"], "model": "x"}"#,
+            r#"["mine"]"#,
+            r#"{"hooks": {"Stop": {"mine": true}}}"#,
+        ] {
             std::fs::write(&path, odd).unwrap();
             let said = apply(&path, &command, install).unwrap_err();
             assert!(said.contains("nothing changed"), "{said}");

@@ -989,6 +989,8 @@ fn init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not() {
     for mine in [
         json!(["not", "an", "object"]),
         json!({"model": "opus", "hooks": "mine"}),
+        // issue 39: one level down, an event's hooks that are not a list
+        json!({"model": "opus", "hooks": {"Stop": {"mine": true}}}),
     ] {
         std::fs::write(&settings, mine.to_string()).unwrap();
         let (out, code) = stdout(env.cmd().arg("init").write_stdin("y\n"));

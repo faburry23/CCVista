@@ -1,7 +1,7 @@
 //! The hook's registration in settings.json (PLAN 9.6a): pure functions, no files.
 
 use ccboard_core::hook_setup::{
-    EVENTS, Hook, command_for, merge, parse, registered, remove, snippet,
+    EVENTS, Hook, command_for, merge, parse, registered, remove, snippet, unmergeable,
 };
 use serde_json::{Value, json};
 
@@ -311,4 +311,21 @@ fn the_to_do_tools_setting_never_replaces_what_the_user_wrote() {
         let said = set_todo_tools(odd.clone(), true).unwrap_err();
         assert!(said.contains("nothing changed"), "{said}");
     }
+}
+
+#[test]
+fn an_event_whose_hooks_are_not_a_list_is_not_merged_over() {
+    // issue 39: `merge` replaces such a value with our list, without a word (issue 30,
+    // one level down); `unmergeable` says so, and the callers refuse the file
+    let snippet = snippet(&command_for(APP), false);
+    let odd = json!({"hooks": {"Stop": {"mine": true}}, "model": "opus"});
+    let (merged, _) = merge(odd.clone(), &snippet);
+    assert!(merged["hooks"]["Stop"].is_array(), "what merge would do");
+    assert!(unmergeable(&odd).is_some(), "refused");
+    assert!(unmergeable(&json!({"hooks": {"SessionEnd": "mine"}})).is_some());
+    // an event that is none of ours is never touched, whatever it holds
+    let fine = json!({"hooks": {"PreToolUse": "mine", "Stop": []}});
+    assert_eq!(unmergeable(&fine), None);
+    assert_eq!(merge(fine, &snippet).0["hooks"]["PreToolUse"], "mine");
+    assert_eq!(unmergeable(&users_own()), None);
 }
