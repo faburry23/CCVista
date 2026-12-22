@@ -197,6 +197,13 @@ issue of its own when worked on.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 
+- **The window part fixed in code 2026-12-22** (the owner's go-ahead the same day): the cost
+  slice reads the window from the `model` attachment (`known_window`; the tests listed under
+  "Tests" below, and one more: a context larger than the id's window is read as the larger
+  one, DECISIONS). Left: the owner's check (a `[1m]` session at about 180k: no notification,
+  the cost pane says "/ 1.0M … · 1M window"); the threshold part ("Verify first" (a) and
+  (b)); the `PreCompact` / `PostCompact` hook.
+
 - **Seen (owner, the eight-hour test of e390165):** a notification "88 % of the context · 0
   turns to auto-compact" for a session on `claude-opus-5-5[1m]`. Claude Code's `/context`
   at about the same time: 204.1k / 1m tokens (20 %), "Autocompact buffer: 33k tokens

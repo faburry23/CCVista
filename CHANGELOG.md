@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Core and command line
+- A session on a 1M-context model no longer gets "Context nearly full" at 170k tokens: the
+  context window is read from the model the log names (`[1m]`), and the cost pane's gauge
+  and forecast use it.
 - The hook writes a session pointer only for a `SessionStart`; a history row's change is
   read without holding up the other boards.
 - A risk rule turned off in Settings → Advanced (or a watcher switched off) stays off after

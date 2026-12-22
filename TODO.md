@@ -286,8 +286,10 @@ Steps of the old PLAN section 14; each one's full text is in
   agent shows the launch notice (19, 2026-12-16).
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
-  slice guesses a 200k window below 200k instead of reading the `model` attachment's
-  `[1m]`; the 92 % auto-compact point does not match Claude Code's 33k buffer.
+  slice guessed a 200k window below 200k instead of reading the `model` attachment's
+  `[1m]`: fixed in code 2026-12-22, left: the owner's check. Open: the 92 % auto-compact
+  point does not match Claude Code's 33k buffer (the owner's `/context` on a 200k session
+  first), and the `PreCompact` hook.
 
 - [ ] **2. A replay from Home opens already finished, its controls greyed** (2026-12-12).
   Home, a ▶ tab clicked again, a search hit and the pane menu replay at full speed, so the

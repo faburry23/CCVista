@@ -399,7 +399,7 @@ Anything not listed is ignored (or counted as drift, below).
 | `user`, text | `message.content`, `isMeta`, `isCompactSummary`, the tags of §4 | `UserPrompt` or a `Notice` |
 | `attachment` `queued_command` | `prompt` (string or blocks), `timestamp` | as `user` text, `queued` |
 | `attachment` `hook_success` | `content` (the to-do carry-over) | `TodoUpdate` (carried) |
-| `attachment` `model` | `identity.{modelId, marketingName}` | `ContextInfo` Model |
+| `attachment` `model` | `identity.{modelId, marketingName}`; a `modelId` ending in `[1m]` is on the 1M context window (seen in the owner's context pane, 2026-12-15: `claude-opus-5-5[1m]`) | `ContextInfo` Model; the cost slice's window |
 | `attachment` `skill_listing` | `names[]` | `ContextInfo` Skills |
 | `attachment` `invoked_skills` | `skills[].name` | `ContextInfo` SkillUsed |
 | `attachment` `mcp_instructions_delta` | `addedNames[]`, `removedNames[]` | `ContextInfo` Mcp |

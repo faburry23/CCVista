@@ -1436,6 +1436,74 @@ fn a_context_nearly_full_notifies_once() {
 }
 
 #[test]
+fn a_1m_session_at_176k_gets_no_context_warning() {
+    // issue 3: the `model` attachment's `[1m]` gives the window, so 176k is 17.6 %, not
+    // 88 % of a guessed 200k; the same log without the attachment still warns
+    let line = |v: serde_json::Value| v.to_string() + "\n";
+    let usage = |id: &str, cache: u64| {
+        line(
+            json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z",
+               "message": {"id": id, "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                           "usage": {"input_tokens": 0, "output_tokens": 20,
+                                     "cache_read_input_tokens": cache, "cache_creation_input_tokens": 0},
+                           "content": [{"type": "text", "text": "ok"}]}}),
+        )
+    };
+    let prompt = line(
+        json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z",
+                             "message": {"content": "go"}}),
+    );
+    let model = line(
+        json!({"type": "attachment", "timestamp": "2026-11-24T10:00:00.500Z",
+        "attachment": {"type": "model", "identity": {"modelId": "claude-opus-5-5[1m]", "marketingName": "Opus 5.5"}}}),
+    );
+    for (with_model, warned) in [(true, false), (false, true)] {
+        let s = setup();
+        let log = s.logs().join("s1.jsonl");
+        let first = if with_model { model.as_str() } else { "" };
+        std::fs::write(&log, format!("{prompt}{first}{}", usage("m1", 50_000))).unwrap();
+        let notes = Arc::new(Notes::default());
+        let hub = Hub::new(HubConfig {
+            dirs: s.dirs.clone(),
+            project: s.project.clone(),
+            record: false,
+            forced_off: false,
+            shell: notes.clone(),
+        });
+        let (id, rx) = hub.connect();
+        subscribe(&hub, id, "main");
+        hub.tick();
+        drain(&rx);
+        append(&log, usage("m2", 176_000).as_bytes());
+        let mut share = None;
+        wait_until(
+            || {
+                hub.tick();
+                share = drain(&rx)
+                    .iter()
+                    .find(|f| f["type"] == "state" && f["slice"] == "cost")
+                    .map(|f| f["delta"]["value"]["context_share"].as_f64());
+                share.is_some()
+            },
+            Duration::from_secs(10),
+            "the usage read",
+        );
+        let full = notes
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(title, ..)| title == "Context nearly full")
+            .count();
+        assert_eq!(
+            full > 0,
+            warned,
+            "with the model line: {with_model}; share {share:?}"
+        );
+    }
+}
+
+#[test]
 fn open_path_opens_only_a_file_in_the_app_folder() {
     // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder
     let s = setup();

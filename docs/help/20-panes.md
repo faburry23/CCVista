@@ -80,7 +80,10 @@ failing tests.
 ## Cost (`cost`)
 
 What `/cost` shows, live: total cost, tokens per model, the context's use with a forecast,
-API and wall time, lines added and removed.
+API and wall time, lines added and removed. The context's window is the one Claude Code's
+log names for the model (200k, or 1M for a model with "[1m]" in its id); when the log does
+not say, ccboard assumes 200k until the context grows past it, and says "assuming a 1M
+window".
 With a daily budget set (Settings), the title row also shows today's share of it ("62 %
 of today"). A costly turn's row in the turns table is marked ⬆. The context bar has two
 ticks: where ccboard warns you (85 %) and where Claude

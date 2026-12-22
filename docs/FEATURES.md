@@ -1436,6 +1436,7 @@ DECISIONS 9.11: switch `notify.compaction`, share `notify.compaction_share` (0.8
 #### Tests (PRO)
 - `notify.rs::tests::a_context_nearly_full_notifies_once_per_crossing` — 0.80 nothing; 0.86 → the body; 0.88 nothing; 0.80 not re-armed; 0.70 re-arms; 0.86 again without the turns part; threshold 0 off; another notifier independent.
 - `tests/hub.rs::a_context_nearly_full_notifies_once` — a log at 25 % on first read posts nothing; an appended usage at 90 % posts "90 % of the context…"; a further usage at ~92 % posts nothing more.
+- `tests/hub.rs::a_1m_session_at_176k_gets_no_context_warning` (issue 3) — with a `model` attachment whose id ends in `[1m]`, a usage at 176k posts nothing; the same log without the attachment posts the warning (the guess, as before).
 #### Shares
 - `State.cost.context_share`/`turns_to_compact` (`crate::state`) with F-04/F-67/F-73; `Delta.slice == "cost"` (F-04) as the trigger; `Inner.notifiers` (F-13); setting `notify.compaction_share`/`notify.compaction` with F-24.
 #### Not covered
@@ -6113,8 +6114,10 @@ _ADP/STA: Cost (`cost`) — Rust slice half_
 #### Promise
 SPEC 7.3 row `cost` (totals, per model, context size, estimate since the last `cost-state`,
 compaction forecast); SPEC 12 `notify.compaction_share` (F-17 reads `context_share`).
-Beyond SPEC: `WEIGHTS` (1/5/0.1/1.25), `CONTEXT_WINDOWS` 200k/1M (the log does not say which),
-`AUTOCOMPACT_SHARE` 0.92 "unverified guess" (`cost.rs:18-19`), `FORECAST_TURNS` 5, `per_turn`
+Beyond SPEC: `WEIGHTS` (1/5/0.1/1.25), `CONTEXT_WINDOWS` 200k/1M (issue 3: 1M when the `model`
+attachment's id ends in `[1m]`, 200k for another id, `known_window`; a guess from the context's
+size without the attachment, or when the context is larger than the id's window),
+`AUTOCOMPACT_SHARE` 0.92 "unverified guess" (`cost.rs`), `FORECAST_TURNS` 5, `per_turn`
 tokens, sidechain usage excluded from the context gauge.
 #### Code (ADP/STA)
 - `crates/core/src/state/cost.rs:15-21` constants; `:25-43` `TokenSums`; `:47-69` `since_saved`;
@@ -6122,15 +6125,21 @@ tokens, sidechain usage excluded from the context gauge.
 - `crates/core/src/state/cost.rs:93-104` `TurnTokens`; `:108-129` `Cost`.
 - `crates/core/src/state/cost.rs:132-144` `usage` — unsaved sums; context from the newest
   non-sidechain message; `ctx_at_turn`; per-turn tokens.
-- `crates/core/src/state/cost.rs:146-161` `recompute` — totals, window pick, share, forecast.
-- `crates/core/src/state/cost.rs:167-182` `apply` — CostState resets unsaved; Usage; Compaction
-  clears the gauge and forecast.
+- `crates/core/src/state/cost.rs` `recompute` — totals, window pick (`known_window`, or the
+  guess by size when there is none or the context is larger), share, forecast.
+- `crates/core/src/state/cost.rs` `apply` — CostState resets unsaved; Usage; a `ContextInfo` of
+  kind Model sets `known_window` (issue 3); Compaction clears the gauge and forecast.
 #### Tests (ADP/STA)
 - `crates/core/tests/state/cost.rs::totals_estimate_context_and_forecast` — saved 1.2345, estimate
   > 0, context 71,010 / window 200k, 3 per_turn, forecast 11.
 - `crates/core/tests/state/cost.rs::compaction_resets_the_gauge`.
 - `crates/core/tests/state/cost.rs::snapshot` (insta `cost`).
 - `crates/core/tests/state/cost.rs::a_context_past_the_largest_window_is_measured_against_it`.
+- `crates/core/tests/state/cost.rs::the_model_attachment_says_the_window` (issue 3) — 176k with a
+  `[1m]` id: 1M, share 0.176; with another id: 200k, known; with no attachment: 200k, a guess.
+- `::a_model_attachment_after_the_usage_recomputes_and_a_second_one_replaces_it`;
+  `::the_forecast_uses_the_known_window_and_a_delta_follows_the_attachment` (0 turns → 28);
+  `::a_context_larger_than_the_window_the_model_id_suggests_is_read_as_the_larger_one`.
 - `crates/core/src/state/cost.rs::tests::estimate_since_the_last_saved_total`, `::tests::forecast`.
 #### Shares
 - `CostState` event (F-01/F-02 adapter `cost_state`); `Usage` event (F-03 `usage`).
@@ -6141,9 +6150,10 @@ tokens, sidechain usage excluded from the context gauge.
 #### Not covered
 - Two models in one session: `since_saved` prices each at its own rate; only one model is in any fixture.
 - A `cost-state` whose `modelUsage` lacks `costUSD` → estimate 0 (`cost.rs:53,62`); untested.
-- `window` picks 1M as soon as context > 200k (`cost.rs:153-157`): a 200k-window session that
-  overflows briefly (it cannot, it compacts) is fine; a 1M session under 200k shows the 200k
-  window and a wrong forecast; untested; inherent to "the log does not say".
+- Without a `model` attachment (an older Claude Code), `window` is still the guess: 1M as soon
+  as context > 200k, and a 1M session under 200k shows the 200k window and a wrong forecast.
+  Whether a real `[1m]` session writes the suffix in `identity.modelId` was seen only in the
+  owner's context pane (2026-12-15), never in a fixture.
 - Sidechain usage counts in `per_turn` and `unsaved` but not in `context` (`cost.rs:133-137`); untested.
 - `Compaction` does not reset `per_turn`; correct; untested.
 #### Findings for changes.md
@@ -6185,7 +6195,7 @@ forecast, 9.11; ⬆ in the turns table, 9.12); DECISIONS 2026-12-02 9.8 (blocks 
 "…").
 #### Code (PAN)
 - `app/src/panes/cost/index.tsx:19-43` `Saved`, `TurnTokens`, `Cost`; :46 `AUTOCOMPACT_SHARE` 0.92; :48 `RECENT_TURNS` 25; :50-57 manifest — `timeline: false`, passive, `["cost","turns"]`, `tileThreshold {380,220}`; :59-64 `tokens`; :66 `useCost`; :69-73 `total` ("≈ $x" when `since_saved` ≥ $0.005).
-- `:76-83` `useWarnAt` (`settings["notify.compaction_share"]`, default `COMPACTION_SHARE` 0.85); `:85-98` `Forecast` ("compaction is close" / "≈ N turns to auto-compact at this rate", amber past the warning); `:100-120` `Context` (tokens / window, %, "assuming a 1M window", `Gauge` with marks at warnAt and 0.92).
+- `:76-83` `useWarnAt` (`settings["notify.compaction_share"]`, default `COMPACTION_SHARE` 0.85); `:85-98` `Forecast` ("compaction is close" / "≈ N turns to auto-compact at this rate", amber past the warning); `:100-120` `Context` (tokens / window, %, "1M window" when `known_window` says so and "assuming a 1M window" when it is the guess, `Gauge` with marks at warnAt and 0.92).
 - `:122-145` `Counters` — total · context % · "N % of today"; sends `spend` whenever `limit > 0` and the total moves.
 - `:151-176` `Tile` — `fit(size, [total, context])`, `ShowsMore`.
 - `:178-330` `Full` — "No cost data yet…" before data; blocks by priority (`total`, `context`, `models`, `spark`, `time`, `lines`, `turns`) through `fit(props.size, …)`; the `/cost` lines, the per-model table (`claude-` stripped), the output-tokens `Sparkline`, API/wall durations, lines added/removed, the newest 25 turns with calls, output, new ctx, prompt (60 chars) and the ⬆ mark.
@@ -6203,7 +6213,7 @@ forecast, 9.11; ⬆ in the turns table, 9.12); DECISIONS 2026-12-02 9.8 (blocks 
 - `cost`, `turns` slices with F-04/F-02; `settings["notify.compaction_share"]` with F-17/F-51; `settings["budget.day_usd"]` and the `spend` frame → `useBoard.spend` with F-16; `useCostly` with F-18; `Gauge`/`Sparkline` (`lib/instruments.tsx`) with F-74; `fit`/`ShowsMore` with F-46.
 #### Not covered
 - `c.saved == null` with `context > 0` (a session before Claude Code's first save): the total shows `money(total_usd)` from the estimate, models/time/lines blocks absent (`:205-208` gated on `s`). Not tested by title.
-- `window > 200_000` ("assuming a 1M window"): not tested.
+- `window > 200_000`: tested by › "a 1M window: known from the log's model line, or assumed from the size (issue 3)".
 - A cost pane on sub s2 with a budget set: its `Counters` sends `spend` for the board (no `sub`), as main's does — two senders. Not tested.
 #### Findings for changes.md
 - `Counters` sends a frame (`cost/index.tsx:129-132`): a title-row component with a side effect; two cost panes (or main + s2) double the `spend` traffic. Nice to have (move the ask to the board when a budget is set).

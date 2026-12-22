@@ -37,6 +37,8 @@ interface Cost {
   total_usd: number;
   context: number;
   window: number;
+  /** The window the log's `model` line says; absent when `window` is a guess (issue 3). */
+  known_window?: number;
   context_share: number;
   turns_to_compact: number | null;
   per_turn: Record<string, TurnTokens>;
@@ -107,7 +109,11 @@ function Context({ c }: { c: Cost }) {
         <span className="dim">
           {tokens(c.context)} / {tokens(c.window)} (
           {Math.round(c.context_share * 100)}%)
-          {c.window > 200_000 ? " · assuming a 1M window" : ""}
+          {c.window <= 200_000
+            ? ""
+            : c.known_window === c.window
+              ? " · 1M window"
+              : " · assuming a 1M window"}
         </span>
       </div>
       <Gauge
