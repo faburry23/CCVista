@@ -174,18 +174,32 @@ test("a session that ended while Home was open keeps a card: ENDED, Open, Copy r
   expect(useUi.getState().home).toBe(false);
 });
 
-test("an ended session the archive already lists has one card, not two (issue 5)", () => {
+test("an ended session the archive already lists has one card, not two; one that ended on an earlier day has none (issue 5)", () => {
   home();
   act(() =>
     useBoard.setState({
       endedSeen: [
         { id: "today1", cwd: "/Users/dev/docs", state: "not_running" },
+        {
+          id: "earlier",
+          cwd: "/Users/dev/api",
+          state: "not_running",
+          since: NOW - 3 * 86_400_000,
+        },
+        {
+          id: "justnow",
+          cwd: "/Users/dev/api",
+          state: "not_running",
+          since: NOW - 60_000,
+        },
       ],
     }),
   );
-  expect(
-    document.querySelectorAll('.home-card[data-session="today1"]').length,
-  ).toBe(1);
+  const cards = (id: string) =>
+    document.querySelectorAll(`.home-card[data-session="${id}"]`).length;
+  expect([cards("today1"), cards("earlier"), cards("justnow")]).toEqual([
+    1, 0, 1,
+  ]);
 });
 
 test("Copy resume command on an ended card puts the line in the clipboard (note 35)", () => {

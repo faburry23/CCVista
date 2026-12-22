@@ -202,8 +202,12 @@ export function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, query]);
   // the sessions seen to end since the board loaded, unless the archive's row is there
+  // (those of today: the app stays open for days)
   const seen = useBoard((s) => s.endedSeen).filter(
-    (r) => !runs(r.id) && !ended.some((e) => e.id === r.id),
+    (r) =>
+      !runs(r.id) &&
+      !ended.some((e) => e.id === r.id) &&
+      (r.since == null || localDay(r.since) === today),
   );
   const older = query ? rows.filter((r) => !isToday(r)) : [];
   return (

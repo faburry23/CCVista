@@ -188,7 +188,7 @@ export function applyFrame(
         asking: f.sessions.some((r) => r.id === s.asking) ? s.asking : null,
         ended,
         endedTabs: keptTabs(s, f.sessions, change),
-        endedSeen: seenEnded(s, f.sessions, change),
+        endedSeen: seenEnded(s, f.sessions, change, now),
         // a hidden session that ended is gone: hidden stays hidden (no ENDED tab)
         hiddenTabs: s.hiddenTabs.filter((id) =>
           f.sessions.some((r) => r.id === id),
@@ -470,14 +470,16 @@ function leftNow(
 }
 
 /** Home's ended sessions after this list (issue 5): every one that left it, its tab
- * hidden or not, until it runs again. */
+ * hidden or not, until it runs again; `since` is when it was seen to end (`at`), so Home
+ * lists it under "Ended today" that day only. */
 function seenEnded(
   s: BoardState,
   now: LiveSession[],
   change: LiveChange | null,
+  at: number,
 ): LiveSession[] {
   const runs = (id: string) => now.some((r) => r.id === id);
-  const left = leftNow(s, now, change);
+  const left = leftNow(s, now, change).map((r) => ({ ...r, since: at }));
   const kept = s.endedSeen.filter(
     (t) => !runs(t.id) && !left.some((r) => r.id === t.id),
   );
