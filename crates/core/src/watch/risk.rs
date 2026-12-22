@@ -489,8 +489,12 @@ pub fn split(command: &str) -> Vec<Simple> {
     let mut next = After::Word;
     // a `)` just closed a group: a `|` after it pipes the group's last command
     let mut grouped = false;
+    // per open `(`: the command a `<( … )` feeds, by its place in `out` (issue 39)
+    let mut fed: Vec<Option<usize>> = Vec::new();
+    let mut after_read = false;
     for t in pieces(tokens) {
         let was_grouped = std::mem::take(&mut grouped);
+        let was_read = std::mem::replace(&mut after_read, t == "<");
         let redirect = t.starts_with('>') || t.starts_with('<') || t.starts_with("&>");
         if next != After::Word && !redirect {
             let fd = t == "-" || t.chars().all(|c| c.is_ascii_digit());
@@ -514,7 +518,21 @@ pub fn split(command: &str) -> Vec<Simple> {
                     current.words.pop();
                 }
             }
+            let before = out.len();
             close(&mut out, &mut current, &mut pipe_from, None);
+            if t == "(" {
+                // `bash <(curl u)`: what the group prints is read by the command before it
+                fed.push((was_read && out.len() > before).then_some(before));
+            } else if let Some(Some(reader)) = fed.pop()
+                && out.len() > reader + 1
+            {
+                // a reader also at the end of a pipe (`yes | bash <(curl u)`) keeps the
+                // pipe's command, unless the group's is a download
+                let last = out[out.len() - 1].clone();
+                if out[reader].piped_from.is_none() || matches!(last.cmd(), "curl" | "wget") {
+                    out[reader].piped_from = Some(Box::new(last));
+                }
+            }
             grouped = t == ")";
         } else if redirect {
             // the descriptor before it is no argument (`2>&1`, `2>/dev/null`; issue 20)
