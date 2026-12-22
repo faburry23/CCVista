@@ -3179,7 +3179,7 @@ waits at most 2 s for the server to stop.
 - `app/src-tauri/src/windows.rs:50` `Close` / `:58` `close_action` — `Hide` when no other board window is visible, else `Close`.
 - `app/src-tauri/src/windows.rs:67` `is_board` — `main` or `w<digits>`.
 - `app/src-tauri/src/windows.rs:75` `build` — `WebviewWindowBuilder::new(label, External(url))`, title ccboard, 1280×800, min 480×320.
-- `app/src-tauri/src/windows.rs:92` `open` — `next_label` over `app.webview_windows()` keys, `build`, `set_focus`; warn on failure.
+- `app/src-tauri/src/windows.rs` `open` — with no session, `to_show` first (a hidden board window, `main` then the lowest `wN`: `show`, `set_focus`, issue 16); else `next_label` over `app.webview_windows()` keys, `build`, `set_focus`; warn on failure. Test: `windows::tests::new_window_shows_a_hidden_window_before_it_makes_one` (the pure `to_show` only; `open` itself needs a running app: the owner's check).
 - `app/src-tauri/src/windows.rs:108` `focused` — the `Focused` label if that window exists, else `main`, else any board window.
 - `app/src-tauri/src/windows.rs:123` `was_focused` — records a board window's label on `WindowEvent::Focused(true)`.
 - `app/src-tauri/src/windows.rs:136` `labels_to_save` / `:147` `on_screen` — the visible `wN` labels, sorted (`windows.open`).

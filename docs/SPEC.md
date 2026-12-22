@@ -736,7 +736,9 @@ What `app/src-tauri` does, and nothing more:
    10): File → New Window (⌘N) and the `shell` frame's `new_window` open `w2`, `w3`… (the
    lowest free label) on the same address with `&window=<label>` and, when given,
    `&session=<id>`; the menu bar and the tray act on the window focused last; closing the
-   last window on screen hides it to the tray, closing another closes it.
+   last window on screen hides it to the tray, closing another closes it. New Window with
+   no session shows a hidden window again (`main` first, then the lowest `wN`) before it
+   makes one: a hidden window is still connected and keeps its layout (issue 16).
 3. Create the tray icon and menu (section 3.7). Update the icon when the server reports
    a state change (through `Shell::set_tray`).
 4. Implement `Shell`: notifications with `tauri-plugin-notification`, open URL with

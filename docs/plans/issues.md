@@ -173,7 +173,7 @@ issue of its own when worked on.
     owner's debug log: an "archive: recording stopped" line for that session. Also found:
     the status reader keeps the first process's live file while its pid lives, so with two
     processes the board can say "your turn" while the other works (issue 26).
-- **16. A second window comes back without its layout.** Two windows: `main` on `ten`,
+- **16. A second window comes back without its layout.** (Fixed in code 2026-12-22, the owner's choice: ⌘N shows a hidden window before it makes one; only the choosing of the window has a test, the showing needs the app. Left: the owner's check, and the browser tab's `main` label below.) Two windows: `main` on `ten`,
   the second on `twelve`. ⌘W on the second, then ⌘N: the window that comes back (the
   lowest free label, so `w2` again, `windows.rs` `next_label`) shows `ten`, `main`'s
   layout, not its own `twelve` (SPEC 12: another window's layout is `last:<label>`; 4.8's

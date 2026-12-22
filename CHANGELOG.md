@@ -41,6 +41,9 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- ⌘N after closing the last window brings that window back with its layout, instead of
+  opening a new one beside the hidden one (which showed the default layout, and left one
+  more hidden window connected each time).
 - Home's card of a session whose cost Claude Code has not saved yet shows no cost instead
   of "$0.00".
 - A background agent in the agents pane says "running in the background" while it runs,
