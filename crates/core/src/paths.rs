@@ -175,6 +175,17 @@ pub fn debug_log(app: &Path, commit: &str) -> bool {
     true
 }
 
+/// A session's id that names a file inside the folder it is joined to (the archive, the
+/// hook's `sessions`). No colon: on Windows `C:x` joined to a folder is a file on drive C
+/// (issue 37). No dot first: `.` joined to the archive is the archive folder itself, which
+/// a delete then emptied (issue 39).
+pub fn safe_id(session: &str) -> bool {
+    !session.is_empty()
+        && !session.starts_with('.')
+        && !session.contains(['/', '\\', ':'])
+        && !session.contains("..")
+}
+
 /// Now, in seconds since 1970 (wall clock; used only to order sessions, never for
 /// durations).
 pub fn now_secs() -> f64 {

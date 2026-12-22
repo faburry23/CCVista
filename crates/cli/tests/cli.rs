@@ -641,6 +641,35 @@ fn the_hook_writes_no_pointer_outside_its_folder() {
 }
 
 #[test]
+fn the_hook_refuses_an_id_with_a_colon_or_a_leading_dot() {
+    // issue 39 (the fourth sweep, 16): the hub's `safe_id` refuses these since issues 37
+    // and 39 (on Windows `C:x` is a file on another drive; `.x` is a hidden file), and
+    // the hook named `sessions/<id>.json` and `<id>.ended` by them all the same
+    let env = Env::new();
+    for id in ["C:x", "a:b", ".x"] {
+        for event in ["SessionStart", "Stop", "SessionEnd"] {
+            let mut p: Value = serde_json::from_str(&payload(&env, id, "startup")).unwrap();
+            p["hook_event_name"] = json!(event);
+            let out = env
+                .cmd()
+                .arg("hook")
+                .write_stdin(p.to_string())
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(0));
+        }
+    }
+    let names: Vec<String> = std::fs::read_dir(env.app().join("sessions"))
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(names.is_empty(), "nothing written for a bad id: {names:?}");
+}
+
+#[test]
 fn the_hook_is_silent_and_always_exits_zero() {
     let env = Env::new();
     let inputs = [

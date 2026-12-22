@@ -84,7 +84,8 @@ fn text<'a>(payload: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// The main session a payload names: its id (`session_id`, else the log's name), never a
-/// subagent's, and never an id that is a path out of the sessions folder (review SYS-16).
+/// subagent's, and never an id that is a path out of the sessions folder (review SYS-16):
+/// the same check as for an archived session's id (issue 39).
 fn session_id(payload: &Value) -> Option<String> {
     if text(payload, "agent_id").is_some() {
         return None; // a subagent's event: keep following the main session
@@ -92,7 +93,7 @@ fn session_id(payload: &Value) -> Option<String> {
     let id = text(payload, "session_id")
         .map(str::to_string)
         .or_else(|| text(payload, "transcript_path").map(|t| stem(Path::new(t))))?;
-    (!id.is_empty() && !id.contains(['/', '\\']) && !id.contains("..")).then_some(id)
+    ccboard_core::paths::safe_id(&id).then_some(id)
 }
 
 /// The pointer a payload gives: its id and the file's JSON; None without a log and a

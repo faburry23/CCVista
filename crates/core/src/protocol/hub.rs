@@ -736,16 +736,9 @@ fn replay_key(client: u64, sub: &str, session: &str) -> String {
     format!("replay:{client}:{sub}:{session}")
 }
 
-/// An archived session's id that names a file inside the archive folder. No colon: on
-/// Windows `C:x` joined to the archive is a file on drive C (issue 37). No dot first:
-/// `.` joined to the archive is the archive folder itself, which a delete then emptied
-/// (issue 39).
-pub(super) fn safe_id(session: &str) -> bool {
-    !session.is_empty()
-        && !session.starts_with('.')
-        && !session.contains(['/', '\\', ':'])
-        && !session.contains("..")
-}
+/// An archived session's id that names a file inside the archive folder: the hook checks
+/// its ids the same way, so the function is the core's (issue 39).
+pub(super) use crate::paths::safe_id;
 
 /// Events in groups whose JSON stays under [`CHUNK_BYTES`].
 pub fn chunks(events: &[Event]) -> Vec<Vec<Event>> {
