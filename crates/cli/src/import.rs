@@ -22,7 +22,15 @@ fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
     for entry in std::fs::read_dir(src)?.flatten() {
         let (from, to) = (entry.path(), dst.join(entry.file_name()));
-        if from.is_dir() {
+        // a link is never followed: it may name any folder, or one above this one, which
+        // would be copied into itself (issue 39). `file_type` does not follow it
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
+        if kind.is_dir() {
             copy_tree(&from, &to)?;
         } else if !to.exists() {
             std::fs::copy(&from, &to)?;
@@ -73,7 +81,9 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
                 std::fs::copy(&from, &to)?;
             }
         }
-        if old_archive.join(&id).is_dir() {
+        // the session's folder itself, when it is a folder and not a link to one
+        let real_dir = std::fs::symlink_metadata(old_archive.join(&id)).is_ok_and(|m| m.is_dir());
+        if real_dir {
             copy_tree(&old_archive.join(&id), &archive.join(&id))?;
         }
         import_notes(&conn, &old_archive, &id)?;

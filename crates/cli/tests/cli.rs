@@ -1381,6 +1381,55 @@ fn import_ccview_copies_the_archive_notes_marks_layouts_and_keys() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn import_ccview_skips_links_in_a_sessions_folder() {
+    // issue 39 (the fourth sweep, 15): a link in `ccview/archive/<id>/` was followed, so
+    // a folder from anywhere was copied into the archive (and a link to a parent folder
+    // was copied into itself until the path was too long)
+    use std::os::unix::fs::symlink;
+    let env = Env::new();
+    let old = env.claude().join("ccview/archive");
+    let outside = env.root.join("outside");
+    std::fs::create_dir_all(old.join(MIXED).join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("other.txt"), "not a session's").unwrap();
+    std::fs::write(old.join(MIXED).join("sub/own.txt"), "the session's").unwrap();
+    symlink(&outside, old.join(MIXED).join("linked-folder")).unwrap();
+    symlink(
+        outside.join("other.txt"),
+        old.join(MIXED).join("linked-file"),
+    )
+    .unwrap();
+    // and a session whose whole folder is a link
+    symlink(&outside, old.join("linked")).unwrap();
+    for id in [MIXED, "linked"] {
+        let text = std::fs::read(fixtures().join("mixed.jsonl")).unwrap();
+        std::fs::write(old.join(format!("{id}.jsonl")), text).unwrap();
+    }
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert!(out.contains("Imported 2 sessions") && code == 0, "{out}");
+    let new = env.app().join("archive");
+    assert!(
+        new.join(MIXED).join("sub/own.txt").exists(),
+        "its own files"
+    );
+    let there = |p: PathBuf| p.symlink_metadata().is_ok();
+    assert!(
+        !there(new.join(MIXED).join("linked-folder")),
+        "a linked folder"
+    );
+    assert!(!there(new.join(MIXED).join("linked-file")), "a linked file");
+    assert!(
+        !there(new.join("linked")),
+        "a session's folder that is a link"
+    );
+    assert!(
+        outside.join("other.txt").exists(),
+        "what a link names stays"
+    );
+}
+
 #[test]
 fn measure_samples_a_process() {
     let env = Env::new();
