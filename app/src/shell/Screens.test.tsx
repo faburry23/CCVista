@@ -317,6 +317,48 @@ test("export: asks the server, then downloads the file in the browser", () => {
   expect(urls.length).toBe(1);
 });
 
+test("export: an answer to an earlier click is never saved by a later one (issue 39)", () => {
+  const { t, sent } = board();
+  URL.createObjectURL = () => "blob:x";
+  URL.revokeObjectURL = () => {};
+  const saved: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(this.download);
+  });
+  const session = useBoard.getState().subs.main.session!.id;
+  const answer = (name: string) =>
+    act(() =>
+      t.push({ type: "export", session, format: "md", name, content: name }),
+    );
+  // not redacted, and the screen is closed before the answer comes
+  key("e");
+  fireEvent.click(screen.getByLabelText("redact"));
+  fireEvent.click(screen.getByRole("button", { name: "Export" }));
+  expect(sent.pop()).toMatchObject({ type: "export", redact: false });
+  key("Escape");
+  expect(screen.queryByRole("dialog", { name: "Export" })).toBeNull();
+  answer("unredacted.md");
+  // opened again, redacted by default: the click saves nothing until its own answer
+  key("e");
+  expect((screen.getByLabelText("redact") as HTMLInputElement).checked).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Export" }));
+  expect(sent.pop()).toMatchObject({ type: "export", redact: true });
+  expect(saved).toEqual([]);
+  answer("redacted.md");
+  expect(saved).toEqual(["redacted.md"]);
+  // an answer that comes while the screen is open but before the click is not saved
+  // by the click either
+  answer("stray.md");
+  fireEvent.click(screen.getByRole("button", { name: "Export" }));
+  expect(saved).toEqual(["redacted.md"]);
+  answer("asked.md");
+  expect(saved).toEqual(["redacted.md", "asked.md"]);
+});
+
 const HIT = {
   started: "2026-11-24T10:00:01Z",
   session_id: "abc123456",
