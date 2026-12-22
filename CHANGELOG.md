@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Core and command line
+- "While you were away" also comes for a session the tab left during quiet hours (it was
+  lost when a newer session took the tab).
+- A dangerous command on a `~/…` path is flagged also when the home folder is under a
+  temporary folder.
+- Search and `ccboard query` see every tool call of a long session (the `calls` table
+  kept only the newest 5,000 of each pass).
+- A background task whose output file is in a folder with a space in its name has its
+  output again. A named pipe in the project folder no longer hangs the files pane.
 - Security: a delete request naming the session `.` emptied the whole archive; such a
   name is refused everywhere. The files pane never previews a file under Claude Code's
   folder or ccboard's data folder (a session started in the home folder could).
@@ -74,6 +82,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- The timeline counts a command that was still running when a queued prompt started the
+  next turn as the command's time, not the model's. ⏮ on a replay sends the session once.
 - An old turn's events that arrive after the tab moved to another session are no longer
   shown as that session's turn.
 - To-dos sorted "by number" are in number order (they were in the order received).

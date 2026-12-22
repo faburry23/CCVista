@@ -128,6 +128,11 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf]) -> Preview {
     if never.iter().any(own) {
         return none("Claude Code's or ccboard's own folder: not read");
     }
+    // only a regular file is opened: opening a named pipe waits for a writer, for ever,
+    // and the hub with it (issue 38)
+    if !real.is_file() {
+        return none("cannot read it");
+    }
     let Ok(file) = std::fs::File::open(&real) else {
         return none("cannot read it");
     };
@@ -254,6 +259,29 @@ mod tests {
             Some("print(1)\n")
         );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_named_pipe_is_not_opened() {
+        // issue 38: opening a pipe waits for a writer, for ever, and the hub with it
+        let d = scratch("fifo");
+        let pipe = d.join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success(), "mkfifo");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (root, path) = (d.clone(), pipe.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(preview(&root, &path, &[]));
+        });
+        let got = rx.recv_timeout(std::time::Duration::from_secs(5));
+        if got.is_err() {
+            // let the reader stuck in `open` go: a writer opens the pipe and closes it
+            drop(std::fs::OpenOptions::new().write(true).open(&pipe));
+        }
+        let _ = std::fs::remove_dir_all(&d);
+        let p = got.expect("the preview waited on a named pipe");
+        assert_eq!((p.content, p.note.as_str()), (None, "cannot read it"));
     }
 
     #[test]

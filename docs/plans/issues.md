@@ -394,6 +394,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   table keeps only the newest 5,000 calls per flush (it reads ids back from the capped
   state). A write to the archive cut short (disk full) leaves a half line: one line lost,
   and if it was a prompt, later turn numbers in the index are one low.
+  The `calls` table: **proved, fixed 2026-12-22** (`store.rs`
+  `every_call_of_a_long_session_is_indexed` gave 5,000 for 5,001 calls): the indexer
+  keeps a copy of each changed call until its flush (DECISIONS). The half line after a
+  write cut short: an agent's patch and tests exist (the recorder remembers how far it
+  noted), **not applied yet**.
 - **32. The server's two async workers still wait on the hub's lock (read).**
   `routes.rs`: `hub.connect()`, `hub.disconnect()` and `dev_pane()` (on every `/panes/`
   request) run on them; while the hub is held (changes.md B7's slow paths) two such calls
@@ -458,6 +463,16 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `cli.rs::carry_over_of_a_20_mb_log_is_fast` assert wall-clock bounds inside `make
   test`. `a_new_session_in_the_project_is_sent_as_a_switch` depends on a file's birth
   time being later than a clock read (coarse timestamps on Linux).
+  The rest, 2026-12-22 (an agent ran the suites in a copy with `HOME=/tmp/h`: watchers
+  and six hub tests failed there before, pass after; here the watchers were run so
+  after the change): a path written with `~` is never a temporary one (`risk.rs`
+  `outside`; a product change, DECISIONS), so `$HOME` under `/tmp` no longer changes a
+  result (a home inside the test's own project folder still would); the never-ending
+  query asserts "not before the limit" and no upper bound; the 20 MB carry-over asserts
+  its 50 ms only in a release build (nothing runs it there: **the owner's call** whether
+  it joins `make bench`); the two hub tests of a newer session write the hook's pointer
+  with a set time (`Setup::newer`), the bare log's switch stays covered by
+  `locator.rs` with set birth times. The Linux failure itself was never seen.
 - **37. Windows only (reported, none run there).** A failed open of the log on one poll
   restarts the whole log (`tailer.rs` `file_id` None); an export id such as `C:x` leaves
   the archive (`safe_id` refuses `/`, `\` and `..`, not `:`); the hook command is written
@@ -506,6 +521,15 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `search.rs` `fts_query`: each word quoted, no prefix). Not said in the help, and the
   owner's call: the board's search is case-sensitive, `ccboard grep -i` is not.
   The rest stands as reported.
+  Two more, **proved, fixed 2026-12-22**: a background task's output path with a space
+  in a folder's name gave no path at all (`background.rs` unit test); the file preview
+  waited for ever on a named pipe, and the hub with it (`project.rs` unit
+  `a_named_pipe_is_not_opened`, timed out before). Agents' patches with tests that
+  exist and are **not applied yet**: a replay's time from a nested `"timestamp"`
+  (`tailer.rs` `line_ms`), `config import` refusing a setting for no built-in rule, a
+  worker that fails to start (no test possible without a hook). A file without
+  newlines read whole: needs a rule for a line that is too long (**the owner's call**:
+  stop following past 256 MiB as the recorder does, or skip the line).
 - **39. The second sweep (2026-12-22, four read-only agents; each line says what was seen).**
   Found while running the checks, and fixed the same day: `ccboard serve` and `panes dev`
   listened for SIGTERM and Ctrl+C only after `server.json` was written, so a signal in
