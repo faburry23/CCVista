@@ -257,3 +257,61 @@ pub fn remove(mut settings: Value) -> (Value, bool) {
     }
     (settings, changed)
 }
+
+/// The variable that gives Claude Code its to-do tools on every model (issue 9; Claude
+/// Code's documentation, read 2026-12-15: value `1`, in the settings file's `env`).
+pub const TODO_VAR: &str = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
+
+/// What the settings file says about [`TODO_VAR`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TodoTools {
+    /// Not set (or no `env` to set it in).
+    Unset,
+    /// Set to `"1"`: what ccboard writes.
+    On,
+    /// Set to something else, as JSON text: the user's, never changed here.
+    Other(String),
+}
+
+/// What `settings` says about the to-do tools.
+pub fn todo_tools(settings: &Value) -> TodoTools {
+    match settings.get("env").and_then(|e| e.get(TODO_VAR)) {
+        None => TodoTools::Unset,
+        Some(Value::String(v)) if v == "1" => TodoTools::On,
+        Some(other) => TodoTools::Other(other.to_string()),
+    }
+}
+
+/// `settings` with the to-do tools' line added (`on`) or taken out, and nothing else
+/// touched; an `env` this empties goes with it. Refused, with the reason, when the file or
+/// its `env` is not an object, or when the variable holds a value that is not ours: what
+/// the user wrote is never replaced.
+pub fn set_todo_tools(mut settings: Value, on: bool) -> Result<Value, String> {
+    if let TodoTools::Other(theirs) = todo_tools(&settings) {
+        return Err(format!(
+            "{TODO_VAR} is already set to {theirs} in Claude Code's settings; nothing changed"
+        ));
+    }
+    let Some(root) = settings.as_object_mut() else {
+        return Err("Claude Code's settings file is not a JSON object; nothing changed".into());
+    };
+    match root.get_mut("env") {
+        None if on => {
+            root.insert("env".into(), json!({ TODO_VAR: "1" }));
+        }
+        None => {}
+        Some(Value::Object(env)) => {
+            if on {
+                env.insert(TODO_VAR.into(), json!("1"));
+            } else if env.shift_remove(TODO_VAR).is_some() && env.is_empty() {
+                root.shift_remove("env");
+            }
+        }
+        Some(_) => {
+            return Err(
+                "the \"env\" in Claude Code's settings is not an object; nothing changed".into(),
+            );
+        }
+    }
+    Ok(settings)
+}

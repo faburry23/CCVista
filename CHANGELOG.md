@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Core and command line
+- `ccboard serve` and `ccboard panes dev` stopped right after starting (Ctrl+C, `ccboard ps
+  --kill`) no longer leave `server.json` behind.
 - Windows: `ccboard ps` lists `ccboard.exe` and `ccboard-app.exe`; a session id with a
   colon is refused where an archived session is named.
 - While the app is busy with a long catch-up, a board that connects or a user pane that loads no longer stops the rest of the board from answering.
@@ -197,6 +199,9 @@
 - Settings, layouts, notes and bookmarks are kept with recording off too.
 
 ### Desktop app (macOS)
+- Help → Turn on Claude Code's to-do tools…: shows the one line it adds to Claude Code's
+  settings, asks, and adds it, so the To-dos pane has a list to show on every model; the
+  same item takes it out again. A value you set yourself is left alone.
 - Install hook… leaves Claude Code's settings alone, and says so, when the file or its
   `hooks` is not the shape it expects (it used to replace that part).
 - A saved window that cannot be opened no longer stops the app from starting; a failed save

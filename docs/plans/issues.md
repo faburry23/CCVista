@@ -101,8 +101,14 @@ issue of its own when worked on.
   - **Looked at with fixtures 2026-12-22:** the pane does fill from both tool families:
     `tests/state/todos.rs` (`tasks.jsonl`: `TaskCreate` / `TaskUpdate`; `todowrite.jsonl`:
     `TodoWrite`), and in the built app on the `mixed` fixture the To-dos pane showed
-    "to-do 0/1 done · Shipping it". Nothing to fix in the pane; the setting's two menu
-    items still wait for the owner's word.
+    "to-do 0/1 done · Shipping it". Nothing to fix in the pane.
+  - **Built 2026-12-22** (the owner: next to Install hook…, app only, a value already set
+    is the user's): Help → "Turn on Claude Code's to-do tools…", one item whose name
+    follows the file ("Turn off…" when the line is there). `todo_menu.rs`,
+    `hook_setup.rs` `set_todo_tools`; six tests, on files in a temp folder. The pane's
+    hint now names the item and says `=1`. **Left: the owner's check** in the built app
+    (the dialog, the yes, the line in the real file, a new session with a to-do list):
+    it was not clicked here, since it writes the owner's real settings.
 - **10. Help's filter finds nothing for "help with mis".** The owner thinks it searches the
   first word only. The phrase may simply not be in the help; to retry with a phrase that
   is (for example "Save debug logs").
@@ -414,10 +420,14 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   board's focus away.
   2026-12-22, later: with a screen open, Enter and Space on any button or link outside
   it are taken, however it got the focus (`keys34.test.tsx`, failed before for a button
-  focused by a click). In the Mac app this part is **proved by the test only**: the
-  background window control could not move the focus with Tab a second time, and the
-  Mac's web view does not focus a clicked button (tried: click Home, Settings from the
-  menu, Space, Esc: Home stayed as it was). Windows and Linux focus a clicked button.
+  focused by a click). In the Mac app this fix is **proved by the test only, not
+  re-driven**: on two later runs (the second on a bundle with this change) Tab sent to
+  the window did not move the focus to Home (Enter after three Tabs went to the pane),
+  and why was not found; the first run, which found the bug, was while the owner was
+  away from the Mac. Tried instead: click Home, Settings from the menu, Space, Esc: Home
+  stayed as it was, which says only that a click did not leave the focus on the button
+  there. That a click focuses a button on Windows and Linux is what browsers of those
+  systems do in general; it was not checked in this app there.
 - **35. Things lost or crossed on the board (the notes pane's typing and the two leaves' `query` replies: proved, fixed in code 2026-12-22; reported: the rest).** The
   notes pane's last second of typing is lost when its full view unmounts (zoom, type,
   Esc within a second). A layout or setting changed while disconnected is dropped and
@@ -489,6 +499,51 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `search.rs` `fts_query`: each word quoted, no prefix). Not said in the help, and the
   owner's call: the board's search is case-sensitive, `ccboard grep -i` is not.
   The rest stands as reported.
+- **39. The second sweep (2026-12-22, four read-only agents; each line says what was seen).**
+  Found while running the checks, and fixed the same day: `ccboard serve` and `panes dev`
+  listened for SIGTERM and Ctrl+C only after `server.json` was written, so a signal in
+  between ended the process with the file left (`panes_dev_stops_cleanly_on_sigterm`
+  failed once on a busy machine; now `ccboard_serve::Stop`, watched before the start;
+  `stop_signals.rs`). And a test of this file's issue 4 expected the running list on one
+  exact tick (failed once on a busy machine; it now waits for it).
+  The agents' findings, **reported, not proved here unless a line says so**:
+  - *A user pane with no permissions can send any client frame* (read here too:
+    `userPanes/index.tsx` hands `sel` whole to `Board.tsx` `select`, which spreads it
+    after `type` and `sub`): `settings_put` (a webhook address), `notes_set`, `shell`
+    `open_url`, `layout_put`.
+  - *`sessions_delete` with the id `.` empties the archive folder* (`safe_id` lets `.`
+    through; `remove_dir_all(archive/.)`; an agent ran the store half on made-up files).
+  - *`file_read` returns any file under the session's folder*, hidden ones too: with a
+    session started in the home folder, `~/.claude/.credentials.json`, which SECURITY.md
+    says is never read.
+  - *Export saves the previous answer*: Export, Esc before the answer, Export again later
+    saves the first answer (possibly the unredacted one) at once.
+  - *A notes pane on a leaf showing another session starts empty and overwrites that
+    session's notes* on the first key (`notes_get` is asked for `main` only).
+  - *The page pane frames a layout's `args.url` without the `pageUrl` check* (a board
+    address in an imported layout runs with the board's origin in a browser tab).
+  - *A redacted JSON export can stop parsing*: the second pass runs over escaped text
+    (`\n` glued to a token; a quoted three-character `NAME=value`).
+  - *`secret-assignment` replaces part of a quoted value with spaces, or of one with `#`.*
+  - *Settings → Import… applies a file at once* (`archive_days`, `webhook_url`), where
+    `ccboard config import` lists and asks; the exported file holds `webhook_url`.
+  - *A heredoc body left out by the reader can still run commands* (`$(…)` or backticks
+    in the body of an unquoted delimiter): `classify` says nothing since 60033e3.
+  - *`bash <(curl …)` is not flagged.*
+  - *Rows kept after a failed index flush are retried only when the log grows again*
+    (a recorder closed first drops them).
+  - *The HTTP export route's id check has no colon* (issue 37's fix reached the hub only).
+  - *`merge` replaces a per-event hooks value that is not a list* (issue 30, one level
+    down).
+  - Board, smaller: keys act on panes hidden behind Home, End behind any screen; the
+    files pane's Enter opens a marked file no longer listed; two files panes on one
+    session, one stays on "reading…"; Enter on Search's "more" opens the hit; a query
+    answer nobody waits for stays in the store; a task id with a quote breaks the tasks
+    pane's selector; notes are not reset on a session switch.
+  - Redaction, smaller: formats no rule matches (`aws_secret_access_key = …`,
+    `--password=`, `curl -u user:pass`, `Authorization: Basic`, `X-Api-Key:`);
+    anonymizing turns `git@github.com:org/repo` into `[email]:org/repo`. Linux: the
+    archive and the database take the default file mode (0644).
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 

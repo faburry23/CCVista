@@ -118,7 +118,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "`~/.claude/settings.json`",
         "",
-        "the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where",
+        "the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where. The app's Help → Turn on (or off) Claude Code's to-do tools… item: only whether `env` has `CLAUDE_CODE_ENABLE_TODO_TOOLS`",
     ),
     row(
         Read,
@@ -161,6 +161,12 @@ pub const ROWS: &[Row] = &[
         "`~/.claude/settings.json`",
         "only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y`",
         "the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions)",
+    ),
+    row(
+        Write,
+        "`~/.claude/settings.json`",
+        "only when you say yes to the app's Help → Turn on Claude Code's to-do tools… (or Turn off…)",
+        "one line in `env`, `\"CLAUDE_CODE_ENABLE_TODO_TOOLS\": \"1\"`, added or taken out; shown before it is written; a value you set yourself, or a file or `env` of another shape, is left as it is and said so",
     ),
     row(
         Write,

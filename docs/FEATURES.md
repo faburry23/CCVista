@@ -885,6 +885,7 @@ hooks stay). Code promises the docs do not say: one start-up notification when t
 points to a gone program or lacks an event; two questions (what runs; carry to-dos over?).
 
 #### Code (SYS)
+- `app/src-tauri/src/todo_menu.rs` (issue 9) — Help → "Turn on / Turn off Claude Code's to-do tools…": `ID` `menu:todo-tools`; `label` by `hook_setup::todo_tools` (`On` → Turn off, else Turn on); `act` says and stops on a value that is not ours, else shows `question` (the exact line and the file), and on yes `apply` on a thread (read again, `hook_setup::set_todo_tools`, written with `hook_menu::write_at` only when something changed), a notification, the label refreshed. Core: `crates/core/src/hook_setup.rs` `TODO_VAR`, `TodoTools`, `todo_tools`, `set_todo_tools` (pure; refuses a non-object file or `env`, and a value that is not `"1"`). Tests: `todo_menu.rs` unit tests (label; on and off through real files in a temp folder; refused shapes left byte for byte; the question's text), `crates/core/tests/hook_setup.rs::the_to_do_tools_setting_is_one_line_added_and_taken_out_again`, `::the_to_do_tools_setting_never_replaces_what_the_user_wrote`. Not reached: the dialog and the click (the owner's check); that Claude Code then has the tools (its documentation, read 2026-12-15).
 - `app/src-tauri/src/hook_menu.rs:22` `ID` — `menu:hook`.
 - `app/src-tauri/src/hook_menu.rs:26` `State` / `:37` `state` / `:46` `label` — Missing → "Install hook…", Elsewhere (other path or missing events) → "Update hook…", Here → "Remove hook…".
 - `app/src-tauri/src/hook_menu.rs:57` `moved` — an absolute registered program that does not exist.
@@ -2903,8 +2904,8 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/src/lib.rs:44` `HELLO_TIMEOUT` — 10 s; tests pass 1 s.
 - `crates/serve/src/lib.rs:62` `Running::url` — `http://<addr>/?token=<token>`.
 - `crates/serve/src/lib.rs:71` `Running::shutdown` — oneshot stop to axum, stop to the hub thread, joins the server thread, removes `server.json` only when its pid and port are this server's (SYS-20).
-- `crates/serve/src/lib.rs:93` `Running::wait` — joins the server thread (unused by the CLI, which uses `until_stopped`).
-- `crates/serve/src/lib.rs:108` `until_stopped` — a current-thread runtime that waits on Ctrl+C or SIGTERM (unix), Ctrl+C alone elsewhere.
+- `crates/serve/src/lib.rs:93` `Running::wait` — joins the server thread (unused by the CLI, which uses `Stop`).
+- `crates/serve/src/lib.rs:108` `Stop` (`watch`, `wait`) — Ctrl+C and SIGTERM watched from `watch`, which `ccboard serve` and `panes dev` call before `start`; `wait` blocks until one came (also one that came before the wait); Ctrl+C alone, from the wait, elsewhere. Test: `tests/stop_signals.rs` (`a_signal_before_the_wait_is_kept`, inside the one test of that binary).
 - `crates/serve/src/lib.rs:130` `new_token` — 32 bytes from `getrandom::fill` as 64 hex chars; `expect`s a random source.
 - `crates/serve/src/lib.rs:137` `start` — builds the hub with `WebhookShell(cfg.shell)`, spawns `hub.run`, a 2-worker tokio runtime, binds `127.0.0.1:<port>`, serves `routes::router` with graceful shutdown then `shutdown_timeout(500 ms)` (issues.md 1), writes `<app>/server.json` `{port, pid}`.
 - `crates/serve/src/lib.rs:193` `running_port` — reads `server.json`, checks the pid is alive (`follow::status::pid_alive`), returns the port.
@@ -2967,7 +2968,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 #### Not covered
 - SPEC 8 item 6, "the server closes a connection silent for 60 s": no code in `crates/serve` does this; the 1013 reason text says "too far behind, or silent", but whether a silent client is dropped is the hub's decision (PRO, F-28). No serve test sends nothing for 60 s.
 - Close 1013 (`routes.rs:306`) has no test (would need the hub to drop a client).
-- `until_stopped` on Windows (Ctrl+C only) is untested; `serve_stops_cleanly_on_sigterm` is `#[cfg(unix)]`.
+- `Stop` on Windows (Ctrl+C only, from the wait) is untested; `serve_stops_cleanly_on_sigterm` is `#[cfg(unix)]`.
 - `--tailscale` end to end (`cli()`, `dns_name`, `Proxy::start`) has no test: it needs a tailnet. The only Tailscale tests are the header gate and the argv.
 - The first-login stderr line (`routes.rs:85-97`) is not asserted.
 - `export` with `turn=`, `redact=0`, `full=1`, `format=html|json|review` over HTTP: only `format=md` is exercised; the other branches rely on STO's renderer tests.
@@ -3692,7 +3693,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `follow::status::live_sessions` with F-05 (clean skips running sessions).
 - `hook_setup::*`, `write_atomic_synced` with F-08 (app half).
 - `footprint::{ROWS, resolve, Act}` with SECURITY.md's generated tables (STO/DOC) and F-37.
-- `ccboard_serve::{start, ServeConfig, HELLO_TIMEOUT, until_stopped, running_port}` with F-30.
+- `ccboard_serve::{start, ServeConfig, HELLO_TIMEOUT, Stop, running_port}` with F-30.
 
 #### Not covered
 - README says "`ccboard --help` lists every command"; `dump-frames` and `follow` are hidden by design (DECISIONS 3.1 hides dump-frames). Fine; the sentence could say "every user command".
@@ -5820,7 +5821,7 @@ SPEC 7.3 row `todos` (the list from both mechanisms); LOG_FORMAT §7; the hook's
 Appendix D "todos" (the checklist; finished toggle; sort); help/20-panes.md To-dos (`d`,
 `o`); E.1.3 row (flashes the items whose status changed in that turn, never scrolls).
 #### Code (PAN)
-- `app/src/panes/todos/index.tsx:13-27` `TodoItem`, `Todos`; :29-34 `EMPTY_HINT` (the `CLAUDE_CODE_ENABLE_TODO_TOOLS=true` advice), `CARRIED`; :36-40 `MARK` (☑ ◐ ☐); :42-49 manifest — `timeline: false`, passive, `["todos"]`, `tile: false`.
+- `app/src/panes/todos/index.tsx:13-27` `TodoItem`, `Todos`; :29-34 `EMPTY_HINT` (the Help item and the `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` advice, issue 9), `CARRIED`; :36-40 `MARK` (☑ ◐ ☐); :42-49 manifest — `timeline: false`, passive, `["todos"]`, `tile: false`.
 - `:52-66` `ordered` (priority, unset last, then numeric id); `:68-69` `text` (`active_form` while in progress); `:71-79` `Counters` ("done/total").
 - `:81-172` `Full` — the flash effect by `changed_turn` (skips `src === "todos"`); `d` (`toggle_done`), `o` (`todo_sort`); filter on subject + active_form; `useFindCount`; the head ("N/M done", "N finished hidden, d shows them", sort hint, "updated in turn N", or the carried-over note); items with mark, text, `P<n>`, "turn N"; a click selects `{turn: changed_turn}` and pauses; "✓ everything on the list is done".
 - Keys handled: `toggle_done`, `todo_sort`.
@@ -7521,7 +7522,7 @@ Behaviour the code has that no F-entry or document names:
 - **Commands' `Ctrl+O`** opens a Bash/edit call's file without a menu (`Full.tsx:239-247`) — help's Commands section does not list `{key:open_editor}`.
 - **Diffs' `Y`** copies a unified patch with `---/+++` headers (`:544-564`); **files' double-click** copies the full path; **web's `Y`** copies "title url" lines; **errors' `y`** copies title + detail.
 - **Tasks: "moved to background after the 2-min timeout"** label and the once-a-second elapsed clock only while Claude works (`tasks/index.tsx:62-72`).
-- **The to-dos empty hint** with `CLAUDE_CODE_ENABLE_TODO_TOOLS=true` (`todos/index.tsx:29-32`).
+- **The to-dos empty hint** with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and the Help item (`todos/index.tsx:29-33`).
 - **Context: the permission mode is amber for `auto`/`bypassPermissions`** (`context/index.tsx:28, :53-57`).
 - **Cost: "assuming a 1M window"** past 200k (`cost/index.tsx:110`).
 - **Plot's context series** sampled while the board is open (`plot/index.tsx:86-107`).

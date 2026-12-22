@@ -59,7 +59,7 @@ pub fn moved(registered: &Hook) -> bool {
     program.is_absolute() && !program.exists()
 }
 
-fn settings_path() -> PathBuf {
+pub(crate) fn settings_path() -> PathBuf {
     claude_dir().join("settings.json")
 }
 
@@ -69,7 +69,7 @@ fn read() -> Result<Value, String> {
     read_at(&settings_path())
 }
 
-fn read_at(path: &Path) -> Result<Value, String> {
+pub(crate) fn read_at(path: &Path) -> Result<Value, String> {
     match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
             format!(
@@ -82,7 +82,7 @@ fn read_at(path: &Path) -> Result<Value, String> {
     }
 }
 
-fn write_at(path: &Path, settings: &Value) -> Result<(), String> {
+pub(crate) fn write_at(path: &Path, settings: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())? + "\n";
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -150,7 +150,7 @@ fn refresh<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-fn notify<R: Runtime>(app: &AppHandle<R>, body: &str) {
+pub(crate) fn notify<R: Runtime>(app: &AppHandle<R>, body: &str) {
     if let Err(e) = app
         .notification()
         .builder()

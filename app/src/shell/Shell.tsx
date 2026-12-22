@@ -472,8 +472,8 @@ export function Shell({
       if (name === "Enter" || e.key === " ") {
         // a button left behind an open screen with the focus still on it, however it
         // got it (Tab to Home, Settings from the menu bar, Space: Home opened behind
-        // it, seen in the app 2026-12-22; a click focuses a button on Windows and
-        // Linux): that press is taken and does nothing
+        // it, seen in the app 2026-12-22; a click may leave the focus on a button
+        // too, on Windows and Linux, not checked there): that press is taken and does nothing
         const control = target?.closest?.("button, a[href], [role=button]");
         if (ui.screen != null && control && !control.closest(".screen")) {
           e.preventDefault();

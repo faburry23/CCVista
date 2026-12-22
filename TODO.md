@@ -205,6 +205,10 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Owner checks (built and tested; only you can check these, in the built app)
 
+- [ ] **Issue 9** Help → Turn on Claude Code's to-do tools…: the dialog shows the line and
+  the file; Yes adds it to `~/.claude/settings.json` and nothing else changes; a new
+  Claude Code session keeps a to-do list and the To-dos pane shows it; Turn off… takes
+  the line out.
 - [ ] **4.3 and B.15a–c** the Web page pane (steps.md 4.3): a YouTube watch address in the
   pane with `CCBOARD_DEBUG=1`: what the page shows (a player that does not start, "video
   player configuration error", "browser not supported", a blank page); zoom and un-zoom

@@ -29,7 +29,8 @@ interface Todos {
 export const EMPTY_HINT =
   "No to-do list in this session yet. Claude creates one with its task tools when the " +
   "work has several steps (or when you ask for one). If it never does, the tools may be " +
-  "off; then start claude with: CLAUDE_CODE_ENABLE_TODO_TOOLS=true claude";
+  "off: in the desktop app, Help → Turn on Claude Code's to-do tools…; or start claude " +
+  "with: CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claude";
 const CARRIED =
   "carried over from the previous session · waiting for Claude to recreate them";
 

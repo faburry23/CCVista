@@ -43,6 +43,13 @@ turns turns the mark off.
 Claude's to-do list as it keeps it. {key:toggle_done} shows finished items,
 {key:todo_sort} sorts by priority or by number.
 
+Claude Code keeps a to-do list only when its to-do tools are on, and by default only some
+models have them. In the desktop app, Help → Turn on Claude Code's to-do tools… shows the
+one line it would add to Claude Code's settings (`"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"`
+under `env`), asks, and adds it; new sessions then have the tools (Claude Code 2.1.233 or
+later). The same item, then named Turn off…, takes the line out. A value you set there
+yourself is never changed.
+
 ## Recap (`recap`)
 
 One card per turn: time, commands, files changed, tests, cost and anything flagged.
