@@ -580,9 +580,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     the HTTP export (which also got issue 37's colon).
   - *`file_read` returned any file under the session's folder*: **proved for Claude
     Code's and ccboard's own folders, fixed 2026-12-22** (the unit test read a made-up
-    `.claude/.credentials.json` back): those two are never previewed. **Left to the
-    owner:** other hidden files when a session runs in the home folder (`~/.ssh`,
-    `.env`): refuse hidden folders, everything hidden, or leave it.
+    `.claude/.credentials.json` back): those two are never previewed. **Decided by the
+    owner, 2026-12-22, not built yet:** when the session's folder is the home folder,
+    the hidden folders directly under it (`.ssh`, `.aws`, `.config` and the like) are
+    never previewed; a project's own hidden files (`.env`, `.github`) still are. Not
+    taken: refusing everything hidden everywhere; leaving it.
   - *Export saves the previous answer*: **proved, fixed 2026-12-22** (the test saw
     `unredacted.md` saved by a later click): the store's answer is cleared as the screen
     opens and as the button asks. Left: a late answer to a first click that lands after
@@ -605,6 +607,9 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     `an_assignment_s_value_is_taken_whole`).
   - *Settings → Import… applies a file at once* (`archive_days`, `webhook_url`), where
     `ccboard config import` lists and asks; the exported file holds `webhook_url`.
+    **Decided by the owner, 2026-12-22, not built yet:** the screen lists what would
+    change and asks, as `ccboard config import` does. Not taken: applying at once
+    without `webhook_url` and the archive limits; leaving it.
   - *A heredoc body left out by the reader can still run commands*: **proved, fixed
     2026-12-22** (`watchers.rs::a_heredoc_body_with_a_command_substitution_is_read`):
     under an end word with no quotes, a body holding `$(` or a backtick is read.
