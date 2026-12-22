@@ -63,13 +63,41 @@ struct PacedLine {
 }
 
 /// The log time of a raw line (its `timestamp`), when it has one. A cheap scan for the
-/// key rather than a JSON parse: the adapter parses the line once, later. The first
-/// `"timestamp"` key is the line's own in Claude Code's logs; inside a JSON string the
-/// quotes would be escaped, so text never matches.
+/// key rather than a JSON parse: the adapter parses the line once, later. Only the line's
+/// own key counts, the one in its outermost object: a `"timestamp"` nested deeper (a
+/// tool's input, a snapshot) is another thing's time (issue 38). Strings are stepped
+/// over whole, so a brace or a quote inside one changes nothing.
 fn line_ms(line: &[u8]) -> Option<i64> {
-    const KEY: &[u8] = b"\"timestamp\"";
-    let at = line.windows(KEY.len()).position(|w| w == KEY)? + KEY.len();
-    let rest = &line[at..];
+    const KEY: &[u8] = b"timestamp";
+    let mut depth = 0usize;
+    let mut i = 0;
+    while i < line.len() {
+        match line[i] {
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            b'"' => {
+                let start = i + 1;
+                let mut end = start;
+                while end < line.len() && line[end] != b'"' {
+                    end += if line[end] == b'\\' { 2 } else { 1 };
+                }
+                if depth == 1
+                    && line.get(start..end) == Some(KEY)
+                    && let Some(ms) = time_after_key(line.get(end + 1..)?)
+                {
+                    return Some(ms);
+                }
+                i = end;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The time in what follows a `"timestamp"` key: a colon, then a string.
+fn time_after_key(rest: &[u8]) -> Option<i64> {
     let rest = &rest[rest.iter().position(|b| !b.is_ascii_whitespace())?..];
     let rest = rest.strip_prefix(b":")?;
     let rest = &rest[rest.iter().position(|b| !b.is_ascii_whitespace())?..];
@@ -513,5 +541,41 @@ mod pace_tests {
         assert!(!p.rush);
         assert_eq!(take(&mut p, t0 + ms(999)), 0);
         assert_eq!(take(&mut p, t0 + ms(1001)), 1);
+    }
+}
+
+#[cfg(test)]
+mod line_time_tests {
+    use super::*;
+
+    const NESTED: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"timestamp":"2099-01-01T00:00:00.000Z","text":"a } and a \" in it"}}]},"timestamp":"2026-11-24T10:00:01.000Z"}"#;
+
+    #[test]
+    fn a_line_s_time_is_its_own_timestamp_not_one_nested_in_it() {
+        // issue 38: the first `"timestamp"` text counted, also one inside a tool's input
+        let own = line_ms(br#"{"timestamp":"2026-11-24T10:00:01.000Z"}"#);
+        assert!(own.is_some());
+        assert_eq!(line_ms(NESTED.as_bytes()), own);
+        // no time of its own: none, whatever is nested (a file-history-snapshot)
+        let snapshot = br#"{"type":"file-history-snapshot","snapshot":{"timestamp":"2099-01-01T00:00:00.000Z"}}"#;
+        assert_eq!(line_ms(snapshot), None);
+        // spaces around the colon, as before
+        let spaced = br#"{"type": "user", "timestamp" : "2026-11-24T10:00:01.000Z"}"#;
+        assert_eq!(line_ms(spaced), own);
+    }
+
+    #[test]
+    fn a_replay_does_not_wait_for_a_nested_time_far_ahead() {
+        // issue 38: the lines after one with a nested 2099 were due in 2099
+        let dir = std::env::temp_dir().join(format!("ccboard-nested-time-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("log.jsonl");
+        let first = r#"{"type":"user","timestamp":"2026-11-24T10:00:00.000Z"}"#;
+        let last = r#"{"type":"user","timestamp":"2026-11-24T10:00:02.000Z"}"#;
+        std::fs::write(&path, format!("{first}\n{NESTED}\n{last}\n")).unwrap();
+        let (_, lines) = index_lines(&path);
+        let _ = std::fs::remove_dir_all(&dir);
+        let ms: Vec<i64> = lines.iter().map(|l| l.ms).collect();
+        assert_eq!(ms, [0, 1000, 2000]);
     }
 }
