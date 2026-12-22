@@ -14,12 +14,12 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
     vec![
         rule(
             "private-key",
-            // between the markers only what a key holds: base64, blanks, the PEM headers
-            // (`Proc-Type: 4,ENCRYPTED`), a written-out `\n`, and what a quote, a diff or
-            // a JSON list puts before a line (`>`, `|`, `+`, `-`, quotes). With `.*?` a
-            // BEGIN quoted in one turn and an END in a later one took the turns between
-            // (issue 28)
-            r#"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[A-Za-z0-9+/=\s\\,:\->|"']*?-----END [A-Z0-9 ]*PRIVATE KEY-----"#,
+            // between the markers only lines that can be a key's: after at most 40
+            // characters of anything (a line number, `path:3:`, a quote's `> `, a PEM
+            // header) the rest of the line is base64 or a written-out `\n`, then blanks. With
+            // `.*?` a BEGIN quoted in one turn and an END in a later one took the turns
+            // between (issue 28); a fixed set of characters missed a key shown by a tool
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:[^\n]{0,40}?[A-Za-z0-9+/=\\]*[ \t\r]*\n)*?[^\n]{0,40}?[A-Za-z0-9+/=\\]*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
             0,
         ),
         rule("anthropic-key", r"\bsk-ant-[A-Za-z0-9_\-]{20,}", 0),
@@ -64,9 +64,9 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         rule(
             "secret-assignment",
             // at the start of a line `NAME = value` or `NAME: value`; inside a line only
-            // `NAME=value` after a blank, as a shell takes it (`cd x && DB_PASSWORD=… cmd`,
+            // `NAME=value` after a blank or a quote, as a shell takes it (`cd x && DB_PASSWORD=… cmd`,
             // `docker run -e POSTGRES_PASSWORD=…`: issue 28)
-            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*|[ \t][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*=)['\x22]?([^\s'\x22#]{4,})",
+            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*|[ \t'\x22][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*=)['\x22]?([^\s'\x22#]{4,})",
             1,
         ),
         // "password": "value" in JSON / dict output (also HTML-escaped quotes)
@@ -301,6 +301,10 @@ mod tests {
             ),
             ("env API_KEY='abcd1234' ./run.sh\n", "abcd1234"),
             ("$ GITHUB_TOKEN=\"ghx-1234\" gh api user\n", "ghx-1234"),
+            (
+                "docker run -e \"POSTGRES_PASSWORD=hunter22\" postgres\n",
+                "hunter22",
+            ),
         ] {
             let hits = find(line, false);
             assert_eq!(
@@ -332,12 +336,13 @@ mod tests {
         // issue 28: `.*?` between a BEGIN and a later END took whatever lay between: a
         // BEGIN line quoted in one turn and an END line in a later one replaced the
         // turns between them (and broke a JSON export)
-        let quoted = "grep found `-----BEGIN RSA PRIVATE KEY-----` in docs/x.md.\n\n## Turn 2\n\nhello (world); `a | b`\n\nand the end marker is -----END RSA PRIVATE KEY-----\n";
+        let quoted = "grep found `-----BEGIN RSA PRIVATE KEY-----` in docs/x.md.\n\n## Turn 2\n\nThe second turn says something long enough to be a line of plain words\n\nand the end marker is -----END RSA PRIVATE KEY-----\n";
         assert!(
             find(quoted, false).iter().all(|h| h.rule != "private-key"),
             "{:?}",
             find(quoted, false)
         );
+        assert_eq!(redact_secrets(quoted, &mut Report::default()), quoted);
         // a key is found whole: plain, with its PEM headers, and with `\n` written out
         // as in a JSON string
         let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDu\n";
@@ -358,6 +363,43 @@ mod tests {
                 .collect();
             assert_eq!(hits.len(), 1, "{key}");
             assert_eq!(&text[hits[0].start..hits[0].end], key);
+        }
+        // a key as a tool shows it, each line behind a number or a path: nothing of it
+        // is left in an export (the export runs no random-token rule to catch a line)
+        let lines: Vec<&str> = body.lines().collect();
+        for (prefix, sep) in [
+            ("     ", "\t"),
+            ("", "→"),
+            ("/Users/dev/.ssh/id_rsa:", ":"),
+            ("> ", ""),
+            ("+", ""),
+        ] {
+            let mut text = String::from("before\n");
+            let mut n = 0;
+            let mut line = |l: &str| {
+                n += 1;
+                let number = if sep.is_empty() {
+                    String::new()
+                } else {
+                    format!("{n}{sep}")
+                };
+                format!("{prefix}{number}{l}\n")
+            };
+            text += &line("-----BEGIN RSA PRIVATE KEY-----");
+            for l in &lines {
+                text += &line(l);
+            }
+            text += &line("-----END RSA PRIVATE KEY-----");
+            text += "after\n";
+            let out = redact_secrets(&text, &mut Report::default());
+            assert!(
+                lines.iter().all(|l| !out.contains(l)) && out.contains("[REDACTED:private-key]"),
+                "{prefix:?} {sep:?}: {out}"
+            );
+            assert!(
+                out.starts_with("before\n") && out.ends_with("after\n"),
+                "{out}"
+            );
         }
     }
 

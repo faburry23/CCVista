@@ -83,7 +83,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `file_history` | `sub`, `path`, `limit?` | other sessions that changed a file (history pane) |
 | `stats` | `since?`, `project?` | |
 | `panes` | | the installed user panes (step 8.1) |
-| `query` | `pane`, `req`, `sql`, `params?`, `limit?` | read-only SQL for a user pane installed with the database accepted |
+| `query` | `pane`, `req`, `sql`, `params?`, `limit?` | read-only SQL for a user pane installed with the database accepted; `req` is the board's own number for the question (one counter per board), not the number the pane's frame chose |
 | `export` | `session`, `format`, `redact: bool`, `full: bool`, `turn?` (one turn only) | |
 | `replay` | `sub?` ("main"), `session`, `speed: number` (0 = at once), `paused?: bool`, `req?` | point the subscription at an archived session, played back at that speed; with `paused: true` it starts paused at its first turn's prompt (issue 2), the rest to come on a resume, a step or a seek |
 | `replay_pause` | `sub`, `paused: bool` | pause or resume a replay (the space key) |

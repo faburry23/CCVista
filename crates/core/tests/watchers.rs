@@ -163,7 +163,11 @@ fn heredoc_bodies_and_climbing_deletes_are_classified() {
     // with `cat <<EOF` that holds `rm -rf` was flagged though nothing runs), and
     // `rm -rf ../..` or `./*` were weaker than `..` and `*`
     use FindingLevel::Danger;
-    let cases: [(&str, Option<FindingLevel>); 26] = [
+    let cases: [(&str, Option<FindingLevel>); 29] = [
+        // piped anywhere, the body is read: what takes it may act on it
+        ("cat <<EOF | psql\nDROP TABLE x;\nEOF", Some(Danger)),
+        ("cat <<EOF | ssh host\nrm -rf ~\nEOF", Some(Danger)),
+        ("{ cat <<EOF\nDROP TABLE x;\nEOF\n} | psql", Some(Danger)),
         // the body is kept whenever something may run it: only `cat` and `tee` are known
         // to run nothing, and only while no shell, `eval`, `source` or `xargs` is near
         ("sudo -u root bash <<EOF\nrm -rf ~\nEOF", Some(Danger)),

@@ -739,8 +739,8 @@ fn may_run_it(text: &str) -> bool {
 
 /// `command` without the bodies of the heredocs nothing runs (issue 20): a script only
 /// written with `cat > x.sh <<EOF` was read as commands and its `rm -rf` flagged. A body
-/// is left out only when its reader is `cat` or `tee` and no shell, `eval`, `source`, `.`
-/// or `xargs` is anywhere else in the command (`cat <<EOF | sh`, `{ cat <<EOF … } | sh`,
+/// is left out only when its reader is `cat` or `tee`, the command has no pipe, and no
+/// shell, `eval`, `source`, `.` or `xargs` is anywhere else in it (`cat <<EOF | sh`, `{ cat <<EOF … } | sh`,
 /// `cat > x.sh <<EOF … ; bash x.sh`); in every other case it is read as before. A `<<`
 /// whose end word never comes is not taken for a heredoc.
 fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
@@ -768,7 +768,8 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
         i += len + 1;
     }
     let rest = out.join("\n");
-    if may_run_it(&rest) {
+    // piped anywhere, what takes it may act on it (`| psql`, `| ssh host`)
+    if rest.contains('|') || may_run_it(&rest) {
         return command.into();
     }
     rest.into()

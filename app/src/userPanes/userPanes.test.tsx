@@ -299,6 +299,26 @@ test("two leaves of one pane each get their own query's answer (issue 35)", () =
   expect(useBoard.getState().queryReplies).toEqual({});
 });
 
+test("a query asked before the frame's load event is still answered (issue 35)", () => {
+  // a pane's script runs before `load`: forgetting the open questions at every load
+  // dropped the answer to one asked at startup
+  const { t, sent, iframe, got, say } = board(info(true));
+  say({ type: "query", req: 1, sql: "select 1" });
+  fireEvent.load(iframe);
+  const asked = sent.find((f) => f.type === "query") as unknown as {
+    req: number;
+  };
+  act(() =>
+    t.push({
+      type: "query",
+      pane: "letters",
+      req: asked.req,
+      result: { columns: ["1"], rows: [[1]] },
+    }),
+  );
+  expect(last(got, "reply")).toMatchObject({ req: 1 });
+});
+
 test("settings are the pane's own, 64 KB at most", () => {
   const { sent, got, say } = board(info());
   say({ type: "settings.set", req: 1, key: "color", value: "red" });

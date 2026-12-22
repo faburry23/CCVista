@@ -340,14 +340,15 @@ export function useBridge(
     failed,
     key,
     reload: () => {
+      // the new frame knows nothing of the questions the old one asked. Not at a load:
+      // a pane's script asks before its frame's `load` event
+      asked.current.clear();
       ready.current = false;
       loads.current = 0;
       left.current = false;
       setKey((k) => k + 1);
     },
     loaded: () => {
-      // a new page knows nothing of the questions the one before it asked
-      asked.current.clear();
       // a new frame element (the reload's, an active pane shown again) is the board's
       // own doing and starts on the pane's page: its loads count from one
       if (frame.current !== counted.current) {

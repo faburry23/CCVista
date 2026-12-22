@@ -302,7 +302,7 @@ Steps of the old PLAN section 14; each one's full text is in
   repeated or lost (27; the repeat fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
   (29, fixed in code), `init` writes a stale copy (30, fixed in code), the index can lose rows (31; a failed write fixed in code), the server waits on
   the hub's lock (32), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),
-  things lost or crossed on the board (35; the notes' last second fixed in code), tests
+  things lost or crossed on the board (35; the notes' last second and two leaves' query replies fixed in code), tests
   bound to the clock (36; Home.test's time zone fixed), Windows only
   (37), smaller ones (38).
 
