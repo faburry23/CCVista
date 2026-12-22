@@ -1099,7 +1099,8 @@ impl Inner {
                     return;
                 };
                 let never = [self.cfg.dirs.claude.clone(), self.cfg.dirs.app.clone()];
-                let p = crate::project::preview(&root, Path::new(&path), &never);
+                let home = crate::paths::home_dir();
+                let p = crate::project::preview(&root, Path::new(&path), &never, home.as_deref());
                 let frame = ServerFrame::File {
                     sub,
                     path,

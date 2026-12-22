@@ -112,8 +112,9 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
 ///
 /// Nothing under a folder in `never` either (Claude Code's own and ccboard's own: a
 /// session started in the home folder has both inside its project folder, with the
-/// credentials file and the server's token; issue 39).
-pub fn preview(root: &Path, path: &Path, never: &[PathBuf]) -> Preview {
+/// credentials file and the server's token; issue 39), and nothing in a hidden folder
+/// of `home` when the project folder is the home folder itself.
+pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>) -> Preview {
     let none = |note: &str| Preview {
         content: None,
         note: note.into(),
@@ -127,6 +128,9 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf]) -> Preview {
     let own = |dir: &PathBuf| dir.canonicalize().is_ok_and(|d| real.starts_with(d));
     if never.iter().any(own) {
         return none("Claude Code's or ccboard's own folder: not read");
+    }
+    if home.is_some_and(|h| home_hidden(root, &real, h)) {
+        return none("a hidden folder of your home folder: not read");
     }
     // only a regular file is opened: opening a named pipe waits for a writer, for ever,
     // and the hub with it (issue 38)
@@ -158,6 +162,27 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf]) -> Preview {
             String::new()
         },
     }
+}
+
+/// True when the project folder is the home folder and `real` (a file inside it, links
+/// resolved) lies in one of its hidden folders: `~/.ssh`, `~/.aws`, `~/.config` hold
+/// keys and tokens, and a session started in the home folder has them all inside its
+/// project (issue 39, the owner's choice). A hidden file of the home folder itself and
+/// a project's own hidden folders are read.
+fn home_hidden(root: &Path, real: &Path, home: &Path) -> bool {
+    let (Ok(root), Ok(home)) = (root.canonicalize(), home.canonicalize()) else {
+        return false;
+    };
+    if root != home {
+        return false;
+    }
+    let Ok(rest) = real.strip_prefix(&root) else {
+        return false;
+    };
+    let mut parts = rest.components();
+    let first = parts.next();
+    parts.next().is_some()
+        && first.is_some_and(|c| c.as_os_str().to_string_lossy().starts_with('.'))
 }
 
 #[cfg(test)]
@@ -229,6 +254,48 @@ mod tests {
     }
 
     #[test]
+    fn the_home_folders_hidden_folders_are_never_previewed() {
+        // issue 39, the owner's choice of 2026-12-22: a session started in the home
+        // folder has `~/.ssh`, `~/.aws` and the like inside its project folder
+        let d = scratch("home");
+        for (dir, file) in [
+            (".ssh", "config"),
+            (".aws", "credentials"),
+            ("code/.github", "ci.yml"),
+        ] {
+            std::fs::create_dir_all(d.join(dir).join("deep")).unwrap();
+            std::fs::write(d.join(dir).join(file), "text").unwrap();
+            std::fs::write(d.join(dir).join("deep/x.txt"), "text").unwrap();
+        }
+        std::fs::write(d.join(".profile"), "text").unwrap();
+        let read =
+            |root: &Path, path: &str, home: &Path| preview(root, &d.join(path), &[], Some(home));
+        // the session's folder is the home folder: its hidden folders are not read
+        for path in [
+            ".ssh/config",
+            ".aws/credentials",
+            ".ssh/deep/x.txt",
+            "src/../.ssh/config",
+        ] {
+            let p = read(&d, path, &d);
+            assert_eq!(
+                (p.content, p.note.as_str()),
+                (None, "a hidden folder of your home folder: not read"),
+                "{path}"
+            );
+        }
+        // a hidden file of the home folder, a hidden folder further down, the rest: read
+        for path in [".profile", "code/.github/ci.yml", "src/a.py"] {
+            assert!(read(&d, path, &d).content.is_some(), "{path}");
+        }
+        // a project that is not the home folder keeps its own hidden folders readable
+        let project = d.join("code");
+        assert!(read(&project, "code/.github/ci.yml", &d).content.is_some());
+        assert!(read(&d, ".ssh/config", &project).content.is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn claude_codes_and_ccboards_own_folders_are_never_previewed() {
         // issue 39: with a session started in the home folder, a `file_read` frame got
         // `~/.claude/.credentials.json` back (SECURITY.md: never read), and ccboard's own
@@ -246,7 +313,7 @@ mod tests {
             "appdata/server.json",
             "src/../appdata/deep/x.txt",
         ] {
-            let p = preview(&d, &d.join(path), &never);
+            let p = preview(&d, &d.join(path), &never, None);
             assert_eq!(
                 (p.content, p.note.as_str()),
                 (None, "Claude Code's or ccboard's own folder: not read"),
@@ -255,7 +322,9 @@ mod tests {
         }
         // the rest of the folder is read as before
         assert_eq!(
-            preview(&d, &d.join("src/a.py"), &never).content.as_deref(),
+            preview(&d, &d.join("src/a.py"), &never, None)
+                .content
+                .as_deref(),
             Some("print(1)\n")
         );
         let _ = std::fs::remove_dir_all(&d);
@@ -272,7 +341,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let (root, path) = (d.clone(), pipe.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(preview(&root, &path, &[]));
+            let _ = tx.send(preview(&root, &path, &[], None));
         });
         let got = rx.recv_timeout(std::time::Duration::from_secs(5));
         if got.is_err() {
@@ -288,28 +357,33 @@ mod tests {
     fn previews_stay_inside_the_project_and_skip_binaries() {
         let d = scratch("read");
         assert_eq!(
-            preview(&d, &d.join("src/a.py"), &[]).content.as_deref(),
+            preview(&d, &d.join("src/a.py"), &[], None)
+                .content
+                .as_deref(),
             Some("print(1)\n")
         );
-        assert_eq!(preview(&d, &d.join("img.bin"), &[]).note, "binary file");
         assert_eq!(
-            preview(&d, &d.join("gone.txt"), &[]).note,
+            preview(&d, &d.join("img.bin"), &[], None).note,
+            "binary file"
+        );
+        assert_eq!(
+            preview(&d, &d.join("gone.txt"), &[], None).note,
             "file no longer exists"
         );
         let outside = std::env::temp_dir().join(format!("ccboard-outside-{}", std::process::id()));
         std::fs::write(&outside, "secret").unwrap();
-        assert_eq!(preview(&d, &outside, &[]).content, None);
+        assert_eq!(preview(&d, &outside, &[], None).content, None);
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(&outside, d.join("link")).unwrap();
-            let p = preview(&d, &d.join("link"), &[]);
+            let p = preview(&d, &d.join("link"), &[], None);
             assert_eq!(
                 (p.content, p.note.as_str()),
                 (None, "outside the project folder: not read")
             );
         }
         assert_eq!(
-            preview(&d, &d.join("src/../../etc"), &[]).content,
+            preview(&d, &d.join("src/../../etc"), &[], None).content,
             None,
             "no way out with .."
         );

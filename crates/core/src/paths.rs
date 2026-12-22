@@ -8,8 +8,12 @@ pub fn claude_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return PathBuf::from(dir);
     }
-    let home = directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf());
-    home.unwrap_or_default().join(".claude")
+    home_dir().unwrap_or_default().join(".claude")
+}
+
+/// The user's home folder, when the system knows one.
+pub fn home_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf())
 }
 
 /// This app's data folder: `$CCBOARD_DIR`, or the platform's data directory
