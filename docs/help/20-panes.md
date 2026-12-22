@@ -180,6 +180,8 @@ The subagents Claude started (its Agent and Task tools): what each was asked, wh
 running, done or failed, how long it took, and the first and last lines of what it
 reported; {key:expand} shows the rest. A click selects the call in every pane. The counter
 says how many are running and done. An agent Claude started in the background stays
-running until Claude Code says it finished or failed, and also shows in the Tasks pane.
+running until Claude Code says it finished or failed, and also shows in the Tasks pane;
+while it runs it says "running in the background", and when it ends, the summary Claude
+Code wrote for it.
 Claude Code's log has no per-agent cost or commands;
 when its subagent lines do appear, each agent says how many calls ran inside it.

@@ -235,7 +235,7 @@ issue of its own when worked on.
     left it. A check first: Cmd+F in Safari or VS Code, to compare what a type and a
     Return do there. Possibly linked to issue 7 (Esc moves the pane): the place outlives
     the filter; not read yet.
-- **19. A background agent shows Claude Code's launch notice as its output (2026-12-16).**
+- **19. A background agent shows Claude Code's launch notice as its output (2026-12-16).** (The launch notice: fixed in code 2026-12-22, left: the owner's check. "To watch when it ends" below stays open.)
   In another session, a running background agent showed "◐ running Read method books
   group A · turn 2 · background" and under it the whole launch result: "Async agent
   launched successfully. (This tool result is internal metadata — never quote …)", the

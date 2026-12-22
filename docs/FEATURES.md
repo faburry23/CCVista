@@ -6793,6 +6793,7 @@ until Claude Code says it finished, "N calls inside" when subagent lines appear)
 - › "the agent calls, two running; the counters; first and last lines; click selects (phase 9.4a)".
 - › "subagent calls are counted under the agent that was running".
 - › "a background agent runs until its notification, and fails when it says so (review LEAD-1)".
+- the same test (issue 19): a background agent, running or ended, never shows the launch notice ("Async agent launched…", the call's result) nor "Enter for the rest"; a running one says "running in the background" (`index.tsx`: an agent with a task takes no line from its call and fetches no output).
 - › "Enter on an agent shows its whole report, read from the log when old (PAN-10)".
 - 9.2 renderings: **full only**; no test renders the list at tile size.
 #### Shares
