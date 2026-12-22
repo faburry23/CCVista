@@ -124,6 +124,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
             sub: sub(),
             session: "s".into(),
             speed: 10.0,
+            paused: true,
             req: Some("r1".into()),
         },
         ClientFrame::TaskOutput {

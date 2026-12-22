@@ -1109,6 +1109,156 @@ fn a_replay_steps_seeks_changes_speed_and_starts_again() {
 }
 
 #[test]
+fn two_subscriptions_of_one_client_replay_the_same_session_each_on_its_own() {
+    // issue 23: the replay's key had the client and the session, not the subscription, so
+    // a pane's own replay of the session the strip replays started the strip's over, and
+    // a pause or a step from either moved both
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (live, live_rx) = hub.connect();
+    subscribe(&hub, live, "main");
+    hub.tick(); // the recorder archives s1 (3 turns)
+    drain(&live_rx);
+    let (id, rx) = hub.connect();
+    let states = |frames: &[Value], sub: &str| -> Vec<(bool, u64)> {
+        frames
+            .iter()
+            .filter(|f| f["type"] == "replay_state" && f["sub"] == sub)
+            .map(|f| (f["paused"].as_bool().unwrap(), f["turn"].as_u64().unwrap()))
+            .collect()
+    };
+    hub.receive(
+        id,
+        r#"{"type": "replay", "sub": "main", "session": "s1", "speed": 0, "paused": true}"#,
+    );
+    assert_eq!(states(&drain(&rx), "main").last(), Some(&(true, 1)));
+    // a pane's own subscription replays the same session
+    hub.receive(
+        id,
+        r#"{"type": "replay", "sub": "s2", "session": "s1", "speed": 0, "paused": true}"#,
+    );
+    let second = drain(&rx);
+    assert_eq!(states(&second, "s2").last(), Some(&(true, 1)));
+    assert!(
+        !second
+            .iter()
+            .any(|f| f["sub"] == "main" && (f["type"] == "snapshot" || f["type"] == "session")),
+        "main's replay is not started over: {second:?}"
+    );
+    // a step on the pane's replay moves the pane's only
+    hub.receive(id, r#"{"type": "replay_step", "sub": "s2"}"#);
+    let mut seen = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            seen.extend(drain(&rx));
+            states(&seen, "s2").last() == Some(&(true, 2))
+        },
+        Duration::from_secs(10),
+        "the pane's replay at turn 2",
+    );
+    assert_eq!(
+        states(&seen, "main"),
+        [],
+        "main's replay stayed where it was"
+    );
+    assert!(
+        !seen
+            .iter()
+            .any(|f| f["sub"] == "main" && f["type"] == "events"),
+        "nothing new for main: {seen:?}"
+    );
+}
+
+#[test]
+fn a_replay_asked_for_paused_waits_at_its_first_turn_with_the_rest_to_come() {
+    // issue 2: Home's Replay asked for full speed and got a replay already done, its
+    // controls greyed. `paused` starts it at the first turn's prompt, paused; a resume at
+    // full speed gives the rest at once
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (live, live_rx) = hub.connect();
+    subscribe(&hub, live, "main");
+    hub.tick(); // the recorder archives s1 (3 turns)
+    drain(&live_rx);
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        r#"{"type": "replay", "session": "s1", "speed": 0, "paused": true}"#,
+    );
+    let first = drain(&rx);
+    let state = first
+        .iter()
+        .rfind(|f| f["type"] == "replay_state")
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        (
+            &state["paused"],
+            &state["done"],
+            &state["turn"],
+            &state["speed"]
+        ),
+        (&json!(true), &json!(false), &json!(1), &json!(0.0)),
+        "{state}"
+    );
+    let snapshot = first.iter().find(|f| f["type"] == "snapshot").unwrap();
+    let turns: Vec<u64> = snapshot["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["turn"].as_u64())
+        .collect();
+    assert!(
+        turns.contains(&1) && turns.iter().all(|t| *t <= 1),
+        "the first prompt is on the board and nothing after it: {turns:?}"
+    );
+    // paused: ticks give nothing more
+    hub.tick();
+    hub.tick();
+    assert!(
+        !drain(&rx).iter().any(|f| f["type"] == "events"),
+        "nothing while paused"
+    );
+    // a step goes to turn 2 and keeps the pause
+    hub.receive(id, r#"{"type": "replay_step", "sub": "main"}"#);
+    let mut last = Value::Null;
+    let mut state_until = |done: &dyn Fn(&Value) -> bool, what: &str| {
+        common::wait_until(
+            || {
+                hub.tick();
+                if let Some(f) = drain(&rx)
+                    .into_iter()
+                    .rfind(|f| f["type"] == "replay_state")
+                {
+                    last = f;
+                }
+                done(&last)
+            },
+            Duration::from_secs(10),
+            what,
+        );
+        last.clone()
+    };
+    let stepped = state_until(&|f| f["turn"] == 2, "turn 2");
+    assert_eq!(stepped["paused"], true);
+    // resumed at full speed: the end at once
+    hub.receive(
+        id,
+        r#"{"type": "replay_pause", "sub": "main", "paused": false}"#,
+    );
+    let end = state_until(&|f| f["done"] == true, "the end");
+    assert_eq!((&end["turn"], &end["paused"]), (&json!(3), &json!(false)));
+    // without `paused`, full speed is done on arrival, as before (a search hit)
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 0}"#);
+    let again = drain(&rx);
+    let state = again.iter().rfind(|f| f["type"] == "replay_state").unwrap();
+    assert_eq!((&state["done"], &state["turn"]), (&json!(true), &json!(3)));
+}
+
+#[test]
 fn sessions_are_kept_and_deleted_but_never_one_followed() {
     // owner's note 16: the sessions screen's keep and delete
     let s = setup();
@@ -1230,6 +1380,38 @@ fn a_task_output_is_read_from_the_file_its_log_line_named() {
         r#"{"type": "task_output", "sub": "main", "task_id": "../etc"}"#,
     );
     assert!(drain(&rx).is_empty());
+}
+
+#[test]
+fn a_task_output_is_never_read_from_a_file_that_is_not_an_output_file() {
+    // issue 24: a log line can name any path as a task's output; only `.output` files
+    // are read, as the recorder copies only those (review STO-D1)
+    let s = setup();
+    let secret = s.project.join("secret.txt");
+    std::fs::write(&secret, "the password\n").unwrap();
+    let text = std::fs::read_to_string(fixtures().join("web.jsonl")).unwrap();
+    let path = s.logs().join("w1.jsonl");
+    std::fs::write(
+        &path,
+        text.replace("/tmp/demo/bg1.output", &in_json(&secret)),
+    )
+    .unwrap();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        &json!({"type": "subscribe", "sub": "main", "session": path, "history": "all"}).to_string(),
+    );
+    hub.tick();
+    drain(&rx);
+    hub.receive(
+        id,
+        r#"{"type": "task_output", "sub": "main", "task_id": "bg1"}"#,
+    );
+    let got = drain(&rx);
+    let all = serde_json::to_string(&got).unwrap();
+    assert!(!all.contains("the password"), "{all}");
+    assert_eq!(got[0]["lines"], json!([]), "{all}");
 }
 
 #[test]
@@ -1436,8 +1618,77 @@ fn a_context_nearly_full_notifies_once() {
 }
 
 #[test]
-fn open_path_opens_only_a_file_in_the_app_folder() {
-    // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder
+fn a_1m_session_at_176k_gets_no_context_warning() {
+    // issue 3: the `model` attachment's `[1m]` gives the window, so 176k is 17.6 %, not
+    // 88 % of a guessed 200k; the same log without the attachment still warns
+    let line = |v: serde_json::Value| v.to_string() + "\n";
+    let usage = |id: &str, cache: u64| {
+        line(
+            json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z",
+               "message": {"id": id, "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                           "usage": {"input_tokens": 0, "output_tokens": 20,
+                                     "cache_read_input_tokens": cache, "cache_creation_input_tokens": 0},
+                           "content": [{"type": "text", "text": "ok"}]}}),
+        )
+    };
+    let prompt = line(
+        json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z",
+                             "message": {"content": "go"}}),
+    );
+    let model = line(
+        json!({"type": "attachment", "timestamp": "2026-11-24T10:00:00.500Z",
+        "attachment": {"type": "model", "identity": {"modelId": "claude-opus-5-5[1m]", "marketingName": "Opus 5.5"}}}),
+    );
+    for (with_model, warned) in [(true, false), (false, true)] {
+        let s = setup();
+        let log = s.logs().join("s1.jsonl");
+        let first = if with_model { model.as_str() } else { "" };
+        std::fs::write(&log, format!("{prompt}{first}{}", usage("m1", 50_000))).unwrap();
+        let notes = Arc::new(Notes::default());
+        let hub = Hub::new(HubConfig {
+            dirs: s.dirs.clone(),
+            project: s.project.clone(),
+            record: false,
+            forced_off: false,
+            shell: notes.clone(),
+        });
+        let (id, rx) = hub.connect();
+        subscribe(&hub, id, "main");
+        hub.tick();
+        drain(&rx);
+        append(&log, usage("m2", 176_000).as_bytes());
+        let mut share = None;
+        wait_until(
+            || {
+                hub.tick();
+                share = drain(&rx)
+                    .iter()
+                    .find(|f| f["type"] == "state" && f["slice"] == "cost")
+                    .map(|f| f["delta"]["value"]["context_share"].as_f64());
+                share.is_some()
+            },
+            Duration::from_secs(10),
+            "the usage read",
+        );
+        let full = notes
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(title, ..)| title == "Context nearly full")
+            .count();
+        assert_eq!(
+            full > 0,
+            warned,
+            "with the model line: {with_model}; share {share:?}"
+        );
+    }
+}
+
+#[test]
+fn open_path_opens_only_the_rules_file() {
+    // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder, and
+    // nothing else inside it (issue 25)
     let s = setup();
     let notes = Arc::new(Notes::default());
     let hub = Hub::new(HubConfig {
@@ -1451,6 +1702,11 @@ fn open_path_opens_only_a_file_in_the_app_folder() {
     std::fs::write(&rules, "# mine\n").unwrap();
     let elsewhere = s.project.join("x.txt");
     std::fs::write(&elsewhere, "x").unwrap();
+    // issue 25: a file of an installed pane, or the archive, is inside the folder too
+    let pane = s.dirs.app.join("panes/x");
+    std::fs::create_dir_all(&pane).unwrap();
+    std::fs::write(pane.join("run.command"), "#!/bin/sh\n").unwrap();
+    std::fs::write(pane.join("rules.toml"), "# not the one\n").unwrap();
     let (id, rx) = hub.connect();
     drain(&rx);
     let open = |path: String| {
@@ -1463,6 +1719,8 @@ fn open_path_opens_only_a_file_in_the_app_folder() {
     assert_eq!(open(rules.to_string_lossy().into())[0]["type"], "pong");
     for bad in [
         elsewhere.to_string_lossy().into_owned(),
+        pane.join("run.command").to_string_lossy().into_owned(),
+        pane.join("rules.toml").to_string_lossy().into_owned(),
         s.dirs
             .app
             .join("../proj/x.txt")
@@ -2577,6 +2835,58 @@ fn the_running_sessions_list_carries_the_turn_and_cost_of_a_followed_session() {
 }
 
 #[test]
+fn a_followed_session_whose_log_has_no_saved_cost_carries_no_cost() {
+    // issue 4: Home showed "$0.00" for a session whose log has no `cost-state` line yet:
+    // the total is unknown then, not zero
+    let s = setup();
+    s.log("claims.jsonl", "s1"); // usage lines, no `cost-state`
+    let live = |n: u32, id: &str, cwd: &str| {
+        std::fs::write(
+            s.dirs.claude.join(format!("sessions/{n}.json")),
+            json!({"pid": std::process::id(), "sessionId": id, "cwd": cwd,
+                   "status": "busy", "startedAt": 1_000 * u64::from(n)})
+            .to_string(),
+        )
+        .unwrap();
+    };
+    live(1, "s1", s.project.to_str().unwrap());
+    live(2, "elsewhere", "/work/other");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames.iter().any(|f| f["type"] == "session")
+        },
+        Duration::from_secs(10),
+        "the session frame",
+    );
+    // the next look at the running sessions finds the follower
+    hub.tick_at(Instant::now() + Duration::from_secs(2));
+    let frames = drain(&rx);
+    let list = frames
+        .iter()
+        .rev()
+        .find(|f| f["type"] == "live")
+        .expect("a live frame");
+    let row = |id: &str| {
+        list["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let followed = row("s1");
+    assert!(followed["turns"].is_number(), "{followed}");
+    assert!(followed.get("cost_usd").is_none(), "{followed}");
+}
+
+#[test]
 fn a_history_answer_larger_than_one_chunk_says_more_until_the_last() {
     // review 2026-12-02: the board gathered only the first chunk of a turn's history; now
     // every chunk but the last carries `more: true`
@@ -2786,6 +3096,102 @@ fn none_subscribers_are_greeted_when_another_clients_subscribe_finds_the_session
         .expect("a is greeted with the session, without a tick");
     assert_eq!(session["switched"], true);
     assert_eq!(session["session"]["id"], "late");
+}
+
+#[test]
+fn coming_back_to_a_session_with_an_open_prompt_does_not_notify_again() {
+    // issue 27: the session's notifier went with its entry after 30 s without a
+    // subscriber, and with it what it had posted: coming back to a session whose
+    // permission prompt was still open posted "needs your approval" again
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let touches = std::cell::Cell::new(0.0);
+    let live = |status: &str, waiting: Option<&str>| {
+        let mut v = json!({"pid": std::process::id(), "sessionId": "s1", "status": status,
+                           "cwd": s.project, "statusUpdatedAt": 1_764_000_000_000i64});
+        if let Some(w) = waiting {
+            v["waitingFor"] = json!(w);
+        }
+        std::fs::write(s.dirs.claude.join("sessions/1.json"), v.to_string()).unwrap();
+        let wake = s.dirs.app.join("wake");
+        std::fs::write(&wake, b"").unwrap();
+        touches.set(touches.get() + 1.0);
+        common::set_mtime(&wake, 1_800_000_000.0 + touches.get());
+    };
+    let posted = || notes.0.lock().unwrap().len();
+    // running before the hub's first look at the running sessions (it looks once a second)
+    live("busy", None);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    live("waiting", Some("permission prompt"));
+    common::wait_until(
+        || {
+            hub.tick();
+            posted() == 1
+        },
+        Duration::from_secs(10),
+        "the prompt's notification",
+    );
+    // nobody looks at it for more than the idle close; the prompt stays open
+    hub.receive(id, r#"{"type": "unsubscribe", "sub": "main"}"#);
+    hub.tick_at(Instant::now() + Duration::from_secs(31));
+    assert_eq!(
+        (hub.followers(), hub.notifiers()),
+        (0, 1),
+        "kept while it runs"
+    );
+    subscribe(&hub, id, "main");
+    common::wait_until(
+        || {
+            hub.tick();
+            drain(&rx).iter().any(|f| f["type"] == "status")
+        },
+        Duration::from_secs(10),
+        "the session's status again",
+    );
+    hub.tick();
+    hub.tick();
+    assert_eq!(posted(), 1, "{:?}", notes.0.lock().unwrap());
+    // and what happened while nobody looked is the past: the session works again, is
+    // left, finishes, and coming back posts no "Claude finished" for it
+    live("busy", None);
+    common::wait_until(
+        || {
+            hub.tick();
+            drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "status" && f["state"] == "working")
+        },
+        Duration::from_secs(10),
+        "working again",
+    );
+    hub.receive(id, r#"{"type": "unsubscribe", "sub": "main"}"#);
+    hub.tick_at(Instant::now() + Duration::from_secs(31));
+    assert_eq!(hub.followers(), 0);
+    live("idle", None);
+    subscribe(&hub, id, "main");
+    common::wait_until(
+        || {
+            hub.tick();
+            drain(&rx).iter().any(|f| f["type"] == "status")
+        },
+        Duration::from_secs(10),
+        "the session's status once more",
+    );
+    hub.tick();
+    hub.tick();
+    assert_eq!(posted(), 1, "{:?}", notes.0.lock().unwrap());
 }
 
 #[test]

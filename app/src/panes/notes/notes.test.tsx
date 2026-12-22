@@ -105,6 +105,31 @@ test("full: Ctrl+n adds a timestamped entry; bookmarks are listed and select", (
   });
 });
 
+test("what was typed in the last second is saved when the editor goes away (issue 35)", () => {
+  vi.useFakeTimers();
+  const { sent } = editor();
+  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  fireEvent.change(area, {
+    target: { value: "typed, then the pane was swapped" },
+  });
+  act(() => void vi.advanceTimersByTime(500));
+  // the pane is replaced (the same as leaving its zoom) before the save's second is up
+  act(() => useUi.setState({ tree: { view: "turns" } }));
+  expect(document.querySelector(".notes-editor")).toBeNull();
+  const saves = () => sent.filter((f) => f.type === "notes_set");
+  expect(saves()).toEqual([
+    {
+      type: "notes_set",
+      sub: "main",
+      session: "mixed",
+      text: "typed, then the pane was swapped",
+    },
+  ]);
+  // once: the timer that was pending is gone
+  act(() => void vi.advanceTimersByTime(2_000));
+  expect(saves().length).toBe(1);
+});
+
 test("a switch inside the save window writes nothing to the new session (review PAN-1)", () => {
   vi.useFakeTimers();
   const { sent, t } = editor();

@@ -282,6 +282,14 @@ impl Notifier {
         out
     }
 
+    /// Nobody follows the session any more: the state it was last seen in is forgotten,
+    /// so what it does meanwhile is the past when someone comes back (no "Claude
+    /// finished" for a turn that ended unwatched); what was posted is remembered, so an
+    /// open prompt is not posted twice (issue 27).
+    pub fn unfollowed(&mut self) {
+        self.state = None;
+    }
+
     /// Whether notices are held for after quiet hours.
     pub fn holding(&self) -> bool {
         !self.away.is_empty()
@@ -372,7 +380,9 @@ impl Notifier {
         };
         let since = since?;
         let waited = now_ms.saturating_sub(since) / 60_000;
-        if minutes == 0 || waited < minutes as i64 || !self.once(format!("idle:{since}")) {
+        // a number past i64 is "never", not a negative one (issue 38)
+        let minutes_set = i64::try_from(minutes).unwrap_or(i64::MAX);
+        if minutes == 0 || waited < minutes_set || !self.once(format!("idle:{since}")) {
             return None;
         }
         Some(notice(
@@ -486,6 +496,26 @@ mod tests {
             }),
             ..finding(FindingKind::Danger, FindingLevel::Danger, "", "")
         }
+    }
+
+    #[test]
+    fn an_idle_reminder_set_absurdly_far_never_fires_at_once() {
+        // issue 38: minutes past i64::MAX turned negative, and the reminder fired on the
+        // first look
+        let mut n = Notifier::default();
+        let ten_minutes = 600_000;
+        for minutes in [u64::MAX, i64::MAX as u64 + 1] {
+            assert!(
+                n.idle(LiveState::YourTurn, Some(0), ten_minutes, minutes, 1)
+                    .is_none(),
+                "{minutes}"
+            );
+        }
+        // as before: five minutes set, ten waited
+        assert!(
+            n.idle(LiveState::YourTurn, Some(0), ten_minutes, 5, 1)
+                .is_some()
+        );
     }
 
     #[test]

@@ -56,7 +56,7 @@ export function ordered(items: TodoItem[], byPriority: boolean): TodoItem[] {
     const [x, y] = [number(a), number(b)];
     return x[0] - y[0] || x[1].localeCompare(y[1]);
   };
-  if (!byPriority) return [...items];
+  if (!byPriority) return [...items].sort(byNumber);
   return [...items].sort(
     (a, b) =>
       Number(a.priority == null) - Number(b.priority == null) ||

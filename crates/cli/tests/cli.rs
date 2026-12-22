@@ -178,6 +178,22 @@ fn debug_send_zips_no_macos_dot_underscore_files() {
 }
 
 #[test]
+fn the_debug_log_names_the_subcommand_and_never_its_arguments() {
+    // issue 29: `ccboard grep <words>` put the words in the debug log, and so in the zip
+    // of `debug send`; SECURITY.md promises ids, paths, counts and errors
+    let env = Env::new();
+    let log = env.app().join("debug-logs/commands.log");
+    let _ = stdout(
+        env.cmd()
+            .env("CCBOARD_DEBUG", "1")
+            .args(["grep", "SECRETWORD"]),
+    );
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert!(text.contains("command=\"grep\""), "{text}");
+    assert!(!text.contains("SECRETWORD"), "{text}");
+}
+
+#[test]
 fn the_debug_log_is_written_only_when_asked() {
     // review.md B.1: PLAN 11's debug log, only with CCBOARD_DEBUG=1; a short command
     // writes `debug-logs/commands.log` (owner's note 20: the app and serve, one file a run)
@@ -898,6 +914,84 @@ fn init_changes_nothing_when_the_settings_cannot_be_read() {
         "the user's settings are as they were: {out}"
     );
     assert_ne!(code, 0, "{out}");
+}
+
+#[test]
+fn init_keeps_what_was_saved_while_its_question_was_open() {
+    // issue 30: the file was read before the question and that copy written after the
+    // "y", so what Claude Code or the user saved meanwhile was overwritten
+    use std::io::{Read, Write};
+    use std::process::Stdio;
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    std::fs::write(&settings, json!({"model": "opus"}).to_string()).unwrap();
+    let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("ccboard"))
+        .env("CLAUDE_CONFIG_DIR", env.claude())
+        .env("CCBOARD_DIR", env.app())
+        .env("HOME", &env.root)
+        .env_remove("CCBOARD_DEBUG")
+        .current_dir(env.work())
+        .arg("init")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // wait for the question itself, read on a thread so a hang is a failure, not a wait
+    let mut out = child.stdout.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        let mut byte = [0u8; 1];
+        while !seen.ends_with(b"[y/N] ") && matches!(out.read(&mut byte), Ok(1)) {
+            seen.push(byte[0]);
+        }
+        let _ = tx.send(seen);
+        // the pipe stays open for what init prints after the answer
+        let _ = std::io::copy(&mut out, &mut std::io::sink());
+    });
+    let asked = rx
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("init asks");
+    assert!(
+        asked.ends_with(b"[y/N] "),
+        "{}",
+        String::from_utf8_lossy(&asked)
+    );
+    // saved while the question is open
+    std::fs::write(
+        &settings,
+        json!({"model": "sonnet", "theme": "dark"}).to_string(),
+    )
+    .unwrap();
+    child.stdin.take().unwrap().write_all(b"y\n").unwrap();
+    assert!(child.wait().unwrap().success());
+    let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert_eq!(
+        (v["model"].as_str(), v["theme"].as_str()),
+        (Some("sonnet"), Some("dark")),
+        "{v}"
+    );
+    assert!(ccboard_core::hook_setup::registered(&v).is_some(), "{v}");
+}
+
+#[test]
+fn init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not() {
+    // issue 30: such a root or `hooks` was replaced by ours without a word
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    for mine in [
+        json!(["not", "an", "object"]),
+        json!({"model": "opus", "hooks": "mine"}),
+    ] {
+        std::fs::write(&settings, mine.to_string()).unwrap();
+        let (out, code) = stdout(env.cmd().arg("init").write_stdin("y\n"));
+        assert_ne!(code, 0, "{mine}: {out}");
+        assert_eq!(
+            std::fs::read_to_string(&settings).unwrap(),
+            mine.to_string(),
+            "as it was: {out}"
+        );
+    }
 }
 
 // ---- the store ------------------------------------------------------------------------

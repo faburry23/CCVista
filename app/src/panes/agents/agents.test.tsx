@@ -76,6 +76,13 @@ test("a background agent runs until its notification, and fails when it says so 
   // launched in the background without run_in_background, no notification yet: still
   // running though its call has a result (owner's note 4)
   expect(blocks[4].textContent).toContain("◐ running Scan the logs");
+  // issue 19: the launch's result is Claude Code's notice to the model, not the agent's
+  // work: a background agent never shows it, running or ended
+  expect(blocks[4].textContent).toContain("running in the background");
+  for (const b of [blocks[2], blocks[3], blocks[4]]) {
+    expect(b.textContent).not.toContain("Async agent launched");
+    expect(b.textContent).not.toContain("Enter for the rest");
+  }
   // before the notifications: both running, though their calls have results
   const launched = entries<Call>(
     useBoard.getState().subs.main.slices.calls ?? null,

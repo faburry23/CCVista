@@ -112,8 +112,8 @@ pub fn debug_log(app: &Path, commit: &str) -> bool {
     if !debug_wanted(app) {
         return false;
     }
-    let args: Vec<String> = std::env::args().skip(1).take(2).collect();
-    let command = args.join(" ");
+    // the subcommand only: what follows can be what was searched for (issue 29)
+    let command = std::env::args().nth(1).unwrap_or_default();
     let path = crate::diag::log_path(app, &command, now_secs());
     let _ = std::fs::create_dir_all(path.parent().unwrap_or(app));
     let Ok(file) = std::fs::OpenOptions::new()
@@ -162,6 +162,8 @@ pub fn debug_log(app: &Path, commit: &str) -> bool {
             version = run.version,
             commit = run.commit,
             command = run.command,
+            // the time of its log's last line: a kill leaves no line of its own (issue 14)
+            last_seen = run.last_seen.as_deref().unwrap_or("unknown"),
             "an earlier run ended without quitting (a crash, a kill, or the Mac shut down)"
         );
     }

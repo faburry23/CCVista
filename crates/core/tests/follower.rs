@@ -253,6 +253,24 @@ fn live_status_states() {
         json!({"pid": me, "sessionId": "s", "status": "waiting", "waitingFor": "dialog open"}),
     );
     assert_eq!(read(&mut reader).state, LiveState::NeedsInput);
+    // issue 26: a status this build does not know (a new Claude Code word), or none, is
+    // not "your turn": that sent "finished" while Claude worked. The log says what it
+    // can; the process and the time are still the file's
+    let working = LogFacts {
+        open_call: true,
+        ..LogFacts::default()
+    };
+    for status in [json!("compacting"), serde_json::Value::Null] {
+        s.live_file(json!({"pid": me, "sessionId": "s", "status": status, "statusUpdatedAt": now}));
+        let st = reader.read(working);
+        assert_eq!(
+            (st.state, st.inferred, st.pid, st.since),
+            (LiveState::Working, true, Some(me), Some(now)),
+            "{status}"
+        );
+        // with nothing in the log to go by, a live process is the user's turn, as before
+        assert_eq!(read(&mut reader).state, LiveState::YourTurn, "{status}");
+    }
 }
 
 #[test]
@@ -327,6 +345,29 @@ fn live_sessions_say_whether_a_session_has_a_log_yet() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("s.jsonl"), b"{}\n").unwrap();
     assert!(has(&s), "its log is written");
+}
+
+#[test]
+fn of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not() {
+    // issue 38: the time was read as an integer here and as a decimal elsewhere, so a
+    // file whose `statusUpdatedAt` had a fraction counted as time 0 and lost
+    let s = setup();
+    let me = std::process::id();
+    s.live_file(
+        json!({"pid": me, "sessionId": "s", "cwd": "/p", "status": "idle",
+               "statusUpdatedAt": 1_000}),
+    );
+    std::fs::write(
+        s.dirs.claude.join("sessions/2.json"),
+        json!({"pid": me, "sessionId": "s", "cwd": "/p", "status": "busy",
+               "statusUpdatedAt": 2_000.5})
+        .to_string(),
+    )
+    .unwrap();
+    let live = live_sessions(&s.dirs);
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].state, LiveState::Working);
+    assert_eq!(live[0].since, Some(2_000));
 }
 
 #[test]

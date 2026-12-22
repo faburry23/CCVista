@@ -2,7 +2,8 @@
 //! of the reference's `versions.py`). The adapter drops `originalFile` (it can be
 //! megabytes), so the content before the first change comes from the raw log
 //! ([`originals_from_log`]), or is "" for a created file. A change that does not fit
-//! leaves the versions after it unknown (`None`), never wrong.
+//! leaves the versions after it unknown (`None`), never wrong, until a later change
+//! carries its own `originalFile` (issue 12).
 
 use std::collections::HashMap;
 use std::io::BufRead;
@@ -225,12 +226,22 @@ pub fn versions(
     let mut out = Vec::new();
     let mut text: Option<String> = None;
     for (i, (call, call_event, r)) in changes_of(events, &path).into_iter().enumerate() {
+        let created = r.data.get("type").and_then(Value::as_str) == Some("create");
         if i == 0 {
-            if r.data.get("type").and_then(Value::as_str) == Some("create") {
+            if created {
                 text = Some(String::new());
             } else if let Some(original) = originals.get(&r.tool_use_id) {
                 text = Some(original.clone().unwrap_or_default());
             }
+        } else if created {
+            text = Some(String::new());
+        } else if let Some(Some(original)) = originals.get(&r.tool_use_id) {
+            // a later change that carries the file as Claude Code read it anchors the
+            // text again: what the log has no fitting patch for (a formatter, the user's
+            // own edit, a Bash hunk that does not fit) no longer leaves every version
+            // after it unknown (issue 12). Only a text is an anchor: a null says nothing
+            // here, and the version before keeps the `after` it had.
+            text = Some(original.clone());
         }
         let before = text.clone();
         let (kind, next) = next_text(&call, &r, text.as_deref(), &path);

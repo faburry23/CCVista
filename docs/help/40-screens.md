@@ -22,6 +22,13 @@ not there and opens it; in a browser tab it shows where the file is.
 **Advanced: the other watchers.** Secrets, claims and loops, each on or off (all on by
 default). One that is off marks nothing in what is read from then on.
 
+### This board in a browser
+
+"Copy the board's address with its token" copies the address a browser on this Mac can
+open the board with. Anyone with that address can read your sessions, so paste it only
+where you trust. It works on this Mac only (for your other devices, see
+`ccboard serve --tailscale`), and the token changes each time ccboard starts.
+
 ### Settings and layouts as a file
 
 Settings → Export… saves your settings and saved layouts as one file
@@ -50,7 +57,11 @@ the file at the changed line; **2** the diff of this turn's changes to the file;
 diff of the whole session's changes to it, from before the first to after the last. Enter
 picks the highlighted line, Escape closes. A diff is written to a `.diff` file in
 ccboard's data folder (`diffs/`) and opened in the editor; it goes when the archive's
-retention removes the session. With no editor set, the menu says so. In the files pane
+retention removes the session. When the log does not have what is needed to rebuild the
+file before and after (a file changed only through shell commands, or changed outside
+Claude between two edits), the `.diff` starts with a line saying so and shows each change
+as the log has it, one after another, each with the line numbers the file had at that
+change. With no editor set, the menu says so. In the files pane
 the menu has two lines: **1** the file, **2** the session's diff of it.
 
 ## Sessions and replay
@@ -60,11 +71,16 @@ still running (marked ●) opens live: **Follow** keeps the window on it, as a s
 does. **Replay** shows any session again on the board at a speed you choose; {key:replay_pause} pauses and resumes; the
 bar's "back to live" returns to the live session. A replay opens as a tab (▶) in the
 strip's row; your live session's tab is a click away and back; coming back to the replay
-starts it over at once; × closes it.
+starts it over at the speed it had; × closes it. A replay at full speed (Home's **Replay**,
+a tab opened at full speed, ⏮ at full speed) waits at its first turn, paused: ⏭ goes turn
+by turn, {key:replay_pause} or ▶ shows the rest at once, or pick a speed first.
 
 **Keep and delete.** A right-click on a row, or its ⋯ button, opens its menu: **Keep**
 (the retention never removes it; 🔒 marks it), **Keep this project's sessions** (every
-session of that folder, now and later), and **Delete…**, which asks first, with "their
+session of that folder, now and later), **Copy resume command** (one session that is not
+running: the line that resumes it in a Terminal, `cd` to its folder and `claude --resume`
+with its id; ccboard only copies it, and Claude Code resumes a session only while it
+still keeps that session's log), and **Delete…**, which asks first, with "their
 notes and bookmarks too" unticked by default. Tick rows in the first column (Shift+click
 ticks a range) and the menu acts on all of them. A session still running, or on a board,
 is never deleted; you are told which. Under the table: the archive's size and the
@@ -75,7 +91,7 @@ The replay bar's buttons: ⏮ starts the replay again, ⏸ and ▶ pause and res
 changes the speed from where the replay is. "turn N of M" says where it is; type a later
 turn in the field and press Enter to go there. A replay only goes forward: to see an
 earlier turn, start it again. A paused replay stays paused after a jump, at the turn's
-prompt.
+prompt. "⧉ resume" copies the replayed session's resume command, as the Sessions menu does.
 
 ## The day view
 
@@ -104,12 +120,12 @@ prompts first, from every session, ready to copy.
 {key:export}: the session as Markdown, HTML, JSON or a review, with secrets redacted
 (on by default) and full outputs if you want them. With a turn selected, "Only turn N"
 (ticked) exports just that turn: its prompt, commands, diffs and answer, in a file named
-`<session>-turn-<N>`. The desktop app asks where to save; a
+`<id8>-turn-<N>` (the session id's first 8 characters). The desktop app asks where to save; a
 browser tab downloads the file.
 
 ## The menu bar (desktop app)
 
-ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, New Window (⌘N): another window on the board, with its own layout and pinned session, Close Window), Edit, View (Zoom
+ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, Save layout as…, New Window (⌘N): another window on the board, with its own layout and pinned session (when the last window was closed, which only hides it, ⌘N brings that window back as it was), Close Window), Edit, View (Zoom
 pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
 Keys, Open the board in your browser, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
 Install hook…,
@@ -122,7 +138,8 @@ at the next start). To see the board on your other devices, see
 
 ## The menu bar icon (desktop app)
 
-The icon's colour is Claude's state. Its menu starts with a glance at the newest live
+The icon's colour is Claude's state. A click on it opens the board; a right-click opens
+its menu, which starts with a glance at the newest live
 session: the state, for how long, the project folder, the turn ("WORKING · 1m20s · demo
 · turn 14"), and on a second line what Claude waits for ("Question open · 3 options",
 "Approval needed"). The icon's tooltip says the same. Never a command or a question's

@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
@@ -117,6 +117,53 @@ test("an installed pane runs sandboxed from its own address, and gets its slices
   expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
+test("a frame that loads a second page is cut off: nothing more is sent to it or taken from it (issue 22)", () => {
+  // a pane can set its own `location` to another site (the sandbox does not stop that);
+  // the page that loads must not keep getting the session's slices and events
+  const { t, sent, iframe, got, say } = board(info(true));
+  fireEvent.load(iframe); // the pane's own page
+  say({ type: "hello" });
+  expect(last(got, "init")).toBeTruthy();
+  act(() => void fireEvent.load(iframe)); // a load the board did not ask for
+  got.length = 0;
+  expect(document.querySelector(".user-pane-failed")?.textContent).toContain(
+    "letters failed · reload",
+  );
+  // whatever is in the frame now says hello and asks: no answer, nothing sent on
+  say({ type: "hello" });
+  say({ type: "query", req: 1, sql: "select 1" });
+  say({ type: "copy", text: "taken" });
+  act(() =>
+    t.push({
+      type: "state",
+      sub: "main",
+      slice: "turns",
+      delta: { op: "upsert", key: "4", value: { turn: 4 } },
+    }),
+  );
+  expect(got).toEqual([]);
+  expect(sent.filter((f) => f.type === "query")).toEqual([]);
+  expect(document.querySelector(".user-pane-failed")).toBeTruthy();
+  // reload: the pane's own page again, in a new frame, with its bridge
+  fireEvent.click(document.querySelector(".user-pane-failed")!);
+  const again = document.querySelector<HTMLIFrameElement>(".user-pane iframe")!;
+  expect(again).not.toBe(iframe);
+  const got2: Record<string, unknown>[] = [];
+  vi.spyOn(again.contentWindow!, "postMessage").mockImplementation(
+    (m: unknown) => void got2.push(m as Record<string, unknown>),
+  );
+  fireEvent.load(again);
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { ccboard: 1, type: "hello" },
+        source: again.contentWindow,
+      }),
+    );
+  });
+  expect(last(got2, "init")).toBeTruthy();
+});
+
 test("a query with a req the server cannot read is answered, never left waiting", () => {
   // review PRO-20: the server reads `req` and `limit` as whole numbers; a frame with 2.5
   // did not parse there and the pane's promise never resolved
@@ -126,8 +173,9 @@ test("a query with a req the server cannot read is answered, never left waiting"
   expect((last(got, "reply") as { error?: string }).error).toMatch(/req/);
   expect(sent.some((f) => f.type === "query")).toBe(false);
   say({ type: "query", req: 9, sql: "select 1", limit: 3.7 });
+  // sent under the board's own number (issue 35), with a whole-number limit
   expect(sent.find((f) => f.type === "query")).toMatchObject({
-    req: 9,
+    sql: "select 1",
     limit: 3,
   });
 });
@@ -144,16 +192,16 @@ test("query is refused without the permission, asked for with it", () => {
   delete PANES["letters"];
   const allowed = board(info(true));
   allowed.say({ type: "query", req: 8, sql: "select 1" });
-  expect(allowed.sent.find((f) => f.type === "query")).toMatchObject({
-    pane: "letters",
-    req: 8,
-    sql: "select 1",
-  });
+  const asked = allowed.sent.find((f) => f.type === "query") as unknown as {
+    req: number;
+  };
+  expect(asked).toMatchObject({ pane: "letters", sql: "select 1" });
   act(() =>
     allowed.t.push({
       type: "query",
       pane: "letters",
-      req: 8,
+      // the board's number for it, not the frame's (issue 35)
+      req: asked.req,
       result: { columns: ["1"], rows: [[1]] },
     }),
   );
@@ -163,6 +211,112 @@ test("query is refused without the permission, asked for with it", () => {
   });
   // delivered answers are forgotten: a pane asking every second must not grow the store
   expect(useBoard.getState().queryReplies).toEqual({});
+});
+
+test("two leaves of one pane each get their own query's answer (issue 35)", () => {
+  // each frame numbers its requests from 1 and the answer came back by pane id and
+  // number: both leaves got the first answer, one of them for the wrong question
+  const sent: ClientFrame[] = [];
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  act(() => t.push({ type: "panes", panes: [info(true)] }));
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "letters" },
+      second: { view: "letters" },
+    },
+    focused: "f",
+  });
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ f: { w: 400, h: 500 }, s: { w: 400, h: 500 } }} />
+    </BoardContext.Provider>,
+  );
+  const iframes = [
+    ...document.querySelectorAll<HTMLIFrameElement>(".user-pane iframe"),
+  ];
+  expect(iframes.length).toBe(2);
+  const got = iframes.map((iframe) => {
+    const list: Record<string, unknown>[] = [];
+    vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(
+      (m: unknown) => void list.push(m as Record<string, unknown>),
+    );
+    return list;
+  });
+  const say = (i: number, m: Record<string, unknown>) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { ccboard: 1, ...m },
+          source: iframes[i].contentWindow,
+        }),
+      );
+    });
+  say(0, { type: "query", req: 1, sql: "select 'a'" });
+  say(1, { type: "query", req: 1, sql: "select 'b'" });
+  const asked = sent.filter((f) => f.type === "query") as unknown as {
+    req: number;
+    sql: string;
+  }[];
+  expect(asked.map((f) => f.sql)).toEqual(["select 'a'", "select 'b'"]);
+  expect(asked[0].req).not.toBe(asked[1].req);
+  // the second question's answer first
+  for (const i of [1, 0])
+    act(() =>
+      t.push({
+        type: "query",
+        pane: "letters",
+        req: asked[i].req,
+        result: { columns: ["x"], rows: [[i === 0 ? "a" : "b"]] },
+      }),
+    );
+  const replies = got.map((list) => list.filter((m) => m.type === "reply"));
+  expect(replies[0]).toEqual([
+    {
+      ccboard: 1,
+      type: "reply",
+      req: 1,
+      value: { columns: ["x"], rows: [["a"]] },
+    },
+  ]);
+  expect(replies[1]).toEqual([
+    {
+      ccboard: 1,
+      type: "reply",
+      req: 1,
+      value: { columns: ["x"], rows: [["b"]] },
+    },
+  ]);
+  expect(useBoard.getState().queryReplies).toEqual({});
+});
+
+test("a query asked before the frame's load event is still answered (issue 35)", () => {
+  // a pane's script runs before `load`: forgetting the open questions at every load
+  // dropped the answer to one asked at startup
+  const { t, sent, iframe, got, say } = board(info(true));
+  say({ type: "query", req: 1, sql: "select 1" });
+  fireEvent.load(iframe);
+  const asked = sent.find((f) => f.type === "query") as unknown as {
+    req: number;
+  };
+  act(() =>
+    t.push({
+      type: "query",
+      pane: "letters",
+      req: asked.req,
+      result: { columns: ["1"], rows: [[1]] },
+    }),
+  );
+  expect(last(got, "reply")).toMatchObject({ req: 1 });
 });
 
 test("settings are the pane's own, 64 KB at most", () => {
@@ -287,12 +441,17 @@ test("the clock (an active pane) hidden for 15 s is not failed when it shows aga
       </BoardContext.Provider>,
     );
     expect(document.querySelector(".user-pane iframe")).not.toBeNull();
+    fireEvent.load(document.querySelector(".user-pane iframe")!);
     // commands zoomed: the clock is hidden, its iframe gone, for 15 s
     act(() => useUi.setState({ zoomed: "s" }));
     expect(document.querySelector(".user-pane iframe")).toBeNull();
     act(() => void vi.advanceTimersByTime(15_000));
     act(() => useUi.setState({ zoomed: null }));
     expect(document.querySelector(".user-pane iframe")).not.toBeNull();
+    // the new frame's own load is its first, not a page the board did not ask for
+    act(
+      () => void fireEvent.load(document.querySelector(".user-pane iframe")!),
+    );
     expect(document.querySelector(".user-pane-failed")).toBeNull();
   } finally {
     vi.useRealTimers();

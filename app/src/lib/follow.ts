@@ -6,7 +6,8 @@
 // start under a "── new ──" divider.
 import { useEffect, useRef, useState } from "react";
 
-import { useSub } from "../store/sub";
+import { useBoard } from "../store/store";
+import { getSub, setSub, useSub } from "../store/sub";
 import { useUi } from "../store/ui";
 import { useNeedle } from "./find";
 
@@ -45,6 +46,11 @@ export function followSub(sub: string): void {
   drivers.delete(sub);
   if (useUi.getState().follow[sub]?.paused)
     put(sub, { paused: false, left: 0 });
+  // the turn a scroll placed goes with the pause: turns kept it highlighted after `f`
+  // (issue 6). A clicked turn is the user's choice and stays. Only a subscription that
+  // exists: `setSub` would make one (changes.md C3).
+  if (sub in useBoard.getState().subs && getSub(sub).selection?.soft)
+    setSub(sub, { selection: null });
 }
 
 /** Leaf `leaf` is the one being read on `sub` (it placed the turn): its bottom catches up. */

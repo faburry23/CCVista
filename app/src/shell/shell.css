@@ -852,9 +852,16 @@ a {
   min-height: 0;
   flex: 1 1 auto;
 }
+/* a column, so the list inside takes the tree's height: as a plain block the list was
+   as high as its rows, its rows were drawn only once it had a height, and so the tree
+   stayed empty in a real window (seen in the app 2026-12-22; the test DOM has no layout
+   and draws every row) */
 .files-tree {
   flex: 0 0 40%;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 .files-detail {
   flex: 1 1 auto;
@@ -904,6 +911,12 @@ a {
 .screen-body {
   padding: 12px;
   overflow: auto;
+}
+/* a long note under a setting: its own line, never wider than the other rows (a long
+   one squeezed the label column, seen in the app 2026-12-22) */
+.setting-note {
+  display: block;
+  max-width: 70ch;
 }
 .screen-body th {
   text-align: left;
@@ -977,6 +990,11 @@ a {
 }
 .replay-turn {
   width: 4em;
+}
+/* the file the arrows are on, not yet opened (issue 8) */
+.files-file.at {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 .files-file.untouched {
   color: var(--fg-muted);

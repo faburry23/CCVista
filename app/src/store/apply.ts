@@ -188,6 +188,7 @@ export function applyFrame(
         asking: f.sessions.some((r) => r.id === s.asking) ? s.asking : null,
         ended,
         endedTabs: keptTabs(s, f.sessions, change),
+        endedSeen: seenEnded(s, f.sessions, change, now),
         // a hidden session that ended is gone: hidden stays hidden (no ENDED tab)
         hiddenTabs: s.hiddenTabs.filter((id) =>
           f.sessions.some((r) => r.id === id),
@@ -450,30 +451,55 @@ function liveChange(s: BoardState, now: LiveSession[]): LiveChange | null {
   };
 }
 
-/** The ended sessions' tabs after this list (owner's note 24): a session that left it
- * stays as a tab, marked not running, until closed; one running again (a resume) is a
- * live tab again. A continuation's old id is not kept: the work carries on in the new one. */
-function keptTabs(
+/** The sessions that left the running list with this one, marked not running: not one
+ * that never had a conversation, nor one whose process goes on under another id (a
+ * /clear or a resume, for any tab: owner's note 34; a continuation's old id: the work
+ * carries on in the new one). */
+function leftNow(
   s: BoardState,
   now: LiveSession[],
   change: LiveChange | null,
 ): LiveSession[] {
   const runs = (id: string) => now.some((r) => r.id === id);
   const carried = change?.continued ? change.why?.board : null;
-  // no tab for a session that never had a conversation, nor for one whose process goes
-  // on under another id (a /clear or a resume, for any tab: owner's note 34)
   const goesOn = (r: LiveSession) =>
     r.pid != null && now.some((n) => n.pid === r.pid);
-  const left = s.live
-    .filter(
-      (r) =>
-        !runs(r.id) &&
-        r.id !== carried &&
-        hasLog(r) &&
-        !goesOn(r) &&
-        !s.hiddenTabs.includes(r.id),
-    )
+  return s.live
+    .filter((r) => !runs(r.id) && r.id !== carried && hasLog(r) && !goesOn(r))
     .map((r) => ({ ...r, state: "not_running" as const }));
+}
+
+/** Home's ended sessions after this list (issue 5): every one that left it, its tab
+ * hidden or not, until it runs again; `since` is when it was seen to end (`at`), so Home
+ * lists it under "Ended today" that day only. */
+function seenEnded(
+  s: BoardState,
+  now: LiveSession[],
+  change: LiveChange | null,
+  at: number,
+): LiveSession[] {
+  const runs = (id: string) => now.some((r) => r.id === id);
+  const left = leftNow(s, now, change).map((r) => ({ ...r, since: at }));
+  const kept = s.endedSeen.filter(
+    (t) => !runs(t.id) && !left.some((r) => r.id === t.id),
+  );
+  return kept.length === s.endedSeen.length && left.length === 0
+    ? s.endedSeen
+    : [...kept, ...left];
+}
+
+/** The ended sessions' tabs after this list (owner's note 24): a session that left it
+ * stays as a tab, marked not running, until closed; one running again (a resume) is a
+ * live tab again. A hidden tab leaves none. */
+function keptTabs(
+  s: BoardState,
+  now: LiveSession[],
+  change: LiveChange | null,
+): LiveSession[] {
+  const runs = (id: string) => now.some((r) => r.id === id);
+  const left = leftNow(s, now, change).filter(
+    (r) => !s.hiddenTabs.includes(r.id),
+  );
   const kept = s.endedTabs.filter(
     (t) => !runs(t.id) && !left.some((r) => r.id === t.id),
   );

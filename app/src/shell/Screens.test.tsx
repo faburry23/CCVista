@@ -26,7 +26,9 @@ afterEach(() => {
   reset();
 });
 
+const copied: string[] = [];
 function board() {
+  copied.length = 0;
   const sent: ClientFrame[] = [];
   const t = new FakeTransport(frames as ServerFrame[]);
   attach(t);
@@ -35,7 +37,7 @@ function board() {
     <BoardContext.Provider
       value={{
         send: (f) => void sent.push(f),
-        copy: () => {},
+        copy: (text) => void copied.push(text),
         history: async () => [],
       }}
     >
@@ -122,6 +124,40 @@ test("settings: the webhook URL is saved when it is http or https (step 6.2)", (
     type: "settings_put",
     values: { webhook_url: "https://ntfy.sh/mine" },
   });
+});
+
+test("settings: Copy the board's address with its token, beside a warning (issue 13)", () => {
+  window.sessionStorage.setItem("ccboard-token", "tok123");
+  board();
+  key(",");
+  const button = screen.getByRole("button", {
+    name: "Copy the board's address with its token",
+  });
+  // the warning is there before anything is copied
+  expect(button.closest("td")?.textContent).toContain(
+    "Anyone with this address can read your sessions",
+  );
+  expect(copied).toEqual([]);
+  fireEvent.click(button);
+  expect(copied).toEqual([
+    `${window.location.origin}/?token=tok123&follow=any`,
+  ]);
+  expect(screen.getByLabelText("board address").textContent).toContain(
+    "copied",
+  );
+  window.sessionStorage.removeItem("ccboard-token");
+});
+
+test("settings: with no token held, the address is not offered (issue 13)", () => {
+  window.sessionStorage.removeItem("ccboard-token");
+  board();
+  key(",");
+  const button = screen.getByRole("button", {
+    name: "Copy the board's address with its token",
+  }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.click(button);
+  expect(copied).toEqual([]);
 });
 
 test("settings: Send a test posts the address typed and shows the answer (owner's note 31)", () => {
@@ -888,6 +924,23 @@ test("the replay bar: start again, pause, step, to the end, the speed and a turn
   expect(bar().textContent).toContain("turn 1 of 3");
   const press = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
+  // issue 17: no resume command until the replayed session's folder is known
+  expect(
+    screen.queryByRole("button", { name: "copy resume command" }),
+  ).toBeNull();
+  act(() =>
+    t.push({
+      type: "session",
+      sub: "main",
+      session: { id: "abc123456", path: "x.jsonl", cwd: "/Users/dev/it's" },
+      meta: {},
+      switched: true,
+    } as unknown as ServerFrame),
+  );
+  press("copy resume command");
+  expect(copied).toEqual([
+    "cd '/Users/dev/it'\\''s' && claude --resume abc123456",
+  ]);
   press("start again");
   expect(of("replay").pop()).toEqual({
     type: "replay",
@@ -952,6 +1005,27 @@ test("the replay bar: start again, pause, step, to the end, the speed and a turn
   );
   expect(bar().textContent).toContain("turn 2");
   expect(bar().textContent).not.toContain("turn 2 of");
+  // at full speed, ⏮ asks for a replay that waits at its first turn: one done on
+  // arrival would grey every control again (issue 2)
+  act(() =>
+    t.push({
+      type: "replay_state",
+      sub: "main",
+      speed: 0,
+      paused: false,
+      done: true,
+      turn: 3,
+      turns_total: 3,
+    }),
+  );
+  press("start again");
+  expect(of("replay").pop()).toEqual({
+    type: "replay",
+    sub: "main",
+    session: "abc123456",
+    speed: 0,
+    paused: true,
+  });
 });
 
 test("sessions: rows are picked, kept and deleted from their menu; the sizes under the table (note 16)", async () => {
@@ -998,8 +1072,14 @@ test("sessions: rows are picked, kept and deleted from their menu; the sizes und
   expect(lines()).toEqual([
     "1 Keep",
     "2 Keep this project's sessions",
-    "3 Delete…",
+    "3 Copy resume command",
+    "4 Delete…",
   ]);
+  // issue 17: the line that resumes it in a Terminal; nothing is sent
+  fireEvent.keyDown(menu(), { key: "3" });
+  expect(copied).toEqual(["cd '/Users/dev/demo' && claude --resume a"]);
+  expect(of("subscribe")).toEqual([]);
+  fireEvent.contextMenu(tr("a"));
   fireEvent.keyDown(menu(), { key: "1" });
   expect(of("sessions_keep").pop()).toEqual({
     type: "sessions_keep",

@@ -3,6 +3,47 @@
 ## Unreleased
 
 ### Core and command line
+- Windows: `ccboard ps` lists `ccboard.exe` and `ccboard-app.exe`; a session id with a
+  colon is refused where an archived session is named.
+- While the app is busy with a long catch-up, a board that connects or a user pane that loads no longer stops the rest of the board from answering.
+- A redacted export no longer loses everything between a quoted "BEGIN … PRIVATE KEY"
+  line and an "END" line far after it (whole turns went, and a JSON export could stop
+  parsing); a real key is still replaced whole. Markers less than 8,000 characters
+  apart are still read as one key.
+- A redacted export and the secrets watcher now find a secret set inside a command line
+  (`cd app && DB_PASSWORD=… npm run x`, `docker run -e POSTGRES_PASSWORD=…`), not only
+  at the start of a line.
+- The risk rules no longer flag a script that is only written with a heredoc
+  (`cat > x.sh <<EOF … rm -rf … EOF`); one a shell may run still is, and your own rules
+  still read the whole command. `rm -rf ../..` and
+  `rm -rf ./*` are danger, as `..` and `*` are.
+- Coming back to a session whose permission prompt or question is still open no longer
+  notifies (and calls the webhook) a second time.
+- A write to the search index that fails (the database busy during a delete's cleanup or
+  a `reindex`) no longer drops those prompts, commands and findings from search: they
+  are written at the next one.
+- A status word in Claude Code's live file that ccboard does not know no longer reads as
+  "your turn" (and "finished" was sent while Claude worked): the log decides.
+- `ccboard init` reads Claude Code's `settings.json` again after you answer `y`, so what
+  was saved while its question was open is kept; and it refuses a settings file that is
+  not an object, or whose `hooks` is not one, instead of replacing it.
+- The desktop app, when stopped from outside (`kill`, a tool that closes the port's
+  owner), says so in the debug log ("stopped from outside", with the signal) and quits as
+  Quit does, the windows saved. The next start's "an earlier run ended without quitting"
+  now gives `last_seen`, the time of that run's last log line.
+- The debug log names the command run (`grep`, `query`) and no longer its first argument,
+  so what you searched for is not in `debug-logs/` nor in the zip of `debug send`.
+- A background task's output is read only from a `.output` file, and the board can ask
+  the app to open only `rules.toml`: a crafted log line or frame can no longer name
+  another file.
+- The dangerous-command rules see more: a command followed by `2>&1` or `2>/dev/null`
+  (`git checkout -- . 2>&1` was missed), commands inside `for … do`, `if … then`, `( … )`,
+  `$( … )` and backticks, `bash -c "$(curl …)"`, `git clean --force`, `git branch --delete
+  --force`, `git -C dir checkout .`. Two false alarms are gone: `kill -1 <pid>` and `git
+  restore --staged .`.
+- A session on a 1M-context model no longer gets "Context nearly full" at 170k tokens: the
+  context window is read from the model the log names (`[1m]`), and the cost pane's gauge
+  and forecast use it.
 - The hook writes a session pointer only for a `SessionStart`; a history row's change is
   read without holding up the other boards.
 - A risk rule turned off in Settings → Advanced (or a watcher switched off) stays off after
@@ -28,6 +69,56 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- To-dos sorted "by number" are in number order (they were in the order received).
+- Settings → "Copy the board's address with its token": the address a browser on this
+  Mac opens the board with. Anyone with it can read your sessions.
+- The files pane opens on the list of files with none open: click one, or move with ↓ and
+  ↑ and press Enter. It used to open the last file Claude touched.
+- The files pane draws its list of files (in the app the list stayed empty and only the
+  opened file showed).
+- Two copies of one user pane on the board each get the answers to their own `query`
+  requests (both got the first answer, one of them for the wrong question).
+- Enter and Space on a button reached with Tab (a Home card, a tab, "Esc · close") press
+  it; and while a screen is open (Settings, Sessions, Help…) keys no longer act on the
+  panes behind it (Ctrl+w closed one, `z` zoomed).
+- An installed pane whose frame goes to another page is cut off from the board (nothing
+  sent, nothing taken, "failed · reload"): a pane without network permission could
+  leave its sandbox that way and keep receiving the session.
+- A pane's own replay of the session the strip is replaying no longer starts the strip's
+  replay over, and pausing or stepping one no longer moves the other.
+- Notes: what you typed in the last second is saved when the editor goes away (leaving
+  its zoom, swapping the pane); before, it was lost.
+- Ctrl+O's "diff of this turn" and "diff of the session" no longer refuse a file changed
+  through shell commands ("the file could not be rebuilt from the log"): the diff then
+  shows each change as the log has it, and says so on its first line. A file changed
+  outside Claude between two edits is rebuilt again from the next edit on.
+- Copy resume command for an archived session: in its row's menu on the Sessions screen
+  and on the replay bar ("⧉ resume").
+- A session that ends keeps a card on Home under "Ended today" (ENDED, Open, Copy resume
+  command), also when its tab had been closed with ×; before, its card just went.
+- ⌘N after closing the last window brings that window back with its layout, instead of
+  opening a new one beside the hidden one (which showed the default layout, and left one
+  more hidden window connected each time).
+- Home's card of a session whose cost Claude Code has not saved yet shows no cost instead
+  of "$0.00".
+- A background agent in the agents pane says "running in the background" while it runs,
+  not Claude Code's launch notice ("Async agent launched successfully…").
+- `Escape` on a pane's filter keeps the pane on the entry of the match you were on instead
+  of jumping to an early turn, and the same word typed again starts at its first match
+  instead of after the old place. Catching up (`f`) no longer leaves the turns pane
+  highlighting the turn a scroll had reached.
+- A layout whose pane is named `constructor` or `toString` (an imported settings file)
+  shows "unknown pane" instead of a blank board.
+- The messages pane shows an image in a prompt or an answer as its address instead of
+  loading it: showing a message no longer contacts the site an image names.
+- A replay opened from Home no longer arrives finished with its buttons greyed: it waits at
+  its first turn, paused, with everything read; step through it, pick a speed, or resume to
+  see the rest at once. A replay's tab comes back at the speed it was opened with, and ⏮ at
+  full speed starts paused too.
+- The help names what it left out: Keys… in the pane menu, Save layout as… in the File
+  menu, a click (board) and a right-click (menu) on the menu bar icon, a double-click to
+  open an entry, costly turns marked only once five turns have a cost, and the one-turn
+  export's file name (`<id8>-turn-<N>`).
 - A new layout preset, `ten`: three columns (to-dos, tasks, notes, errors; turns,
   messages, system; diffs, commands, context), in View → Layouts and the pane menu.
 - With no session yet, the app's board says to start Claude Code and points at Help → Install
@@ -103,6 +194,8 @@
 - Settings, layouts, notes and bookmarks are kept with recording off too.
 
 ### Desktop app (macOS)
+- Install hook… leaves Claude Code's settings alone, and says so, when the file or its
+  `hooks` is not the shape it expects (it used to replace that part).
 - A saved window that cannot be opened no longer stops the app from starting; a failed save
   after the file dialog is said; `ccboard ps --kill` waits up to 5 s for a clean exit.
 - The macOS app needs macOS 10.15 or newer.

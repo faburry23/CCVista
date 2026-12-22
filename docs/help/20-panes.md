@@ -13,7 +13,7 @@ Every command Claude ran, with the first lines of the command and the last lines
 output (all of a short one), its status (✓, ✗, ~ for a harmless non-zero exit), its duration and a mark when it
 was risky (⚠ caution, ☠ danger), and ↻ on the call that closed a loop (see errors). Other tools are one line each. A rule per turn shows the
 prompt; a click on it selects the turn, and while a long turn scrolls by its rule stays
-at the top of the pane. {key:expand} opens an entry (the full output of an old one is read
+at the top of the pane. {key:expand} (or a double-click) opens an entry (the full output of an old one is read
 from the log), {key:failures_only} shows failures only. Progress notes are in the messages pane, not here.
 
 ## Questions (`questions`)
@@ -35,7 +35,8 @@ the layout, and its title says "side by side".
 One line per turn: the prompt, the time, how many commands and files. Bookmarked turns
 have a star. A click selects the turn everywhere.
 A turn that cost far more than the session's usual one (3× its median turn and at least
-$0.25) is marked ⬆ with its cost; Settings → Mark costly turns turns the mark off.
+$0.25, once five turns have a cost) is marked ⬆ with its cost; Settings → Mark costly
+turns turns the mark off.
 
 ## To-dos (`todos`)
 
@@ -46,7 +47,8 @@ Claude's to-do list as it keeps it. {key:toggle_done} shows finished items,
 
 One card per turn: time, commands, files changed, tests, cost and anything flagged.
 A turn that cost far more than the session's usual one (3× its median turn and at least
-$0.25) is marked ⬆ with its cost; Settings → Mark costly turns turns the mark off.
+$0.25, once five turns have a cost) is marked ⬆ with its cost; Settings → Mark costly
+turns turns the mark off.
 
 ## Errors (`errors`)
 
@@ -78,7 +80,10 @@ failing tests.
 ## Cost (`cost`)
 
 What `/cost` shows, live: total cost, tokens per model, the context's use with a forecast,
-API and wall time, lines added and removed.
+API and wall time, lines added and removed. The context's window is the one Claude Code's
+log names for the model (200k, or 1M for a model with "[1m]" in its id); when the log does
+not say, ccboard assumes 200k until the context grows past it, and says "assuming a 1M
+window".
 With a daily budget set (Settings), the title row also shows today's share of it ("62 %
 of today"). A costly turn's row in the turns table is marked ⬆. The context bar has two
 ticks: where ccboard warns you (85 %) and where Claude
@@ -120,7 +125,9 @@ Bookmarks are listed here too.
 
 ## Files (`files`)
 
-The project's files, marked with what Claude read and changed. Select one to read it.
+The project's files, marked with what Claude read and changed. The pane opens on the
+list: click a file to read it, or move with {key:next_entry} and {key:prev_entry} and
+open it with {key:expand}.
 {key:files_touched} shows touched files only, {key:files_view} switches between the file
 and its changes, {key:files_history} lists its versions in this session. {key:open_editor}
 opens the file in your editor, or the session's diff of it ([open in editor](40-screens.md#open-in-editor)).
@@ -135,7 +142,8 @@ change's diff.
 Your prompts and Claude's answers, as Markdown. {key:notes_toggle} shows Claude's progress
 notes between the answers. A long session opens on its newest part ("older entries not
 shown"); {key:prev_turn} and {key:next_turn}, or a click in the turns pane, bring an older
-turn back.
+turn back. An image in a message is shown as its address ("[image: … · https://…]"),
+never loaded: the board asks no other site for anything.
 
 ## Web page (`page`)
 
@@ -174,6 +182,8 @@ The subagents Claude started (its Agent and Task tools): what each was asked, wh
 running, done or failed, how long it took, and the first and last lines of what it
 reported; {key:expand} shows the rest. A click selects the call in every pane. The counter
 says how many are running and done. An agent Claude started in the background stays
-running until Claude Code says it finished or failed, and also shows in the Tasks pane.
+running until Claude Code says it finished or failed, and also shows in the Tasks pane;
+while it runs it says "running in the background", and when it ends, the summary Claude
+Code wrote for it.
 Claude Code's log has no per-agent cost or commands;
 when its subagent lines do appear, each agent says how many calls ran inside it.

@@ -144,6 +144,14 @@ async fn pane_file(
     State(s): State<AppState>,
     Path((id, path)): Path<(String, String)>,
 ) -> Response {
+    // it asks the hub which pane is being developed and reads a file: a blocking thread,
+    // never an async worker (issue 32)
+    tokio::task::spawn_blocking(move || pane_file_now(&s, &id, &path))
+        .await
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+fn pane_file_now(s: &AppState, id: &str, path: &str) -> Response {
     let not_found = || (StatusCode::NOT_FOUND, "not found\n").into_response();
     // the pane `ccboard pane dev` serves from its own folder comes first
     let dev = s
@@ -152,9 +160,9 @@ async fn pane_file(
         .and_then(|f| Some((ccboard_core::panes::dev(&f).ok()?, f)))
         .filter(|(p, _)| p.manifest.id == id);
     let (pane, full) = match dev {
-        Some((pane, folder)) => (pane, ccboard_core::panes::file_in(&folder, &path)),
-        None => match ccboard_core::panes::get(&s.dirs.app, &id) {
-            Some(pane) => (pane, ccboard_core::panes::file(&s.dirs.app, &id, &path)),
+        Some((pane, folder)) => (pane, ccboard_core::panes::file_in(&folder, path)),
+        None => match ccboard_core::panes::get(&s.dirs.app, id) {
+            Some(pane) => (pane, ccboard_core::panes::file(&s.dirs.app, id, path)),
             None => return not_found(),
         },
     };
@@ -162,7 +170,7 @@ async fn pane_file(
         return not_found();
     };
     let csp = ccboard_core::panes::csp(&pane.accepted);
-    let mut response = no_store(([(header::CONTENT_TYPE, mime(&path))], data).into_response());
+    let mut response = no_store(([(header::CONTENT_TYPE, mime(path))], data).into_response());
     let h = response.headers_mut();
     if let Ok(v) = HeaderValue::from_str(&csp) {
         h.insert(header::CONTENT_SECURITY_POLICY, v);
@@ -277,7 +285,12 @@ async fn session(s: AppState, mut socket: WebSocket) {
         let _ = socket.send(Message::Close(Some(close))).await;
         return;
     }
-    let (id, rx) = s.hub.connect();
+    // the hub's lock, so on a blocking thread: two sockets arriving during a slow tick
+    // used to hold both async workers, and with them health and every file (issue 32)
+    let hub = s.hub.clone();
+    let Ok((id, rx)) = tokio::task::spawn_blocking(move || hub.connect()).await else {
+        return;
+    };
     let (tx, mut out) = tokio::sync::mpsc::channel::<String>(64);
     // the hub's lock may be held for a while (a session caught up, git): frames reach it
     // from a blocking thread, one at a time and in order, never from an async worker
@@ -322,5 +335,6 @@ async fn session(s: AppState, mut socket: WebSocket) {
     // what the client sent before it went is handled first, then it is gone
     drop(inbox);
     let _ = reader.await;
-    s.hub.disconnect(id);
+    let hub = s.hub.clone();
+    let _ = tokio::task::spawn_blocking(move || hub.disconnect(id)).await;
 }

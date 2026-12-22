@@ -12,8 +12,9 @@ session running), with how long it has been so. Next to it: the project, the tur
 
 A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
 ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
-card: the running ones with their state, turn and cost, the ones that ended today, and a
-search over older ones; a click on a card shows that session on the board. {key:home}
+card: the running ones with their state, turn and cost, the ones that ended today (a
+session that ends while Home is open stays there as ENDED, with Open and Copy resume
+command, whether or not its tab was hidden), and a search over older ones; a click on a card shows that session on the board. {key:home}
 opens Home (except in a focused files pane, where {key:files_history} is the file's
 versions); press it again, or Escape, to go back. A session's tab shows its state, how long
 a working one has worked, and its project; click it to put that session on the board (see
@@ -117,7 +118,8 @@ folder after `/exit`. A pin moves with it.
 and every place the text appears in them is marked. A long entry that is folded shows the
 first line with a match in place of its last line, after "…", and its first line says how
 many matches it has ("· 3 matches"); {key:expand} opens it. `Escape` clears the filter and
-the marks.
+the marks; the pane stays on the entry of the match you were on (in messages and commands
+the other panes come to its turn), and the same word typed again starts at its first match.
 
 The box counts the matches ("12 matches", then "3 of 12"). `Enter` in the box goes to the
 next one and `Shift+Enter` to the previous, as the ↓ and ↑ beside it do; with the focus in
@@ -130,7 +132,7 @@ commands, diffs, messages, errors and turns; the other panes count only.
 {key:pane_menu}, or a right-click on a pane's title, opens the pane menu: add a pane on a
 side, change what a pane shows, move it, close it ({key:close_pane}), zoom, show another
 session in it and back to the main one ([two sessions side by side](#two-sessions-side-by-side)),
-and save, load or reset layouts. Drag a divider, or use {key:resize_left} {key:resize_right}
+save, load or reset layouts, and open the keys (Keys…). Drag a divider, or use {key:resize_left} {key:resize_right}
 {key:resize_up} {key:resize_down}, to resize.
 
 ## Two sessions side by side

@@ -72,6 +72,34 @@ test("full: prompts and answers as Markdown, notes on n, no raw HTML", () => {
   expect(last?.querySelector("script")).toBeNull();
 });
 
+test("an image named in a message is drawn as its address, never loaded (issue 21)", () => {
+  const t = showPane("messages", FULL);
+  act(() =>
+    t.push({
+      type: "events",
+      sub: "main",
+      replay: false,
+      history: false,
+      events: [
+        {
+          kind: "AssistantText",
+          turn: 3,
+          seq: 601,
+          text: "see ![the chart](https://evil.test/p.png?d=secret) and\n\n![ref][r]\n\n[r]: https://evil.test/q.png",
+          final: true,
+        },
+      ],
+    }),
+  );
+  const md = document.querySelector('[data-seq="601"] .md')!;
+  // nothing the browser would fetch: no element with a `src`
+  expect(md.querySelector("img, [src]")).toBeNull();
+  expect(md.textContent).toContain(
+    "[image: the chart · https://evil.test/p.png?d=secret]",
+  );
+  expect(md.textContent).toContain("[image: ref · https://evil.test/q.png]");
+});
+
 test("full: a long prompt collapses to 12 lines; Enter expands it", () => {
   const long = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join(
     "\n\n",

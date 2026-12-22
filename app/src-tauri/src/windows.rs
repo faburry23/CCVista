@@ -3,7 +3,8 @@
 //! follow keys, which the board keeps under its label). The board never opens a window: the
 //! menu's File → New Window and the server's `shell` frame `new_window` do it here. Menu
 //! items and the tray act on the window focused last. The last visible window hides to the
-//! tray; the others close.
+//! tray; the others close. New Window shows a hidden window again before it makes one
+//! (issue 16): a hidden window is still there, connected, with its layout.
 
 use std::sync::Mutex;
 
@@ -24,6 +25,20 @@ pub fn next_label<S: AsRef<str>>(open: &[S]) -> String {
         .map(|n| format!("w{n}"))
         .find(|l| open.iter().all(|o| o.as_ref() != l))
         .unwrap_or_else(|| "w2".into())
+}
+
+/// The hidden board window New Window shows again in place of making one: `main` first,
+/// then the lowest `wN`; none when every board window is on screen. From `(label,
+/// visible)` pairs. Cmd+W on the last window only hides it, so Cmd+N used to open `w2`,
+/// `w3`… beside a hidden `main`, each with no layout of its own (issue 16).
+pub fn to_show(windows: &[(String, bool)]) -> Option<String> {
+    let number = |l: &str| l.strip_prefix('w').and_then(|n| n.parse::<u32>().ok());
+    windows
+        .iter()
+        .filter(|(l, visible)| !visible && is_board(l))
+        .map(|(l, _)| l)
+        .min_by_key(|l| (l.as_str() != MAIN, number(l)))
+        .cloned()
 }
 
 /// A window's board address: `main`'s is the base itself; another names its label, and the
@@ -88,11 +103,27 @@ pub fn build<R: Runtime, M: Manager<R>>(
     )
 }
 
-/// Open another board window, on `session` when given. On the main thread.
+/// Open another board window, on `session` when given. With no session, a hidden board
+/// window is shown again before a new one is made (`to_show`). On the main thread.
 pub fn open<R: Runtime>(app: &AppHandle<R>, session: Option<&str>) {
     let Some(base) = app.try_state::<BoardUrl>().map(|u| u.0.clone()) else {
         return;
     };
+    if session.is_none() {
+        let windows: Vec<(String, bool)> = app
+            .webview_windows()
+            .into_iter()
+            .map(|(l, w)| (l, w.is_visible().unwrap_or(false)))
+            .collect();
+        if let Some(window) = to_show(&windows).and_then(|l| app.get_webview_window(&l)) {
+            tracing::info!(label = window.label(), "a hidden window shown again");
+            // as the tray's Open board does: a window that is also minimized comes up
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+            return;
+        }
+    }
     let labels: Vec<String> = app.webview_windows().into_keys().collect();
     let label = next_label(&labels);
     match build(app, &label, &window_url(&base, &label, session)) {
@@ -208,6 +239,25 @@ mod tests {
             ["w2", "w3"]
         );
         assert!(labels_to_save(&[w("main", true), w("page-p1", true)]).is_empty());
+    }
+
+    #[test]
+    fn new_window_shows_a_hidden_window_before_it_makes_one() {
+        // issue 16: Cmd+W on the last window hides it; Cmd+N then brings it back
+        let w = |l: &str, v: bool| (l.to_string(), v);
+        assert_eq!(to_show(&[w("main", false)]), Some("main".into()));
+        // `main` first, then the lowest number (w10 after w3)
+        assert_eq!(
+            to_show(&[w("w10", false), w("w3", false), w("main", false)]),
+            Some("main".into())
+        );
+        assert_eq!(
+            to_show(&[w("main", true), w("w10", false), w("w3", false)]),
+            Some("w3".into())
+        );
+        // every board window on screen, or only a page's webview hidden: a new one
+        assert_eq!(to_show(&[w("main", true), w("w2", true)]), None);
+        assert_eq!(to_show(&[w("main", true), w("page-p1", false)]), None);
     }
 
     #[test]

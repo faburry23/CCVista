@@ -14,8 +14,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A fixed "now": a test never reads the clock. */
-const NOW = Date.UTC(2026, 11, 10, 15, 0, 0);
+/** A fixed "now": a test never reads the clock. Three in the afternoon where the test
+ * runs, so "an hour ago" is the same local day in every time zone: built from a UTC time
+ * it was the next day's midnight in Tokyo, and "Ended today" was empty (issue 36). */
+const NOW = new Date(2026, 11, 10, 15, 0, 0).getTime();
 const iso = (ms: number) => new Date(ms).toISOString();
 
 const running: LiveSession[] = [
@@ -133,6 +135,73 @@ test("Open on an ended row keeps a tab for it and subscribes", () => {
   });
   expect(subs().pop()).toMatchObject({ session: "today1" });
   expect(useUi.getState().home).toBe(false);
+});
+
+test("Replay on an ended row starts at full speed, waiting at its first turn (issue 2)", () => {
+  const { sent } = home();
+  fireEvent.click(within(block("Ended today")).getByText("Replay"));
+  expect(sent.filter((f) => f.type === "replay")).toEqual([
+    {
+      type: "replay",
+      sub: "main",
+      session: "today1",
+      speed: 0,
+      paused: true,
+      req: expect.any(String),
+    },
+  ]);
+  expect(useUi.getState().home).toBe(false);
+});
+
+test("a session that ended while Home was open keeps a card: ENDED, Open, Copy resume command (issue 5)", () => {
+  const { copied, subs } = home();
+  const gone: LiveSession = {
+    id: "gone",
+    cwd: "/Users/dev/api",
+    state: "not_running",
+    has_log: true,
+    title: "The one that ended",
+  };
+  act(() => useBoard.setState({ endedSeen: [gone] }));
+  const card = document.querySelector<HTMLElement>(
+    '[aria-label="Ended today"] .home-card[data-session="gone"]',
+  )!;
+  expect(card.textContent).toContain("ENDED");
+  expect(card.textContent).toContain("The one that ended");
+  fireEvent.click(within(card).getByText("Copy resume command"));
+  expect(copied).toEqual(["cd '/Users/dev/api' && claude --resume gone"]);
+  fireEvent.click(within(card).getByText("Open"));
+  expect(subs().pop()).toMatchObject({ session: "gone" });
+  expect(useBoard.getState().endedTabs.map((t) => t.id)).toEqual(["gone"]);
+  expect(useUi.getState().home).toBe(false);
+});
+
+test("an ended session the archive already lists has one card, not two; one that ended on an earlier day has none (issue 5)", () => {
+  home();
+  act(() =>
+    useBoard.setState({
+      endedSeen: [
+        { id: "today1", cwd: "/Users/dev/docs", state: "not_running" },
+        {
+          id: "earlier",
+          cwd: "/Users/dev/api",
+          state: "not_running",
+          since: NOW - 3 * 86_400_000,
+        },
+        {
+          id: "justnow",
+          cwd: "/Users/dev/api",
+          state: "not_running",
+          since: NOW - 60_000,
+        },
+      ],
+    }),
+  );
+  const cards = (id: string) =>
+    document.querySelectorAll(`.home-card[data-session="${id}"]`).length;
+  expect([cards("today1"), cards("earlier"), cards("justnow")]).toEqual([
+    1, 0, 1,
+  ]);
 });
 
 test("Copy resume command on an ended card puts the line in the clipboard (note 35)", () => {

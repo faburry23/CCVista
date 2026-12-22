@@ -12,21 +12,6 @@ Issues found while building and trying the app after the 2026-12-05 fix plan (co
 720908e to 38b5bfd on `dev`). Nothing here is fixed yet; each note says where, what was
 seen, and what is wanted.
 
-## 1. Build warning: the main JavaScript file is over 500 kB; load the games separately
-
-- **Seen:** `vite build` warns "Some chunks are larger than 500 kB after minification":
-  `dist/assets/index-*.js` is 534 kB (172 kB gzip). `uPlot` (the plot pane's charts) is
-  already a chunk of its own (52 kB).
-- **Wanted:** the Runner and Snake games loaded only when a game pane is opened, not with
-  the rest of the board.
-- **For the fixer:** the games are about 670 lines of source
-  (`app/src/panes/games/{common.tsx,runner/,snake/}`), a small part of the 534 kB, so
-  splitting them alone will probably not clear the warning. Measure first which packages
-  take the space (a source-map breakdown of the bundle). PLAN §15's budget that this
-  touches is "launch to first frame under 0.5 s warm, 1.5 s cold". If the warning stays
-  after the split, raising `build.chunkSizeWarningLimit` a little with a Decisions-log
-  line keeps it as a tripwire for real growth.
-
 ## 2. `make build` builds the board twice
 
 - **Seen:** the whole `vite build` output, the size warning of note 1 included, is
@@ -420,51 +405,6 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
   translating now means translating twice. Meanwhile, sentences are not built from
   fragments (`"New session in " + project`), which do not translate.
 
-## 30. The debug log fills with "another process records this session"
-
-- **Seen (the owner's debug log, 2026-12-09):** `archive: another process records this
-  session session=<id>` every 2 seconds for the session on the board.
-- **Likely cause:** the app followed the same session twice, once through the hub's `any`
-  and once by its id; each entry has a recorder, the second cannot take the archive's lock
-  and logs it. The message says "another process" though it is the same one.
-- **To check:** after the following fix (the board no longer asks for `any` after start),
-  whether it still appears; then one recorder per session, or the message said once.
-- **Confirmed by the owner's log (2026-12-09), harmless:** the lines start when the board
-  subscribes a session by id that the hub's start-up `any` entry also follows, and stop
-  30 s later, when that idle entry closes (e.g. 13:55:17 to 13:55:47). One recording; the
-  message wrongly says "another process". Fix later: record from one entry only, or say it
-  once.
-- **The two fixes (explained to the owner, 2026-12-09):** at each start the log is read
-  twice, and held twice in memory, for about 30 s; nothing is lost. (A) the hub sees it
-  already follows that session's log and shares one follower between the two entries;
-  (B) the board subscribes by id from the start, so the hub never picks one by itself.
-  **Before working on it: ask the advisor which option is better** (owner, 2026-12-09).
-
-## 31. The webhook never worked for the owner, and nothing tells a user how to use it
-
-- **Seen (owner, 2026-12-09):** ntfy never delivered anything to the owner; the only way
-  to use the webhook is to know it exists and type a URL in Settings.
-- **Today:** Settings → Webhook URL; the server posts `{event, session, turn, state, kind}`
-  as JSON for each notification event (`crates/serve/src/webhook.rs`; help
-  50-notifications.md). No test button, no example, no message when a post fails (the
-  debug log names the host only).
-- **To find out first:** why ntfy got nothing. ntfy shows a JSON body as raw text, but it
-  should still arrive; a wrong topic URL, the post failing (TLS, a proxy), or the events
-  never firing (notifications off, quiet hours) are all possible. A "Send a test" button
-  and its result (sent, or the error) would answer it, and stay useful afterwards.
-- **Wanted:** decide to keep it or take it out; if kept, make it usable without knowing
-  it: a test button, an example for ntfy (the topic URL, the app on the phone), a line in
-  the menu or Settings that says what it is for, the help with the steps.
-- **The owner's try (2026-12-09):** subscribed with ntfy: nothing arrived. With Tailscale
-  (`ccboard serve --tailscale`, the board on the phone) it worked. **Proposed rework
-  (owner):** Tailscale as the default, perhaps the only, way to get ccboard off the Mac;
-  the ntfy webhook reworked or taken out. To design: what the phone gets (the board, or
-  alerts too), and the help's steps.
-- **Built (2026-12-09):** Settings → Send a test (frames `webhook_test` both ways; the
-  server posts from a thread of the hub's, 5 s at most, and answers the status or the
-  error with the host only), and the ntfy steps in help 50-notifications.md. Left: the
-  owner tries it with ntfy; then keep it or take it out.
-
 ## 32. Someday: an opt-in update check (owner, 2026-12-09)
 
 - **Not for v1:** the app checking GitHub by itself would break "it sends nothing you did
@@ -555,8 +495,8 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
   - The webhook (31): the owner's never worked, tried with Tailscale, not ntfy; to rework
     rather than test as built.
   - The new session right after start: not tested yet.
-  - The debug log at start still says "another follower records this session" (note 30:
-    the restore follows by id while the hub's pick follows the same session).
+  - The debug log at start said "another follower records this session" (note 30): gone,
+    checked in the owner's debug log 2026-12-15. Closed.
 
 ## 38. Catching up selects the last turn; scrolling moves the turns highlight (owner, 2026-12-09)
 
@@ -641,3 +581,33 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
   help line, perhaps a menu item opening System Settings → Privacy → Files and Folders;
   signing would keep the answer across updates. To discuss with the owner before any work.
 
+## 41. Claude Code features worth knowing (survey of Claude Code's documentation, 2026-12-15)
+
+Read-only research, nothing decided; each line names the documentation page. For the owner
+to pick from; the compaction and window findings are in issues.md 3.
+- **Hook events with data the log does not have** (hooks.md): `SessionEnd` with its `reason`
+  (clear, resume, logout, prompt_input_exit, other); `Notification` with its type
+  (permission_prompt, idle_prompt, agent_completed, …); `PermissionRequest` (the tool and its
+  input before it resolves); `SubagentStop` (an agent's end and last message);
+  `PreCompact` / `PostCompact`. Each would be one more event in what Install hook… writes.
+- **The status line's input** (statusline.md) also carries cost, lines added and removed,
+  rate limits (five-hour and seven-day use, with their reset times) and prompt-cache
+  figures: a "limits" pane could come from it, at the price of ccboard being the status
+  line command.
+- **Commands the owner types** that leave their result in the log are the ones a pane can
+  read (`/context` did: the context pane's "1M context"). Others are for the user only:
+  `/usage` (tokens, cost, rate limits), `/todos`, `/export`, `/context`. At most a help line
+  ("type `/usage` to compare with the cost pane").
+- **Out of scope by CLAUDE.md:** OpenTelemetry metrics (monitoring-usage.md: needs a
+  receiver, and the core has no network code); `--output-format stream-json` (headless.md:
+  `claude -p` only, not interactive sessions); `claude agents --json` (ccboard never runs
+  `claude`).
+- **What changes what the log holds** (settings-reference.md, env-vars.md), for the reader
+  to cope with, never for ccboard to set: `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` (no log at
+  all); `CLAUDE_CONFIG_DIR` (the logs elsewhere); `--bare` (no system reminders, so no
+  model, MCP or permission-mode attachments); `cleanupPeriodDays` (default 30: Claude Code
+  deletes old logs itself, which ccboard's archive outlives); `autoCompactWindow` (see
+  issues.md 3).
+- **The log's format is internal** (sessions.md: "The entry format is internal to Claude
+  Code and changes between versions"): what LOG_FORMAT.md and the drift line in the errors
+  pane are for.

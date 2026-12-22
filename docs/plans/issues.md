@@ -8,8 +8,546 @@ in the code does not close an issue: the owner's check does.
 
 Closed ones: [archive/issues.md](../archive/issues.md).
 
+## 4 to 19. Found in the owner's test of e390165 (2026-12-15)
+
+Seen by the owner in the app; not looked at in the code yet unless said. Each becomes an
+issue of its own when worked on.
+
+- **4. Home: this session's card shows $0.** (The false $0: fixed in code 2026-12-22, the card shows no cost until a `cost-state` line is read. Still to find out with the owner: why that long session had none; its cost pane tells.) The card of a long session (this
+  conversation, title "pnpm not found") shows a cost of 0 while a new session's shows
+  15 ¢. The `live` frame carries `cost_usd` only for a session the hub follows (PROTOCOL
+  `live`); whether 0 means "not followed" shown as a cost is to find out.
+  - **Read in the code 2026-12-22 (the review):** the hub always sends a number for a
+    session it follows (`hub.rs` `fill_followed`: `cost_usd = Some(cost.total_usd)`), and
+    `total_usd` is 0 until a `cost-state` line was read (`state/cost.rs` `recompute`;
+    LOG_FORMAT: `cost-state` is written "maybe"). The card prints 0 as "$0.00"
+    (`Home.tsx`, `money`). So a session whose log has no `cost-state` yet shows $0. Not
+    known: why that long session had none (or one that said 0): its cost pane tells (it
+    hides the total without a `cost-state`). Proposed: send `cost_usd` only when
+    `cost.saved` is set, so the card shows no cost, never a false $0.
+- **5. Home: a session that ends while its tab is closed disappears.** (Fixed in code 2026-12-22: the card stays under "Ended today"; no message is shown for a hidden tab's end, as before. Left: the owner's check.) On Home, with the
+  second session's tab closed with ×, `/exit` in it: no message, and its card goes. With
+  its tab open the same end shows ENDED and the resume command. The owner expects the
+  card to stay and behave the same way (ENDED, Copy resume command).
+  - **Read in the code 2026-12-22 (the review):** Home's "Running" cards are the `live`
+    list only (`Home.tsx`), and "Ended today" is the `sessions` reply asked for once on
+    mount, so a session that leaves `live` loses its card until Home is opened again; with
+    its tab open the strip's ENDED tab (`apply.ts` `keptTabs`) is what the owner saw, and
+    a hidden tab is dropped there on purpose ("hidden stays hidden", `Strip.test.tsx`).
+    Asking `sessions` again is not enough (the index holds only recorded sessions).
+    Proposed: the store keeps the sessions that left `live` (`endedSeen`), hidden or not,
+    and Home draws them under "Ended today" with ENDED, Open and Copy resume command.
+- **6. Linked board: the turns highlight stays behind after `f`.** (Fixed in code 2026-12-22; left: the owner's check.) Scroll the messages
+  pane (small): the board pauses and the other panes follow; after a little scrolling
+  messages loses the focus; `f` brings every pane to the end, but turns keeps the turn it
+  was moved to highlighted until messages is clicked again. Maybe cosmetic.
+  - **Read in the code 2026-12-22 (the review):** a scroll makes a soft selection
+    (`lib/jump.ts` `userTop` → `Board.tsx` `place`), which turns highlights; `f`
+    (`followSub`, `lib/follow.ts`) and the 20 s catch-up clear `paused` but not that
+    selection, and the catch-up's own scroll is not a user scroll. Proposed: `followSub`
+    clears a soft selection (a click's stays).
+- **7. Filter: Esc jumps to an unrelated turn.** (Fixed in code 2026-12-22 for a filter with a match stepped to; a filter cleared before any Enter, or emptied letter by letter, still keeps the list's offset. Left: the owner's check.) (Seen again 2026-12-16: Esc closes the box
+  and the pane loses the line the find was on.) `/` "help was missing" in messages goes to
+  turn 15, scrolling works; Esc to close the filter moves messages to turn 3, and the
+  linked panes do not move with it.
+  - **Read in the code 2026-12-22 (the review):** when the filter clears, the list goes
+    from the matching rows to all rows and nothing anchors it: `find.reveal` is null once
+    the word is empty, so `VirtualList` keeps its pixel offset (an early turn of the full
+    list), or, not paused, goes to the end. It is not a user scroll, so the linked panes
+    stay. Proposed: on clearing, `useFind` gives the entry the find was on as the reveal
+    once (and the pane places its turn), then forgets the place (issue 18's choice).
+- **8. Files opens on the last touched file.** The files pane opens on TODO.md; the owner
+  wants the list of files first, to pick one and open it. A wish as much as an issue.
+  Fixed in code 2026-12-22 (the owner chose "list first"): the full view opens with no
+  file open; a click opens one, ↓/↑ move a mark over the files and Enter opens the marked
+  one. Test: `files.test.tsx` › "full: opens on the list, no file open; the arrows and
+  Enter open one (issue 8)" (failed before). Left: the owner's check.
+  Seen in the app the same day (the built bundle on fixtures), and probably what this
+  issue was from the start: **the list of files was never drawn in a real window.** The
+  tree was a plain block, the list inside it as high as its rows, and its rows are drawn
+  only once it has a height, so it stayed empty and only the opened file showed. The
+  tree is now a column that gives the list its height (`shell.css` `.files-tree`). No
+  test can prove it (the test DOM has no layout and draws every row); seen in the app
+  after the change: the two touched files listed, ↓ ↓ marks the second, Enter opens it.
+  Issue 13's button was tried there too: it copied `http://127.0.0.1:<port>/?token=…&follow=any`.
+- **9. To-dos stays empty.** The owner's understanding: Claude Code writes its to-do list
+  only with `CLAUDE_CODE_ENABLE_TODO_TOOLS=true`. To find out (LOG_FORMAT, the made-up
+  fixtures, never a real log): which tool the current Claude Code uses for its list; then
+  read that tool, or offer the variable. Setting it means writing Claude Code's
+  `settings.json` `env`, which only `ccboard init` / Install hook… may do, after asking
+  (CLAUDE.md: read-only toward Claude Code).
+  Seen the same day: this repository's Claude session (Opus 5.5, Claude Code of
+  2026-12-15) has no to-do tool at all (none among its tools or its deferred ones), so it
+  cannot write a to-do list for the pane to show: the pane is right to stay empty, and the
+  question is only whether Claude Code is asked to turn its to-do tool on.
+  - **Decided by the owner (2026-12-15):** ccboard never starts `claude` (CLAUDE.md:
+    read-only toward Claude Code). Instead, an item of its own, separate from Install
+    hook… and optional, that writes only the to-do setting into Claude Code's
+    `~/.claude/settings.json` `env`, after showing the change and asking, and an item that
+    takes it out again (the same exception as `ccboard init`: a write under `~/.claude`
+    with the user's permission; a DECISIONS line with it). Not to be built until the owner
+    says so.
+  - **Verified in Claude Code's documentation (2026-12-15):** the variable is
+    `CLAUDE_CODE_ENABLE_TODO_TOOLS`, value `1` (not `true`); it turns the task tools on for
+    every model (by default only some models have them); Claude Code v2.1.233 or later
+    (code.claude.com/docs/en/env-vars.md). `CLAUDE_CODE_ENABLE_TASKS=0` goes back to the
+    old `TodoWrite`. Settings files take an `env` block ("An `env` block inside a settings
+    file is an ordinary key", code.claude.com/docs/en/settings.md), so
+    `{"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}}` in `~/.claude/settings.json` applies to
+    every session however `claude` starts. The tools are `TaskCreate`, `TaskUpdate`,
+    `TaskGet`, `TaskList` (tools-reference.md); ccboard already reads `TaskCreate` and
+    `TaskUpdate`, and `TodoWrite` (`adapter/claude/todo.rs`, LOG_FORMAT §7), so the pane
+    needs no change: only the setting. The docs call the transcript's format internal.
+- **10. Help's filter finds nothing for "help with mis".** The owner thinks it searches the
+  first word only. The phrase may simply not be in the help; to retry with a phrase that
+  is (for example "Save debug logs").
+  **Closed 2026-12-16 by the owner's retry:** "save debug log" in the help's filter finds
+  "The menu bar (desktop app)" with "Save debug logs…" in it: a phrase of several words
+  is found. "help with mis" was not in the help.
+- **11. View → Copy board as text copied a resume command.** The clipboard held
+  `cd '…/gestion_ventas' && claude --resume 3fb0dc75…`, the Copy resume command of a
+  moment before: the copy of the board did not happen, or failed silently. (Edit → Undo
+  and Redo are the system's, for text fields; not an issue.)
+  2026-12-16: `Ctrl+y` copies the board as text as SPEC 3.6 wants (the state line, the
+  last commands, files changed, cost and context, findings), so the copy itself works;
+  left: the menu item (View → Copy board as text), the way it failed, to retry.
+  **Closed 2026-12-16:** the menu item copies the same board text; the resume command of
+  the day before is not seen again (most likely the copy of the moment before was still on
+  the clipboard).
+- **12. Ctrl+O 2 and 3: "the file could not be rebuilt from the log".** (In code 2026-12-22: both proposals below, (1) and (2); left: the owner's check on that TODO.md. Why its Bash hunks did not fit, or whether it was only never seeded, is not known.) On the last two
+  changes in diffs (TODO.md, edited by a `python3` heredoc through Bash: "via bash"),
+  option 2 fails; on an older change it opens. Option 3 fails on every change of this
+  session.
+  - **Read in the code 2026-12-22 (the review):** the message is `NoDiff::CannotRebuild`
+    (`export/review.rs`): the first `before` or the last `after` of the scope is unknown.
+    `state/versions.rs` seeds a file's text only at its first change, from a `create` or
+    that call's `originalFile`; a Bash result carries neither, so a file whose first change
+    in the scope is a Bash edit is never seeded (option 2 on a "via bash" change). Any
+    change the log has no patch for (a formatter, the owner's own edit, `git checkout`, a
+    Bash hunk that does not fit) makes the next patch misfit, and the text stays unknown to
+    the end; the session scope needs the very first and very last, so one break anywhere
+    fails option 3. Proposed: (1) anchor again at every Edit or Write that carries its
+    `originalFile`, not only the first; (2) when still unknown, show the scope's own hunks
+    as a diff instead of refusing. Related, same read: a Bash diff entry takes its turn
+    from the result, the versions from the call (a queued prompt between them gives "no
+    change to that file there"); an insertion hunk into an empty file may be refused if
+    Claude Code's patches count as jsdiff does (not seen in a fixture).
+- **13. Open the board in your browser: the token is not visible.** The page redirects and
+  the address ends in `=any`, so the owner cannot copy it for another device on the
+  network (by design the tab is for this Mac; other devices use `serve --tailscale`; the
+  owner's wish is to see it). Also seen: after closing the tab, the Ports app still showed
+  the listener. That listener is the app's own server (the window uses it too), so it
+  stays while the app runs: by design.
+  Fixed in code 2026-12-22 (the owner chose a button): Settings → "This board in a
+  browser" → "Copy the board's address with its token", beside a line saying anyone with
+  it can read the sessions and that it works on this Mac only. Tests: `Screens.test.tsx`,
+  the two "(issue 13)" tests (failed before). Left: the owner's check.
+- **14. The app closed by itself (about 15:23 local).** The owner closed the server's
+  listener from the Ports app; the app kept working normally, then closed on its own a
+  little later. The measurement's last sample of the app (pid 8466) is 15:23:31, the next
+  (15:24:01) has none; the next start's debug log says "an earlier run ended without
+  quitting (a crash, a kill, or the Mac shut down) pid=8466". Why is not known: the end of
+  pid 8466's own debug log (a panic and its backtrace, or the last lines) is the first
+  thing to read, from the owner. Whether closing the listener caused it is to find out
+  (does the app exit when its server's accept loop ends?).
+  - **Read 2026-12-15:** pid 8466's debug log ends at 18:23:41 UTC (15:23:41 local) with
+    `client gone … client=2` (the browser tab opened at 15:23:37 and closed): no panic, no
+    backtrace, no line after it. macOS's log: "Process death … pid: 8466" at
+    15:23:52.899, nothing from the app between, no `ReportCrash` and no report in
+    `~/Library/Logs/DiagnosticReports`, so not a crash signal (a segfault or an abort leave
+    one). The app's own Quit writes the quit mark, which the next start did not find. What
+    is left: a kill from outside (the Ports app's close of the listener ends the process
+    that owns the port, here the app itself, since the server is a thread of it), or an
+    exit that skips the quit mark. The server's loop ending does not end the app
+    (`crates/serve/src/lib.rs:164`: its thread returns). To try: open the board in the
+    browser, close the tab, close the listener in Ports: if the app goes at once, it is
+    Ports, and this closes.
+  - **Closed by the owner's test, 2026-12-15 15:37:** closing port 58561 in Ports while
+    watching the app ended the app (pid 35049) at once, again with no crash report. Not a
+    ccboard bug: Ports ends the process that owns the port.
+  - **The owner took the proposal 2026-12-22; in code the same day** ((a) and (b) below; the app's part was not run: only the signal watcher and the log's last line have tests). Left: the owner repeats the Ports test and reads the log.
+  - **Proposed (for the owner to decide whether it is worth it):** a kill from outside
+    leaves only "an earlier run ended without quitting" at the next start. (a) The app
+    catches SIGTERM, SIGINT and SIGHUP, writes "stopped from outside (TERM)" in its debug
+    log and then quits as ⌘Q does (the windows saved, the quit mark written); `ccboard
+    serve` already stops cleanly on Ctrl+C and SIGTERM (DECISIONS, review SYS-21). SIGKILL
+    cannot be caught by any program. (b) The next start's warning names the last sign of
+    life, the time of the previous run's last debug-log line ("ended without quitting;
+    last seen 15:23:41"), which covers SIGKILL too. With (a), repeating the Ports test
+    shows which signal Ports sends.
+  Run in the app 2026-12-22 (built bundle, fixtures): TERM quits it within a second and the debug log says `stopped from outside: quitting signal="TERM"`.
+- **15. A session run by two processes at once: the archived copy may miss messages.** The
+  owner opened the same session twice in the same folder (both live; closing one kept the
+  other live, as note 29 wants). In Sessions the session shows, but the owner is not sure
+  its archived copy kept every message of both. To check: open its replay and compare its
+  turns with what the two live tabs showed. One recorder per session id, with the
+  archive's lock (F-19), copying a log two processes append to is where to look.
+  - **Read in the code 2026-12-22 (the review):** the tailer and the recorder copy whole
+    lines in file order whatever number of processes append; nothing is skipped or read
+    twice (two writes interleaved inside one line would be one or two `bad-json` skips).
+    One recorder holds the archive's lock per id. The one way lines go missing: once the
+    log is shorter than the archive or no longer starts with it, recording stops for good
+    (`store/archive.rs`, "recording stopped"), at every later start too. To check in the
+    owner's debug log: an "archive: recording stopped" line for that session. Also found:
+    the status reader keeps the first process's live file while its pid lives, so with two
+    processes the board can say "your turn" while the other works (issue 26).
+- **16. A second window comes back without its layout.** (Fixed in code 2026-12-22, the owner's choice: ⌘N shows a hidden window before it makes one; only the choosing of the window has a test, the showing needs the app. Left: the owner's check, and the browser tab's `main` label below.) Two windows: `main` on `ten`,
+  the second on `twelve`. ⌘W on the second, then ⌘N: the window that comes back (the
+  lowest free label, so `w2` again, `windows.rs` `next_label`) shows `ten`, `main`'s
+  layout, not its own `twelve` (SPEC 12: another window's layout is `last:<label>`; 4.8's
+  check: "a layout change survives ⌘W then ⌘N"). Also seen: after quitting with the
+  windows open and reopening, a window came with a layout the owner did not expect; to
+  tell which window and which layout. Later the same day: a new session started, then
+  ⌘N, ⌘W, ⌘N: both windows show the `default` preset (six panes, `layout/tree.ts:211`),
+  what a window shows when it finds no saved layout; `main` lost its own `ten` too (the
+  owner). Then, one session left and one window: set to `ten`, Cmd+W, Cmd+N: the window
+  comes back with `default`.
+  - **Where to look (read in the code, not confirmed):** the layout is saved 500 ms
+    after a change (`Shell.tsx:421-428`, `layout_put` of `scoped("last")`, `last:<label>`
+    for a window other than `main`, `lib/window.ts:11`) and read once per connection
+    (`:340-356`, `:389-400`). With one window on screen, Cmd+W only hides `main`
+    (`windows.rs` `close_action`) and Cmd+N then opens a new window (`w2`, `next_label`),
+    which reads `last:w2`, not `main`'s: what comes back may be another window, with
+    `main` still hidden in the tray. Whether `main` really lost `ten`, or a `w2` showed
+    `default` while `main` stayed hidden, is the first thing to tell.
+  - **The owner's debug log (19:14 to 19:19 UTC) settles the mechanism:** Cmd+N opened
+    `w2` (19:16:29, closed at 19:16:36: client 2 gone), `w2` again (19:17:07), then `w3`
+    (19:17:11), `w4` (19:17:30), `w5` (19:18:25); the heartbeat at 19:18:30 says
+    `clients=5`. A closed `w2` would have been reused (`next_label`): the windows were
+    hidden, not closed, because each Cmd+W hit the last window on screen (`main` hidden
+    earlier), and each Cmd+N made a new label with no saved layout, so `default`. The
+    layouts are likely not lost (`main` keeps `ten`, hidden). Two problems: (a) Cmd+N
+    opens a new window while hidden ones exist, instead of showing one again; (b) a
+    hidden window stays connected (its client, its WebKit process, its memory) for as
+    long as the app runs. To decide: what Cmd+N does when windows are hidden (show the
+    lowest hidden one, or `main`), and whether a hidden non-`main` window closes.
+  - **After Cmd+Q and a new start (the owner, same day):** `main` came back with
+    `twelve`, not the `ten` it had (so its saved layout was changed, perhaps by another
+    window's save); and Cmd+W, Cmd+N after that start open several windows that show
+    the same thing. Not understood yet: the next start's debug log, and which windows
+    `windows.open` brought back, are the first things to read.
+  - **Decided by the owner 2026-12-22:** ⌘N shows a hidden window again (the lowest, `main`
+    first) and makes a new one only when none is hidden; hidden windows stay connected.
+  - **`main` came back with `twelve` (a lead, the review of 2026-12-22):** every browser
+    tab is labelled `main` too (`lib/window.ts`), so a tab opened with "Open the board in
+    your browser" (used that day, issue 13) saves its layout over the app's `main`.
+  Run in the app 2026-12-22 (built bundle, fixtures): Close All, then New Window shows `main` again, no `w2`.
+- **17. No way to get the resume command of an archived session (2026-12-16).** (The owner said go, 2026-12-22. In code the same day: the Sessions row's menu and the replay bar; Home's ended cards have it with issue 5. Left: the owner's check.) To restart
+  a session in Claude Code, the owner found it in Sessions and opened its replay: the
+  replay's tab and bar offer no Copy resume command, and on Home no card showed for it, so
+  its id could not be copied. Today the command is only on an ENDED tab's ⧉ and an ended
+  card (3.6). Wanted: Copy resume command wherever an archived session is shown (its row in
+  Sessions, its replay tab or bar, its Home card). Not to be built until the owner says so.
+  The owner resumed it in the end with Claude Code's own picker (`claude --resume`), not
+  through ccboard.
+- **18. The find box remembers its place per word, so Enter seems to skip (2026-12-16).** (The owner chose 2026-12-22: Esc forgets the place. Fixed in code the same day; left: the owner's check.)
+  In zoomed commands, `/` "python" and Enter: "6/42". At 9, Esc, `/` "python" again and
+  Enter: 10/42; at 16 the same gives 17/42.
+  - **Read in the code** (`app/src/lib/find.tsx:255-283`, `useFind`): the place is kept
+    as the word, the entry's key and the match's number in it, in the pane's state; Esc
+    clears the filter but not that place. Typing a new word shows "N matches" with no
+    current one, and the first Enter goes to the first match. Typing the same word again
+    brings the old place back ("9 of 42"), and Enter, always "next", goes to 10. The
+    first "6/42" fits a place left at 5 by an earlier "python" in that pane.
+  - **To decide:** keep it; or forget the place when Esc clears the filter (a new search
+    starts at the first match); or make the first Enter after typing stay where typing
+    left it. A check first: Cmd+F in Safari or VS Code, to compare what a type and a
+    Return do there. Possibly linked to issue 7 (Esc moves the pane): the place outlives
+    the filter; not read yet.
+- **19. A background agent shows Claude Code's launch notice as its output (2026-12-16).** (The launch notice: fixed in code 2026-12-22, left: the owner's check. "To watch when it ends" below stays open.)
+  In another session, a running background agent showed "◐ running Read method books
+  group A · turn 2 · background" and under it the whole launch result: "Async agent
+  launched successfully. (This tool result is internal metadata — never quote …)", the
+  agent's id, its output file's path. That text is Claude Code's message to the model
+  (LOG_FORMAT §Agent: the launch's `tool_result`), not the agent's work; the pane could
+  say "running in the background" and keep it out.
+  - **To watch when it ends:** what the pane shows then. In this repository's own session
+    (2026-12-15 and 16), a finished agent's `<task-notification>` carried no report in
+    its `<result>`, only "This agent's report was delivered to you as a message from …
+    Read it there", and the report came as a message of its own. LOG_FORMAT §4 does not
+    describe that: if the pane shows that sentence instead of the agent's last lines, it
+    is a log-format change (CLAUDE.md: stop and report), to confirm with the opt-in
+    `real_logs` test or the errors pane's log-format line (9.5), never by reading a log.
+
+  - **Read in the code 2026-12-22 (the review):** the launch `tool_result` is kept as the
+    Agent call's output (`state/calls.rs`), and the agents pane draws the call's output
+    whether or not the agent has a background task (`panes/agents/index.tsx`). Proposed:
+    for an agent with a task, the pane says "running in the background" while it runs and
+    shows the task's summary after, never the call's output.
+## 20 onward. Found by the code review of 2026-12-22
+
+A read of the whole codebase by seven reviewers (one per area), asked for by the owner.
+Each entry says how far it was checked: **proved** (a failing test), **read** (the lines
+were read again after the reviewer's report), **reported** (the reviewer's reading only:
+check before fixing). Nothing here was seen in the app. The smaller ones are at the end.
+
+- **20. Dangerous commands the rules miss (proved; fixed in code 2026-12-22, its last
+  sentence too: `tests/watchers.rs::heredoc_bodies_and_climbing_deletes_are_classified`).** `watch/risk.rs` `split`: a file
+  descriptor before a redirect stays as an argument (`git checkout -- . 2>&1`,
+  `pkill -f . 2>/dev/null`, `cp x /etc/y 2>&1` find nothing; Claude Code adds `2>&1`
+  often); a command after `do`, `then`, `{`, `!`, or inside `( … )`, `$( … )` or
+  backticks is never looked at (`for d in a b; do rm -rf ~/$d; done`,
+  `bash -c "$(curl … install.sh)"`); a run of punctuation such as `);` or `)|` hides the
+  command's end (`(cd /x); rm -rf ~`). Also `git clean --force`, `git branch --delete
+  --force`, `git -C sub checkout .`; and two false alarms: `kill -1 1234` (a SIGHUP to
+  one process) and `git restore --staged .`. Test:
+  `tests/watchers.rs::commands_behind_redirects_keywords_and_groups_are_classified`.
+  Not in it (reported): `rm -rf ../..` and `rm -rf ./*` are weaker than `rm -rf ..` and
+  `*`; a heredoc's body is read as commands (a script written with `cat <<EOF` that
+  holds `rm -rf` is flagged though nothing runs).
+- **21. The messages pane loads images named in the log (proved; fixed in code
+  2026-12-22: an image is drawn as "[image: alt · address]").** `panes/messages/index.tsx`
+  draws Markdown with only links overridden, and the board has no content security policy
+  (changes.md B13), so `![x](https://host/p?d=…)` in a prompt or an answer makes the board
+  request that host when the row is drawn: a beacon, and a way out for text an injected
+  answer puts in the address. SECURITY.md says only the webhook sends anything; DECISIONS
+  closed the same hole in the HTML export. Proposed: an image is drawn as its address in
+  text.
+- **22. A user pane without network permission can leave by navigating its frame
+  (read: the bridge; the navigation itself is browser behaviour, not run. In code
+  2026-12-22: the bridge closes at a frame's second load; proved in the test DOM only.
+  Still open: a foreign page gets the bridge between its commit and its `load` event, and
+  for good if it never finishes loading; closing that needs a policy on the board's page,
+  changes.md B13. To check in the app: an installed pane still works after the board's
+  panes are moved, swapped and zoomed, since a frame the browser reloads by itself would
+  now show "failed · reload").** The iframe is
+  `sandbox="allow-scripts"`, the pane's policy does not limit navigation, and the bridge
+  checks only the frame's window and posts to `"*"` (`userPanes/index.tsx`). A pane can
+  set `location` to another site with data in the address; the page that loads keeps
+  receiving every slice and event and can ask for `copy`, `settings.set`, `query`.
+  USER_PANES.md ("with none, every request fails") and SECURITY.md do not hold. Proposed:
+  a second load of the frame that the board did not ask for stops the bridge and shows
+  "failed"; the app's page gets `frame-src 'self'`.
+- **23. Two subscriptions of one client on the same archived session share one replay
+  (proved; fixed in code 2026-12-22: the subscription is in the key).** The hub's key is `replay:<client>:<session>` (`hub.rs` `replay`, `prepare`):
+  a pane's own replay of the session the strip replays starts the strip's over, and
+  pause, speed and seek from either move both. Proposed: the subscription in the key.
+- **24. `task_output` reads any path a log line names (proved; fixed in code 2026-12-22).** The recorder takes only
+  `.output` files ("a log line can name any path", `store/archive.rs`); the hub's
+  `TaskOutput` tails whatever `<output-file>` a task notification named
+  (`state/background.rs` adopts it) and sends the last lines to the client, a tailnet
+  viewer included. Needs a crafted line in a followed log. Proposed: the same `.output`
+  rule.
+- **25. `shell open_path` opens any file under ccboard's folder (proved; fixed in code 2026-12-22).** `in_app_dir`
+  (`requests.rs`) accepts every file there, and installed panes are copied there with
+  their modes: a `run.command` inside a pane would be started by one frame from any
+  token holder. The only caller sends `rules.toml`. Proposed: only `rules.toml` (and the
+  `.diff` files Ctrl+O writes, if they go through it).
+- **26. Claude's state can be wrong (the first: proved, fixed in code 2026-12-22 for the followed session, not for the running-sessions list; reported: the rest).** An unknown
+  or missing `status` in the live file reads as "your turn", not inferred
+  (`follow/status.rs`): a new Claude Code status value would say "your turn" and send
+  "finished" while Claude works. A call that never gets a result (Claude Code killed
+  during a command, then resumed in the same file) stays pending for good: without a
+  live file the state stays "working", and rereads start from that old turn. The status
+  reader keeps the first live file while its pid lives (two processes on one session).
+  A crashed session's pid taken by another program makes it "running" again when there
+  is no ended mark.
+- **27. Notifications can repeat or be lost (the repeat: proved, fixed in code 2026-12-22; reported: the lost "While you were away").** After a session's entry is
+  closed for idleness (30 s without a subscriber) its notifier goes, so coming back to a
+  session with an open prompt posts "needs your approval" again, and the webhook too. A
+  notifier holding notices for quiet hours whose entry switched to a newer session never
+  posts its "While you were away".
+- **28. Secrets that an export keeps (both proved; fixed in code 2026-12-22; the private-key rule bounded at 8,000 characters and the assignment's false alarms kept: the owner's choice, 2026-12-22).** `export/redact.rs`: a secret
+  assignment not at the start of a line (`cd app && DB_PASSWORD=hunter22 npm run x`,
+  `docker run -e POSTGRES_PASSWORD=…`) matches no rule: it stays in a redacted export and
+  raises no finding. The private-key rule, run over the whole document, replaces
+  everything between a stray BEGIN line and a later END line: turns gone from a Markdown
+  export, a JSON export that no longer parses.
+- **29. The debug log keeps the first two words of the command line (proved; fixed in code 2026-12-22).**
+  `paths.rs` logs `args().skip(1).take(2)`, so `ccboard grep <words>` or `ccboard query
+  <sql>` puts the words in `debug-logs/` and in the zip of `debug send`. SECURITY.md says
+  ids, paths, counts and errors. Proposed: the subcommand only.
+- **30. `ccboard init` writes a copy of `settings.json` read before its question (proved; fixed in code 2026-12-22 for the command line, and for the app's Install hook… the same day: it refuses a root or a `hooks` that is not an object and says so; test `hook_menu.rs::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is`, failed before).**
+  What Claude Code or the user saved while the question was open is overwritten.
+  Reported with it: `hook_setup::merge` replaces a root or a `hooks` that is not an
+  object without a word. Proposed: read again after the "y"; refuse those shapes.
+- **31. The index can lose rows (the first: proved, fixed in code 2026-12-22, a failed flush keeps its rows; reported: the rest).** `store/index.rs` `flush` empties its
+  pending rows before writing: a failed write (the database busy for more than 5 s, as
+  during the `VACUUM` after a delete, or a `reindex` from the command line) drops that
+  chunk's prompts, commands and findings from search until the next takeover. The `calls`
+  table keeps only the newest 5,000 calls per flush (it reads ids back from the capped
+  state). A write to the archive cut short (disk full) leaves a half line: one line lost,
+  and if it was a prompt, later turn numbers in the index are one low.
+- **32. The server's two async workers still wait on the hub's lock (read).**
+  `routes.rs`: `hub.connect()`, `hub.disconnect()` and `dev_pane()` (on every `/panes/`
+  request) run on them; while the hub is held (changes.md B7's slow paths) two such calls
+  stall health, static files and every other socket. Reported with it: a client that
+  stops reading keeps its socket task and two threads for ever (`socket.send` has no
+  timeout); a panic inside a tick leaves a hub that still answers pings but never ticks
+  again, with its database handle gone.
+  Tried 2026-12-22, not reproduced, and still standing as read: `connect`, `disconnect`
+  and `dev_pane` take the hub's mutex on an async worker. `crates/serve/tests/slow_hub.rs`
+  with three more connections and three `/panes/` requests during the hung `git` answered
+  health 20 times before any change, because `git` runs on its own thread (`ccboard-git`)
+  and holds no lock: **that test no longer holds the hub at all**, so it proves less than
+  its name says. A proof needs one of changes.md B7's paths held from a test (a
+  `sessions` frame over a large archive, `clean_now`, the recorder's poll on a large
+  log). Nothing changed in the code.
+  Fixed in code 2026-12-22 (the owner chose the test hook): `Hub::hold_for_test`
+  (doc-hidden, called by no product code) keeps the hub busy from a test;
+  `crates/serve/tests/slow_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files`
+  failed before (the second new socket's handshake never finished) and passes now that
+  `connect`, `disconnect` and the whole of a pane file's answer run on blocking threads.
+  Left: the two things reported with it (a client that stops reading; a panic inside a
+  tick), untouched.
+- **33. A layout leaf named like an Object property blanks the board (proved; fixed in code 2026-12-22).**
+  `panes/registry.ts`: `PANES` is `{}`, so `PANES["constructor"]` is truthy and the board
+  throws outside any boundary. Reachable from an imported settings file, `ccboard config
+  import`, `?pane=constructor`; once in `last`, every start is blank.
+- **34. Board keys (the first two: proved, fixed in code 2026-12-22; reported: the filter box that lost focus, the game's keyboard).** Enter and Space on a focused button or link (a Home
+  card, a strip tab, "Esc · close") are taken by the board and the button does nothing;
+  with a screen open, `Ctrl+w`, `j`, `k`, `z` act on the panes behind it. Esc cannot close
+  a filter box that lost focus. A game keeps the keyboard after Alt+arrow moved the
+  board's focus away.
+- **35. Things lost or crossed on the board (the notes pane's typing and the two leaves' `query` replies: proved, fixed in code 2026-12-22; reported: the rest).** The
+  notes pane's last second of typing is lost when its full view unmounts (zoom, type,
+  Esc within a second). A layout or setting changed while disconnected is dropped and
+  the server's older one replaces it on reconnect. A pane added or changed after a click
+  on a turn pauses the board by itself. Two leaves of one user pane get each other's
+  `query` replies (each numbers its requests from 1). `useOldOutputs` never asks again
+  after an empty answer, and asks once per call instead of once per turn. The transport
+  never notices a dead connection (pings are sent, pongs not tracked).
+- **36. Tests bound to the clock or the machine (the first: proved with `TZ=Asia/Tokyo`, fixed 2026-12-22, its "now" is built from local time; reported: the rest).** `Home.test.tsx` builds
+  "today" from a UTC time: it fails between UTC+9 and UTC+9:30. `tests/watchers.rs`
+  `classify_cases` reads `$HOME` (a home under `/tmp` changes its results).
+  `query.rs::a_query_that_never_ends_is_stopped_after_five_seconds` and
+  `cli.rs::carry_over_of_a_20_mb_log_is_fast` assert wall-clock bounds inside `make
+  test`. `a_new_session_in_the_project_is_sent_as_a_switch` depends on a file's birth
+  time being later than a clock read (coarse timestamps on Linux).
+- **37. Windows only (reported, none run there).** A failed open of the log on one poll
+  restarts the whole log (`tailer.rs` `file_id` None); an export id such as `C:x` leaves
+  the archive (`safe_id` refuses `/`, `\` and `..`, not `:`); the hook command is written
+  unquoted when its path has no space (wrong under Git Bash); `ccboard ps` does not know
+  `ccboard.exe`; AltGr characters (`[`, `]` on German or Spanish keyboards) are not board
+  keys.
+  Fixed in code 2026-12-22, the two parts a test on any system can prove: an id with a
+  colon is refused (`hub.rs` `safe_id`; test
+  `protocol::hub::tests::an_id_that_could_leave_the_archive_folder_is_refused`) and
+  `ccboard ps` knows `ccboard.exe` and `ccboard-app.exe` (`ps.rs` `what`; test
+  `ps::tests::a_windows_program_name_is_known_too`); both failed before. Left, needing a
+  Windows machine to see: the failed open that restarts the log, the hook command's
+  quoting under Git Bash, the AltGr keys.
+- **38. Smaller (reported).** A paced replay stalls on a nested `"timestamp"` far in the
+  future (`tailer.rs` `line_ms`); `has_log` lacks the locator's folder fallback (no tab
+  for a session whose folder has another name); a file without newlines is read whole in
+  one poll; `statusUpdatedAt` read as an integer in one place and a float in another; an
+  output path with a space is cut (`background.rs`); `project::preview` blocks on a FIFO;
+  a late `history` answer goes to whatever session the subscription shows by then; a
+  worker that fails to start leaves `building` set; `notify.idle_minutes` near 2^63 fires
+  at once; each extra entry on a recorded session opens the database every 2 s; a hand
+  approval is credited to the newest pending call; ⏮ greets twice; any command that
+  mentions a test runner counts as a test run (`pip install pytest`); a plain-word search
+  matches whole words only (`zebr` does not find "zebras"; the help does not say);
+  `config import` skips the checks `settings_put` makes; a queued prompt drops a running
+  call's timing; `settings.set` from a pane counts characters where the server counts
+  bytes; the tests pane lacks `revealKey`; to-dos "by number" does not sort; the page
+  panes' webviews are inside the capability's `windows` (no `remote` block is what
+  protects); a minimized window may count as closed; `release.yml` keeps the write token
+  in the checkout and builds a tag that never passed CI; `serve --tailscale` ended by
+  SIGHUP or a kill leaves `tailscale serve` on the old port; the webhook's alert path
+  logs ureq's error unredacted; no `Host` allowlist and a 64 MiB message limit before
+  hello.
+  Fixed in code 2026-12-22, three of them, each with a test that failed before:
+  to-dos "by number" sorts by number (it showed the order received; `todos.test.tsx`,
+  "number order on o", whose old expectation was the bug); `notify.idle_minutes` past
+  2^63 never fires (`notify.rs`
+  `an_idle_reminder_set_absurdly_far_never_fires_at_once`); `statusUpdatedAt` is read as
+  a decimal in both places (`follower.rs`
+  `of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not`). The rest stands
+  as reported.
+
+## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
+
+- **The window part fixed in code 2026-12-22** (the owner's go-ahead the same day): the cost
+  slice reads the window from the `model` attachment (`known_window`; the tests listed under
+  "Tests" below, and one more: a context larger than the id's window is read as the larger
+  one, DECISIONS). Left: the owner's check (a `[1m]` session at about 180k: no notification,
+  the cost pane says "/ 1.0M … · 1M window"); the threshold part ("Verify first" (a) and
+  (b)); the `PreCompact` / `PostCompact` hook.
+
+- **Seen (owner, the eight-hour test of e390165):** a notification "88 % of the context · 0
+  turns to auto-compact" for a session on `claude-opus-5-5[1m]`. Claude Code's `/context`
+  at about the same time: 204.1k / 1m tokens (20 %), "Autocompact buffer: 33k tokens
+  (3.3 %)", "Auto-compact window: 1m tokens". The context pane showed the model as
+  "Opus 5.5 (1M context) (claude-opus-5-5[1m])".
+- **Why (read in the code):** the cost slice guesses the window from the context's size
+  (`crates/core/src/state/cost.rs:17` `CONTEXT_WINDOWS`, `:153-157`): 200k until the
+  context passes 200k, then 1M. About 176k on a 1M session reads as 88 % of 200k, so every
+  1M session gets a false warning at 85 % of 200k (170k), and the forecast's "0 turns" is
+  measured against 92 % of 200k. Past 200k the gauge is right again, by luck.
+- **The log does say the window:** the `model` attachment's `identity.modelId` (LOG_FORMAT
+  §`attachment` `model`) is what the context pane shows (`adapter/claude/context.rs:56`,
+  `state/context.rs` `model_id`); the cost slice does not read it. Its comment "the log
+  does not say which one is in use" is wrong for sessions that write this attachment.
+- **Second finding, the threshold:** `AUTOCOMPACT_SHARE` 0.92 (`cost.rs:19`, "unverified
+  guess") does not match `/context`: a 33k buffer on 1M compacts at about 96.7 %. If the
+  buffer is 33k on a 200k window too (not seen yet; check `/context` in a 200k session),
+  compaction comes at about 83.5 %, before the 85 % warning.
+- **Fix (proposed; the owner decides whether it blocks v1).** A false warning on every 1M
+  session is something every user of a 1M model sees.
+  - **Verify first** (the owner, with `/context`; never from a real log by Claude): (a) the
+    autocompact buffer on a **200k** window (`/context` in a session on a 200k model);
+    (b) whether the buffer is a fixed 33k or a share of the window: one screen is not a
+    formula; (c) whether a `model` attachment can come after the first usage, or again on
+    `/model` in the middle of a session (LOG_FORMAT does not say). Until (a) and (b) are
+    known, the threshold part waits and only the window part is built.
+  - **The window (core):** `Cost` handles `EventBody::ContextInfo` with `kind ==
+    ContextKind::Model` itself (slices apply events independently; it cannot read the
+    `context` slice's `model_id`): it keeps a `known_window: Option<u64>`, 1M when the
+    model id ends with `[1m]`, 200k for any other id, and calls `recompute`. `recompute`
+    uses `known_window` when set and today's guess from the context's size when not (a
+    session without the attachment, an older Claude Code). Each ordering: the attachment
+    first: the window is right from the first usage; after a usage: the share and the
+    forecast are recomputed at once; a later `/model` to another id: the new window from
+    then on. The usage line's own `message.model` is not used (the made-up fixtures have
+    no `[1m]` there; whether real ones do is not known).
+  - **Tests** (`crates/core/tests/state/cost.rs`, made-up lines in the shape of
+    `tests/state/context.rs`'s `model` attachment, never copied from a real log): a
+    `[1m]` id with 176k of context gives window 1M and a share of 0.176; the same context
+    without `[1m]` gives 200k; no attachment keeps today's guess (the existing tests stay
+    green); the attachment after the usage recomputes; a second attachment changes the
+    window. The 9.11 notifier's test of the warning gets a 1M case that stays silent at
+    176k.
+  - **The threshold, once verified:** `AUTOCOMPACT_SHARE` (`cost.rs:19`) becomes the window
+    minus the buffer, and `notify.compaction_share`'s default is checked against it (it
+    must stay below the compaction point on both windows).
+  - **Other routes, from Claude Code's documentation (survey of 2026-12-15, not decided):**
+    (1) hook events `PreCompact` / `PostCompact` (with `trigger`: manual or auto) give the
+    exact moment of a compaction (hooks.md); ccboard already has the hook, so it means
+    registering two more events in what Install hook… writes (the owner's yes, a
+    DECISIONS line). (2) The status line command receives `context_window.context_window_size`
+    and `used_percentage` (statusline.md), the only documented source of the window's
+    size; it would make ccboard the user's status line command (another write to
+    `settings.json`, called many times a minute): an option with a higher cost than the
+    `model` attachment. (3) The compaction point is a setting: `autoCompactEnabled`,
+    `autoCompactWindow` (tokens, or "auto"), per model under `modelSettings`
+    (settings-reference.md, model-config.md): no fixed share can be right for every
+    user, which favours (1) for the moment and the `model` attachment for the window.
+  - **Decided by the owner (2026-12-15):** the window from the `model` attachment (no write,
+    no permission); the compaction moment from route (1), `PreCompact` / `PostCompact` added
+    to what Install hook… registers (with a DECISIONS line when built). Route (2), the status
+    line, is dropped for issue 3 (kept in owner's note 41 only as a possible limits pane).
+    The hook tells the moment as it happens, not before: the warning still needs the point in
+    advance, estimated as the window minus Claude Code's buffer (33k seen on 1M; to verify on
+    200k), and each `PreCompact` confirms or corrects it. Not to be built until the owner
+    says so.
+  - **Docs with it:** the comment at `cost.rs:16` ("the log does not say which one is in
+    use"); SPEC 12's `notify.compaction_share` row; the help's 50-notifications ("at about
+    92 %") and the cost pane's "assuming a 1M window" line (`cost/index.tsx:110`, which
+    then says "1M window" when known); FEATURES F-17 and F-67 (F-67 already records the
+    other half: a 200k session past 200k is read as 1M); LOG_FORMAT's `attachment` `model`
+    row gains the `[1m]` suffix, seen in the owner's context pane on 2026-12-15;
+    CHANGELOG.
+
 ## 2. A replay from Home opens already finished, its controls greyed (2026-12-12)
 
+- **Fixed in code 2026-12-22** (the owner's choice the same day: full speed, then paused at
+  turn 1): `replay` takes `paused: true`, and the hub then stops at the first turn's prompt,
+  paused, with the rest to come. Home's Replay asks for it; a ▶ tab comes back at the speed
+  it was opened with, paused at turn 1 when that is full speed; ⏮ at full speed too. Left as
+  they were: a search hit (full speed, to reach its turn) and the pane menu's replay (a
+  pane's own subscription has no replay bar). Left: the owner's check (Home → Replay: the
+  bar says "⏸ replay paused … turn 1 of N", ⏭ steps, ▶ shows the rest).
 - **Seen (owner, testing the build of pull request #28):** Sessions (`s`) → a row opens a
   replay whose controls work. Home → Replay on a card opens one that shows "replay done":
   pause, next turn and end greyed, as if it had finished.

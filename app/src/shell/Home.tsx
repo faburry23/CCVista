@@ -93,11 +93,14 @@ function ArchivedCard({ r, open }: { r: SessionRow; open: boolean }) {
         <button
           type="button"
           onClick={() =>
+            // everything read at once, waiting at turn 1 with its controls (issue 2)
             startReplay(
               r.id,
               0,
               api.send,
               replayLabel(r.id, r.project, r.started),
+              "main",
+              true,
             )
           }
         >
@@ -111,6 +114,37 @@ function ArchivedCard({ r, open }: { r: SessionRow; open: boolean }) {
             Copy resume command
           </button>
         ) : null}
+      </span>
+    </div>
+  );
+}
+
+/** The card of a session seen to end since the board loaded (issue 5): as its tab says,
+ * ENDED, with Open and Copy resume command. Its log is where Claude Code keeps it. */
+function EndedCard({ r }: { r: LiveSession }) {
+  const api = useBoardApi();
+  const openIt = () => {
+    const tabs = useBoard.getState().endedTabs;
+    if (!tabs.some((t) => t.id === r.id))
+      useBoard.setState({ endedTabs: [...tabs, r] });
+    follow(r.id, api.send, "home: open");
+    leaveHome();
+  };
+  return (
+    <div className="home-card ended" data-session={r.id}>
+      <span className="home-project">
+        {projectOf(r.cwd) || r.id.slice(0, 8)}
+      </span>
+      <span className="strip-state">○ ENDED</span>
+      {r.title ? <span>{r.title}</span> : null}
+      {r.turns != null ? <span>turn {r.turns}</span> : null}
+      <span className="home-actions">
+        <button type="button" onClick={openIt}>
+          Open
+        </button>
+        <button type="button" onClick={() => copyResume(r.cwd, r.id, api.copy)}>
+          Copy resume command
+        </button>
       </span>
     </div>
   );
@@ -167,6 +201,14 @@ export function Home() {
     // isToday and runs read this render's values; the answer is what changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, query]);
+  // the sessions seen to end since the board loaded, unless the archive's row is there
+  // (those of today: the app stays open for days)
+  const seen = useBoard((s) => s.endedSeen).filter(
+    (r) =>
+      !runs(r.id) &&
+      !ended.some((e) => e.id === r.id) &&
+      (r.since == null || localDay(r.since) === today),
+  );
   const older = query ? rows.filter((r) => !isToday(r)) : [];
   return (
     <div className="home" data-testid="home">
@@ -176,9 +218,10 @@ export function Home() {
         ))}
       </Block>
       <Block title="Ended today">
-        {ended.map((r) => (
-          <ArchivedCard key={r.id} r={r} open />
-        ))}
+        {[
+          ...seen.map((r) => <EndedCard key={r.id} r={r} />),
+          ...ended.map((r) => <ArchivedCard key={r.id} r={r} open />),
+        ]}
       </Block>
       <section className="home-block" aria-label="Older">
         <h2>Older</h2>

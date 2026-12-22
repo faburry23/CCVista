@@ -76,6 +76,35 @@ test("tile: the saved total, then with usage the gauge and the forecast", () => 
   );
 });
 
+test("a 1M window: known from the log's model line, or assumed from the size (issue 3)", () => {
+  const base = (live as { delta: { value: object } }).delta.value;
+  const big = (known?: number): ServerFrame => ({
+    type: "state",
+    sub: "main",
+    slice: "cost",
+    delta: {
+      op: "set",
+      value: {
+        ...base,
+        context: 204_100,
+        window: 1_000_000,
+        context_share: 0.2041,
+        ...(known ? { known_window: known } : {}),
+      },
+    },
+  });
+  const t = showPane("cost", TILE);
+  const line = () => document.querySelector(".context-now")?.textContent;
+  act(() => t.push(big(1_000_000)));
+  expect(line()).toContain("204.1k / 1.0M (20%) · 1M window");
+  // no model line in the log: the window is a guess, and says so
+  act(() => t.push(big()));
+  expect(line()).toContain("(20%) · assuming a 1M window");
+  // the id said 200k but the context is larger: still a guess
+  act(() => t.push(big(200_000)));
+  expect(line()).toContain("(20%) · assuming a 1M window");
+});
+
 test("full: the /cost lines, models, context and tokens per turn", () => {
   const t = showPane("cost", FULL);
   act(() => t.push(live));

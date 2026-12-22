@@ -139,7 +139,8 @@ function Full(props: PaneProps) {
   const { fetched, fetch: fetchOutput } = useOldOutputs(props.requestHistory);
   useEffect(() => {
     for (const a of agents)
-      if (open.has(a.call.id) && !wholeOutput(a.call)) fetchOutput(a.call);
+      if (!a.task && open.has(a.call.id) && !wholeOutput(a.call))
+        fetchOutput(a.call);
   }, [open, agents, fetchOutput]);
   if (agents.length === 0)
     return <div className="dim">No subagents in this session yet</div>;
@@ -147,12 +148,20 @@ function Full(props: PaneProps) {
     <div className="agents-full">
       {agents.map((a) => {
         const c = a.call;
-        const lines = open.has(c.id)
-          ? ((fullOutput(c.id, sub) ?? fetched.get(c.id))?.split("\n") ??
-            keptOutput(c))
-          : [c.output_head[0], c.output_tail[c.output_tail.length - 1]].filter(
-              (l, i, all) => l != null && all.indexOf(l) === i,
-            );
+        // a background agent's call has Claude Code's launch notice as its result
+        // ("Async agent launched successfully…", written for the model): never shown
+        // (issue 19); its work is the summary its notification writes
+        const lines = a.task
+          ? a.task.status === "running"
+            ? ["running in the background"]
+            : []
+          : open.has(c.id)
+            ? ((fullOutput(c.id, sub) ?? fetched.get(c.id))?.split("\n") ??
+              keptOutput(c))
+            : [
+                c.output_head[0],
+                c.output_tail[c.output_tail.length - 1],
+              ].filter((l, i, all) => l != null && all.indexOf(l) === i);
         // a background agent's end: the summary its notification wrote
         if (a.task?.summary) lines.push(a.task.summary);
         const ran = ranFor(a);
@@ -183,8 +192,7 @@ function Full(props: PaneProps) {
                 {l}
               </div>
             ))}
-            {!open.has(c.id) &&
-            c.output_lines > lines.length - (a.task?.summary ? 1 : 0) ? (
+            {!a.task && !open.has(c.id) && c.output_lines > lines.length ? (
               <div className="dim">… Enter for the rest</div>
             ) : null}
           </div>

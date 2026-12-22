@@ -71,12 +71,17 @@ function readSlices(s: SubState, names: string[]): Record<string, unknown> {
 
 type Msg = { ccboard?: number; type?: string; [k: string]: unknown };
 
+/** The number of the last query sent to the server, for every frame of the board: each
+ *  frame numbers its own requests from 1, and two leaves of one pane would share a
+ *  number, and so an answer (issue 35). */
+let wireReq = 0;
+
 /** The bridge between the board and one pane's iframe. */
 export function useBridge(
   info: UserPaneInfo,
   props: PaneProps,
   frame: React.RefObject<HTMLIFrameElement | null>,
-): { failed: boolean; reload(): void; key: number } {
+): { failed: boolean; reload(): void; key: number; loaded(): void } {
   const api = useBoardApi();
   const { id, slices } = info.manifest;
   const [key, setKey] = useState(0);
@@ -86,8 +91,21 @@ export function useBridge(
   const sentSeq = useRef(0);
   // the leaf's subscription (owner's note 17): its session is what the pane gets
   const sub = useSubName();
-  const post = (m: Record<string, unknown>) =>
+  // the frame loaded a page the board did not ask for: a pane can set its own
+  // `location` to another site (the sandbox does not stop that, and its policy does not
+  // cover navigation), and that page would go on getting the session's slices and
+  // events and could ask for `copy`, `settings.set`, `query`. From the second load of
+  // one frame on, nothing is sent to it and nothing is taken from it, and it shows
+  // "failed · reload", which makes a new frame on the pane's own page (issue 22)
+  const loads = useRef(0);
+  // this frame's open queries: the number sent to the server → the number the frame gave
+  const asked = useRef(new Map<number, unknown>());
+  const left = useRef(false);
+  const counted = useRef<HTMLIFrameElement | null>(null);
+  const post = (m: Record<string, unknown>) => {
+    if (left.current) return;
     frame.current?.contentWindow?.postMessage({ ccboard: 1, ...m }, "*");
+  };
   const postRef = useRef(post);
   postRef.current = post;
   const propsRef = useRef(props);
@@ -117,6 +135,7 @@ export function useBridge(
       postRef.current({ type: "reply", req, value, error });
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
+      if (left.current) return;
       const m = e.data as Msg;
       if (!m || m.ccboard !== 1) return;
       lastPong.current = Date.now();
@@ -174,10 +193,12 @@ export function useBridge(
             reply(m.req, undefined, "query needs a whole-number req");
             break;
           }
+          wireReq += 1;
+          asked.current.set(wireReq, m.req);
           api.send({
             type: "query",
             pane: id,
-            req: Number(m.req),
+            req: wireReq,
             sql: String(m.sql ?? ""),
             params: Array.isArray(m.params) ? m.params.map(String) : [],
             limit:
@@ -232,9 +253,14 @@ export function useBridge(
         if (s.queryReplies === before.queryReplies) return;
         for (const [k, v] of Object.entries(s.queryReplies)) {
           if (before.queryReplies[k] === v || !k.startsWith(`${id}:`)) continue;
+          // only the frame that asked hears it, under the number it gave
+          const wire = Number(k.slice(id.length + 1));
+          if (!asked.current.has(wire)) continue;
+          const req = asked.current.get(wire);
+          asked.current.delete(wire);
           postRef.current({
             type: "reply",
-            req: Number(k.slice(id.length + 1)),
+            req,
             value: v.result,
             error: v.error,
           });
@@ -303,6 +329,7 @@ export function useBridge(
         lastPong.current = Date.now();
         return;
       }
+      if (left.current) return; // stays failed until reloaded
       postRef.current({ type: "ping" });
       if (Date.now() - lastPong.current > DEAD_MS) setFailed(true);
     }, PING_MS);
@@ -313,8 +340,28 @@ export function useBridge(
     failed,
     key,
     reload: () => {
+      // the new frame knows nothing of the questions the old one asked. Not at a load:
+      // a pane's script asks before its frame's `load` event
+      asked.current.clear();
       ready.current = false;
+      loads.current = 0;
+      left.current = false;
       setKey((k) => k + 1);
+    },
+    loaded: () => {
+      // a new frame element (the reload's, an active pane shown again) is the board's
+      // own doing and starts on the pane's page: its loads count from one
+      if (frame.current !== counted.current) {
+        counted.current = frame.current;
+        loads.current = 0;
+        left.current = false;
+      }
+      loads.current += 1;
+      if (loads.current > 1 && !left.current) {
+        left.current = true;
+        ready.current = false;
+        setFailed(true);
+      }
     },
   };
 }
@@ -324,7 +371,7 @@ function makeView(info: UserPaneInfo) {
   // one component for both sizes, so the iframe stays when the leaf crosses the threshold
   return function UserPaneView(props: PaneProps) {
     const frame = useRef<HTMLIFrameElement>(null);
-    const { failed, reload, key } = useBridge(info, props, frame);
+    const { failed, reload, key, loaded } = useBridge(info, props, frame);
     // `ccboard pane dev`: a file changed
     const reloads = useBoard((s) => s.paneReloads[id] ?? 0);
     const seen = useRef(reloads);
@@ -349,6 +396,7 @@ function makeView(info: UserPaneInfo) {
           src={`/panes/${id}/${entry}`}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
+          onLoad={loaded}
         />
       </div>
     );

@@ -197,6 +197,11 @@ In practice:
   says. Copy a library into your folder and load it from there.
 - **`fetch` reaches only the origins you accepted** at install (`network` in the manifest);
   with none, every request fails.
+- **A pane stays on its own page.** If its frame loads another page (a `location` change,
+  a link followed, a reload of itself), the board stops talking to it: nothing more is
+  sent, its messages are ignored, and it shows "failed · reload", which starts the pane
+  again on its own page. The policy cannot forbid the navigation itself, so do not rely
+  on it for anything; a page that never finishes loading is not noticed (issues.md 22).
 - **No forms, no `<base>`, no frames of the page elsewhere.** Images may be your own files or
   `data:` URLs.
 

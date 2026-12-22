@@ -85,3 +85,99 @@ fn a_context_past_the_largest_window_is_measured_against_it() {
     assert!(cost.context_share > 1.0, "{}", cost.context_share);
     assert_eq!(cost.turns_to_compact, Some(0));
 }
+
+/// A made-up `model` attachment (the shape of LOG_FORMAT's `attachment` `model` row).
+fn model(id: &str) -> serde_json::Value {
+    json!({"type": "attachment", "timestamp": "2026-11-24T10:00:00.500Z",
+           "attachment": {"type": "model", "identity": {"modelId": id, "marketingName": "A model"}}})
+}
+
+/// A prompt and an answer whose context is `context` tokens.
+fn turn(context: u64) -> Vec<serde_json::Value> {
+    vec![
+        json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z", "message": {"content": "go"}}),
+        json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z", "apiBlockIndex": 0,
+               "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn",
+                           "usage": {"input_tokens": 0, "output_tokens": 20,
+                                     "cache_read_input_tokens": context, "cache_creation_input_tokens": 0},
+                           "content": [{"type": "text", "text": "ok"}]}}),
+    ]
+}
+
+fn cost_of(lines: Vec<serde_json::Value>) -> (u64, Option<u64>, f64) {
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    (c.window, c.known_window, c.context_share)
+}
+
+#[test]
+fn the_model_attachment_says_the_window() {
+    // issue 3: 176k on a `[1m]` model is 17.6 % of 1M, not 88 % of a guessed 200k
+    let mut lines = vec![model("claude-opus-5-5[1m]")];
+    lines.extend(turn(176_000));
+    let (window, known, share) = cost_of(lines);
+    assert_eq!((window, known), (1_000_000, Some(1_000_000)));
+    assert!((share - 0.176).abs() < 1e-9, "{share}");
+    // the same context on a model without the suffix: 200k, and known
+    let mut lines = vec![model("claude-opus-5-5")];
+    lines.extend(turn(176_000));
+    let (window, known, share) = cost_of(lines);
+    assert_eq!((window, known), (200_000, Some(200_000)));
+    assert!((share - 0.88).abs() < 1e-9, "{share}");
+    // no attachment (an older Claude Code): the guess from the context's size, as before
+    let (window, known, share) = cost_of(turn(176_000));
+    assert_eq!((window, known), (200_000, None));
+    assert!((share - 0.88).abs() < 1e-9, "{share}");
+}
+
+#[test]
+fn a_model_attachment_after_the_usage_recomputes_and_a_second_one_replaces_it() {
+    let mut lines = turn(176_000);
+    lines.push(model("claude-opus-5-5[1m]"));
+    let (window, _, share) = cost_of(lines.clone());
+    assert_eq!(window, 1_000_000);
+    assert!((share - 0.176).abs() < 1e-9, "{share}");
+    // `/model` to a 200k model in the middle of the session: its window from then on
+    lines.push(model("claude-sonnet-5-6"));
+    let (window, known, share) = cost_of(lines);
+    assert_eq!((window, known), (200_000, Some(200_000)));
+    assert!((share - 0.88).abs() < 1e-9, "{share}");
+}
+
+#[test]
+fn the_forecast_uses_the_known_window_and_a_delta_follows_the_attachment() {
+    use ccboard_core::state::cost::Cost;
+    let mut lines = turn(150_000);
+    lines.extend(turn(176_000));
+    let events = events_of(lines.clone());
+    let (state, _, _) = state_of_events(events);
+    assert_eq!(
+        state.cost.turns_to_compact,
+        Some(0),
+        "184,000 - 176,000 < 26,000"
+    );
+    lines.push(model("claude-opus-5-5[1m]"));
+    let events = events_of(lines);
+    let mut cost = Cost::default();
+    let mut last = Vec::new();
+    for e in &events {
+        last = cost.apply(e);
+    }
+    assert_eq!(last.len(), 1, "the attachment changes the slice: one delta");
+    assert_eq!(
+        cost.turns_to_compact,
+        Some(28),
+        "(920,000 - 176,000) / 26,000"
+    );
+}
+
+#[test]
+fn a_context_larger_than_the_window_the_model_id_suggests_is_read_as_the_larger_one() {
+    // an id without `[1m]` whose context passes 200k cannot be on a 200k window: the
+    // size wins over the name (DECISIONS, issue 3), or the gauge would say 150 %
+    let mut lines = vec![model("claude-opus-5-5")];
+    lines.extend(turn(300_000));
+    let (window, known, share) = cost_of(lines);
+    assert_eq!((window, known), (1_000_000, Some(200_000)));
+    assert!((share - 0.3).abs() < 1e-9, "{share}");
+}

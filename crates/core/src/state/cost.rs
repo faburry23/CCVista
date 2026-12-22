@@ -8,13 +8,16 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{Delta, Slice, set};
-use crate::model::{CostState, Event, EventBody, Usage};
+use crate::model::{ContextKind, CostState, Event, EventBody, Usage};
 
 /// Relative prices of the token kinds (input = 1), the same for every current model,
 /// used only to spread a model's known cost: output 5×, cache read 0.1×, cache write 1.25×.
 pub const WEIGHTS: [f64; 4] = [1.0, 5.0, 0.1, 1.25];
-/// Context windows, smallest first; the log does not say which one is in use.
+/// Context windows, smallest first. The `model` attachment's id says which one is in use
+/// (`[1m]` at its end: the larger); without that attachment it is guessed from the size.
 pub const CONTEXT_WINDOWS: [u64; 2] = [200_000, 1_000_000];
+/// The end of a model id on the 1M window ("claude-opus-5-5[1m]").
+const LARGE_WINDOW_SUFFIX: &str = "[1m]";
 /// Share of the window at which Claude Code compacts on its own (unverified guess).
 pub const AUTOCOMPACT_SHARE: f64 = 0.92;
 /// Turns of context growth the forecast averages.
@@ -114,8 +117,12 @@ pub struct Cost {
     pub total_usd: f64,
     /// Context tokens now (the newest message's input and cache).
     pub context: u64,
-    /// The context window assumed.
+    /// The context window: the known one, or the one assumed from the context's size.
     pub window: u64,
+    /// The window the `model` attachment's id says (issue 3); absent when the log has
+    /// none, and `window` is then a guess.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known_window: Option<u64>,
     /// Context share of the window, 0 to 1.
     pub context_share: f64,
     /// Turns left before auto-compaction, when it can be told.
@@ -150,11 +157,14 @@ impl Cost {
             .as_ref()
             .map_or(0.0, |s| since_saved(s, &self.unsaved));
         self.total_usd = saved + self.since_saved;
-        self.window = CONTEXT_WINDOWS
+        // the window the model's id says, unless the context is already larger than it
+        // (then the size is the better witness); with no id, the guess from the size
+        let by_size = CONTEXT_WINDOWS
             .iter()
             .copied()
             .find(|w| self.context <= *w)
             .unwrap_or(CONTEXT_WINDOWS[1]);
+        self.window = self.known_window.map_or(by_size, |w| w.max(by_size));
         self.context_share = self.context as f64 / self.window as f64;
         let sizes: Vec<u64> = self.ctx_at_turn.values().copied().collect();
         self.turns_to_compact = turns_to_compact(&sizes, self.window);
@@ -171,6 +181,10 @@ impl Slice for Cost {
                 self.unsaved = TokenSums::default();
             }
             EventBody::Usage(u) => self.usage(event.turn, event.sidechain, u),
+            EventBody::ContextInfo(c) if c.kind == ContextKind::Model => {
+                let large = c.text.to_ascii_lowercase().ends_with(LARGE_WINDOW_SUFFIX);
+                self.known_window = Some(CONTEXT_WINDOWS[usize::from(large)]);
+            }
             EventBody::Compaction(_) => {
                 self.ctx_at_turn.clear(); // the gauge drops; the forecast starts over
                 self.context = 0;

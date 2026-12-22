@@ -168,7 +168,20 @@ impl StatusReader {
         let (app, id) = (&self.app_dir, &self.session_id);
         match found {
             // a process that started after the mark (a resume) runs
-            Some(Live::Running(d)) if !ended_since_start(app, id, &d) => interpret(&d),
+            Some(Live::Running(d)) if !ended_since_start(app, id, &d) => {
+                let mut status = interpret(&d);
+                // a status word this build does not know, or none: what the log says,
+                // not "your turn" (issue 26: that sent "finished" while Claude worked);
+                // with nothing to go by, a live process is the user's turn
+                if !known_status(&d) {
+                    let inferred = infer(facts).state;
+                    if inferred != LiveState::NotRunning {
+                        status.state = inferred;
+                    }
+                    status.inferred = true;
+                }
+                status
+            }
             Some(Live::Running(_) | Live::Dead) => LiveStatus::default(),
             None if ended_at(app, id).is_some() => LiveStatus::default(),
             None => infer(facts),
@@ -240,8 +253,16 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
 fn updated(d: &Value) -> i64 {
     ["statusUpdatedAt", "updatedAt"]
         .iter()
-        .find_map(|k| d.get(*k).and_then(Value::as_i64))
-        .unwrap_or(0)
+        .find_map(|k| d.get(*k).and_then(Value::as_f64))
+        .map_or(0, |ms| ms as i64)
+}
+
+/// Whether the file's `status` is one of the three words this build knows.
+fn known_status(d: &Value) -> bool {
+    matches!(
+        d.get("status").and_then(Value::as_str),
+        Some("busy" | "idle" | "waiting")
+    )
 }
 
 fn interpret(d: &Value) -> LiveStatus {

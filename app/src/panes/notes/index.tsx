@@ -11,7 +11,7 @@ import { useBoardApi } from "../../shell/context";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
-import { useSub, useSubName } from "../../store/sub";
+import { getSub, useSub, useSubName } from "../../store/sub";
 
 /** Saved this long after the last change. */
 export const SAVE_AFTER_MS = 1000;
@@ -81,10 +81,15 @@ function Full(props: PaneProps) {
   const editFor = useRef(session);
   // the server's text replaces ours unless the user is typing; a switch drops the edit:
   // its save would go to the session the board follows now, which the server refuses
+  // the edit not saved yet, with the session it was typed for: sent when the editor
+  // goes away before its second is up (a zoom left, the pane swapped), which used to
+  // lose it (issue 35)
+  const unsaved = useRef<{ session: string; text: string } | null>(null);
   useEffect(() => {
     if (editFor.current !== session) {
       editFor.current = session;
       editing.current = false;
+      unsaved.current = null;
       setState("saved");
     }
     if (!editing.current) setText(saved);
@@ -94,14 +99,28 @@ function Full(props: PaneProps) {
     const t = setTimeout(() => {
       api.send({ type: "notes_set", sub, session, text });
       editing.current = false;
+      unsaved.current = null;
       setState("saved");
     }, SAVE_AFTER_MS);
     return () => clearTimeout(t);
   }, [text, state, session, api, sub]);
+  const out = useRef({ send: api.send, sub });
+  out.current = { send: api.send, sub };
+  useEffect(
+    () => () => {
+      const edit = unsaved.current;
+      // only while the board still shows that session: after a switch the server
+      // refuses the save, and the edit is dropped as before (review PAN-1)
+      if (edit && getSub(out.current.sub).session?.id === edit.session)
+        out.current.send({ type: "notes_set", sub: out.current.sub, ...edit });
+    },
+    [],
+  );
   const change = useCallback(
     (next: string) => {
       editing.current = true;
       editFor.current = session;
+      unsaved.current = session ? { session, text: next } : null;
       setText(next);
       setState("editing");
     },

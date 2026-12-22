@@ -83,16 +83,16 @@ in [the event model](SPEC.md#appendix-a--events).
 | `file_history` | `sub`, `path`, `limit?` | other sessions that changed a file (history pane) |
 | `stats` | `since?`, `project?` | |
 | `panes` | | the installed user panes (step 8.1) |
-| `query` | `pane`, `req`, `sql`, `params?`, `limit?` | read-only SQL for a user pane installed with the database accepted |
+| `query` | `pane`, `req`, `sql`, `params?`, `limit?` | read-only SQL for a user pane installed with the database accepted; `req` is the board's own number for the question (one counter per board), not the number the pane's frame chose |
 | `export` | `session`, `format`, `redact: bool`, `full: bool`, `turn?` (one turn only) | |
-| `replay` | `sub?` ("main"), `session`, `speed: number` (0 = at once), `req?` | point the subscription at an archived session, played back at that speed |
+| `replay` | `sub?` ("main"), `session`, `speed: number` (0 = at once), `paused?: bool`, `req?` | point the subscription at an archived session, played back at that speed; with `paused: true` it starts paused at its first turn's prompt (issue 2), the rest to come on a resume, a step or a seek |
 | `replay_pause` | `sub`, `paused: bool` | pause or resume a replay (the space key) |
 | `replay_speed` | `sub`, `speed` | a replay's speed from now on, from where it is (owner's note 15) |
 | `replay_seek` | `sub`, `to` | move a replay forward at once: `to` is `"end"` or `{"turn": N}` (to that turn's prompt); a turn already reached changes nothing; a paused replay stays paused; the answer is `replay_state` |
 | `replay_step` | `sub` | move a replay to the next turn's prompt (`replay_seek` to the turn after the current one) |
 | `task_output` | `sub`, `task_id` | the last 40 lines of a background task's output (from the last 256 KB of the file its log line named, or the archive's copy) |
 | `system_on` / `system_off` | `sub` | system samples, once a second; they go to every subscription of that client, whichever `sub` asked |
-| `shell` | `action: "open_url"\|"save"\|"page"\|"new_window"\|"open_path"`, `args` | native actions through the Shell trait (`page`: a web page pane's webview, step 4.3, its `id` `<window>/<page>` (`main/p1`, `w2/p1`; owner's note 10); `new_window {session?}`: the app opens another window on the board, on that session when given, owner's note 10; other hosts do nothing; `open_path {path}`: a file of ccboard's own folder in the system's app for it, owner's note 7, refused for any path outside that folder or that does not exist); `pong` when done, `error` `bad_shell` when refused |
+| `shell` | `action: "open_url"\|"save"\|"page"\|"new_window"\|"open_path"`, `args` | native actions through the Shell trait (`page`: a web page pane's webview, step 4.3, its `id` `<window>/<page>` (`main/p1`, `w2/p1`; owner's note 10); `new_window {session?}`: the app opens another window on the board, on that session when given, owner's note 10; other hosts do nothing; `open_path {path}`: `rules.toml` of ccboard's own folder in the system's app for it, owner's note 7, refused for any other path, issue 25); `pong` when done, `error` `bad_shell` when refused |
 | `ping` | | every 20 s |
 | `log` | `what`, `data?` (ids, counts, yes/no) | a line for the debug log from the board (why it followed, asked, let go; owner's note 20); kept short and plain by the hub, no reply |
 | `webhook_test` | `url` | Settings → Send a test (owner's note 31): the server posts `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to `url` (5 s at most) and answers `webhook_test`; a host without network code answers that it has none |
@@ -129,7 +129,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `project_files` | `sub`, `root`, `paths[]`, `truncated` | reply to `project_files` (git's list, else a walk; 20,000 at most) |
 | `file` | `sub`, `path`, `content` (null when not shown), `note` | reply to `file_read` (512 KB at most, no binaries) |
 | `file_change` | `sub`, `session`, `call_id`, `path`, `files[]`, `note` | reply to `file_change` |
-| `file_diff` | `sub`, `path`, `file`, `note`, `req?` | reply to `file_diff`: `file` the `.diff` written (its headers `a/<path>` and `b/<path>`, the path relative to the session's folder), or null and `note` says why (the file could not be rebuilt from the log, no difference, or it could not be written) |
+| `file_diff` | `sub`, `path`, `file`, `note`, `req?` | reply to `file_diff`: `file` the `.diff` written (its headers `a/<path>` and `b/<path>`, the path relative to the session's folder), or null and `note` says why (the file could not be rebuilt from the log and the log has no hunk for any change of the scope, no difference, or it could not be written). A file whose text could not be rebuilt gets the changes as the log has them: a first line starting `# `, then per change `# turn N · kind`, its own `---`/`+++` headers and hunks, or `# turn N · kind: the log has no hunks for this change` (issue 12) |
 | `file_history` | `sub`, `path`, `rows[]` | reply to `file_history`, newest session first |
 | `stats` | `rows[]` | reply to `stats` |
 | `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |
@@ -138,7 +138,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `export` | `session`, `format`, `name`, `content` | reply to `export` |
 | `error` | `code`, `message`, `sub?`, `req?` | non-fatal; `req` when the request that caused it gave one ("Request ids" below) |
 | `pong` | | |
-| `live` | `sessions[{id, cwd, state, since?, started?, pid?, has_log, turns?, cost_usd?, title?}]` | every Claude Code session running now, newest first (3.2): a live process and no ended mark from the hook newer than its start; `pid` is the process (a `/clear` keeps it, with a new `id`); `has_log`: its log exists (none until a first prompt; never for `claude --resume`'s picker, note 34); on change, and always right after `welcome` (an empty list when none runs, so the board can tell none from not yet; computed on the spot when the hub has not looked yet; note 30); `turns?`, `cost_usd?`, `title?` for a session the hub follows (Home's cards, note 35); the strip shows a tab per session that has a log |
+| `live` | `sessions[{id, cwd, state, since?, started?, pid?, has_log, turns?, cost_usd?, title?}]` | every Claude Code session running now, newest first (3.2): a live process and no ended mark from the hook newer than its start; `pid` is the process (a `/clear` keeps it, with a new `id`); `cost_usd` only once the log has a `cost-state` line (issue 4: before it the total is unknown, not 0); `has_log`: its log exists (none until a first prompt; never for `claude --resume`'s picker, note 34); on change, and always right after `welcome` (an empty list when none runs, so the board can tell none from not yet; computed on the spot when the hub has not looked yet; note 30); `turns?`, `cost_usd?`, `title?` for a session the hub follows (Home's cards, note 35); the strip shows a tab per session that has a log |
 | `webhook_test` | `ok`, `message` | the answer to `webhook_test`, to that client only: `ok` when the address answered 2xx; `message` "sent (STATUS)", or the error with only the address's scheme and host |
 | `rules` | `builtin: [{name, reason, level}]`, `user: [{name, level, notify}]`, `error?`, `path`, `req?` | reply to `rules` and `rules_init`: a built-in rule's `level` is null when its check decides it per command; `user` is the rules file's (`notify` false: marked, never notified); `error` what is wrong with the file; `path` the file's |
 

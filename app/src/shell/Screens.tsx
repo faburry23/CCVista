@@ -24,11 +24,18 @@ import {
 } from "../lib/keys";
 import { localTime, money, parseTs, size } from "../lib/format";
 import { notify } from "../lib/notice";
-import { backToLive, replayLabel, startReplay } from "../lib/replay";
+import {
+  backToLive,
+  replayLabel,
+  startReplay,
+  startsPaused,
+} from "../lib/replay";
+import { copyResume } from "../lib/resume";
 import type { ThemeChoice } from "../lib/theme";
 import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
 import { inApp } from "../transport/live";
+import { storedToken } from "../transport/ws";
 import { useBoardApi } from "./context";
 import { EDITORS } from "../lib/editor";
 import { ChoiceMenu } from "../lib/OpenMenu";
@@ -527,6 +534,10 @@ function Settings() {
   useEffect(() => {
     if (tested) setTesting(false);
   }, [tested]);
+  // issue 13: the address with the token, for the owner to copy (the address bar never
+  // shows the token: it is taken from it at load)
+  const token = storedToken();
+  const [addressCopied, setAddressCopied] = useState(false);
   const set = (key: string, value: unknown) => {
     const next = { ...values, [key]: value };
     applySettings(next);
@@ -776,6 +787,36 @@ function Settings() {
                 {" "}
                 the same four events, posted as JSON: the state only, never the
                 session's content
+              </span>
+            </td>
+          </tr>
+          <tr>
+            <th>This board in a browser</th>
+            <td>
+              <button
+                type="button"
+                disabled={token === ""}
+                onClick={() => {
+                  api.copy(
+                    `${window.location.origin}/?token=${encodeURIComponent(token)}&follow=any`,
+                  );
+                  setAddressCopied(true);
+                }}
+              >
+                Copy the board's address with its token
+              </button>
+              {addressCopied && (
+                <span className="dim" role="status" aria-label="board address">
+                  {" "}
+                  copied
+                </span>
+              )}
+              <span className="dim setting-note">
+                {" "}
+                Anyone with this address can read your sessions: paste it only
+                where you trust. It works on this Mac only; for your other
+                devices, see ccboard serve --tailscale. The token changes each
+                time ccboard starts.
               </span>
             </td>
           </tr>
@@ -1140,6 +1181,15 @@ function Sessions() {
                   keep: !r.project_kept,
                   ...filter(),
                 }),
+            },
+          ]
+        : []),
+      // issue 17: one session with its folder; a running one is resumed already
+      ...(on.length === 1 && r.project && !runs(r.id)
+        ? [
+            {
+              label: "Copy resume command",
+              run: () => copyResume(r.project ?? "", r.id, api.copy),
             },
           ]
         : []),
@@ -1511,6 +1561,7 @@ export function Screens() {
 export function ReplayBar() {
   const api = useBoardApi();
   const replaying = useBoard((s) => s.subs.main.replaying);
+  const shown = useBoard((s) => s.subs.main.session);
   const keys = useUi((s) => s.keys);
   const [goTo, setGoTo] = useState("");
   if (!replaying) return null;
@@ -1542,7 +1593,16 @@ export function ReplayBar() {
           type="button"
           aria-label="start again"
           title="start again"
-          onClick={() => send({ type: "replay", sub: "main", session, speed })}
+          onClick={() =>
+            send({
+              type: "replay",
+              sub: "main",
+              session,
+              speed,
+              // at full speed it would be done at once again (issue 2)
+              ...(startsPaused(speed) ? { paused: true } : {}),
+            })
+          }
         >
           ⏮
         </button>
@@ -1606,6 +1666,17 @@ export function ReplayBar() {
           }}
         />
       </span>{" "}
+      {/* issue 17: the replayed session's own folder, once its `session` frame is in */}
+      {shown?.id === session && shown.cwd ? (
+        <button
+          type="button"
+          aria-label="copy resume command"
+          title="copy the command that resumes this session in a Terminal"
+          onClick={() => copyResume(shown.cwd ?? "", session, api.copy)}
+        >
+          ⧉ resume
+        </button>
+      ) : null}{" "}
       <button type="button" onClick={() => backToLive(api.send)}>
         back to live
       </button>

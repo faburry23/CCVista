@@ -162,7 +162,8 @@ pub enum DiffScope {
 pub enum NoDiff {
     /// The scope has no change to the file.
     NoSuchFile,
-    /// The content before or after could not be rebuilt from the log.
+    /// The content before or after could not be rebuilt from the log, and the log has no
+    /// hunk of its own for any change of the scope.
     CannotRebuild,
     /// The changes leave the file as it was.
     NoDifference,
@@ -188,13 +189,98 @@ pub fn file_diff(
         return Err(NoDiff::NoSuchFile);
     };
     let (Some(before), Some(after)) = (&first.before, &last.after) else {
-        return Err(NoDiff::CannotRebuild);
+        // the changes as the log has them, when it has any (issue 12)
+        return as_logged(events, path, scope, name).ok_or(NoDiff::CannotRebuild);
     };
     let diff = unified_named(before, after, &format!("a/{name}"), &format!("b/{name}"));
     if diff.is_empty() {
         return Err(NoDiff::NoDifference);
     }
     Ok(diff)
+}
+
+/// The scope's changes to `path` each with the hunks its own result carries, for a file
+/// whose text could not be rebuilt (issue 12): one header per change, in the log's order,
+/// since each change's line numbers are of the file as it was then; never stacked under
+/// one header, which would read as a single patch. None when no change has a hunk.
+fn as_logged(events: &[Event], path: &str, scope: DiffScope, name: &str) -> Option<Vec<String>> {
+    use crate::state::diff::{bash_files, hunks};
+    let wanted = crate::state::turns::normalize(path);
+    let mut out = vec![format!(
+        "# {name}: not rebuilt from the log (the file before or after is unknown); each \
+         change below is as the log has it, with the line numbers of the file at that change"
+    )];
+    let mut shown = false;
+    for (call, call_event, r) in changes_of(events, path) {
+        if matches!(scope, DiffScope::Turn(turn) if turn != call_event.turn) {
+            continue;
+        }
+        let (kind, hs) = match call.name.as_str() {
+            "Bash" => (
+                "bash",
+                bash_files(Some(&r))
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|f| {
+                        f.get("filePath")
+                            .and_then(serde_json::Value::as_str)
+                            .map(crate::state::turns::normalize)
+                            .as_deref()
+                            == Some(wanted.as_str())
+                    })
+                    .flat_map(|f| hunks(f.get("hunks")))
+                    .collect::<Vec<_>>(),
+            ),
+            // a created file's content is the call's own: the whole of it, added
+            "Write" if r.data.get("type").and_then(serde_json::Value::as_str) == Some("create") => {
+                let content = call
+                    .input
+                    .get("content")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let lines: Vec<String> = content.lines().map(|l| format!("+{l}")).collect();
+                let hunk = crate::state::diff::Hunk {
+                    old_start: 0,
+                    new_start: 1,
+                    lines,
+                };
+                (
+                    "create",
+                    if content.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![hunk]
+                    },
+                )
+            }
+            "Write" => ("write", hunks(r.data.get("structuredPatch"))),
+            _ => ("edit", hunks(r.data.get("structuredPatch"))),
+        };
+        if hs.is_empty() {
+            // said, not skipped: the header promises every change of the scope
+            out.push(format!(
+                "# turn {} · {kind}: the log has no hunks for this change",
+                call_event.turn
+            ));
+            continue;
+        }
+        shown = true;
+        out.push(format!("# turn {} · {kind}", call_event.turn));
+        out.push(format!("--- a/{name}"));
+        out.push(format!("+++ b/{name}"));
+        for h in hs {
+            let count = |marks: [char; 2]| h.lines.iter().filter(|l| l.starts_with(marks)).count();
+            out.push(format!(
+                "@@ -{},{} +{},{} @@",
+                h.old_start,
+                count([' ', '-']),
+                h.new_start,
+                count([' ', '+'])
+            ));
+            out.extend(h.lines);
+        }
+    }
+    shown.then_some(out)
 }
 
 fn file_section(

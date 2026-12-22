@@ -27,7 +27,13 @@ pub struct Proc {
 pub fn what(cmd: &[String]) -> Option<(String, String)> {
     let first = cmd.first()?;
     let name = std::path::Path::new(first).file_name()?.to_string_lossy();
-    match name.as_ref() {
+    // Windows names the programs `ccboard.exe` and `ccboard-app.exe` (issue 37)
+    let lower = name.to_ascii_lowercase();
+    let name = match lower.strip_suffix(".exe") {
+        Some(stem) => stem.to_string(),
+        None => name.into_owned(),
+    };
+    match name.as_str() {
         "ccboard-app" => Some(("app".into(), cmd[1..].join(" "))),
         "ccboard" => {
             let rest = &cmd[1..];
@@ -162,4 +168,37 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         );
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::what;
+
+    fn cmd(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|p| p.to_string()).collect()
+    }
+
+    #[test]
+    fn a_windows_program_name_is_known_too() {
+        // issue 37: `ccboard.exe` and `ccboard-app.exe` were "not ccboard"
+        assert_eq!(
+            what(&cmd(&["ccboard.exe", "serve", "--port", "1"])),
+            Some(("serve".into(), "--port 1".into()))
+        );
+        assert_eq!(
+            what(&cmd(&["/x/CCBOARD.EXE", "--version"])),
+            Some(("ccboard".into(), "--version".into()))
+        );
+        assert_eq!(
+            what(&cmd(&["ccboard-app.exe"])),
+            Some(("app".into(), String::new()))
+        );
+        // as before
+        assert_eq!(
+            what(&cmd(&["/usr/local/bin/ccboard", "hook"])),
+            Some(("hook".into(), String::new()))
+        );
+        assert_eq!(what(&cmd(&["ccboard-helper.exe"])), None);
+        assert_eq!(what(&cmd(&["notccboard"])), None);
+    }
 }

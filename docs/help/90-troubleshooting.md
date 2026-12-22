@@ -54,7 +54,10 @@ The last line puts `ccboard-debug-<time>.zip` on your Desktop: send that file.
 `… ccboard debug off` turns the log off again. Each start begins with the version and the
 build's commit, and the machine (system, processor, memory); a crash leaves its panic and
 backtrace; and a run that never quit (a crash, a kill, the Mac shut down) is named at the
-next start: "an earlier run ended without quitting". Lines starting `board:` say why the window
+next start: "an earlier run ended without quitting", with `last_seen`, the time of the last
+line its log has. An app stopped from outside (`kill`, a tool that ends the process owning
+a port, a logout) writes "stopped from outside: quitting" with the signal's name and quits
+as Quit does; only a kill that cannot be caught (`kill -9`) leaves no line. Lines starting `board:` say why the window
 did what it did: the running sessions it saw, whether a new one counted as a continuation
 (same process, same folder: yes or no, never the folder), whether it asked, switched or
 stayed, the pin put back or let go (`F`).

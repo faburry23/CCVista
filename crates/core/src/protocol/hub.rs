@@ -200,6 +200,8 @@ struct Entry {
     git_due: bool,
     /// A replay of an archived log at this speed (PLAN 3.6); never recorded again.
     pace: Option<f64>,
+    /// The replay starts paused at its first turn's prompt (issue 2).
+    start_paused: bool,
     /// The replay state last sent: (paused, done).
     replay_sent: Option<(bool, bool, u32)>,
     /// A replay's turns, from the archive's meta.json (owner's note 15).
@@ -276,6 +278,10 @@ pub(super) struct Inner {
 /// A turn read again on a worker: the client, its subscription, the turn, the events.
 type Answer = (u64, String, u32, Vec<Event>);
 
+/// A hub kept busy by a test (`Hub::hold_for_test`); free again when dropped.
+#[doc(hidden)]
+pub struct HeldHub<'a>(#[allow(dead_code)] MutexGuard<'a, Inner>);
+
 impl Hub {
     /// A hub with no clients yet.
     pub fn new(cfg: HubConfig) -> Arc<Self> {
@@ -320,6 +326,14 @@ impl Hub {
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// For tests only: keeps the hub busy until the returned value is dropped, as a slow
+    /// tick does (a large archive listed, a long log caught up). Nothing in the product
+    /// calls it (issue 32: the server's test needed a hub that is really held).
+    #[doc(hidden)]
+    pub fn hold_for_test(&self) -> HeldHub<'_> {
+        HeldHub(self.lock())
     }
 
     /// A new client: its id and the queue of frames (JSON text) to send it. `welcome`
@@ -665,9 +679,17 @@ fn key_of(target: &Target) -> String {
     }
 }
 
-/// An archived session's id that names a file inside the archive folder.
+/// The key of a replay's entry: one per client and subscription, so a pane's own replay
+/// of the session the strip replays has its own pace, pause and place (issue 23: without
+/// the subscription the second started the first over, and a control moved both).
+fn replay_key(client: u64, sub: &str, session: &str) -> String {
+    format!("replay:{client}:{sub}:{session}")
+}
+
+/// An archived session's id that names a file inside the archive folder. No colon: on
+/// Windows `C:x` joined to the archive is a file on drive C (issue 37).
 pub(super) fn safe_id(session: &str) -> bool {
-    !session.is_empty() && !session.contains(['/', '\\']) && !session.contains("..")
+    !session.is_empty() && !session.contains(['/', '\\', ':']) && !session.contains("..")
 }
 
 /// Events in groups whose JSON stays under [`CHUNK_BYTES`].
@@ -692,6 +714,8 @@ struct Build {
     session: crate::follow::Session,
     dirs: Dirs,
     pace: Option<f64>,
+    /// A replay that starts paused at its first turn's prompt (issue 2).
+    start_paused: bool,
     record: bool,
     /// The settings' changes to the watchers, set before the log is read (owner's note
     /// 7): the catch-up runs the watchers.
@@ -715,6 +739,7 @@ impl Build {
             session,
             dirs,
             pace,
+            start_paused,
             record,
             config,
         } = self;
@@ -747,6 +772,11 @@ impl Build {
             None => Follower::new(session, &dirs, Options::default()),
         };
         follower.watchers_mut().configure(&config);
+        if start_paused {
+            // the catch-up below reads to the first prompt and stops there (issue 2)
+            follower.set_paused(true);
+            follower.seek(SeekTo::Turn(1));
+        }
         follower.catch_up(); // before anyone is greeted, keeping no batch (9.7)
         Built {
             key,
@@ -957,8 +987,9 @@ impl Inner {
                 sub,
                 session,
                 speed,
+                paused,
                 req,
-            } => self.replay(id, sub, &session, speed, req.as_deref()),
+            } => self.replay(id, sub, &session, (speed, paused), req.as_deref()),
             // answered in `Hub::receive`, off the lock (changes.md B18)
             ClientFrame::FileChange { .. } => {}
             ClientFrame::TaskOutput { sub, task_id } => {
@@ -975,7 +1006,13 @@ impl Inner {
                 else {
                     return;
                 };
-                let named = task.output_path.as_ref().map(PathBuf::from);
+                // only a task output file, as the recorder copies only those: a log
+                // line can name any path (review STO-D1; issue 24)
+                let named = task
+                    .output_path
+                    .as_ref()
+                    .map(PathBuf::from)
+                    .filter(|p| p.extension().is_some_and(|x| x == "output"));
                 let archived = named.as_ref().and_then(|p| p.file_name()).map(|name| {
                     crate::store::archive_dir(&self.cfg.dirs.app)
                         .join(&f.session().session_id)
@@ -1140,8 +1177,16 @@ impl Inner {
     }
 
     /// Point a client's subscription at an archived session played back at `speed`
-    /// (0 = at once). Its own entry: another client's replay keeps its own pace.
-    fn replay(&mut self, id: u64, sub: String, session: &str, speed: f64, req: Option<&str>) {
+    /// (0 = at once), `paused` at its first turn when asked so. Its own entry: another
+    /// client's replay keeps its own pace.
+    fn replay(
+        &mut self,
+        id: u64,
+        sub: String,
+        session: &str,
+        (speed, paused): (f64, bool),
+        req: Option<&str>,
+    ) {
         let path = crate::store::archive_dir(&self.cfg.dirs.app).join(format!("{session}.jsonl"));
         if !safe_id(session) || !path.is_file() {
             let e =
@@ -1149,10 +1194,10 @@ impl Inner {
             self.send(id, &e);
             return;
         }
-        let key = format!("replay:{id}:{session}");
+        let key = replay_key(id, &sub, session);
         // `prepare` made it fresh and read it (off the lock); this is the fallback
         if !self.entries.contains_key(&key) {
-            let entry = self.replay_entry(&path, speed);
+            let entry = self.replay_entry(&path, speed, paused);
             self.entries.insert(key.clone(), entry);
         }
         let Some(client) = self.clients.get_mut(&id) else {
@@ -1173,9 +1218,10 @@ impl Inner {
         self.send_replay_state(&key);
     }
 
-    fn replay_entry(&self, path: &Path, speed: f64) -> Entry {
+    fn replay_entry(&self, path: &Path, speed: f64, paused: bool) -> Entry {
         let mut entry = self.new_entry(Target::Explicit(path.to_string_lossy().into_owned()));
         entry.pace = Some(speed.max(0.0));
+        entry.start_paused = paused;
         entry.turns_total = archived_turns(path);
         entry
     }
@@ -1213,15 +1259,21 @@ impl Inner {
                 }
                 key
             }
-            ClientFrame::Replay { session, speed, .. } => {
+            ClientFrame::Replay {
+                sub,
+                session,
+                speed,
+                paused,
+                ..
+            } => {
                 let path =
                     crate::store::archive_dir(&self.cfg.dirs.app).join(format!("{session}.jsonl"));
                 if !safe_id(session) || !path.is_file() {
                     return None; // `replay` answers with the error
                 }
                 // a replay starts over each time it is asked for
-                let key = format!("replay:{id}:{session}");
-                let entry = self.replay_entry(&path, *speed);
+                let key = replay_key(id, sub, session);
+                let entry = self.replay_entry(&path, *speed, *paused);
                 self.entries.insert(key.clone(), entry);
                 key
             }
@@ -1263,6 +1315,7 @@ impl Inner {
             building: false,
             recorder_job: None,
             pace: None,
+            start_paused: false,
             replay_sent: None,
             turns_total: None,
             asked: None,
@@ -1305,6 +1358,7 @@ impl Inner {
             session,
             dirs,
             pace: entry.pace,
+            start_paused: entry.start_paused,
             record: record && entry.pace.is_none(),
             config,
         })
@@ -1505,8 +1559,17 @@ impl Inner {
                     .as_ref()
                     .is_some_and(|f| f.session().session_id == session)
             });
-            if !followed && self.notifiers.get(&session).is_some_and(|n| !n.holding()) {
+            // nor while the session still runs: what it has posted must be remembered,
+            // or coming back to an open prompt posts it again (issue 27); it goes when
+            // the session leaves the running list (`live_sessions`)
+            let runs = self.live.iter().any(|s| s.id == session);
+            if followed {
+                continue;
+            }
+            if !runs && self.notifiers.get(&session).is_some_and(|n| !n.holding()) {
                 self.notifiers.remove(&session);
+            } else if let Some(n) = self.notifiers.get_mut(&session) {
+                n.unfollowed();
             }
         }
         let built: Vec<Built> = self.built_rx.try_iter().collect();
@@ -1597,6 +1660,17 @@ impl Inner {
             return;
         }
         self.live = live;
+        // the notifiers kept for running sessions nobody follows (issue 27) go with them
+        let followed: std::collections::BTreeSet<String> = self
+            .entries
+            .values()
+            .filter_map(|e| e.follower.as_ref())
+            .map(|f| f.session().session_id.clone())
+            .collect();
+        let live = &self.live;
+        self.notifiers.retain(|id, n| {
+            n.holding() || followed.contains(id) || live.iter().any(|s| &s.id == id)
+        });
         // the hub's side of the board's following decisions (note 20): ids and states
         tracing::debug!(
             sessions = %self.live.iter().map(|s| format!("{}:{:?}", s.id, s.state)).collect::<Vec<_>>().join(","),
@@ -1625,7 +1699,10 @@ impl Inner {
         };
         let meta = f.adapter().meta();
         s.turns = Some(meta.turns);
-        s.cost_usd = Some(f.state().cost.total_usd);
+        // a cost only once Claude Code saved one: before the first `cost-state` line the
+        // total is unknown, and 0 would read as "$0.00" on Home's card (issue 4)
+        let cost = &f.state().cost;
+        s.cost_usd = cost.saved.as_ref().map(|_| cost.total_usd);
         s.title = meta.title.clone();
     }
 
@@ -2562,4 +2639,21 @@ pub fn error(code: &str, message: &str, sub: Option<&str>) -> ServerFrame {
 /// A JSON value for any serializable reply.
 pub(super) fn value(v: &impl serde::Serialize) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_id;
+
+    #[test]
+    fn an_id_that_could_leave_the_archive_folder_is_refused() {
+        // issue 37: on Windows `archive.join("C:x.jsonl")` is a file on drive C, outside
+        // the archive; a session's id never holds a colon on any system
+        for bad in ["", "a/b", r"a\b", "..", "x..y", "C:x", "C:", "a:b"] {
+            assert!(!safe_id(bad), "{bad:?}");
+        }
+        for good in ["s1", "0f8fad5b-d9cb-469f-a165-70867728950e", "agent-a1b2"] {
+            assert!(safe_id(good), "{good:?}");
+        }
+    }
 }

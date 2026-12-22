@@ -813,12 +813,14 @@ impl Inner {
     }
 }
 
-/// `path` when it is a file in ccboard's own folder (both resolved, so `..` and links
-/// cannot leave it; a path that does not exist is refused too).
+/// `path` when it is ccboard's own `rules.toml` (both resolved, so `..` and links cannot
+/// name another file; a path that does not exist is refused too).
 fn in_app_dir(app: &std::path::Path, path: &str) -> Option<std::path::PathBuf> {
-    let app = std::fs::canonicalize(app).ok()?;
+    // the one file the board asks the host to open (Edit rules…): any file of the
+    // folder would include an installed pane's own files (issue 25)
+    let rules = std::fs::canonicalize(app.join(crate::watch::rules::FILE)).ok()?;
     let path = std::fs::canonicalize(path).ok()?;
-    (path.starts_with(&app) && path.is_file()).then_some(path)
+    (path == rules && path.is_file()).then_some(path)
 }
 
 /// Give the pages a delete freed back to the disk, on a thread: the hub never waits; its

@@ -76,7 +76,7 @@ stay a Help item that opens the releases page (the app never connects); the sign
    small Rust ones, TypeScript 7 if possible, Dependabot offers majors again. Built first
    so every later phase is written once, on the versions that ship.
 2. **[Phase 2, fixes and decisions](phase-2-fixes.md).** Note 22 (owner's check), note 30
-   (the board subscribes by id from the start; decided), note 31 (the webhook; owner's
+   (the board subscribes by id from the start; checked 2026-12-15), note 31 (the webhook; owner's
    choice), note 40 (macOS's file-access reason), Phase 10's re-read of every archived step.
 3. **[Phase 3, the board's structure](phase-3-home-linked-board.md).** Home (note 35) and
    the linked board (note 38).

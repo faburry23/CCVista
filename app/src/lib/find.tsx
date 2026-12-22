@@ -214,6 +214,10 @@ export interface FindOptions<T> {
   rowOf(key: string): string;
   /** Open a collapsed entry, so a match inside its hidden part shows. */
   expand?(item: T): void;
+  /** The filter was cleared while the find was on `item`: the list stays on it (its
+   * `reveal`, once); the pane pauses and places its turn so the linked panes come along
+   * (issue 7). */
+  onLeave?(item: T): void;
   props: Pick<PaneProps, "filter" | "setFound" | "selection">;
 }
 
@@ -230,7 +234,9 @@ export interface FindState<T> {
 /** Step through the filter's matches (9.9b): find_next / find_prev (the box's Enter and
  * Shift+Enter, its ↑ ↓, Ctrl+g / Ctrl+Shift+g in the pane). The place is kept as the
  * entry's key and the match's number inside it, so a live list that grows keeps it; an
- * entry that is gone moves to the first match. The match stepped to is the n-th mark of
+ * entry that is gone moves to the first match. Clearing the filter (Esc) leaves the list
+ * on the entry the find was on and forgets the place: the same word typed again starts
+ * at its first match (issues 7 and 18). The match stepped to is the n-th mark of
  * the entry's element once drawn: a collapsed entry that draws fewer is opened first. */
 export function useFind<T>(o: FindOptions<T>): FindState<T> {
   const needle = o.props.filter;
@@ -269,6 +275,24 @@ export function useFind<T>(o: FindOptions<T>): FindState<T> {
       index = 0;
     } else index = starts[itemIndex] + Math.min(at.n, counts[itemIndex] - 1);
   }
+  // the filter was cleared with a place kept: that entry in the whole list, shown once.
+  // Only a place of the word that was in the box just before (Esc): one kept from an
+  // earlier word is not where the user was
+  const before = useRef(needle);
+  const rest =
+    !needle && at && at.needle === before.current
+      ? o.shown.findIndex((it) => fns.current.keyOf(it) === at.key)
+      : -1;
+  useEffect(() => {
+    before.current = needle;
+    if (needle || !at) return;
+    const item = rest >= 0 ? fns.current.shown[rest] : undefined;
+    if (item) fns.current.onLeave?.(item);
+    setAt(null);
+    setActive(false);
+    // only when the filter clears; `at` and `rest` are read as they are then
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needle]);
   const step = (by: 1 | -1) => {
     if (!needle || total === 0) return;
     const g =
@@ -382,7 +406,7 @@ export function useFind<T>(o: FindOptions<T>): FindState<T> {
   useEffect(() => () => watching.current?.mo.disconnect(), []);
   return {
     root,
-    reveal: active && itemIndex >= 0 ? itemIndex : null,
+    reveal: active && itemIndex >= 0 ? itemIndex : rest >= 0 ? rest : null,
     item: active && itemIndex >= 0 ? o.shown[itemIndex] : null,
   };
 }

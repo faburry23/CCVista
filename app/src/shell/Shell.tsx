@@ -119,6 +119,27 @@ function lastTurn(): number {
 }
 
 /** What a board-level key does. True when it was handled. */
+/** The actions that still act while a screen is open: leaving it, and opening another. */
+const OVER_A_SCREEN = new Set([
+  "back",
+  "settings",
+  "sessions",
+  "export",
+  "help",
+  "search",
+]);
+
+/** Whether `el` is a button or a link that has the keyboard's focus ring. */
+function keyboardFocused(el: HTMLElement | null): boolean {
+  const control = el?.closest?.("button, a[href], [role=button]");
+  if (!control) return false;
+  try {
+    return control.matches(":focus-visible");
+  } catch {
+    return false; // a browser without the selector: the keys stay the board's
+  }
+}
+
 export function boardKey(
   action: string | null,
   send: (f: ClientFrame) => void = () => {},
@@ -444,6 +465,18 @@ export function Shell({
       const view =
         leaves(ui.tree).find((l) => l.path === ui.focused)?.leaf.view ?? null;
       const name = keyName(e);
+      // Enter and Space on a button or a link focused with the keyboard are its own
+      // (a Home card, a strip tab, "Esc · close"): the board took them and the button
+      // did nothing (issue 34). One focused by a click is not: the keys after a click
+      // in a pane stay the pane's
+      if ((name === "Enter" || e.key === " ") && keyboardFocused(target)) {
+        // but not a button left behind an open screen with the focus still on it
+        // (Tab to Home, Settings from the menu bar, Space: Home opened behind it;
+        // seen in the app, 2026-12-22): that press is taken and does nothing
+        if (ui.screen != null && !target?.closest?.(".screen"))
+          e.preventDefault();
+        return;
+      }
       if (inApp() && (e.metaKey || e.ctrlKey) && !e.altKey) {
         // Cmd+ / Cmd- / Cmd+0: the text size, saved with the settings (the owner,
         // 2026-12-01); a browser tab has its own zoom for this
@@ -469,6 +502,11 @@ export function Shell({
       }
       const action =
         name === "Escape" ? "back" : actionFor(name, ui.keys, view);
+      // a screen covers the panes: they take no key behind it (Ctrl+w closed one, z
+      // zoomed, j and k moved, / opened a filter: issue 34). Escape and the keys that
+      // open a screen still act; the rest is the screen's own
+      if (ui.screen != null && action != null && !OVER_A_SCREEN.has(action))
+        return;
       if (boardKey(action, api.send, api.copy)) e.preventDefault();
       else if (action) {
         paneAction(action, ui.focused);

@@ -306,3 +306,159 @@ fn a_files_diff_over_a_turn_or_the_session() {
         Err(NoDiff::NoDifference)
     );
 }
+
+/// Log lines of one Bash call whose result says it edited `path` with one hunk.
+fn bash_edit(id: &str, path: &str, old_start: u64, lines: &[&str]) -> Vec<serde_json::Value> {
+    vec![
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": id, "name": "Bash",
+               "input": {"command": "python3 fix.py"}}]}}),
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": id, "content": ""}]},
+               "toolUseResult": {"stdout": "", "bashEditDiff": {"files": [{"filePath": path,
+                   "hunks": [{"oldStart": old_start, "newStart": old_start, "lines": lines}]}]}}}),
+    ]
+}
+
+#[test]
+fn a_later_edit_s_original_anchors_the_versions_again() {
+    // issue 12: the text was seeded only at a file's first change, so one change the log
+    // has no fitting patch for left every later version unknown
+    let p = "/x/app.py";
+    let edit = |id: &str, old: &str, new: &str| {
+        vec![
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": id, "name": "Edit",
+                   "input": {"file_path": p, "old_string": old, "new_string": new}}]}}),
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": id, "content": "ok"}]},
+                   "toolUseResult": {"filePath": p}}),
+        ]
+    };
+    let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
+    lines.extend(edit("e1", "b", "B"));
+    // something outside the log rewrote the file: this hunk does not fit "a\nB\nc\n"
+    lines.extend(bash_edit("b2", p, 1, &["-zzz", "+yyy"]));
+    lines.extend(edit("e3", "two", "TWO"));
+    // an edit whose result has a null original is no anchor: still unknown after a misfit
+    lines.extend(bash_edit("b4", p, 1, &["-nope", "+never"]));
+    lines.extend(edit("e5", "x", "y"));
+    let events = events_of(lines);
+    let originals = HashMap::from([
+        ("e1".to_string(), Some("a\nb\nc\n".to_string())),
+        ("e3".to_string(), Some("one\ntwo\n".to_string())),
+        ("e5".to_string(), None),
+    ]);
+    let got: Vec<(Option<String>, Option<String>)> = versions(&events, p, &originals)
+        .into_iter()
+        .map(|v| (v.before, v.after))
+        .collect();
+    let s = |t: &str| Some(t.to_string());
+    assert_eq!(
+        got,
+        [
+            (s("a\nb\nc\n"), s("a\nB\nc\n")),
+            (s("a\nB\nc\n"), None), // the misfit: unknown, never wrong
+            (s("one\ntwo\n"), s("one\nTWO\n")), // anchored again by e3's original
+            (s("one\nTWO\n"), None),
+            (None, None), // a null original says nothing here
+        ]
+    );
+}
+
+#[test]
+fn a_diff_that_cannot_be_rebuilt_shows_the_changes_as_the_log_has_them() {
+    // issue 12: Ctrl+O 2 and 3 refused ("the file could not be rebuilt from the log") on
+    // a file changed through Bash, though the log has each change's own hunks
+    use ccboard_core::export::review::{DiffScope, NoDiff, file_diff};
+    let p = "/x/TODO.md";
+    let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
+    lines.extend(bash_edit("b1", p, 4, &[" keep", "-old", "+new"]));
+    lines.push(json!({"type": "user", "message": {"content": "two"}}));
+    lines.extend(bash_edit("b2", p, 9, &["+added"]));
+    let events = events_of(lines);
+    let none = HashMap::new();
+    let diff = |scope| file_diff(&events, p, scope, &none, "TODO.md");
+    let turn = diff(DiffScope::Turn(2)).unwrap();
+    assert!(turn[0].starts_with("# TODO.md: not rebuilt"), "{turn:?}");
+    assert_eq!(
+        turn[1..],
+        [
+            "# turn 2 · bash",
+            "--- a/TODO.md",
+            "+++ b/TODO.md",
+            "@@ -9,0 +9,1 @@",
+            "+added"
+        ]
+    );
+    // the session: each change under its own header, in the log's order, never stacked
+    let session = diff(DiffScope::Session).unwrap();
+    assert_eq!(
+        session[1..],
+        [
+            "# turn 1 · bash",
+            "--- a/TODO.md",
+            "+++ b/TODO.md",
+            "@@ -4,2 +4,2 @@",
+            " keep",
+            "-old",
+            "+new",
+            "# turn 2 · bash",
+            "--- a/TODO.md",
+            "+++ b/TODO.md",
+            "@@ -9,0 +9,1 @@",
+            "+added"
+        ]
+    );
+    // a turn with no change to it is still that, not a fallback
+    assert_eq!(diff(DiffScope::Turn(3)), Err(NoDiff::NoSuchFile));
+    // a change the log has no hunks for is said, not left out; a created file's content
+    // is the call's own, all of it added
+    let q = "/x/new.md";
+    let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
+    lines.extend([
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "w1", "name": "Write",
+               "input": {"file_path": q, "content": "a\nb\n"}}]}}),
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "w1", "content": "ok"}]},
+               "toolUseResult": {"type": "create", "filePath": q, "structuredPatch": []}}),
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "e2", "name": "Edit",
+               "input": {"file_path": q, "old_string": "nowhere", "new_string": "x"}}]}}),
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "e2", "content": "ok"}]},
+               "toolUseResult": {"filePath": q}}),
+    ]);
+    let events = events_of(lines);
+    let got = file_diff(&events, q, DiffScope::Session, &none, "new.md").unwrap();
+    assert_eq!(
+        got[1..],
+        [
+            "# turn 1 · create",
+            "--- a/new.md",
+            "+++ b/new.md",
+            "@@ -0,0 +1,2 @@",
+            "+a",
+            "+b",
+            "# turn 1 · edit: the log has no hunks for this change"
+        ]
+    );
+}
+
+#[test]
+fn the_review_export_s_one_original_per_file_can_anchor_a_later_edit() {
+    // issue 12, the export's map (`first_originals_from_log`): the first line that has
+    // an `originalFile` for a file, which is a later Edit when the first change was
+    // through Bash. The first `before` stays unknown, so the export's "could not be
+    // rebuilt" section is as before; the versions from that Edit on are known
+    let p = "/x/app.py";
+    let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
+    lines.extend(bash_edit("b1", p, 1, &["-a", "+A"]));
+    lines.extend([
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "e2", "name": "Edit",
+               "input": {"file_path": p, "old_string": "b", "new_string": "B"}}]}}),
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "e2", "content": "ok"}]},
+               "toolUseResult": {"filePath": p}}),
+    ]);
+    let events = events_of(lines);
+    let originals = HashMap::from([("e2".to_string(), Some("A\nb\n".to_string()))]);
+    let got: Vec<(Option<String>, Option<String>)> = versions(&events, p, &originals)
+        .into_iter()
+        .map(|v| (v.before, v.after))
+        .collect();
+    let s = |t: &str| Some(t.to_string());
+    assert_eq!(got, [(None, None), (s("A\nb\n"), s("A\nB\n"))]);
+}
