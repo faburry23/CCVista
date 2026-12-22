@@ -964,6 +964,7 @@ Beyond SPEC: `RiskWatch.risky` bounded at 1,000 (risk.rs:700); `inner` recursion
 - `crates/core/src/follow/follower.rs:328-331` — after a batch with findings/events the follower publishes `rules::current(path).error` to the state (`set_rules_problem`).
 #### Tests (FOL)
 - `crates/core/tests/watchers.rs::classify_cases` — 57 commands with their expected level or None (rm variants, git, SQL, pipe-to-shell, chmod, sudo, dd, device write, kill, fork bomb, cp outside, comments/newlines STA-3, prefixes/shells/eval/`$HOME` STA-4, safe look-alikes).
+- `crates/core/tests/watchers.rs::commands_behind_redirects_keywords_and_groups_are_classified` (issue 20) — 34 commands: a descriptor before a redirect (`. 2>&1`), `>&` to a device, commands after `do`/`then`/`{`/`!`, inside `( … )`, `$( … )`, backticks and a quoted word's `$( … )`, `bash -c "$(curl …)"`, runs of punctuation (`);`, `)|`, `&&(`), git's long flags and `-C`, and the safe look-alikes (`kill -1 1234`, `git restore --staged .`, a loop of echoes).
 - `crates/core/tests/watchers.rs::the_follower_flags_the_force_push_by_its_call_id` — one Danger finding in turn 1 with the call id; `calls` slice marks `risk`.
 - `crates/core/tests/watchers.rs::an_open_prompt_on_a_risky_call_is_announced_once` — see F-07.
 - `crates/core/tests/watchers.rs::user_rules_flag_what_the_built_in_rules_do_not` — a `pattern` rule and a `command`+`flags` rule; a built-in danger beats a user caution.
@@ -988,6 +989,7 @@ Beyond SPEC: `RiskWatch.risky` bounded at 1,000 (risk.rs:700); `inner` recursion
 - `rules.<name>.level = "info"` or any other string: ignored (`continue`, risk.rs:535) — the rule keeps its level, no error surfaces. Untested; the board only offers the three values.
 - `rules.toml` **unreadable** (permissions): `load` returns `"rules.toml: cannot be read: …"` (rules.rs:166-169); not tested (only parse errors are).
 - `rules::current`'s cache is keyed by `(mtime, len)` — an edit within the same second leaving the same length is missed until the next change. Untested; documented nowhere.
+- Since issue 20 the splitter (`risk.rs` `split`, `pieces`, `operators`) cuts runs of punctuation into operators, takes `(`/`)` and backticks as command ends, drops a descriptor before a redirect and strips shell keywords; `substitutions` classifies a quoted word's `$( … )`. Not covered: a heredoc's body is still read as commands (a false alarm, issue 20's rest); `rm -rf ../..` and `./*`; a `$( … )` inside single quotes is classified too (the tokenizer does not keep which quote it was).
 - `RAW_RULES` run on the **raw** command including comments and quoted text (`echo "DROP TABLE x"` is flagged). Intended per the comment (risk.rs:365); `classify_cases` has no such negative case.
 - `inner` (risk.rs:564-577) takes `-c`'s next word: `bash -lc "..."` works; `bash -c -- "..."` or `bash --command` does not. Untested.
 - `writes_outside` on `mv`/`cp` with flags between the paths (`cp -r a /etc/b`) — flags filtered (risk.rs:277); `cp --target-directory=/etc a` not seen. Untested.

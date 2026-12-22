@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Core and command line
+- The dangerous-command rules see more: a command followed by `2>&1` or `2>/dev/null`
+  (`git checkout -- . 2>&1` was missed), commands inside `for … do`, `if … then`, `( … )`,
+  `$( … )` and backticks, `bash -c "$(curl …)"`, `git clean --force`, `git branch --delete
+  --force`, `git -C dir checkout .`. Two false alarms are gone: `kill -1 <pid>` and `git
+  restore --staged .`.
 - A session on a 1M-context model no longer gets "Context nearly full" at 170k tokens: the
   context window is read from the model the log names (`[1m]`), and the cost pane's gauge
   and forecast use it.

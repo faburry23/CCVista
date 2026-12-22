@@ -17,6 +17,16 @@ use crate::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
 use crate::state::turns::normalize;
 
 const OPERATORS: [&str; 7] = ["&&", "||", ";", "|", "&", ";;", "|&"];
+/// The operators of more than one character a run of punctuation is cut into, longest
+/// first (`);` is `)` and `;`, `)|` is `)` and `|`; issue 20).
+const LONG_OPERATORS: [&str; 13] = [
+    "&>>", "<<<", "<<-", "&&", "||", ";;", "|&", "&>", ">>", ">|", ">&", "<<", "<&",
+];
+/// Shell words that come before a command and are not one (issue 20): what follows
+/// `do` or `then` is looked at like any other command.
+const KEYWORDS: [&str; 9] = [
+    "if", "then", "else", "elif", "while", "until", "do", "{", "!",
+];
 const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
 const SAFE_DEVICES: [&str; 4] = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"];
 const TEMP_DIRS: [&str; 4] = [
@@ -215,22 +225,30 @@ fn reset_hard(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
 }
 
 fn checkout_dot(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    let a = c.args();
-    let last_dot = a.last().is_some_and(|l| l == ".");
-    (git_is(c, "checkout") && last_dot && (a.iter().any(|x| x == "--") || a.len() == 2))
-        .then_some(DANGER)
+    // `git checkout .`, `git checkout -- .`, `git -C sub checkout .`, `git checkout HEAD .`
+    let last_dot = c.args().last().is_some_and(|l| l == ".");
+    (git_is(c, "checkout") && last_dot).then_some(DANGER)
 }
 
 fn restore_dot(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    (git_is(c, "restore") && c.args().iter().skip(1).any(|a| a == ".")).then_some(DANGER)
+    let a = c.args();
+    // `--staged` alone only unstages: nothing in the working tree is discarded
+    let staged = a.iter().any(|x| x == "--staged" || x == "-S");
+    let worktree = a.iter().any(|x| x == "--worktree" || x == "-W");
+    (git_is(c, "restore") && a.iter().skip(1).any(|x| x == ".") && (!staged || worktree))
+        .then_some(DANGER)
 }
 
 fn clean_force(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    (git_is(c, "clean") && flags(c.args().get(1..).unwrap_or(&[])).contains("f")).then_some(DANGER)
+    let f = flags(c.args().get(1..).unwrap_or(&[]));
+    (git_is(c, "clean") && (f.contains("f") || f.contains("--force"))).then_some(DANGER)
 }
 
 fn branch_delete(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    (git_is(c, "branch") && c.args().iter().any(|a| a == "-D")).then_some(DANGER)
+    let a = c.args();
+    let has = |short: &str, long: &str| a.iter().any(|x| x == short || x == long);
+    let forced = has("-D", "-D") || (has("-d", "--delete") && has("-f", "--force"));
+    (git_is(c, "branch") && forced).then_some(DANGER)
 }
 
 fn chmod_777(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -263,7 +281,8 @@ fn write_device(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
 }
 
 fn kill_all(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    (c.cmd() == "kill" && c.args().iter().any(|a| a == "-1")).then_some(DANGER)
+    // the process "-1" is every process; a first `-1` is the signal (`kill -1 1234`)
+    (c.cmd() == "kill" && c.args().iter().skip(1).any(|a| a == "-1")).then_some(DANGER)
 }
 
 fn pkill_any(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -396,6 +415,57 @@ pub static RAW_RULES: LazyLock<Vec<(&'static str, FindingLevel, &'static str, Re
         ]
     });
 
+/// A run of punctuation as its operators (`);` → `)`, `;`), longest first.
+fn operators(run: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = run;
+    while !rest.is_empty() {
+        let op = LONG_OPERATORS
+            .iter()
+            .find(|op| rest.starts_with(**op))
+            .map_or(1, |op| op.len());
+        out.push(rest[..op].to_string());
+        rest = &rest[op..];
+    }
+    out
+}
+
+/// The tokens with each run of punctuation cut into its operators, and a backtick
+/// substitution's ends as `(` and `)` (issue 20).
+fn pieces(tokens: Vec<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    for t in tokens {
+        if t.chars().all(|c| "<>&()|;".contains(c)) {
+            out.extend(operators(&t));
+            continue;
+        }
+        let opens = t.starts_with('`');
+        let closes = t.len() > 1 && t.ends_with('`');
+        let word = t.trim_matches('`');
+        if opens {
+            out.push("(".into());
+        }
+        if !word.is_empty() {
+            out.push(word.to_string());
+        }
+        if closes || (t == "`") {
+            out.push(")".into());
+        }
+    }
+    out
+}
+
+/// What the word after a redirect operator is.
+#[derive(PartialEq)]
+enum After {
+    /// A word of the command.
+    Word,
+    /// The file a `>` writes.
+    Target,
+    /// What `>&` or `<&` copies: a descriptor (dropped) or a file (a target).
+    Copy,
+}
+
 /// Simple commands of a shell line, in order.
 pub fn split(command: &str) -> Vec<Simple> {
     // the tokenizer ends a command at each line (review STA-3); without it (an open
@@ -407,17 +477,50 @@ pub fn split(command: &str) -> Vec<Simple> {
     let mut out: Vec<Simple> = Vec::new();
     let mut current = Simple::default();
     let mut pipe_from: Option<Simple> = None;
-    let mut expect_target = false;
-    for t in tokens {
-        if expect_target {
-            current.redirects.push(t);
-            expect_target = false;
+    let mut next = After::Word;
+    // a `)` just closed a group: a `|` after it pipes the group's last command
+    let mut grouped = false;
+    for t in pieces(tokens) {
+        let was_grouped = std::mem::take(&mut grouped);
+        let redirect = t.starts_with('>') || t.starts_with('<') || t.starts_with("&>");
+        if next != After::Word && !redirect {
+            let fd = t == "-" || t.chars().all(|c| c.is_ascii_digit());
+            if next == After::Target || !fd {
+                current.redirects.push(t);
+            }
+            next = After::Word;
         } else if OPERATORS.contains(&t.as_str()) {
-            close(&mut out, &mut current, &mut pipe_from, Some(&t));
-        } else if [">", ">>", ">|", "&>", "&>>"].contains(&t.as_str()) {
-            expect_target = true;
-        } else if t.chars().all(|c| "<>&()|;".contains(c)) {
-            continue; // other punctuation (2>&1, <, subshell parens)
+            let piped = matches!(t.as_str(), "|" | "|&");
+            if piped && was_grouped && current.words.is_empty() {
+                pipe_from = out.last().cloned(); // `( … curl u ) | sh`
+            } else {
+                close(&mut out, &mut current, &mut pipe_from, Some(&t));
+            }
+        } else if t == "(" || t == ")" {
+            // a subshell, `$( … )` or backticks: its commands are commands (issue 20)
+            if t == "(" && current.words.last().is_some_and(|w| w.ends_with('$')) {
+                let last = current.words.len() - 1;
+                current.words[last].pop();
+                if current.words[last].is_empty() {
+                    current.words.pop();
+                }
+            }
+            close(&mut out, &mut current, &mut pipe_from, None);
+            grouped = t == ")";
+        } else if redirect {
+            // the descriptor before it is no argument (`2>&1`, `2>/dev/null`; issue 20)
+            if current
+                .words
+                .last()
+                .is_some_and(|w| w.chars().all(|c| c.is_ascii_digit()))
+            {
+                current.words.pop();
+            }
+            next = match t.as_str() {
+                ">&" | "<&" => After::Copy,
+                ">" | ">>" | ">|" | "&>" | "&>>" => After::Target,
+                _ => After::Word, // `<`, `<<`, `<<<`: what is read stays a word, as before
+            };
         } else {
             current.words.push(t);
         }
@@ -436,7 +539,7 @@ fn close(
     let redirects = std::mem::take(&mut current.redirects);
     let mut sudo = false;
     while let Some(first) = words.first() {
-        if ASSIGN.is_match(first) {
+        if ASSIGN.is_match(first) || KEYWORDS.contains(&first.as_str()) {
             words.remove(0);
             continue;
         }
@@ -576,6 +679,49 @@ fn inner(c: &Simple) -> Option<String> {
     c.args().get(at + 1).cloned()
 }
 
+/// True when a shell's command is nothing but a download's output: `$(curl …)`.
+fn downloads_first(command: &str) -> bool {
+    let run = command.trim_start();
+    let run = run.strip_prefix("$(").or_else(|| run.strip_prefix('`'));
+    run.is_some_and(|r| {
+        let cmd = r.trim_start();
+        cmd.starts_with("curl ") || cmd.starts_with("wget ")
+    })
+}
+
+/// The commands a word substitutes: the text of each `$( … )` (to its matching paren)
+/// and of each pair of backticks. Only a word that kept them, which is a quoted one:
+/// the splitter already cut the unquoted ones into commands.
+fn substitutions(word: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = word;
+    while let Some(at) = rest.find("$(") {
+        let body = &rest[at + 2..];
+        let mut depth = 1usize;
+        let end = body.char_indices().find_map(|(i, c)| {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(i)
+        });
+        let Some(end) = end else { break };
+        out.push(body[..end].to_string());
+        rest = &body[end + 1..];
+    }
+    let ticks: Vec<&str> = word.split('`').collect();
+    // the odd pieces are inside a pair
+    out.extend(
+        ticks
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i % 2 == 1 && i + 1 < ticks.len())
+            .map(|(_, t)| t.to_string()),
+    );
+    out
+}
+
 fn classify_depth(
     command: &str,
     project: Option<&str>,
@@ -614,6 +760,22 @@ fn classify_depth(
             && let Some(r) = classify_depth(&inner, project, user, overrides, depth + 1)
         {
             offer(Some(r.level), &r.reason, &r.rule);
+        }
+        // a shell fed by a download inside its own argument: `bash -c "$(curl … )"`
+        if inner(c).is_some_and(|i| downloads_first(&i)) {
+            let (name, reason, _) = RULES
+                .iter()
+                .find(|r| r.0 == "pipe-to-shell")
+                .unwrap_or(&RULES[0]);
+            offer(Some(DANGER), reason, name);
+        }
+        // what a quoted word substitutes runs too: `echo "x $(rm -rf ~)"` (issue 20)
+        for run in c.words.iter().flat_map(|w| substitutions(w)) {
+            if depth < 2
+                && let Some(r) = classify_depth(&run, project, user, overrides, depth + 1)
+            {
+                offer(Some(r.level), &r.reason, &r.rule);
+            }
         }
     }
     for r in user {

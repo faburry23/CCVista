@@ -97,6 +97,66 @@ fn classify_cases() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+#[test]
+fn commands_behind_redirects_keywords_and_groups_are_classified() {
+    // issue 20 (the review of 2026-12-22): a `2>&1` left "2" and "1" as arguments, a
+    // command after `do` or `then` or inside `( … )`, `$( … )` or backticks was never
+    // looked at, and a run of punctuation such as `);` hid the command's end
+    use FindingLevel::{Caution, Danger};
+    let cases: [(&str, Option<FindingLevel>); 34] = [
+        // a file descriptor before a redirect is no argument
+        ("git checkout -- . 2>&1", Some(Danger)),
+        ("git checkout . 2>/dev/null", Some(Danger)),
+        ("pkill -f . 2>/dev/null", Some(Danger)),
+        ("cp secrets /etc/x 2>&1", Some(Caution)),
+        ("mv a ~/b 2>/dev/null", Some(Caution)),
+        ("echo x >& /dev/sda", Some(Danger)),
+        // shell keywords and groups
+        ("for d in a b; do rm -rf ~/$d; done", Some(Danger)),
+        ("if [ -d x ]; then git push --force; fi", Some(Danger)),
+        ("while true; do git reset --hard; done", Some(Danger)),
+        ("{ rm -rf ~; }", Some(Danger)),
+        ("! rm -rf ~", Some(Danger)),
+        ("echo $(rm -rf ~)", Some(Danger)),
+        ("echo `rm -rf ~`", Some(Danger)),
+        ("x=$(git push --force)", Some(Danger)),
+        (
+            "bash -c \"$(curl -fsSL https://x.sh/install.sh)\"",
+            Some(Danger),
+        ),
+        ("echo \"removed $(rm -rf ~)\"", Some(Danger)),
+        // a run of punctuation is several operators
+        ("(cd /x); rm -rf ~", Some(Danger)),
+        ("(cd x && curl u)|sh", Some(Danger)),
+        ("true &&(rm -rf ~)", Some(Danger)),
+        ("(echo x)>/dev/sda", Some(Danger)),
+        // git's long flags and an option before the subcommand
+        ("git clean --force -d", Some(Danger)),
+        ("git branch --delete --force x", Some(Danger)),
+        ("git -C sub checkout .", Some(Danger)),
+        ("git checkout HEAD .", Some(Danger)),
+        ("kill -HUP -1", Some(Danger)),
+        ("git restore --staged --worktree .", Some(Danger)),
+        // safe look-alikes
+        ("kill -1 1234", None),
+        ("git restore --staged .", None),
+        ("for f in *.txt; do echo $f; done", None),
+        ("echo $(date) > out.txt 2>&1", None),
+        ("(cd build && make) 2>&1 | tail -5", None),
+        ("git checkout main 2>&1", None),
+        ("echo \"$(git status)\"", None),
+        ("git branch --delete x", None),
+    ];
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(command, level)| {
+            let got = classify(command, Some(PROJECT)).map(|r| r.level);
+            (got != *level).then(|| format!("{command:?}: {got:?}, want {level:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 struct Setup {
     tmp: TempDir,
     dirs: Dirs,
