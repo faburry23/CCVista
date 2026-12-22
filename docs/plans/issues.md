@@ -263,8 +263,8 @@ Each entry says how far it was checked: **proved** (a failing test), **read** (t
 were read again after the reviewer's report), **reported** (the reviewer's reading only:
 check before fixing). Nothing here was seen in the app. The smaller ones are at the end.
 
-- **20. Dangerous commands the rules miss (proved; fixed in code 2026-12-22 but for its
-  last sentence).** `watch/risk.rs` `split`: a file
+- **20. Dangerous commands the rules miss (proved; fixed in code 2026-12-22, its last
+  sentence too: `tests/watchers.rs::heredoc_bodies_and_climbing_deletes_are_classified`).** `watch/risk.rs` `split`: a file
   descriptor before a redirect stays as an argument (`git checkout -- . 2>&1`,
   `pkill -f . 2>/dev/null`, `cp x /etc/y 2>&1` find nothing; Claude Code adds `2>&1`
   often); a command after `do`, `then`, `{`, `!`, or inside `( … )`, `$( … )` or

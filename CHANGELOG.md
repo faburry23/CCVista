@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Core and command line
+- The risk rules no longer flag a script that is only written with a heredoc
+  (`cat > x.sh <<EOF … rm -rf … EOF`); one given to a shell still is. `rm -rf ../..` and
+  `rm -rf ./*` are danger, as `..` and `*` are.
 - Coming back to a session whose permission prompt or question is still open no longer
   notifies (and calls the webhook) a second time.
 - A write to the search index that fails (the database busy during a delete's cleanup or

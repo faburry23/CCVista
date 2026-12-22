@@ -190,8 +190,14 @@ fn rm(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
         .map(|a| tilde(a))
         .collect();
     for t in &targets {
-        let bare = t.trim_end_matches('/');
-        if ["", "~", "*", ".", "..", "/*", "~/*"].contains(&bare)
+        // `./x` is `x`; a path made only of `..` climbs out as `..` does (issue 20)
+        let mut bare = t.trim_end_matches('/');
+        while let Some(rest) = bare.strip_prefix("./") {
+            bare = rest.trim_start_matches('/');
+        }
+        let climbs = !bare.is_empty() && bare.split('/').all(|part| part == "..");
+        if ["", "~", "*", ".", "/*", "~/*"].contains(&bare)
+            || climbs
             || outside(t, project) == Some(true)
         {
             return Some(DANGER);
@@ -659,7 +665,75 @@ pub fn classify_with(
     if !overrides.enabled {
         return None;
     }
-    classify_depth(command, project, user, overrides, 0)
+    classify_depth(
+        &without_heredoc_bodies(command),
+        project,
+        user,
+        overrides,
+        0,
+    )
+}
+
+/// The word that ends a heredoc started on `line`, and whether it is `<<-` (the body's
+/// and the end's leading tabs do not count). Not `<<<`, a here-string.
+fn heredoc_end(line: &str) -> Option<(String, bool)> {
+    let mut from = 0;
+    while let Some(at) = line[from..].find("<<").map(|i| i + from) {
+        let rest = &line[at + 2..];
+        if rest.starts_with('<') || line[..at].ends_with('<') {
+            from = at + 2 + rest.len() - rest.trim_start_matches('<').len();
+            continue;
+        }
+        let dash = rest.starts_with('-');
+        let rest = rest[usize::from(dash)..].trim_start_matches([' ', '\t']);
+        let word: String = rest
+            .chars()
+            .take_while(|c| !c.is_whitespace() && !";|&<>()".contains(*c))
+            .filter(|c| !"'\"\\".contains(*c))
+            .collect();
+        return (!word.is_empty()).then_some((word, dash));
+    }
+    None
+}
+
+/// Whether a command on `line` is a shell: a heredoc given to it, or piped into it, runs.
+fn has_a_shell(line: &str) -> bool {
+    line.split(['|', ';', '&', '(']).any(|piece| {
+        piece
+            .split_whitespace()
+            .find(|w| !["sudo", "env", "exec", "command"].contains(w) && !w.contains('='))
+            .is_some_and(|w| SHELLS.contains(&w.rsplit('/').next().unwrap_or(w)))
+    })
+}
+
+/// `command` without the bodies of the heredocs no shell runs (issue 20): a script
+/// written with `cat > x.sh <<EOF` was read as commands and its `rm -rf` flagged though
+/// nothing ran. A body given to a shell (`bash <<EOF`, `cat <<EOF | sh`) stays. A `<<`
+/// whose end word never comes is not taken for a heredoc: nothing is left out.
+fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
+    if !command.contains("<<") {
+        return command.into();
+    }
+    let lines: Vec<&str> = command.split('\n').collect();
+    let mut out: Vec<&str> = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        out.push(line);
+        i += 1;
+        let Some((word, dash)) = heredoc_end(line) else {
+            continue;
+        };
+        let is_end = |l: &str| (if dash { l.trim_start_matches('\t') } else { l }) == word;
+        let Some(len) = lines[i..].iter().position(|l| is_end(l)) else {
+            continue;
+        };
+        if has_a_shell(line) {
+            out.extend(&lines[i..i + len]);
+        }
+        i += len + 1;
+    }
+    out.join("\n").into()
 }
 
 /// The command a shell's `-c` or `eval` runs (review STA-4); classified again, two levels

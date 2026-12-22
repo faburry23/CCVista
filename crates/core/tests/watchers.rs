@@ -157,6 +157,47 @@ fn commands_behind_redirects_keywords_and_groups_are_classified() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+#[test]
+fn heredoc_bodies_and_climbing_deletes_are_classified() {
+    // issue 20's two leftovers: a heredoc's body was read as commands (a script written
+    // with `cat <<EOF` that holds `rm -rf` was flagged though nothing runs), and
+    // `rm -rf ../..` or `./*` were weaker than `..` and `*`
+    use FindingLevel::Danger;
+    let cases: [(&str, Option<FindingLevel>); 16] = [
+        // written to a file or printed: nothing runs
+        ("cat > x.sh <<'EOF'\nrm -rf ~\nEOF", None),
+        (
+            "cat <<EOF > notes.md\ngit push --force\nEOF\necho done",
+            None,
+        ),
+        ("python3 - <<'PY'\nprint('git reset --hard')\nPY", None),
+        ("cat <<-EOF > x\n\trm -rf ~\n\tEOF", None),
+        // given to a shell: it runs
+        ("bash <<EOF\nrm -rf ~\nEOF", Some(Danger)),
+        ("cat <<EOF | sh\nrm -rf ~\nEOF", Some(Danger)),
+        ("sudo sh <<'EOF'\ngit reset --hard\nEOF", Some(Danger)),
+        // what comes after the heredoc is still read; a here-string is not a heredoc
+        ("cat > x <<EOF\nhi\nEOF\nrm -rf ~", Some(Danger)),
+        ("cat <<EOF\nhi\nEOF\ngit status", None),
+        ("grep x <<< 'EOF'\nrm -rf ~", Some(Danger)),
+        // deletes that climb or sweep
+        ("rm -rf ../..", Some(Danger)),
+        ("rm -rf ../../", Some(Danger)),
+        ("rm -rf ./*", Some(Danger)),
+        ("rm -rf ./", Some(Danger)),
+        ("rm -rf ../build", None),
+        ("rm -rf ./build", None),
+    ];
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(command, level)| {
+            let got = classify(command, Some(PROJECT)).map(|r| r.level);
+            (got != *level).then(|| format!("{command:?}: {got:?}, want {level:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 struct Setup {
     tmp: TempDir,
     dirs: Dirs,

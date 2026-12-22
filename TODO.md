@@ -294,8 +294,7 @@ Steps of the old PLAN section 14; each one's full text is in
 
 - [ ] **20 to 38. Found by the code review of 2026-12-22** (seven reviewers, one per area;
   each entry in issues.md says whether it was proved by a test, read again, or only
-  reported): dangerous commands the rules miss (20, fixed in code 2026-12-22 but for heredocs and
-  `rm -rf ../..`), the messages pane loads images named
+  reported): dangerous commands the rules miss (20, fixed in code 2026-12-22), the messages pane loads images named
   in the log (21, fixed in code 2026-12-22), a user pane can leave its sandbox by navigating (22, the bridge closes at a second load; a
   gap is left), two
   subscriptions share one replay (23, fixed in code), `task_output` reads any path (24, fixed in code), `open_path`
