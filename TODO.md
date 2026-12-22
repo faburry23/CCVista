@@ -160,7 +160,7 @@ everything after is built once, on the versions that ship; one commit each).
 
 - [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
   owner's triage). One commit per item, the item deleted from
-  [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B1 to B6, B8 to B14 (B9, B11 and B13 in part), B16 to B18 (B18 in part). Left: B7, B15, and the open halves.
+  [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B1 to B6, B8 to B14 (B9, B10, B11 and B13 in part), B16 to B18 (B18 in part). Left: B7, B15, and the open halves.
 
 Steps of the old PLAN section 14; each one's full text is in
 [docs/plans/steps.md](docs/plans/steps.md).
@@ -209,6 +209,58 @@ Steps of the old PLAN section 14; each one's full text is in
   the file; Yes adds it to `~/.claude/settings.json` and nothing else changes; a new
   Claude Code session keeps a to-do list and the To-dos pane shows it; Turn off… takes
   the line out.
+- [ ] **Issue 2** Home → Replay on an ended card: the bar says "⏸ replay paused … turn 1 of
+  N", ⏭ steps a turn and ▶ shows the rest; no "replay done" with greyed controls.
+- [ ] **Issue 3** a session on a `[1m]` model at about 180k of context: no "context nearly
+  full" notification, and the cost pane says "/ 1.0M … · 1M window".
+- [ ] **Issue 4** Home: the card of a long session shows no cost until one is known, never
+  a false $0; then open that session's cost pane and say whether it shows a total (why it
+  had no saved cost is still to find out).
+- [ ] **Issue 5** Home: close a running session's tab with ×, then `/exit` in it: its card
+  stays, under "Ended today", with ENDED, Open and Copy resume command.
+- [ ] **Issue 6** scroll messages (the board pauses, turns highlights that turn), click
+  another pane, `f`: every pane goes to the end and turns no longer keeps the old turn
+  highlighted.
+- [ ] **Issue 7** `/` a phrase in messages, Enter to step to a match, Esc: the pane stays
+  on the entry the find was on, no jump to an unrelated turn. (A filter cleared before any
+  Enter still keeps the list's offset: known, in issues.md.)
+- [ ] **Issue 8** the files pane's full view: it opens on the list of files with none open; a
+  click opens one; ↓ / ↑ move a mark over the files and Enter opens the marked one.
+- [ ] **Issue 12** in diffs, Ctrl+O then 2, and then 3, on a change made through Bash (the
+  TODO.md of 2026-12-15): VS Code opens a diff (the changes as logged when the file
+  cannot be rebuilt), not "the file could not be rebuilt from the log".
+- [ ] **Issue 13** Settings → "This board in a browser" → Copy the board's address with its
+  token: pasted into a browser on this Mac it opens the board; the warning is beside the
+  button.
+- [ ] **Issue 14** the Ports test again (close the app's listener in the Ports app): the
+  app quits as ⌘Q does, and its debug log ends with `stopped from outside: quitting
+  signal="…"` (it tells which signal Ports sends); after a hard kill, the next start's
+  warning says when the run was last seen.
+- [ ] **Issue 15** (a look, not a fix: the loss was not reproduced with made-up logs) the
+  debug log of a day the same session ran in two `claude` at once: is there an "archive:
+  recording stopped" line for it? And its replay's turns against what the two tabs showed.
+- [ ] **Issue 16** one window on screen, ⌘W (it hides to the tray), then ⌘N: that window is
+  shown again with its layout, and no new `w2` comes on `default`; Close All, then ⌘N,
+  shows `main` again. (Still open in issues.md: a browser tab saves its layout over the
+  app's `main`.)
+- [ ] **Issue 17** Sessions: a row's ⋯ menu → Copy resume command, and a replay's bar →
+  "⧉ resume": the clipboard holds `cd '<folder>' && claude --resume <id>`, and Claude Code
+  resumes the session with it.
+- [ ] **Issue 18** zoomed commands: `/` a word, Enter a few times, Esc, `/` the same word,
+  Enter: it starts at the first match again (1/N), not where it was left.
+- [ ] **Issue 19** a background agent while it runs: the agents pane says "running in the
+  background", not "Async agent launched successfully…"; and note what the pane shows when
+  the agent ends (the sentence "This agent's report was delivered…" there would be a
+  log-format change to report).
+- [ ] **Issue 22** an installed user pane still works after the board's panes are moved,
+  swapped and zoomed: none shows "failed · reload".
+- [ ] **Issue 26** Claude's state: end Claude Code during a command and resume the
+  session: the board does not stay on "working" for the cut-off call; the same session in
+  two `claude` at once: the board says working while either works, not "your turn".
+- [ ] **Issue 34** keys: Tab to a Home card or a strip tab, then Enter or Space: it is
+  pressed; with Settings open, `j`, `k`, `z`, Ctrl+w move nothing behind it; a filter box
+  that lost the focus (click another pane) closes on Esc; in a game, Alt+arrow to another
+  pane: the keys are the board's again.
 - [ ] **4.3 and B.15a–c** the Web page pane (steps.md 4.3): a YouTube watch address in the
   pane with `CCBOARD_DEBUG=1`: what the page shows (a player that does not start, "video
   player configuration error", "browser not supported", a blank page); zoom and un-zoom
@@ -288,7 +340,8 @@ Steps of the old PLAN section 14; each one's full text is in
   (15), a second window loses its layout (16), no resume command for an archived session
   (17, 2026-12-16), the find box remembers its place per word (18, 2026-12-16), a background
   agent shows the launch notice (19, 2026-12-16).
-  Fixed in code 2026-12-22, left: the owner's check of each: 6, 7 (when a match was
+  Fixed in code 2026-12-22, left: the owner's check of each (a line per issue under "Owner
+  checks"): 6, 7 (when a match was
   stepped to), 18 (Esc forgets the place, the owner's choice), 19 (the launch notice; what
   an ended agent shows is still to watch), 4 (no false $0; why that session had no saved
   cost is still to find out), 16 (⌘N shows a hidden window first; untested in the app), 5 (the ended card stays on
@@ -296,7 +349,8 @@ Steps of the old PLAN section 14; each one's full text is in
   stop from outside is logged and quits cleanly; the next start says when the run was last
   seen), 12 (a diff that cannot be rebuilt shows the changes as logged), 8 (files opens on
   the list; a click, or the arrows and Enter, open a file), 13 (Settings copies the
-  board's address with its token).
+  board's address with its token), 9 (Help → Turn on Claude Code's to-do tools…). 15 was
+  tried with made-up logs and not reproduced: left, the owner's look in the debug log.
 
 - [ ] **20 to 38. Found by the code review of 2026-12-22** (seven reviewers, one per area;
   each entry in issues.md says whether it was proved by a test, read again, or only
@@ -307,13 +361,13 @@ Steps of the old PLAN section 14; each one's full text is in
   opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26, fixed in code but the reused pid: the owner's call), notifications
   repeated or lost (27, both fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
   (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; a failed write and the calls past 5,000 fixed in code, the half line not yet), the server waits on
-  the hub's lock (32, fixed in code), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),
-  things lost or crossed on the board (35; the notes' last second and two leaves' query replies fixed in code), tests
+  the hub's lock (32, fixed in code; a client that stops reading and a panic inside a tick are left), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; all four fixed in code, left: the owner's check),
+  things lost or crossed on the board (35; fixed in code: the notes' last second, two leaves' query replies, a pane drawn after a click pausing the board, a layout or setting saved while disconnected; the rest reported), tests
   bound to the clock (36, fixed; the 50 ms of the 20 MB carry-over runs nowhere now: the owner's call), Windows only
   (37; an id with a colon and `ccboard ps` fixed in code, the rest needs a Windows machine), smaller ones (38; fixed in code: to-dos by number, the idle
   reminder, a decimal status time, a pane's settings in bytes, a late history answer, an
   output path with a space, a preview of a named pipe, ⏮ greeting twice, a call's time
-  across a queued prompt; the rest in issues.md).
+  across a queued prompt, the tests pane going back to a turn's run; the rest in issues.md).
 
 - [ ] **39. The second sweep of 2026-12-22** (four reviewers): fixed in code: a user
   pane's `select` could send any frame, the session id `.` emptied the archive, the files
@@ -355,28 +409,33 @@ v1). Each note's detail (where, what was seen, what is wanted) is in
 5. Done 2026-12-08: `server_tool_use` and `*_tool_result` blocks are known to the adapter.
 6. Done 2026-12-08: closed by the owner's check (the danger comes before the approval).
 7. The risk rules: an Advanced settings section to turn them off, change levels, add more.
+   Built 2026-12-11 (5.1a to 5.1f); left: the owner's check (phase 5 above).
    Since note 8 (2026-12-08), a lower-case `password: hunter22` or `password=hunter22`
    (a YAML or config file printed by a command) is found by no rule; a switch for a
    case-insensitive `secret-assignment` would bring it back for those who want it.
 8. Done 2026-12-08: `secret-assignment` no longer reports code declarations.
 9. Done 2026-12-08: Install hook… from outside /Applications asks first.
-10. More than one window (two monitors, two projects).
-11. Ctrl+O in diffs: show the changes in VS Code (this turn's, or the session's).
+10. More than one window (two monitors, two projects). Built 2026-12-10 (4.1 to 4.7);
+    left: the owner's check (phase 4 above; issue 16).
+11. Ctrl+O in diffs: show the changes in VS Code (this turn's, or the session's). Built
+    2026-12-11 (5.2a to 5.2d); left: the owner's check (phase 5 above; issue 12).
 12. Done 2026-12-07 (FLW-4, FLW-5): the new-session question, the window's lock; its
-    "new window" answer waits for note 10.
+    "New window" answer came with note 10 (built 2026-12-10).
 13. Done 2026-12-07 (FLW-3, FLW-4): Sessions follows a running session; back to live goes
     to the lock.
 14. Done 2026-12-07 (FLW-1, FLW-2): `SessionEnd` marks the session ended.
-15. Replay controls: go to the end, go to a turn, step, change the speed.
+15. Replay controls: go to the end, go to a turn, step, change the speed. Built
+    2026-12-11 (5.3a to 5.3d); left: the owner's check (phase 5 above).
 16. Sessions: delete one, keep one (retention skips it), a project's default; database
-    size.
+    size. Built 2026-12-11 (5.4a to 5.4d); left: the owner's check (phase 5 above).
 17. Windows like Word or Excel: a session per window, and split views of two sessions.
+    Built 2026-12-11 (4.11 to 4.20); left: the owner's check (phase 4 above).
 
 From the test of the `dev` build, 2026-12-07 (same file, notes 18 and 19):
 18. A new session in another project became a strip row, not a question. Rows are fine
     for one screen; the owner also wants windows, for two monitors, on the same project or
-    on two (with notes 10, 17). FLW-5's question has "New window" in its code, shown once
-    note 10 is built.
+    on two (with notes 10, 17). FLW-5's question shows "New window" in the app since
+    note 10 was built (2026-12-10); the owner's check of it is note 10's.
 19. Done 2026-12-07 (FLW-5d): an end asks by default, and Stay keeps it readable.
 
 From the test of the app after #23, 2026-12-08 (same file, notes 20 to 25; noted, not
@@ -384,9 +443,9 @@ worked on yet):
 20. The debug log: done 2026-12-09 (one file per run, kept 7 days / 50 MB in Settings;
     `ccboard debug on|off|send`; crashes; the header; following lines; a heartbeat once a
     minute). Left: the notice decision lines.
-22. Fixed 2026-12-08/09 (the first list kept; a locked window asks; rows oldest first):
-    the owner's check in the app is left (start `claude` in another folder, type a prompt:
-    it asks).
+22. Fixed 2026-12-08/09 (the first list kept; a locked window asks; rows oldest first);
+    checked by the owner 2026-12-15 (`claude` in another folder and a prompt: the tab
+    comes and it asks; Stay keeps the board).
 23. Done 2026-12-08: a session followed before its log exists is read once the log comes.
 24. Done 2026-12-09: an ended session's tab stays until closed with ×. Open: a +.
 26. Someday: better notifications: their text, colours, different sounds; and the plain
@@ -404,29 +463,34 @@ worked on yet):
     puts the board over Tailscale first (owner's choice A).
 32. Updates: the owner chose for v1 (2026-12-09) a Help item that opens the releases page
     in the browser (built 2026-12-09); someday, perhaps an opt-in, signed update check.
-35. A "Home" tab (owner, 2026-12-09; decided, not built): cards of every session, tabs
-    opened from it, + goes there; × hides a running tab; replays as tabs; "Copy resume
-    command" on ended ones; the menu-bar dot shows the most urgent (or a slice per session).
-36. `serve` and Tailscale from the desktop app: no menu for it; the command is inside
-    the app. Noted (owner, 2026-12-09); the help's line on the command inside the app
-    written 2026-12-09 (help 70); a menu item is still only an idea.
+35. A "Home" tab (owner, 2026-12-09): cards of every session, tabs opened from it, + goes
+    there; × hides a running tab; replays as tabs; "Copy resume command" on ended ones.
+    Built 2026-12-10 (3.2 to 3.6; the menu-bar dot dropped by the owner); the owner's test
+    2026-12-15 passed but for a replay tab, still to check (phase 3 above; issues 4, 5).
+36. `serve` and Tailscale from the desktop app: the command is inside the app (the
+    help's line on it written 2026-12-09, help 70). Done 2026-12-11, as the owner decided
+    2026-12-10: a Help item "Open the board in your browser" only, checked by the owner
+    2026-12-15 (issue 13 found); tailnet sharing stays the command.
 37. **The build of PR #26** (owner's test, 2026-12-09): restart, debug log by run,
     heartbeat, pin and countdown, stay, resume, no empty board, Check for updates, Catch
     up, help all pass. Done 2026-12-10: no `._` files in `debug send`'s zip, and Help →
-    Save debug logs… (note 39). To do: the webhook to rework. Closed:
+    Save debug logs… (note 39). The webhook: kept as built, the owner decided 2026-12-10
+    (note 31). Closed:
     the debug-off notification was delivered; times stay UTC; the countdown ignores mouse
     moves; the paused tile is by design. Left for the owner: a new session right after
     start, running `serve`.
 39. Done 2026-12-10: Help → "Save debug logs…", `debug send` from the menu with a save
-    dialog. The owner's check in the app is left.
+    dialog. Checked by the owner 2026-12-15.
 41. Claude Code features worth knowing (a survey of its documentation, 2026-12-15): hook
     events, the status line's input, commands; nothing decided, for the owner to pick.
 40. macOS asks for access to the user's files at each new install (owner, 2026-12-09): a
-    usage text in Info.plist, a help line; Linux and Windows do not ask. Not decided.
+    usage text in Info.plist, a help line; Linux and Windows do not ask. Done (2.4): the
+    usage strings are in Info.plist, the help has its line.
 38. Catching up selects the last turn (the turns pane highlights it); scrolling a pane
-    such as messages moves the turns pane's highlight with it (owner, 2026-12-09). Decided,
-    not built ("soon"): the linked board, one place in time and one paused state for all
-    panes; the strip says "⏸ paused · f to catch up", no count.
+    such as messages moves the turns pane's highlight with it (owner, 2026-12-09). Built
+    2026-12-10 (3.11 to 3.14): the linked board, one place in time and one paused state
+    for all panes; the strip says "⏸ paused · f to catch up", no count. The owner's test
+    2026-12-15 passed; issues 6 and 7 found (phase 3 above).
 
 ## Left open by the reviews' fix plans (docs/archive/, 2026-12-02 and 2026-12-05), by id
 
