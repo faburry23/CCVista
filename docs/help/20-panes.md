@@ -128,7 +128,8 @@ of the whole machine too (the same unit as the gauge above), and their memory.
 ## Notes (`notes`)
 
 Your notes for the session, kept with it. {key:new_entry} starts a new timestamped entry.
-Bookmarks are listed here too.
+Bookmarks are listed here too. On a pane showing another session the box says "loading…"
+and takes no typing until that session's notes have come.
 
 ## Files (`files`)
 

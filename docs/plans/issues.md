@@ -425,7 +425,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `panes/registry.ts`: `PANES` is `{}`, so `PANES["constructor"]` is truthy and the board
   throws outside any boundary. Reachable from an imported settings file, `ccboard config
   import`, `?pane=constructor`; once in `last`, every start is blank.
-- **34. Board keys (the first two: proved, fixed in code 2026-12-22; reported: the filter box that lost focus, the game's keyboard).** Enter and Space on a focused button or link (a Home
+- **34. Board keys (all four: proved, fixed in code 2026-12-22; left: the owner's check).** Enter and Space on a focused button or link (a Home
   card, a strip tab, "Esc · close") are taken by the board and the button does nothing;
   with a screen open, `Ctrl+w`, `j`, `k`, `z` act on the panes behind it. Esc cannot close
   a filter box that lost focus. A game keeps the keyboard after Alt+arrow moved the
@@ -440,7 +440,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   stayed as it was, which says only that a click did not leave the focus on the button
   there. That a click focuses a button on Windows and Linux is what browsers of those
   systems do in general; it was not checked in this app there.
-- **35. Things lost or crossed on the board (the notes pane's typing and the two leaves' `query` replies: proved, fixed in code 2026-12-22; reported: the rest).** The
+- **35. Things lost or crossed on the board (the notes pane's typing, the two leaves' `query` replies, a pane drawn after a click pausing the board, a layout or setting saved while disconnected: proved, fixed in code 2026-12-22; reported: the rest).** The
   notes pane's last second of typing is lost when its full view unmounts (zoom, type,
   Esc within a second). A layout or setting changed while disconnected is dropped and
   the server's older one replaces it on reconnect. A pane added or changed after a click
@@ -531,32 +531,30 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   newlines read whole: needs a rule for a line that is too long (**the owner's call**:
   stop following past 256 MiB as the recorder does, or skip the line).
 - **39. The second sweep (2026-12-22, four read-only agents; each line says what was seen).**
-  **Hand-over, 2026-12-22 17:56 (the session ended here; read this first).** The last
-  full `make lint && make test` seen green was on the commit "Issue 38: an
-  output path with a space…" (1074 passed). **After it, eleven commits were brought over
-  from agents' worktrees and the full check was NOT run on the final tree**: seen
-  passing after them were the whole board suite (478 tests), `tsc`, and the core's unit,
-  `export` and `watchers` tests; not run: `make lint` (clippy, eslint, the docs
-  checker), the rest of the Rust tests, the SDK. First thing next session: `make lint &&
-  make test`, fix what it says. The eleven: issue 38 tests pane reveal; issue 34 a
-  game's keys, Esc on a filter box; issue 35 a pane drawn after a click, changes made
-  while disconnected; issue 39 Export's answer, a notes pane on another leaf, the page
-  pane's address, a redacted JSON export, `secret-assignment`'s whole value, a heredoc
-  body with a substitution. Each agent reported its test failing first and passing
-  after (not re-seen here, except by the suites above passing). **Docs owed for those
-  eleven:** CHANGELOG, DECISIONS (the agents' choices are in their commit bodies only),
-  FEATURES, help (`10-start.md` Escape and the filter; notes pane "loading…"), and the
-  lines below still say "reported" for the ones now fixed. Not applied (patches exist
-  only in the ended session): issue 26 (three patches), the half line of issue 31,
-  `line_ms`'s nested timestamp, `config import`'s rule check. Reviews that came back
-  and are not acted on: the planning files (TODO's Backlog contradicts its ticked
-  lines; owner checks missing for about 17 fixes; step ids used in two senses), the
-  user-facing docs (the hook has four events, the help says three; webhook events
-  stated three ways; SCHEMA's `findings.kind` lacks `loop`; SECURITY's "only program
-  run" row), and the features map (`docs/plans/handover-features-report.md`, the one
-  report saved to a file). The agents' worktrees are under `.claude/worktrees` (their
-  commits are all on `dev` now): `git worktree list`, then remove them. Nothing was
-  pushed: `dev` is 24 commits ahead of the merged PR 39.
+  **Hand-over, 2026-12-22 (the session ended here; read this first).** Everything the
+  agents committed is on `dev` and their worktrees are removed. Nothing was pushed
+  (PR 39 is merged, so a push needs a new pull request). **Not applied, to redo from
+  the lines of issues 26, 31 and 38 above** (the patches existed only in the ended
+  session): issue 26's three (`status.rs` scanning on every read and passing over ended
+  processes; `forget_unanswered` on a main-thread `end_turn`; `fill_followed` for an
+  unknown status), the half line of issue 31, `line_ms`'s nested timestamp, `config
+  import`'s rule check, `spawn_build` clearing `building`. **Reviews that came back
+  and are not acted on:** the tests' own (`docs/plans/handover-tests-report.md`, its
+  first fixed), the features map (`docs/plans/handover-features-report.md`), the
+  planning files (TODO's Backlog contradicts its ticked lines; owner checks missing
+  for about 17 fixes, issues 22, 34 and 15 in no TODO section; step ids used in two
+  senses; `phase-2-fixes.md` all done), and the user-facing docs: the hook registers
+  four events, help 80-privacy and SPEC 7.8 say three; webhook events stated three
+  ways (SECURITY, help 50, the Settings text); SCHEMA's `findings.kind` lacks `loop`
+  (the comment in `db.rs`); SECURITY's "only program run" row is wrong at its source,
+  `footprint.rs` (`ditto`, `open`, `tailscale`, `kill` are run too); no SECURITY row
+  for git on the project folder; "Ended today" on Home tests the start day; SPEC
+  still plans an updater. **The log-parsing sweep's findings, reported only:** a
+  zero-usage assistant line empties the context gauge (`state/cost.rs`); a `system`
+  line with no known tag becomes a prompt (`adapter/claude/mod.rs`); a background
+  agent stopped with `TaskStop` stays running; findings appended after the whole
+  chunk; a late task notification counted as model time; token counts near the
+  largest number overflow; `Skipped` unbounded per `type`.
   Found while running the checks, and fixed the same day: `ccboard serve` and `panes dev`
   listened for SIGTERM and Ctrl+C only after `server.json` was written, so a signal in
   between ended the process with the file left (`panes_dev_stops_cleanly_on_sigterm`
@@ -577,19 +575,31 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     `.claude/.credentials.json` back): those two are never previewed. **Left to the
     owner:** other hidden files when a session runs in the home folder (`~/.ssh`,
     `.env`): refuse hidden folders, everything hidden, or leave it.
-  - *Export saves the previous answer*: Export, Esc before the answer, Export again later
-    saves the first answer (possibly the unredacted one) at once.
+  - *Export saves the previous answer*: **proved, fixed 2026-12-22** (the test saw
+    `unredacted.md` saved by a later click): the store's answer is cleared as the screen
+    opens and as the button asks. Left: a late answer to a first click that lands after
+    a second click is still saved (the `export` frame names no request).
   - *A notes pane on a leaf showing another session starts empty and overwrites that
-    session's notes* on the first key (`notes_get` is asked for `main` only).
-  - *The page pane frames a layout's `args.url` without the `pageUrl` check* (a board
-    address in an imported layout runs with the board's origin in a browser tab).
-  - *A redacted JSON export can stop parsing*: the second pass runs over escaped text
-    (`\n` glued to a token; a quoted three-character `NAME=value`).
-  - *`secret-assignment` replaces part of a quoted value with spaces, or of one with `#`.*
+    session's notes*: **proved, fixed 2026-12-22** (the test saw a `notes_set` go to the
+    other session): every subscription asks for its notes and bookmarks once its
+    session is known; the editor is read-only ("loading…") until they come. Left: with
+    no database the pane stays on "loading…" (its saves were dropped before too).
+  - *The page pane frames a layout's `args.url` without the `pageUrl` check*: **proved,
+    fixed 2026-12-22** (the test saw an iframe on the board's own origin): a layout's
+    address goes through `pageUrl` as a typed one does; a refused one is no address.
+  - *A redacted JSON export can stop parsing*: **proved, fixed 2026-12-22**
+    (`export.rs::a_redacted_json_export_always_parses`): the second pass runs over the
+    document's strings and keys before it is made text. Found on the way, open: a tool
+    call's `summary` repeats a secret input value (`vault · login abcd1234efgh`) and
+    that stays in a redacted export, Markdown and JSON.
+  - *`secret-assignment` replaces part of a quoted value with spaces, or of one with
+    `#`*: **proved, fixed 2026-12-22** (`redact.rs` unit
+    `an_assignment_s_value_is_taken_whole`).
   - *Settings → Import… applies a file at once* (`archive_days`, `webhook_url`), where
     `ccboard config import` lists and asks; the exported file holds `webhook_url`.
-  - *A heredoc body left out by the reader can still run commands* (`$(…)` or backticks
-    in the body of an unquoted delimiter): `classify` says nothing since 60033e3.
+  - *A heredoc body left out by the reader can still run commands*: **proved, fixed
+    2026-12-22** (`watchers.rs::a_heredoc_body_with_a_command_substitution_is_read`):
+    under an end word with no quotes, a body holding `$(` or a backtick is read.
   - *`bash <(curl …)` is not flagged.*
   - *Rows kept after a failed index flush are retried only when the log grows again*
     (a recorder closed first drops them).

@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Core and command line
+- A redacted JSON export always parses (a replacement could cut an escaped character
+  in half). A secret set as `NAME="two words"` or holding a `#` is replaced whole.
+- A heredoc written with `cat` or `tee` is flagged again when its body holds `$(…)` or
+  backticks under an unquoted end word (the shell runs those while writing the file).
 - "While you were away" also comes for a session the tab left during quiet hours (it was
   lost when a newer session took the tab).
 - A dangerous command on a `~/…` path is flagged also when the home folder is under a
@@ -82,6 +86,17 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Security: Export never saves the answer to an earlier click (an unredacted file could
+  be saved by a click that asked for a redacted one). The page pane checks an address
+  from a saved or imported layout as it checks a typed one.
+- A notes pane on a leaf showing another session reads that session's notes first; it
+  no longer replaces them with what was typed into an empty box.
+- A layout or a setting saved while the board was disconnected is sent when the
+  connection is back, not lost.
+- A pane added or moved after a click on a turn no longer pauses the board. Escape
+  closes a filter box that lost the keyboard's focus. A game no longer keeps the keys
+  after Alt+arrow moved to another pane. The tests pane goes back to a turn's run when
+  the turn is selected again.
 - The timeline counts a command that was still running when a queued prompt started the
   next turn as the command's time, not the model's. ⏮ on a replay sends the session once.
 - An old turn's events that arrive after the tab moved to another session are no longer

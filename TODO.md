@@ -318,11 +318,11 @@ Steps of the old PLAN section 14; each one's full text is in
 - [ ] **39. The second sweep of 2026-12-22** (four reviewers): fixed in code: a user
   pane's `select` could send any frame, the session id `.` emptied the archive, the files
   pane could preview Claude Code's and ccboard's own folders, `serve` and `panes dev`
-  killed while starting left `server.json`. Open, each line in issues.md: Export saving
-  an earlier answer, a notes pane on another session's leaf, the page pane's address
-  from a layout, a redacted JSON export that does not parse, `secret-assignment`
-  cutting a value, a heredoc body with `$(…)`, Settings → Import… without a question,
-  and the smaller ones. For the owner: hidden files of a home-folder session.
+  killed while starting left `server.json`, Export saving an earlier answer, a notes
+  pane on another session's leaf, the page pane's address from a layout, a redacted JSON
+  export that does not parse, `secret-assignment` cutting a value, a heredoc body with
+  `$(…)`. Open, each line in issues.md: Settings → Import… without a question and the
+  smaller ones; the hand-over note at the top of issue 39 lists what is owed. For the owner: hidden files of a home-folder session.
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guessed a 200k window below 200k instead of reading the `model` attachment's
