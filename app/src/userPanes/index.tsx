@@ -96,6 +96,23 @@ type Msg = { ccboard?: number; type?: string; [k: string]: unknown };
  *  number, and so an answer (issue 35). */
 let wireReq = 0;
 
+/** The numbers of the queries a frame on the board still waits for. An answer under any
+ *  other number has nobody to hear it (its pane was closed, its frame reloaded): it is
+ *  dropped as it arrives, or it stayed in the store for good (issue 39). */
+const waiting = new Set<number>();
+useBoard.subscribe((s, before) => {
+  if (s.queryReplies === before.queryReplies) return;
+  const stray = Object.keys(s.queryReplies).filter(
+    (k) => !waiting.has(Number(k.slice(k.lastIndexOf(":") + 1))),
+  );
+  if (stray.length === 0) return;
+  useBoard.setState((cur) => {
+    const rest = { ...cur.queryReplies };
+    for (const k of stray) delete rest[k];
+    return { queryReplies: rest };
+  });
+});
+
 /** The bridge between the board and one pane's iframe. */
 export function useBridge(
   info: UserPaneInfo,
@@ -217,6 +234,7 @@ export function useBridge(
           }
           wireReq += 1;
           asked.current.set(wireReq, m.req);
+          waiting.add(wireReq);
           api.send({
             type: "query",
             pane: id,
@@ -283,6 +301,7 @@ export function useBridge(
           if (!asked.current.has(wire)) continue;
           const req = asked.current.get(wire);
           asked.current.delete(wire);
+          waiting.delete(wire);
           postRef.current({
             type: "reply",
             req,
@@ -343,6 +362,14 @@ export function useBridge(
     [slices, sub],
   );
 
+  // the pane left the board: nobody waits for its open queries' answers (issue 39)
+  useEffect(() => {
+    const mine = asked.current;
+    return () => {
+      for (const wire of mine.keys()) waiting.delete(wire);
+    };
+  }, []);
+
   // ping; no answer for DEAD_MS: failed
   const active = info.manifest.kind === "active";
   useEffect(() => {
@@ -367,6 +394,7 @@ export function useBridge(
     reload: () => {
       // the new frame knows nothing of the questions the old one asked. Not at a load:
       // a pane's script asks before its frame's `load` event
+      for (const wire of asked.current.keys()) waiting.delete(wire);
       asked.current.clear();
       ready.current = false;
       loads.current = 0;
