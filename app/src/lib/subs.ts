@@ -63,6 +63,21 @@ export function backToMain(path: Path, send: Send): void {
   const tree = setLeafSub(ui.tree, path, "main");
   useUi.setState({ tree });
   if (leaves(tree).some((l) => l.leaf.sub === sub)) return;
+  endSub(sub, send);
+}
+
+/** Give up every subscription no leaf shows any more: a pane closed, a preset or a loaded
+ * layout dropped its leaf, and the hub and the board went on following it until the page
+ * was reloaded (issue 39; the fourth sweep, finding 3). The board calls it when its
+ * layout changes. */
+export function dropUnshown(send: Send): void {
+  const shown = new Set(leaves(useUi.getState().tree).map((l) => l.leaf.sub));
+  for (const sub of Object.keys(useBoard.getState().subTargets))
+    if (!shown.has(sub)) endSub(sub, send);
+}
+
+/** The subscription `sub` ends: unfollowed at the hub, forgotten here. */
+function endSub(sub: string, send: Send): void {
   // its following ends with it: the countdown stops and the name is clean for the next
   // session shown (changes.md B2: a session shown within 20 s inherited the pause)
   followSub(sub);
