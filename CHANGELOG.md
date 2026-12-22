@@ -191,6 +191,8 @@
 - Settings, layouts, notes and bookmarks are kept with recording off too.
 
 ### Desktop app (macOS)
+- Install hook… leaves Claude Code's settings alone, and says so, when the file or its
+  `hooks` is not the shape it expects (it used to replace that part).
 - A saved window that cannot be opened no longer stops the app from starting; a failed save
   after the file dialog is said; `ccboard ps --kill` waits up to 5 s for a clean exit.
 - The macOS app needs macOS 10.15 or newer.

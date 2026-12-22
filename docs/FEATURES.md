@@ -902,6 +902,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - `app/src-tauri/src/hook_menu.rs::tests::the_label_follows_what_is_registered` — none → Install, another path → Update, ours → Remove.
 - `app/src-tauri/src/hook_menu.rs::tests::an_install_without_session_end_is_offered_update_hook` — `missing == ["SessionEnd"]` → Update hook…; `notice` says update, or moved when the program is gone, or nothing when complete.
 - `app/src-tauri/src/hook_menu.rs::tests::update_adds_session_end_to_an_old_install` — `apply(Install{updating})` fills the missing event and keeps the user's `say done` Stop hook.
+- `app/src-tauri/src/hook_menu.rs::tests::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is` — `apply(Install)` on `{"hooks": [...]}` and on a root array: an error that says nothing changed, the file byte for byte as it was (issue 30).
 - `app/src-tauri/src/hook_menu.rs::tests::install_is_refused_without_the_command_or_from_a_translocated_app` — `refusal` for no bundled command and for an AppTranslocation path; none for a normal app.
 - `app/src-tauri/src/hook_menu.rs::tests::an_app_outside_applications_is_warned_about_before_installing` — a build folder warns; `/Applications` and `~/Applications` do not; another user's `Applications` and `/ApplicationsOld` warn.
 - `app/src-tauri/src/hook_menu.rs::tests::install_writes_a_missing_file_and_remove_takes_only_ours_out` — install creates `.claude/settings.json`; remove leaves none of ours.

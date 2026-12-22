@@ -173,6 +173,15 @@ enum Change {
 /// notification's text (review SYS-8: the path and the command are given, for tests).
 fn apply(path: &Path, command: &str, change: Change) -> Result<&'static str, String> {
     let settings = read_at(path)?;
+    // a root or a `hooks` that is not an object would be replaced whole by `merge`:
+    // refused, the file left as it is, as `ccboard init` does (issue 30)
+    if matches!(change, Change::Install { .. })
+        && let Some(why) = hook_setup::unmergeable(&settings)
+    {
+        return Err(format!(
+            "Claude Code's settings were not changed: {why}; nothing changed"
+        ));
+    }
     let (without, _) = hook_setup::remove(settings);
     let next = match change {
         Change::Remove => without,
@@ -412,6 +421,26 @@ mod tests {
         assert_eq!(hook_setup::registered(&v).map(|h| h.missing), Some(vec![]));
         assert!(v["hooks"]["Stop"].to_string().contains("say done"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is() {
+        // issue 30: `merge` replaces such a `hooks` (or such a root) whole, without a
+        // word; the command line refuses it, and so does the app
+        let dir = temp("apply-odd-hooks");
+        let path = dir.join("settings.json");
+        let command = hook_setup::command_for(HERE);
+        let install = Change::Install {
+            carry_over: false,
+            updating: false,
+        };
+        for odd in [r#"{"hooks": ["mine"], "model": "x"}"#, r#"["mine"]"#] {
+            std::fs::write(&path, odd).unwrap();
+            let said = apply(&path, &command, install).unwrap_err();
+            assert!(said.contains("nothing changed"), "{said}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), odd);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

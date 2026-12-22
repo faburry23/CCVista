@@ -357,7 +357,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `paths.rs` logs `args().skip(1).take(2)`, so `ccboard grep <words>` or `ccboard query
   <sql>` puts the words in `debug-logs/` and in the zip of `debug send`. SECURITY.md says
   ids, paths, counts and errors. Proposed: the subcommand only.
-- **30. `ccboard init` writes a copy of `settings.json` read before its question (proved; fixed in code 2026-12-22 for the command line; the app's Install hook… still replaces a `hooks` that is not an object).**
+- **30. `ccboard init` writes a copy of `settings.json` read before its question (proved; fixed in code 2026-12-22 for the command line, and for the app's Install hook… the same day: it refuses a root or a `hooks` that is not an object and says so; test `hook_menu.rs::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is`, failed before).**
   What Claude Code or the user saved while the question was open is overwritten.
   Reported with it: `hook_setup::merge` replaces a root or a `hooks` that is not an
   object without a word. Proposed: read again after the "y"; refuse those shapes.
