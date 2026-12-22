@@ -42,8 +42,9 @@ is indexed, and the fields say so.
 
 Settings → Quiet hours: from and to, in your local time; the window may cross midnight
 (23:00 to 07:00). During it notifications are held, except a dangerous command or a secret,
-which always go through. When it ends you get one notification instead: "While you were
-away: 2 turns finished, 1 question". Leave either time empty for none.
+which always go through. When it ends you get one notification instead for each session
+that held any: "While you were away: 2 turns finished, 1 question"; a budget alert held meanwhile comes as one more. Leave either time empty
+for none.
 
 ## On another device
 
@@ -55,8 +56,10 @@ way.
 
 ## A webhook
 
-Settings → Webhook URL: ccboard posts the same events to that address as JSON
-(`event`, `session`, `turn`, `state`, `kind`), from the server, never with the session's
+Settings → Webhook URL (an `https://` or `http://` address): ccboard posts the same
+events to that address as JSON (`event`, `session`, `turn`, `state`, `kind`; `event` is
+`approval`, `question`, `finished`, `finding`, `task`, `idle`, `compaction` or `budget`),
+from the server, never with the session's
 content. Leave it empty for none. **Send a test** posts
 `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to the address in the
 box (saved or not) and says how it went: "sent (200)" when it arrived, another status when
@@ -65,5 +68,6 @@ the address refused it, or the error (the address never shown past its host).
 **To your phone with ntfy:** install the ntfy app and subscribe to a topic with a name
 nobody would guess (`ccboard-` and random letters: anyone who knows it can read it). Type
 `https://ntfy.sh/<that topic>` in Webhook URL, then Send a test: the phone shows the JSON
-as the message. The webhook gets every event, whatever the Notify settings and the quiet
-hours (those are for the system notifications).
+as the message. The webhook gets every event when it happens, whatever the Notify settings and the
+quiet hours (those are for the system notifications), also while the board's window is
+in front; it never gets the "While you were away" summary, which would repeat them.
