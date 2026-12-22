@@ -6,6 +6,10 @@
 /** The events a pane keeps, the newest first to go: as many as the board keeps. */
 export const EVENTS_MAX = 5000;
 
+/** How long a call (history, query, settings) waits for the board's answer before its
+ * promise is rejected, in ms. */
+export const ASK_MS = 30_000;
+
 /** Claude's state (PLAN Appendix B). */
 export type LiveState =
   | "working"
@@ -144,8 +148,17 @@ export interface Pane {
   };
 }
 
+export interface ConnectOptions {
+  /** How long a call waits for the board's answer, in ms (ASK_MS when left out). */
+  timeout?: number;
+}
+
 /** Connect to the board: resolves when the board answered with `init`. */
-export function connect(channel: Channel = windowChannel()): Promise<Pane> {
+export function connect(
+  channel: Channel = windowChannel(),
+  options: ConnectOptions = {},
+): Promise<Pane> {
+  const timeout = options.timeout ?? ASK_MS;
   return new Promise((resolve) => {
     const listeners = {
       props: new Set<Handler<Props>>(),
@@ -156,7 +169,11 @@ export function connect(channel: Channel = windowChannel()): Promise<Pane> {
     };
     const waiting = new Map<
       number,
-      { ok: (v: unknown) => void; fail: (e: Error) => void }
+      {
+        ok: (v: unknown) => void;
+        fail: (e: Error) => void;
+        timer: ReturnType<typeof setTimeout>;
+      }
     >();
     let next = 1;
     const send = (m: Record<string, unknown>) =>
@@ -164,7 +181,13 @@ export function connect(channel: Channel = windowChannel()): Promise<Pane> {
     const ask = <T>(m: Record<string, unknown>): Promise<T> =>
       new Promise<T>((ok, fail) => {
         const req = next++;
-        waiting.set(req, { ok: ok as (v: unknown) => void, fail });
+        // a board that never answers (a message it could not read, a query sent
+        // while it was disconnected) is a rejection, not a promise that hangs
+        const timer = setTimeout(() => {
+          waiting.delete(req);
+          fail(new Error(`no answer from the board after ${timeout / 1000} s`));
+        }, timeout);
+        waiting.set(req, { ok: ok as (v: unknown) => void, fail, timer });
         send({ ...m, req });
       });
     const on = <T>(set: Set<Handler<T>>, cb: Handler<T>) => {
@@ -254,6 +277,7 @@ export function connect(channel: Channel = windowChannel()): Promise<Pane> {
           const w = waiting.get(Number(m.req));
           if (!w) return;
           waiting.delete(Number(m.req));
+          clearTimeout(w.timer);
           if (m.error) w.fail(new Error(String(m.error)));
           else w.ok(m.value);
           return;

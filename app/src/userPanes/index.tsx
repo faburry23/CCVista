@@ -319,7 +319,10 @@ export function useBridge(
             params: Array.isArray(m.params) ? m.params.map(String) : [],
             limit:
               typeof m.limit === "number" && m.limit >= 0
-                ? Math.floor(m.limit)
+                ? // a safe whole number: 1e300 went out as it was, the server could
+                  // not read the frame, and the question stayed open (issue 39); the
+                  // server gives 1,000 rows at most whatever is asked
+                  Math.min(Math.floor(m.limit), Number.MAX_SAFE_INTEGER)
                 : undefined,
           });
           break;
@@ -329,7 +332,14 @@ export function useBridge(
             string,
             unknown
           >;
-          reply(m.req, typeof m.key === "string" ? all[m.key] : all);
+          // the pane's own key only: `constructor` or `toString` found
+          // Object.prototype's function, which postMessage cannot clone, so the
+          // listener threw and the pane got no answer (issue 39)
+          const own = (key: string) =>
+            Object.prototype.hasOwnProperty.call(all, key)
+              ? all[key]
+              : undefined;
+          reply(m.req, typeof m.key === "string" ? own(m.key) : all);
           break;
         }
         case "settings.set": {
@@ -351,7 +361,15 @@ export function useBridge(
           };
           // bytes, as the server counts them (issue 38: counted in characters, a
           // value in another script was "saved" here and refused there)
-          const size = new TextEncoder().encode(JSON.stringify(all)).length;
+          // a BigInt or a cycle: JSON.stringify threw here, before any reply
+          let text: string;
+          try {
+            text = JSON.stringify(all);
+          } catch {
+            reply(m.req, undefined, "settings.set needs a value JSON can hold");
+            break;
+          }
+          const size = new TextEncoder().encode(text).length;
           if (size > SETTINGS_MAX) {
             reply(m.req, undefined, "a pane's settings hold 64 KB at most");
             break;

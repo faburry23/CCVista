@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { EVENTS_MAX, connect, render, windowChannel } from "../src/index";
+import { ASK_MS, EVENTS_MAX, connect, render, windowChannel } from "../src/index";
 import { fakeBoard, tick } from "./fake";
 
 test("connect says hello, resolves on init, answers pings", async () => {
@@ -134,4 +134,52 @@ test("the page's channel hears the board only, not another frame or window (PAN-
   off();
   from(parent, { ccboard: 1, type: "ping" }); // after off: nothing
   expect(heard).toEqual([{ ccboard: 1, type: "ping" }]);
+});
+
+test("a call the board never answers is rejected after 30 s, or after the time connect was given (issue 39)", async () => {
+  // `ask` had no timeout: a message the bridge left unanswered, or a query sent while
+  // the board was disconnected, was a promise that never settled
+  vi.useFakeTimers();
+  try {
+    expect(ASK_MS).toBe(30_000);
+    const board = fakeBoard();
+    const waiting = connect(board.channel);
+    board.init();
+    const pane = await waiting;
+    const said: string[] = [];
+    const hear = (name: string, p: Promise<unknown>) =>
+      void p.then(
+        () => said.push(`${name} answered`),
+        (e: Error) => said.push(`${name}: ${e.message}`),
+      );
+    hear("history", pane.history(2));
+    const req = board.sent.at(-1)!.req;
+    await vi.advanceTimersByTimeAsync(10_000);
+    hear("query", pane.query("SELECT 1"));
+    const answered = board.sent.at(-1)!.req;
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual(["history: no answer from the board after 30 s"]);
+    // an answer in time settles it and leaves no timer; one after the time is ignored
+    board.say({ type: "reply", req: answered, value: { columns: [], rows: [] } });
+    board.say({ type: "reply", req, value: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(said).toEqual([
+      "history: no answer from the board after 30 s",
+      "query answered",
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+    // the time is connect's to give
+    const other = fakeBoard();
+    const second = connect(other.channel, { timeout: 50 });
+    other.init();
+    hear("settings", (await second).settings.all());
+    await vi.advanceTimersByTimeAsync(49);
+    expect(said.length).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said.at(-1)).toBe("settings: no answer from the board after 0.05 s");
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -755,3 +755,58 @@ test("settings.set is taken ten times a second, hello twice; a new frame starts 
     vi.useRealTimers();
   }
 });
+
+test("three messages that got no answer are answered: an inherited settings key, a value JSON cannot hold, a limit that is no whole number (issue 39)", () => {
+  const { sent, got, say } = board(info(true));
+  say({ type: "hello" });
+  // `all[key]` found Object.prototype's own function, which postMessage cannot clone:
+  // it threw in the listener and the pane's promise hung
+  say({ type: "settings.set", req: 1, key: "color", value: "red" });
+  for (const [i, key] of [
+    "constructor",
+    "toString",
+    "hasOwnProperty",
+  ].entries()) {
+    say({ type: "settings.get", req: 10 + i, key });
+    const reply = last(got, "reply") as { req: number; value?: unknown };
+    expect(reply.req).toBe(10 + i);
+    expect(typeof reply.value).toBe("undefined");
+  }
+  // the pane's own key of such a name is still read
+  say({ type: "settings.set", req: 2, key: "constructor", value: "mine" });
+  say({ type: "settings.get", req: 3, key: "constructor" });
+  expect(last(got, "reply")).toMatchObject({ req: 3, value: "mine" });
+  // JSON.stringify threw before the reply
+  const puts = sent.filter((f) => f.type === "settings_put").length;
+  const cycle: Record<string, unknown> = {};
+  cycle.self = cycle;
+  for (const [i, value] of [10n, cycle].entries()) {
+    say({ type: "settings.set", req: 20 + i, key: "odd", value });
+    expect(last(got, "reply")).toEqual({
+      ccboard: 1,
+      type: "reply",
+      req: 20 + i,
+      value: undefined,
+      error: "settings.set needs a value JSON can hold",
+    });
+  }
+  expect(sent.filter((f) => f.type === "settings_put").length).toBe(puts);
+  say({ type: "settings.get", req: 4, key: "odd" });
+  expect(typeof (last(got, "reply") as { value?: unknown }).value).toBe(
+    "undefined",
+  );
+  // the server reads `limit` as a whole number: 1e300 went out as it was, the frame
+  // could not be read there, and the question stayed open for good
+  const limits = () =>
+    (
+      sent.filter((f) => f.type === "query") as unknown as { limit?: number }[]
+    ).map((f) => f.limit);
+  say({ type: "query", req: 30, sql: "select 1", limit: 1e300 });
+  say({ type: "query", req: 31, sql: "select 1", limit: Infinity });
+  say({ type: "query", req: 32, sql: "select 1", limit: 50 });
+  expect(limits()).toEqual([
+    Number.MAX_SAFE_INTEGER,
+    Number.MAX_SAFE_INTEGER,
+    50,
+  ]);
+});
