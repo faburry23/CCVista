@@ -660,10 +660,10 @@ fn sweep_log(lines: &[serde_json::Value], s: &mut Sweep) {
                 if first.starts_with("<command-name>") || first.starts_with("<local-command") {
                     bump_any(&mut s.command_origin, origin);
                 }
-                if v.get("isMeta").and_then(|b| b.as_bool()) != Some(true) {
-                    if let Some(stop) = last_text.take() {
-                        bump_any(&mut s.last_text_by_stop, &stop);
-                    }
+                if v.get("isMeta").and_then(|b| b.as_bool()) != Some(true)
+                    && let Some(stop) = last_text.take()
+                {
+                    bump_any(&mut s.last_text_by_stop, &stop);
                 }
             }
             _ => {}
