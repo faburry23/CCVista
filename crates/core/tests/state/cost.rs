@@ -226,3 +226,27 @@ fn token_counts_near_the_largest_number_stop_there() {
     let (state, _, _) = state_of_events(events_of(lines));
     assert_eq!(state.cost.turns_to_compact, Some(0));
 }
+
+#[test]
+fn an_answer_with_no_usage_numbers_leaves_the_context_gauge() {
+    // the log-parsing sweep (issue 39): a line whose usage is all zeros (a made-up
+    // answer, not an API message) emptied the gauge; the share fell to 0, which
+    // re-arms "Context nearly full" for the next real answer
+    let mut lines = vec![model("claude-opus-5-5")];
+    lines.extend(turn(150_000));
+    lines.extend(turn(176_000));
+    let (before, _, _) = state_of_events(events_of(lines.clone()));
+    lines.push(
+        json!({"type": "assistant", "timestamp": "2026-11-24T10:00:02.000Z",
+        "message": {"model": "<synthetic>", "stop_reason": "stop_sequence",
+                    "usage": {"input_tokens": 0, "output_tokens": 0,
+                              "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0},
+                    "content": [{"type": "text", "text": "No response requested."}]}}),
+    );
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    assert_eq!(c.context, 176_000);
+    assert!((c.context_share - 0.88).abs() < 1e-9, "{}", c.context_share);
+    assert_eq!(c.turns_to_compact, before.cost.turns_to_compact);
+    assert!(c.turns_to_compact.is_some());
+}

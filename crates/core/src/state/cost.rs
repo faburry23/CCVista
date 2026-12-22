@@ -138,11 +138,14 @@ pub struct Cost {
 impl Cost {
     fn usage(&mut self, turn: u32, sidechain: bool, u: &Usage) {
         self.unsaved.add(u);
-        if !sidechain {
-            self.context = u
-                .cache_read
-                .saturating_add(u.cache_create)
-                .saturating_add(u.input);
+        let context = u
+            .cache_read
+            .saturating_add(u.cache_create)
+            .saturating_add(u.input);
+        // a line with no input at all is no API message (a made-up answer): it says
+        // nothing of the context, and 0 would empty the gauge (the log-parsing sweep)
+        if !sidechain && context > 0 {
+            self.context = context;
             self.ctx_at_turn.insert(turn, self.context);
         }
         let t = self.per_turn.entry(turn).or_default();
