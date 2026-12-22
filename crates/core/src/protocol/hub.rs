@@ -504,8 +504,10 @@ impl Hub {
         {
             let app = inner.cfg.dirs.app.clone();
             drop(inner);
+            // an export's answer, or its error, carries the request's id (issue 39)
+            let req = frame.req().map(str::to_string);
             if let Some(answer) = super::requests::off_lock(&app, frame) {
-                self.lock().send(id, &answer);
+                self.lock().send(id, &answer.with_req(req.as_deref()));
             }
             return;
         }

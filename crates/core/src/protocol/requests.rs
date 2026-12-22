@@ -590,6 +590,7 @@ pub(super) fn off_lock(app: &Path, frame: ClientFrame) -> Option<ServerFrame> {
             redact,
             full,
             turn,
+            ..
         } => Some(export(app, &conn, &session, &format, redact, full, turn)),
         _ => None,
     }
@@ -744,6 +745,7 @@ fn export(
         format: format.into(),
         name: export_name(session, format, turn),
         content,
+        req: None,
     }
 }
 

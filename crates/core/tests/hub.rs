@@ -658,6 +658,45 @@ fn bookmarks_for_another_session_are_refused() {
 }
 
 #[test]
+fn an_export_answer_carries_the_requests_id() {
+    // issue 39 (the review of 2026-12-22, finding 1): nothing tied an `export` answer to
+    // its request, so the board saved an earlier click's answer, not redacted, as the
+    // later, redacted one
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    drain(&rx);
+    let ask = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        drain(&rx)
+    };
+    let got = ask(json!({"type": "export", "session": "s1", "format": "md", "req": "e1"}));
+    assert_eq!(
+        (got[0]["type"].clone(), got[0]["req"].clone()),
+        (json!("export"), json!("e1")),
+        "the answer"
+    );
+    // a refusal carries it too
+    let got = ask(json!({"type": "export", "session": "nope", "format": "md", "req": "e2"}));
+    assert_eq!(
+        (
+            got[0]["type"].clone(),
+            got[0]["code"].clone(),
+            got[0]["req"].clone()
+        ),
+        (json!("error"), json!("no_session"), json!("e2")),
+        "the refusal"
+    );
+    // a request with none is answered with none, as before
+    let got = ask(json!({"type": "export", "session": "s1", "format": "md"}));
+    assert_eq!(got[0]["type"], "export");
+    assert!(got[0].get("req").is_none(), "{:?}", got[0].get("req"));
+}
+
+#[test]
 fn requests_read_and_write_the_store() {
     let s = setup();
     s.log("mixed.jsonl", "s1");

@@ -137,6 +137,7 @@ export function applyFrame(
           format: f.format,
           name: f.name,
           content: f.content,
+          ...(f.req ? { req: f.req } : {}),
         },
       };
     case "layouts":

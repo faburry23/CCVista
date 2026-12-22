@@ -199,6 +199,8 @@ export interface BoardState {
     format: string;
     name: string;
     content: string;
+    /** The id of the request it answers (issue 39). */
+    req?: string;
   } | null;
   /** The newest reply to `days` (the sessions screen's day view, phase 9.3c). */
   days: unknown[] | null;

@@ -313,12 +313,14 @@ test("export: asks the server, then downloads the file in the browser", () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
   const session = useBoard.getState().subs.main.session!.id;
-  expect(sent.pop()).toEqual({
+  const asked = sent.pop()!;
+  expect(asked).toEqual({
     type: "export",
     session,
     format: "md",
     redact: true,
     full: false,
+    req: expect.stringMatching(/^export-/),
   });
   act(() =>
     t.push({
@@ -327,6 +329,7 @@ test("export: asks the server, then downloads the file in the browser", () => {
       format: "md",
       name: "demo.md",
       content: "# demo",
+      req: asked.req as string,
     }),
   );
   expect(clicks).toHaveBeenCalledTimes(1);
@@ -344,15 +347,29 @@ test("export: an answer to an earlier click is never saved by a later one (issue
     saved.push(this.download);
   });
   const session = useBoard.getState().subs.main.session!.id;
+  // each answer is to the newest request sent (its id; issue 39, finding 1)
+  let req: string | undefined;
   const answer = (name: string) =>
     act(() =>
-      t.push({ type: "export", session, format: "md", name, content: name }),
+      t.push({
+        type: "export",
+        session,
+        format: "md",
+        name,
+        content: name,
+        req,
+      }),
     );
+  const asked = (redact: boolean) => {
+    const frame = sent.pop()!;
+    expect(frame).toMatchObject({ type: "export", redact });
+    req = frame.req as string;
+  };
   // not redacted, and the screen is closed before the answer comes
   key("e");
   fireEvent.click(screen.getByLabelText("redact"));
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
-  expect(sent.pop()).toMatchObject({ type: "export", redact: false });
+  asked(false);
   key("Escape");
   expect(screen.queryByRole("dialog", { name: "Export" })).toBeNull();
   answer("unredacted.md");
@@ -362,7 +379,7 @@ test("export: an answer to an earlier click is never saved by a later one (issue
     true,
   );
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
-  expect(sent.pop()).toMatchObject({ type: "export", redact: true });
+  asked(true);
   expect(saved).toEqual([]);
   answer("redacted.md");
   expect(saved).toEqual(["redacted.md"]);
@@ -371,8 +388,82 @@ test("export: an answer to an earlier click is never saved by a later one (issue
   answer("stray.md");
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
   expect(saved).toEqual(["redacted.md"]);
+  asked(true);
   answer("asked.md");
   expect(saved).toEqual(["redacted.md", "asked.md"]);
+});
+
+test("export: the first click's answer that comes after the second click is not saved (issue 39)", () => {
+  // the review of 2026-12-22, finding 1: the server renders off its lock, so the answer
+  // to a click without redaction can come after a later click with it; it was saved as
+  // the redacted export. An answer is saved only when it carries the last request's id
+  const { t, sent } = board();
+  URL.createObjectURL = () => "blob:x";
+  URL.revokeObjectURL = () => {};
+  const saved: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(this.download);
+  });
+  const session = useBoard.getState().subs.main.session!.id;
+  const click = () => {
+    fireEvent.click(screen.getByRole("button", { name: /Export|exporting/ }));
+    return sent[sent.length - 1];
+  };
+  const answer = (to: ClientFrame, name: string) =>
+    act(() =>
+      t.push({
+        type: "export",
+        session,
+        format: "md",
+        name,
+        content: name,
+        req: to.req,
+      } as ServerFrame),
+    );
+  // not redacted; the screen is closed and opened again, and Export is clicked, redacted
+  key("e");
+  fireEvent.click(screen.getByLabelText("redact"));
+  const first = click();
+  expect(first).toMatchObject({ type: "export", redact: false });
+  key("Escape");
+  key("e");
+  const second = click();
+  expect(second).toMatchObject({ type: "export", redact: true });
+  expect(typeof second.req).toBe("string");
+  expect(second.req).not.toBe(first.req);
+  // the first click's answer comes only now: it is not the redacted export
+  answer(first, "unredacted.md");
+  expect(saved).toEqual([]);
+  expect(
+    screen.getByRole("button", { name: /Export|exporting/ }).textContent,
+  ).toBe("exporting…");
+  answer(second, "redacted.md");
+  expect(saved).toEqual(["redacted.md"]);
+  // the same with the screen left open: two clicks, the answers in the order asked
+  fireEvent.click(screen.getByLabelText("redact"));
+  const third = click();
+  expect(third).toMatchObject({ redact: false });
+  fireEvent.click(screen.getByLabelText("redact"));
+  const fourth = click();
+  expect(fourth).toMatchObject({ redact: true });
+  answer(third, "unredacted-2.md");
+  expect(saved).toEqual(["redacted.md"]);
+  answer(fourth, "redacted-2.md");
+  expect(saved).toEqual(["redacted.md", "redacted-2.md"]);
+  // an answer with no id (none was asked for without one) is never saved
+  click();
+  act(() =>
+    t.push({
+      type: "export",
+      session,
+      format: "md",
+      name: "no-id.md",
+      content: "x",
+    }),
+  );
+  expect(saved).toEqual(["redacted.md", "redacted-2.md"]);
 });
 
 const HIT = {
@@ -589,6 +680,7 @@ test("export: only the selected turn when ticked (phase 9.3d)", () => {
     redact: true,
     full: false,
     turn: 2,
+    req: expect.stringMatching(/^export-/),
   });
   fireEvent.click(box);
   fireEvent.click(screen.getByRole("button", { name: /Export|exporting/ }));

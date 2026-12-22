@@ -1414,6 +1414,11 @@ export function download(name: string, content: string): void {
 /** The error codes the server answers an `export` with (crates/core requests.rs). */
 const EXPORT_ERRORS = ["no_session", "bad_format", "no_store"];
 
+/** The id of the last `export` asked for; its answer carries it, and only that answer
+ * is saved. Not the screen's state: the screen closed and opened again must still know
+ * which answer is the last click's (issue 39). */
+let exportReq: string | null = null;
+
 function Export() {
   const api = useBoardApi();
   const session = useBoard((s) => s.subs.main.session?.id ?? null);
@@ -1430,6 +1435,10 @@ function Export() {
   useEffect(() => useBoard.setState({ exported: null }), []);
   useEffect(() => {
     if (!asked || !exported || exported.session !== session) return;
+    // an earlier click's answer that comes after a later click (the server renders off
+    // its lock) is not the later click's: it may not be redacted (issue 39)
+    if (exportReq == null || exported.req !== exportReq) return;
+    exportReq = null;
     if (inApp()) {
       // the app's webview does not download: the server opens a save dialog
       api.send({
@@ -1531,6 +1540,8 @@ function Export() {
           // only an answer that comes after this click is saved (issue 39)
           useBoard.setState({ exported: null });
           setAsked(true);
+          const req = `export-${nextReq()}`;
+          exportReq = req;
           api.send(
             oneTurn && selected != null
               ? {
@@ -1540,8 +1551,9 @@ function Export() {
                   redact,
                   full,
                   turn: selected,
+                  req,
                 }
-              : { type: "export", session, format, redact, full },
+              : { type: "export", session, format, redact, full, req },
           );
         }}
       >

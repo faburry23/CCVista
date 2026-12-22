@@ -185,6 +185,8 @@ export type ServerFrame =
       format: string;
       name: string;
       content: string;
+      /** The request's id, when the request gave one (issue 39). */
+      req?: string;
     }
   | { type: "error"; code: string; message: string; sub?: string; req?: string }
   | { type: "pong" }
