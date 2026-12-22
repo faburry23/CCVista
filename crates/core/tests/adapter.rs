@@ -245,6 +245,44 @@ fn slash_command_logged_as_system_local_command() {
 }
 
 #[test]
+fn a_local_command_line_without_a_known_tag_starts_no_turn() {
+    // issue 39: a `system` / `local_command` line whose content has none of the tags of
+    // LOG_FORMAT §4 fell through to the prompt and started a turn
+    let mut adapter = ClaudeAdapter::new();
+    let events = feed_json(
+        &mut adapter,
+        json!({"type": "system", "subtype": "local_command", "content": "Compacted the conversation"}),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(adapter.meta().turns, 0);
+    // a reminder before it is still a notice, and the rest still no prompt
+    let events = feed_json(
+        &mut adapter,
+        json!({"type": "system", "subtype": "local_command",
+               "content": "<system-reminder>be brief</system-reminder>plain text"}),
+    );
+    assert_eq!(
+        notices(&events),
+        [("system_reminder".into(), "be brief".into())]
+    );
+    assert_eq!(events.len(), 1);
+    // the real prompt after them is the first turn
+    let events = feed_json(
+        &mut adapter,
+        json!({"type": "user", "message": {"content": "hello"}}),
+    );
+    assert!(matches!(
+        events[..],
+        [Event {
+            turn: 1,
+            body: EventBody::UserPrompt(_),
+            ..
+        }]
+    ));
+    assert_eq!(adapter.meta().turns, 1);
+}
+
+#[test]
 fn cost_state_line() {
     let mut adapter = ClaudeAdapter::new();
     let events = feed_json(
