@@ -186,7 +186,14 @@ export function boardKey(
       else if (ui.screen != null) useUi.setState({ screen: null });
       else if (ui.home) useUi.setState({ home: false });
       else if (ui.zoomed != null) useUi.setState({ zoomed: null });
-      else useUi.setState({ filters: { ...ui.filters, [ui.focused]: "" } });
+      else {
+        // the focused pane's filter, and the open filter box with its pane's filter:
+        // a box that lost the keyboard's focus (a click on the pane) stayed open, and
+        // only Escape typed in it closed it (issue 34)
+        const filters = { ...ui.filters, [ui.focused]: "" };
+        if (ui.filterOpen != null) filters[ui.filterOpen] = "";
+        useUi.setState({ filters, filterOpen: null });
+      }
       return true;
     case "prev_turn":
       moveTurn(-1, send);
