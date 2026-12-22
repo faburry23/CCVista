@@ -20,7 +20,13 @@ import { PANES } from "../panes/registry";
 import { entries } from "../store/slices";
 import { useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
-import { closePane, setLayout, toggleZoom, useUi } from "../store/ui";
+import {
+  closePane,
+  setLayout,
+  toggleZoom,
+  useUi,
+  type Screen,
+} from "../store/ui";
 import { devPane, inApp } from "../transport/live";
 import { registerUserPanes } from "../userPanes";
 import { useBoardApi } from "./context";
@@ -128,6 +134,19 @@ const OVER_A_SCREEN = new Set([
   "help",
   "search",
 ]);
+
+/** Whether a board or pane action is silent now, however it came (a key pressed, the
+ * menu bar's or the tray's `#key/…`). A screen covers the panes: they take no key behind
+ * it (Ctrl+w closed one, z zoomed, j and k moved, / opened a filter: issue 34); Escape
+ * and the keys that open a screen still act, the rest is the screen's own. Home hides
+ * the panes too (issue 39): the same keys act, and the one that leaves Home. */
+function covered(
+  action: string,
+  ui: { screen: Screen | null; home: boolean },
+): boolean {
+  if (OVER_A_SCREEN.has(action)) return false;
+  return ui.screen != null || (ui.home && action !== "home");
+}
 
 /** Whether `el` is a button or a link that has the keyboard's focus ring. */
 function keyboardFocused(el: HTMLElement | null): boolean {
@@ -288,6 +307,9 @@ export function runHashAction(
       });
       return;
     case "key":
+      // from the menu bar or the tray it went past what a pressed key is held to: Zoom
+      // pane, Catch up and Copy board acted on panes behind a screen or Home (issue 39)
+      if (covered(action.id, useUi.getState())) return;
       if (!boardKey(action.id, send, copy))
         paneAction(action.id, useUi.getState().focused);
       return;
@@ -523,20 +545,8 @@ export function Shell({
       }
       const action =
         name === "Escape" ? "back" : actionFor(name, ui.keys, view);
-      // a screen covers the panes: they take no key behind it (Ctrl+w closed one, z
-      // zoomed, j and k moved, / opened a filter: issue 34). Escape and the keys that
-      // open a screen still act; the rest is the screen's own
-      if (ui.screen != null && action != null && !OVER_A_SCREEN.has(action))
-        return;
-      // Home hides the panes too (issue 39): the same keys act, and the one that
-      // leaves Home
-      if (
-        ui.home &&
-        action != null &&
-        action !== "home" &&
-        !OVER_A_SCREEN.has(action)
-      )
-        return;
+      // behind a screen or Home the panes take no key (issues 34 and 39)
+      if (action != null && covered(action, ui)) return;
       if (boardKey(action, api.send, api.copy)) e.preventDefault();
       else if (action) {
         paneAction(action, ui.focused);

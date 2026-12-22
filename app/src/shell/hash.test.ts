@@ -60,10 +60,12 @@ test("the grammar: screens, keys, layouts, theme, density; anything else is igno
 test("the actions do what their keys do", () => {
   const sent: ClientFrame[] = [];
   const send = (f: ClientFrame) => void sent.push(f);
-  runHashAction({ kind: "screen", screen: "export" }, send);
-  expect(useUi.getState().screen).toBe("export");
+  // the key before the screen: behind a screen it is silent, as pressed (issue 39;
+  // hash39.test.tsx)
   runHashAction({ kind: "key", id: "pane_menu" }, send);
   expect(useUi.getState().menu).toBe(true);
+  runHashAction({ kind: "screen", screen: "export" }, send);
+  expect(useUi.getState().screen).toBe("export");
   runHashAction({ kind: "layout", preset: "four" }, send);
   expect(useUi.getState().tree).toEqual(PRESETS.four);
   runHashAction({ kind: "theme", value: "dark" }, send);
