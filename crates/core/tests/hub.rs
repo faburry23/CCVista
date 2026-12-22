@@ -3036,25 +3036,6 @@ fn big_log(path: &std::path::Path, groups: usize, output: usize) {
     file.flush().unwrap();
 }
 
-/// Pings from a client until `done`; the pongs it got meanwhile.
-fn pongs_until(hub: &Hub, id: u64, rx: &Receiver<String>, done: impl Fn() -> bool) -> usize {
-    let deadline = Instant::now() + Duration::from_secs(120);
-    let mut pongs = 0;
-    while !done() {
-        assert!(
-            Instant::now() < deadline,
-            "timed out waiting for the other work"
-        );
-        hub.receive(id, r#"{"type": "ping"}"#);
-        pongs += drain(rx).iter().filter(|f| f["type"] == "pong").count();
-    }
-    pongs
-}
-
-/// Far more pongs than fit around the setup work (about 200 in a debug build), and far
-/// fewer than fit while a 20 MB log is read.
-const MANY_PONGS: usize = 2_000;
-
 /// Pings from a client until `done`; when each pong came. The other work's whole run is
 /// then checked for the longest silence, not for a count, which depends on the machine.
 fn pong_times(hub: &Hub, id: u64, rx: &Receiver<String>, done: impl Fn() -> bool) -> Vec<Instant> {
@@ -3088,6 +3069,19 @@ fn longest_silence(start: Instant, times: &[Instant], end: Instant) -> Duration 
     longest
 }
 
+/// The other work (a 20 MB log read) held the hub for less than half of its run: under
+/// the hub's lock it is one silence as long as the work, on any machine. Measured on the
+/// owner's Mac (debug build): 4 to 5 s of work, 2 to 140 ms of silence. A count of pongs
+/// depended on the machine's speed (tests' review, 6).
+fn assert_answered_throughout(start: Instant, pongs: &[Instant], end: Instant, work: &str) {
+    let (silence, whole) = (longest_silence(start, pongs, end), end - start);
+    assert!(
+        silence * 2 < whole,
+        "a waited {silence:?} for an answer in the {whole:?} that {work} ({} answers)",
+        pongs.len()
+    );
+}
+
 #[test]
 fn catching_up_on_a_big_log_never_holds_the_other_clients() {
     // review PRO-6: a new subscription's first catch-up ran under the hub's lock
@@ -3105,15 +3099,14 @@ fn catching_up_on_a_big_log_never_holds_the_other_clients() {
         let sub = json!({"type": "subscribe", "sub": "main", "session": big, "history": "tail"});
         std::thread::spawn(move || hub.receive(b, &sub.to_string()))
     };
-    let pongs = pongs_until(&hub, a, &rxa, || catching_up.is_finished());
+    let started = Instant::now();
+    let pongs = pong_times(&hub, a, &rxa, || catching_up.is_finished());
+    let ended = Instant::now();
     assert!(
         types(&drain(&rxb)).contains(&"session".to_string()),
         "b is greeted"
     );
-    assert!(
-        pongs >= MANY_PONGS,
-        "a got {pongs} answers while b's session was read"
-    );
+    assert_answered_throughout(started, &pongs, ended, "b's session was read");
 }
 
 #[test]
@@ -3437,12 +3430,11 @@ fn re_reading_a_big_archive_never_holds_the_other_clients() {
             }
         })
     };
-    let pongs = pongs_until(&hub, a, &rxa, || following.is_finished());
+    let started = Instant::now();
+    let pongs = pong_times(&hub, a, &rxa, || following.is_finished());
+    let ended = Instant::now();
     following.join().unwrap();
-    assert!(
-        pongs >= MANY_PONGS,
-        "a got {pongs} answers while the archive was re-read"
-    );
+    assert_answered_throughout(started, &pongs, ended, "the archive was re-read");
 }
 
 #[test]
