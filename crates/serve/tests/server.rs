@@ -36,10 +36,19 @@ impl Server {
     }
 }
 
-/// The wait for `hello` in these tests (the server's own is 10 s).
-const HELLO: std::time::Duration = std::time::Duration::from_secs(1);
+/// The wait for `hello` in these tests, as the server's own. It was 1 s for every test:
+/// a machine that stalled for a second between the connection and the `hello` got 4408
+/// where the test asked for 4403 or a welcome (tests' review, 4).
+const HELLO: std::time::Duration = std::time::Duration::from_secs(10);
+/// The wait in the one test that lets it run out.
+const SHORT_HELLO: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn server(allow: &[&str]) -> Server {
+    server_waiting(allow, HELLO)
+}
+
+/// A server that waits `hello` for a socket's first frame.
+fn server_waiting(allow: &[&str], hello: std::time::Duration) -> Server {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let root = std::env::temp_dir().join(format!(
@@ -64,7 +73,7 @@ fn server(allow: &[&str]) -> Server {
         port: 0,
         allow: allow.iter().map(|a| a.to_string()).collect(),
         shell: Arc::new(NoopShell),
-        hello_timeout: HELLO,
+        hello_timeout: hello,
     };
     Server {
         running: Some(start(cfg).unwrap()),
@@ -167,10 +176,10 @@ fn a_bad_token_is_closed_with_4403() {
 #[test]
 fn a_socket_that_never_says_hello_is_closed_with_4408() {
     // review.md B.9
-    let s = server(&[]);
+    let s = server_waiting(&[], SHORT_HELLO);
     rt().block_on(async {
         let mut ws = ws_connect(s.port(), None).await.unwrap();
-        let msg = tokio::time::timeout(HELLO * 5, ws.next())
+        let msg = tokio::time::timeout(SHORT_HELLO * 10, ws.next())
             .await
             .expect("closed by the server")
             .unwrap()
