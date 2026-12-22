@@ -3,10 +3,15 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
 import { PANES } from "../panes/registry";
-import { BoardContext } from "../shell/context";
+import { BoardContext, type BoardApi } from "../shell/context";
 import { Shell } from "../shell/Shell";
 import { useBoard } from "../store/store";
-import type { ClientFrame, ServerFrame, UserPaneInfo } from "../store/types";
+import type {
+  BoardEvent,
+  ClientFrame,
+  ServerFrame,
+  UserPaneInfo,
+} from "../store/types";
 import { useUi } from "../store/ui";
 import { reset } from "../test/board";
 import { attach } from "../transport/connect";
@@ -34,7 +39,10 @@ const info = (query = false): UserPaneInfo => ({
   accepted: { query, network: [] },
 });
 
-function board(pane: UserPaneInfo) {
+function board(
+  pane: UserPaneInfo,
+  history: BoardApi["history"] = async () => [],
+) {
   const sent: ClientFrame[] = [];
   const t = new FakeTransport(frames as ServerFrame[]);
   attach(t);
@@ -46,7 +54,7 @@ function board(pane: UserPaneInfo) {
       value={{
         send: (f) => void sent.push(f),
         copy: () => {},
-        history: async () => [],
+        history,
       }}
     >
       <Shell sizes={{ "": { w: 800, h: 500 } }} />
@@ -71,6 +79,30 @@ function board(pane: UserPaneInfo) {
 }
 const last = (got: Record<string, unknown>[], type: string) =>
   [...got].reverse().find((m) => m.type === type);
+/** What the frame on screen now is sent, from here on. */
+function listen(): {
+  iframe: HTMLIFrameElement;
+  got: Record<string, unknown>[];
+} {
+  const iframe =
+    document.querySelector<HTMLIFrameElement>(".user-pane iframe")!;
+  const got: Record<string, unknown>[] = [];
+  vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(
+    (m: unknown) => void got.push(m as Record<string, unknown>),
+  );
+  return { iframe, got };
+}
+/** A history the test answers when it chooses: `answer[i]` settles the i-th request. */
+function heldHistory() {
+  const turns: number[] = [];
+  const answer: ((events: BoardEvent[]) => void)[] = [];
+  const history: BoardApi["history"] = (turn) =>
+    new Promise<BoardEvent[]>((resolve) => {
+      turns.push(turn);
+      answer.push(resolve);
+    });
+  return { turns, answer, history };
+}
 
 test("an installed pane runs sandboxed from its own address, and gets its slices", () => {
   const { t, iframe, got, say } = board(info());
@@ -553,4 +585,32 @@ test("a user pane is linked to the board's place unless its manifest says timeli
   still.manifest.timeline = false;
   registerUserPanes([still]);
   expect(PANES["letters"].manifest.timeline).toBe(false);
+});
+
+test("a history answer that comes after the frame was remade is dropped, not given to the new frame (issue 39)", async () => {
+  // the answer was posted to whatever frame was there by then: the new page numbers
+  // its requests from 1 again, and its own request 1 was settled with another turn's
+  // events
+  const held = heldHistory();
+  const { t, iframe, got, say } = board(info(), held.history);
+  say({ type: "hello" });
+  say({ type: "history", req: 1, turn: 2 });
+  say({ type: "history", req: 2, turn: 3 });
+  expect(held.turns).toEqual([2, 3]);
+  // answered while the frame that asked is still there: delivered
+  const events = [{ kind: "UserPrompt", turn: 2, seq: 5 }] as BoardEvent[];
+  await act(async () => held.answer[0](events));
+  expect(last(got, "reply")).toEqual({
+    ccboard: 1,
+    type: "reply",
+    req: 1,
+    value: events,
+    error: undefined,
+  });
+  // `ccboard pane dev`, a file saved: a new frame
+  act(() => t.push({ type: "pane_reload", id: "letters" }));
+  const now = listen();
+  expect(now.iframe).not.toBe(iframe);
+  await act(async () => held.answer[1]([]));
+  expect(now.got.filter((m) => m.type === "reply")).toEqual([]);
 });

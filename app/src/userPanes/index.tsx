@@ -212,11 +212,18 @@ export function useBridge(
           );
           break;
         }
-        case "history":
+        case "history": {
+          // the answer is for the frame that asked: one remade since (a reload, an
+          // active pane hidden and shown) numbers its requests from 1 again, and its
+          // own request of this number would be settled with these events (issue 39)
+          const from = frame.current;
           void propsRef.current
             .requestHistory(Number(m.turn))
-            .then((events) => reply(m.req, events));
+            .then((events) => {
+              if (frame.current === from) reply(m.req, events);
+            });
           break;
+        }
         case "query":
           if (!(info.manifest.permissions?.query && info.accepted.query)) {
             reply(
