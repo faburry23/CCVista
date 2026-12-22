@@ -1,6 +1,7 @@
 //! More than one window on the board (owner's note 10). The first is `main`; the others
 //! are `w2`, `w3`… (the lowest free number, so a closed `w2` comes back with its layout and
-//! follow keys, which the board keeps under its label). The board never opens a window: the
+//! follow keys, which the board keeps under its label; a closed `main` comes back the same
+//! way, before any `wN`). The board never opens a window: the
 //! menu's File → New Window and the server's `shell` frame `new_window` do it here. Menu
 //! items and the tray act on the window focused last. The last visible window hides to the
 //! tray; the others close. New Window shows a hidden window again before it makes one
@@ -19,8 +20,12 @@ pub struct BoardUrl(pub String);
 /// The label of the window focused last: where the menu bar and the tray act.
 pub struct Focused(pub Mutex<String>);
 
-/// The lowest `wN` (N from 2) not among `open`.
+/// The label a new window takes: `main` when no window has it (it was closed while
+/// another was on screen, issue 39), else the lowest `wN` (N from 2) not among `open`.
 pub fn next_label<S: AsRef<str>>(open: &[S]) -> String {
+    if open.iter().all(|o| o.as_ref() != MAIN) {
+        return MAIN.into();
+    }
     (2..)
         .map(|n| format!("w{n}"))
         .find(|l| open.iter().all(|o| o.as_ref() != l))
@@ -202,6 +207,11 @@ mod tests {
         assert_eq!(next_label(&["main", "w3"]), "w2");
         assert_eq!(next_label(&["main", "w2", "w3"]), "w4");
         assert_eq!(next_label(&["main", "page-p1", "w2"]), "w3");
+        // issue 39 (sweep 3, finding 3): `main` closed while another window was on
+        // screen is gone; the next window is `main` again, with its layout
+        assert_eq!(next_label(&["w2"]), "main");
+        assert_eq!(next_label(&["w2", "page-p1", "w3"]), "main");
+        assert_eq!(next_label::<&str>(&[]), "main");
     }
 
     #[test]
