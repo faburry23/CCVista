@@ -4318,7 +4318,7 @@ SPEC 3.2 "The panes" (`docs/SPEC.md:138-143`): a 3 px edge, neutral when quiet, 
 - `store/apply.ts:245,261` — what bumps `changed`: live `events` (not replay), a `state` with deltas (not a snapshot).
 - `shell/PaneFrame.tsx:65` `modeFor(view, size)` (read for context): `tile: false` or no threshold → full; else by `tileThreshold`.
 #### Tests (BRD)
-- `App.test.tsx` › "the edge: accent for 5 s after live data, red on alert, unread dot" — quiet; a snapshot stays quiet; a delta → `edge-recent`; after 5001 ms quiet; `alert` → `edge-alert`; the unread dot on an unfocused pane after a delta, gone when focused.
+- `App.test.tsx` › "the edge: accent for 5 s after live data, red on alert, unread dot" — the clock set to the frames' `NOW`; quiet; a snapshot stays quiet; a delta → `edge-recent`; after 5001 ms quiet; `alert` → `edge-alert`; the unread dot on an unfocused pane after a delta, gone when focused.
 - `App.test.tsx` › "a list pane (tile: false) is its full view at any size (additions 9.1)" — `modeFor` full at 10×10.
 - `App.test.tsx` › "tile or full by the leaf's size" — 299 wide → tile; 300×200 → full; the full view renders at 800×600.
 - `App.test.tsx` › "a pane that throws is isolated" and › "a failed pane recovers when its view changes; a counter that throws is isolated (BRD-17)" — the error boundary (PaneFrame, read for context).

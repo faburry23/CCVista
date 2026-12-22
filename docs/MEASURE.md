@@ -273,3 +273,85 @@ holds and receives over a working day, not what eight hours of drawing on screen
 partial run of the day before, with the owner testing actively, went from 55 to 76 MB in
 1 h 34 min. A run with the window visible (a corner always on the Mac's own screen; not on
 Sidecar, which has been unstable since macOS 27 on the owner's Mac) is optional.
+
+### 2026-12-17 · step 4.5 (phase 8, 8.2), the eight-hour run again · e390165 · Apple M1, macOS 27.0.1
+
+From 09:49:20 to 17:49 local, one sample every 30 s (960 per process, none missed), the
+app in /Applications (the same install as 2026-12-16; pid 93800, opened at 09:43:46) with
+the debug log on, one window, the `ten` layout, **visible all morning on the iPad used as
+a second screen (Sidecar)**, not on the Mac's own screen. Both samplers under
+`caffeinate -di`:
+`target/release/ccboard measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1217.csv`
+and `… measure 93804 93806 93807 …` into `measure-webkit-1217.csv` (the WebKit processes
+that started in the app's second). AC power (plugged in at 09:39:47), on battery from 14:55
+to 16:48 (`pmset -g log`, which has no Low Power Mode entry). No builds or tests during the
+run.
+**The internet went down at about 15:00 and the owner was away until 18:30**: Claude Code
+worked until then (one `claude`, this repository's) and could not after, so the last three
+hours are an idle board.
+
+| Process | avg CPU % | max CPU % | avg RSS MB | max RSS MB | first → last RSS MB |
+|---|---|---|---|---|---|
+| `ccboard-app` | 0.63 | 5.1 | 32.0 | 55.4 | 53.9 → 29.5 (−45 %) |
+| WebKit WebContent | 0.18 | 6.0 | 23.9 | 127.1 | 106.4 → 3.2 (−97 %) |
+| WebKit GPU | 0.04 | 1.7 | 6.6 | 24.9 | 20.9 → 4.6 |
+| WebKit Networking | 0.04 | 0.1 | 6.6 | 9.4 | 9.4 → 4.2 |
+| `claude` | 1.19 | 6.9 | 128.2 | 294.1 | 286.1 → 130.7 |
+
+Until 15:00 alone (Claude working): the app 0.69 % CPU and 31.9 MB on average, its page
+0.23 % and 25.9 MB. From about 17:00 the page drew nothing (0.00 % CPU, 3 MB).
+
+| Budget | Measured | Met |
+|---|---|---|
+| Eight-hour run: RSS growth under 20 % | the app −45 %, its page −97 % | yes |
+| Desktop app, Claude working: under 5 % CPU | until 15:00, the app 0.69 % and its WebKit processes 0.32 % on average | yes |
+| Idle, `twelve`: under 0.5 % CPU, under 150 MB (all of the app's processes) | not measured: `ten` (the four processes averaged about 69 MB) | not this run |
+
+**Caveats:** five hours of Claude working, not eight; the window on Sidecar, not on the
+Mac's own screen. The page's memory stayed far under 2026-12-16's (24 against 62 MB on
+average) although the window was visible; these figures do not say why.
+
+### 2026-12-21 · step 4.5 (phase 8, 8.2), the eight-hour run, not counted · e390165 · Apple M1, macOS 27.0.1
+
+From 10:05:46 to 18:05:46 local, one sample every 30 s (960 per process, none missed), the
+app in /Applications (pid 34842, opened at 09:59:46, commit e390165 in its debug log) with
+the debug log on, one window, the `ten` layout. Both samplers under `caffeinate -di`:
+`target/release/ccboard measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1221.csv`
+and `… measure 34849 34850 34851 …` into `measure-webkit-1221.csv`. AC power, on battery for
+about ten minutes from 12:44 (`pmset -g log`). No builds or tests during the run. The owner's
+work: data analysis and slides in one `claude` session; this repository's session open and
+mostly idle.
+
+| Process | avg CPU % | max CPU % | avg RSS MB | max RSS MB | first → last RSS MB |
+|---|---|---|---|---|---|
+| `ccboard-app` | 0.81 | 3.5 | 26.6 | 45.2 | 38.0 → 29.7 (−22 %) |
+| WebKit WebContent | 0.37 | 4.7 | 21.5 | 99.1 | 36.8 → 16.5 (−55 %) |
+| WebKit GPU | 0.12 | 1.5 | 8.3 | 24.0 | 9.0 → 4.3 |
+| WebKit Networking | 0.04 | 0.2 | 6.1 | 10.1 | 9.0 → 6.2 |
+| `claude` | 1.47 | 11.4 | 125.6 | 334.2 | 312.4 → 95.5 |
+
+**Why it does not count:** the app's debug log shows what the board followed. At 10:08 it
+moved to this repository's session (a `/clear`, the same process); the owner's working
+session started at 10:11, the board asked ("New session in …", `outcome="asked"`), had no
+answer, and stayed. So for most of the day the board held an idle session (26 to 125
+events, under 1 MB of log), while the working one grew to 7.2 MB and 1,490 events, read only
+from 17:49, when the owner clicked its tab. No board was connected from 10:24:39 to 11:42:09
+(the window closed; the app 0.19 % CPU and 15.8 MB, its page 1.7 MB) nor from 17:08 to
+17:14. The `claude` row is this repository's process (started 2026-12-17), not the working
+session's.
+
+By stretch:
+
+| Stretch (local) | `ccboard-app` CPU % / avg RSS MB | its page CPU % / avg RSS MB |
+|---|---|---|
+| 11:42 to 17:08, the board on the idle session | 0.91 / 28.5 | 0.43 / 25.3 |
+| 17:49 to 18:05, the board on the working session | 1.22 / 30.8 | 0.90 / 32.9 |
+
+Following the 7.2 MB session took the app from about 30 to 42 MB, back to about 32 MB within
+a minute (the debug log's heartbeat). Memory did not grow over the day and CPU stayed low,
+but this is an idle board, not a board following a day's work.
+
+**For the next run:** before starting the samplers, put the board on the working session
+(its tab, or the pin) and keep the window open (covered is fine; ⌘W disconnects the board).
+Afterwards, check the debug log's `board: follow` and `heartbeat … sessions=` lines to see
+which session the board held, and how big.

@@ -135,7 +135,9 @@ everything after is built once, on the versions that ship; one commit each).
 **Phase 6, release plumbing and the owner's checks** ([phase-6-plumbing.md](docs/plans/phase-6-plumbing.md)).
 - [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in
   `tauri.conf.json` and the workspace; a pre-release tag whose `.dmg` opens on a fresh user
-  account by the README's steps (4.4's remaining part; no updater).
+  account by the README's steps (4.4's remaining part; no updater). 6.1 and 6.2 expanded
+  2026-12-21 (6.3 not yet); the inputs checked the same day against the pinned v1.0.0:
+  nothing to change in `release.yml` (6.1a); left: 0.2.0 (6.1b), the owner's tag (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
 - [ ] **Note 26** better notifications: text, colours, sounds; the duplicate "Claude needs
@@ -180,8 +182,13 @@ Steps of the old PLAN section 14; each one's full text is in
   the partial figures in docs/MEASURE.md; to run again from the start of a day.
   2026-12-16, 09:46 to 17:46, e390165, `ten`, one window: memory fell (the app 96 → 33 MB,
   its page 156 → 97 MB), CPU under 1 % each; the window was covered most of the day
-  (docs/MEASURE.md, with the caveat). For the owner: tick it as the acceptance, or ask for
-  a run with the window visible.
+  (docs/MEASURE.md, with the caveat). 2026-12-17, 09:49 to 17:49, the same install, `ten`,
+  one window, visible on Sidecar: memory fell again (the app 54 → 30 MB, its page 106 → 3
+  MB), CPU under 1 %; the internet went down at 15:00, so Claude worked five hours, not
+  eight (docs/MEASURE.md). 2026-12-21, 10:05 to 18:05, e390165, `ten`: memory did not grow
+  and CPU stayed low, but the debug log shows the board on an idle session most of the day
+  (the working one was read only from 17:49) and no board from 10:24 to 11:42: not counted
+  (docs/MEASURE.md). Left: another run with the board on the working session all day.
 - [ ] **5.1 Games.** Built; in Chrome the runner held 60 fps. Left for the owner: 60 fps in the
   desktop app, and the keys stay in the game (focus a Runner or Snake pane).
 - [ ] **7.1, 7.2, 7.3** other devices and systems. 7.3: the core tests pass on Windows in

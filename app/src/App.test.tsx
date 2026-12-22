@@ -374,7 +374,10 @@ test("the saved layout is loaded and changes are saved as last", async () => {
 });
 
 test("the edge: accent for 5 s after live data, red on alert, unread dot", () => {
+  // the edge reads Date.now() against the frames' NOW: the clock set to NOW, or the test
+  // passes only while NOW is more than a timer's 24.8 days away (failed 2026-12-21)
   vi.useFakeTimers();
+  vi.setSystemTime(NOW);
   try {
     let alarm = false;
     register({
@@ -415,14 +418,19 @@ test("the edge: accent for 5 s after live data, red on alert, unread dot", () =>
     expect(pane().className).toContain("edge-alert");
     // the pane is focused at the start, so nothing is unread; focus another one
     act(() => useUi.setState({ focused: "sf" }));
+    // after the pane was last seen (NOW), at the clock's time
     act(() =>
       useBoard.setState((s) =>
-        applyFrameTo(s, {
-          type: "state",
-          sub: "main",
-          slice: "calls",
-          delta: { op: "upsert", key: "b", value: { id: "b" } },
-        }),
+        applyFrame(
+          s,
+          {
+            type: "state",
+            sub: "main",
+            slice: "calls",
+            delta: { op: "upsert", key: "b", value: { id: "b" } },
+          },
+          NOW + 5001,
+        ),
       ),
     );
     expect(pane().querySelector(".unread-dot")).toBeTruthy();
