@@ -644,7 +644,12 @@ impl Hub {
     /// Sweep the archive now with the retention settings (`archive_days`,
     /// `archive_max_mb`); the hub also does it once an hour. Returns the sessions removed.
     pub fn clean_now(&self) -> usize {
-        self.lock().clean()
+        self.clean_at(now_secs())
+    }
+
+    /// [`Hub::clean_now`] with a given "now", in seconds since 1970 (tests).
+    pub fn clean_at(&self, now: f64) -> usize {
+        self.lock().clean(now)
     }
 
     /// Whether the hub records.
@@ -1668,7 +1673,7 @@ impl Inner {
             None => self.next_clean = Some(now + CLEAN_FIRST),
             Some(t) if now >= t => {
                 self.next_clean = Some(now + CLEAN_EVERY);
-                self.clean();
+                self.clean(now_secs());
             }
             Some(_) => {}
         }
@@ -1794,8 +1799,8 @@ impl Inner {
     /// Remove archived sessions past the retention settings. Only while recording (with
     /// recording off the archive is left as the user left it); `clean_archive` never
     /// takes a session a recorder holds or one updated in the last 24 hours, and keeps
-    /// notes and bookmarks.
-    fn clean(&mut self) -> usize {
+    /// notes and bookmarks. A session this hub follows or replays stays too.
+    fn clean(&mut self, now: f64) -> usize {
         let Some(db) = self.db.as_ref().filter(|_| self.cfg.record) else {
             return 0;
         };
@@ -1812,14 +1817,19 @@ impl Inner {
         let dir = crate::store::archive_dir(&self.cfg.dirs.app);
         // the folders the user keeps (owner's note 16)
         let keep = crate::store::settings::keep_projects(&settings);
-        let gone = crate::store::archive::clean_archive(
+        // never one this hub follows or replays: a replay has no recorder to hold its
+        // session, and its log went under it (issue 39); the user's own delete refuses
+        // the same ones
+        let in_use = self.running_ids();
+        let gone = crate::store::archive::clean_archive_except(
             &dir,
             Some(db),
             days,
             max_mb,
             &keep,
+            &in_use,
             false,
-            now_secs(),
+            now,
         );
         if !gone.is_empty() {
             let bytes: u64 = gone.iter().map(|a| a.size).sum();

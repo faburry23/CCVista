@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use ccboard_core::adapter::claude::time::parse_ms;
-use ccboard_core::store::archive::{Recorder, clean_archive};
+use ccboard_core::store::archive::{Recorder, clean_archive, clean_archive_except};
 use ccboard_core::store::search::{SearchOptions, history, search, sessions, stats};
 use ccboard_core::store::{db, index, layouts, notes, settings};
 use common::{TempDir, budget, fixtures, set_mtime};
@@ -1294,6 +1294,43 @@ fn retention_never_removes_a_session_a_recorder_holds() {
     assert_eq!(ids, ["free-one"]);
     assert!(s.archive.join("held-one.jsonl").exists());
     assert!(s.archive.join("held-one.lock").exists());
+}
+
+#[test]
+fn retention_never_removes_a_session_in_use() {
+    // issue 39 (the fourth sweep, 7): a replayed session has no recorder and no lock
+    let s = store();
+    for id in ["replayed", "free-one"] {
+        let log = s.add("tasks.jsonl", id);
+        set_mtime(&log, LATER - 60.0 * 86_400.0);
+    }
+    let in_use = std::collections::HashSet::from(["replayed".to_string()]);
+    // by age, and by size (a limit under any session's size)
+    for (days, max_mb) in [(Some(30.0), None), (None, Some(0.000_001))] {
+        let gone = clean_archive_except(
+            &s.archive,
+            Some(&s.conn),
+            days,
+            max_mb,
+            &[],
+            &in_use,
+            true,
+            LATER,
+        );
+        let ids: Vec<&str> = gone.iter().map(|a| a.session_id.as_str()).collect();
+        assert_eq!(ids, ["free-one"], "{days:?} {max_mb:?}");
+    }
+    // without the list both go, as before
+    let gone = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        true,
+        LATER,
+    );
+    assert_eq!(gone.len(), 2);
 }
 
 #[test]

@@ -2688,6 +2688,38 @@ fn the_archive_is_swept_with_the_retention_settings() {
 }
 
 #[test]
+fn the_retention_leaves_a_session_that_is_being_replayed() {
+    // issue 39 (the fourth sweep, 7): a replay has no recorder, so nothing held its
+    // archived session, and the hourly sweep removed the log under the replay
+    const NOW: f64 = 1_800_000_000.0;
+    let s = setup();
+    let archive = s.dirs.app.join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    for id in ["replayed", "idle"] {
+        let path = archive.join(format!("{id}.jsonl"));
+        std::fs::write(
+            &path,
+            std::fs::read(fixtures().join("mixed.jsonl")).unwrap(),
+        )
+        .unwrap();
+        set_mtime(&path, NOW - 100.0 * 86_400.0); // older than the default 90 days
+    }
+    let hub = s.hub(true);
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        &json!({"type": "replay", "sub": "main", "session": "replayed", "speed": 0}).to_string(),
+    );
+    assert!(
+        types(&drain(&rx)).contains(&"session".to_string()),
+        "the replay is open"
+    );
+    assert_eq!(hub.clean_at(NOW), 1, "only the one nobody replays");
+    assert!(archive.join("replayed.jsonl").exists(), "being replayed");
+    assert!(!archive.join("idle.jsonl").exists(), "as old, not in use");
+}
+
+#[test]
 fn the_first_page_is_the_newest_events_and_says_how_many_came_before() {
     // 9.7b: a subscription gets the newest FIRST_PAGE events, not the whole ring; the last
     // snapshot chunk says how many older ones were left out; history still answers

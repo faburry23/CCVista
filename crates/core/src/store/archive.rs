@@ -757,6 +757,23 @@ pub fn clean_archive(
     dry_run: bool,
     now: f64,
 ) -> Vec<Archived> {
+    let none = std::collections::HashSet::new();
+    clean_archive_except(dir, conn, days, max_mb, keep_projects, &none, dry_run, now)
+}
+
+/// [`clean_archive`], and never a session in `in_use`: the hub's followed and replayed
+/// ones. A replay has no recorder, so nothing else holds its session (issue 39).
+#[allow(clippy::too_many_arguments)] // clean_archive's seven and the sessions in use
+pub fn clean_archive_except(
+    dir: &Path,
+    conn: Option<&Connection>,
+    days: Option<f64>,
+    max_mb: Option<f64>,
+    keep_projects: &[String],
+    in_use: &std::collections::HashSet<String>,
+    dry_run: bool,
+    now: f64,
+) -> Vec<Archived> {
     // 0 or less is no limit, for every caller (the hub mapped it, `ccboard clean` passed it
     // through and removed every old session: changes.md A2, 2026-12-11)
     let days = days.filter(|d| *d > 0.0);
@@ -771,6 +788,7 @@ pub fn clean_archive(
     let removable: Vec<&Archived> = sessions
         .iter()
         .filter(|a| !a.held && !a.kept && !project_kept(a))
+        .filter(|a| !in_use.contains(&a.session_id))
         .filter(|a| now - a.updated > KEEP_HOURS * 3600.0)
         .collect();
     let mut gone: Vec<Archived> = match days {
