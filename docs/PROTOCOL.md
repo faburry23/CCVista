@@ -129,7 +129,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `project_files` | `sub`, `root`, `paths[]`, `truncated` | reply to `project_files` (git's list, else a walk; 20,000 at most) |
 | `file` | `sub`, `path`, `content` (null when not shown), `note` | reply to `file_read` (512 KB at most, no binaries) |
 | `file_change` | `sub`, `session`, `call_id`, `path`, `files[]`, `note` | reply to `file_change` |
-| `file_diff` | `sub`, `path`, `file`, `note`, `req?` | reply to `file_diff`: `file` the `.diff` written (its headers `a/<path>` and `b/<path>`, the path relative to the session's folder), or null and `note` says why (the file could not be rebuilt from the log and the log has no hunk for any change of the scope, no difference, or it could not be written). A file whose text could not be rebuilt gets the changes as the log has them: a first line starting `# `, then per change `# turn N · kind`, its own `---`/`+++` headers and hunks (issue 12) |
+| `file_diff` | `sub`, `path`, `file`, `note`, `req?` | reply to `file_diff`: `file` the `.diff` written (its headers `a/<path>` and `b/<path>`, the path relative to the session's folder), or null and `note` says why (the file could not be rebuilt from the log and the log has no hunk for any change of the scope, no difference, or it could not be written). A file whose text could not be rebuilt gets the changes as the log has them: a first line starting `# `, then per change `# turn N · kind`, its own `---`/`+++` headers and hunks, or `# turn N · kind: the log has no hunks for this change` (issue 12) |
 | `file_history` | `sub`, `path`, `rows[]` | reply to `file_history`, newest session first |
 | `stats` | `rows[]` | reply to `stats` |
 | `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |

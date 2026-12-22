@@ -117,7 +117,9 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, session: Option<&str>) {
             .collect();
         if let Some(window) = to_show(&windows).and_then(|l| app.get_webview_window(&l)) {
             tracing::info!(label = window.label(), "a hidden window shown again");
+            // as the tray's Open board does: a window that is also minimized comes up
             let _ = window.show();
+            let _ = window.unminimize();
             let _ = window.set_focus();
             return;
         }

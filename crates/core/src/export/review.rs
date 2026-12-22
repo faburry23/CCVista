@@ -210,6 +210,7 @@ fn as_logged(events: &[Event], path: &str, scope: DiffScope, name: &str) -> Opti
         "# {name}: not rebuilt from the log (the file before or after is unknown); each \
          change below is as the log has it, with the line numbers of the file at that change"
     )];
+    let mut shown = false;
     for (call, call_event, r) in changes_of(events, path) {
         if matches!(scope, DiffScope::Turn(turn) if turn != call_event.turn) {
             continue;
@@ -230,12 +231,40 @@ fn as_logged(events: &[Event], path: &str, scope: DiffScope, name: &str) -> Opti
                     .flat_map(|f| hunks(f.get("hunks")))
                     .collect::<Vec<_>>(),
             ),
+            // a created file's content is the call's own: the whole of it, added
+            "Write" if r.data.get("type").and_then(serde_json::Value::as_str) == Some("create") => {
+                let content = call
+                    .input
+                    .get("content")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let lines: Vec<String> = content.lines().map(|l| format!("+{l}")).collect();
+                let hunk = crate::state::diff::Hunk {
+                    old_start: 0,
+                    new_start: 1,
+                    lines,
+                };
+                (
+                    "create",
+                    if content.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![hunk]
+                    },
+                )
+            }
             "Write" => ("write", hunks(r.data.get("structuredPatch"))),
             _ => ("edit", hunks(r.data.get("structuredPatch"))),
         };
         if hs.is_empty() {
+            // said, not skipped: the header promises every change of the scope
+            out.push(format!(
+                "# turn {} · {kind}: the log has no hunks for this change",
+                call_event.turn
+            ));
             continue;
         }
+        shown = true;
         out.push(format!("# turn {} · {kind}", call_event.turn));
         out.push(format!("--- a/{name}"));
         out.push(format!("+++ b/{name}"));
@@ -251,7 +280,7 @@ fn as_logged(events: &[Event], path: &str, scope: DiffScope, name: &str) -> Opti
             out.extend(h.lines);
         }
     }
-    (out.len() > 1).then_some(out)
+    shown.then_some(out)
 }
 
 fn file_section(

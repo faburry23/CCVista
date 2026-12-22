@@ -275,12 +275,16 @@ export function useFind<T>(o: FindOptions<T>): FindState<T> {
       index = 0;
     } else index = starts[itemIndex] + Math.min(at.n, counts[itemIndex] - 1);
   }
-  // the filter was cleared with a place kept: that entry in the whole list, shown once
+  // the filter was cleared with a place kept: that entry in the whole list, shown once.
+  // Only a place of the word that was in the box just before (Esc): one kept from an
+  // earlier word is not where the user was
+  const before = useRef(needle);
   const rest =
-    !needle && at
+    !needle && at && at.needle === before.current
       ? o.shown.findIndex((it) => fns.current.keyOf(it) === at.key)
       : -1;
   useEffect(() => {
+    before.current = needle;
     if (needle || !at) return;
     const item = rest >= 0 ? fns.current.shown[rest] : undefined;
     if (item) fns.current.onLeave?.(item);

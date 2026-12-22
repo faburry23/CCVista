@@ -46,7 +46,7 @@ issue of its own when worked on.
     (`followSub`, `lib/follow.ts`) and the 20 s catch-up clear `paused` but not that
     selection, and the catch-up's own scroll is not a user scroll. Proposed: `followSub`
     clears a soft selection (a click's stays).
-- **7. Filter: Esc jumps to an unrelated turn.** (Fixed in code 2026-12-22 for a filter with a match stepped to; a filter cleared before any Enter still keeps the list's offset. Left: the owner's check.) (Seen again 2026-12-16: Esc closes the box
+- **7. Filter: Esc jumps to an unrelated turn.** (Fixed in code 2026-12-22 for a filter with a match stepped to; a filter cleared before any Enter, or emptied letter by letter, still keeps the list's offset. Left: the owner's check.) (Seen again 2026-12-16: Esc closes the box
   and the pane loses the line the find was on.) `/` "help was missing" in messages goes to
   turn 15, scrolling works; Esc to close the filter moves messages to turn 3, and the
   linked panes do not move with it.

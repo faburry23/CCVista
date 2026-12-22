@@ -408,4 +408,57 @@ fn a_diff_that_cannot_be_rebuilt_shows_the_changes_as_the_log_has_them() {
     );
     // a turn with no change to it is still that, not a fallback
     assert_eq!(diff(DiffScope::Turn(3)), Err(NoDiff::NoSuchFile));
+    // a change the log has no hunks for is said, not left out; a created file's content
+    // is the call's own, all of it added
+    let q = "/x/new.md";
+    let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
+    lines.extend([
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "w1", "name": "Write",
+               "input": {"file_path": q, "content": "a\nb\n"}}]}}),
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "w1", "content": "ok"}]},
+               "toolUseResult": {"type": "create", "filePath": q, "structuredPatch": []}}),
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "e2", "name": "Edit",
+               "input": {"file_path": q, "old_string": "nowhere", "new_string": "x"}}]}}),
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "e2", "content": "ok"}]},
+               "toolUseResult": {"filePath": q}}),
+    ]);
+    let events = events_of(lines);
+    let got = file_diff(&events, q, DiffScope::Session, &none, "new.md").unwrap();
+    assert_eq!(
+        got[1..],
+        [
+            "# turn 1 · create",
+            "--- a/new.md",
+            "+++ b/new.md",
+            "@@ -0,0 +1,2 @@",
+            "+a",
+            "+b",
+            "# turn 1 · edit: the log has no hunks for this change"
+        ]
+    );
+}
+
+#[test]
+fn the_review_export_s_one_original_per_file_can_anchor_a_later_edit() {
+    // issue 12, the export's map (`first_originals_from_log`): the first line that has
+    // an `originalFile` for a file, which is a later Edit when the first change was
+    // through Bash. The first `before` stays unknown, so the export's "could not be
+    // rebuilt" section is as before; the versions from that Edit on are known
+    let p = "/x/app.py";
+    let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
+    lines.extend(bash_edit("b1", p, 1, &["-a", "+A"]));
+    lines.extend([
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "e2", "name": "Edit",
+               "input": {"file_path": p, "old_string": "b", "new_string": "B"}}]}}),
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "e2", "content": "ok"}]},
+               "toolUseResult": {"filePath": p}}),
+    ]);
+    let events = events_of(lines);
+    let originals = HashMap::from([("e2".to_string(), Some("A\nb\n".to_string()))]);
+    let got: Vec<(Option<String>, Option<String>)> = versions(&events, p, &originals)
+        .into_iter()
+        .map(|v| (v.before, v.after))
+        .collect();
+    let s = |t: &str| Some(t.to_string());
+    assert_eq!(got, [(None, None), (s("A\nb\n"), s("A\nB\n"))]);
 }

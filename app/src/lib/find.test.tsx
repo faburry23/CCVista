@@ -327,6 +327,15 @@ test("useFind: clearing the filter stays on the entry the find was on, once, and
   g.rerender(ITEMS, "");
   expect(g.reveals.every((r) => r == null)).toBe(true);
   expect(g.left).toEqual([]);
+  // a place kept from an earlier word is not where the user was: stepped on "ab", then
+  // "none" typed without a step, then cleared
+  const h = setup(matching);
+  h.key("find_next");
+  h.rerender(ITEMS, "none");
+  h.reveals.length = 0;
+  h.rerender(ITEMS, "");
+  expect(h.reveals.every((r) => r == null)).toBe(true);
+  expect(h.left).toEqual([]);
 });
 
 test("useFind: a match in the hidden part of a collapsed entry opens it", () => {
