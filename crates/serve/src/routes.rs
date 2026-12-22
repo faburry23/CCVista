@@ -37,6 +37,7 @@ pub struct AppState {
     dirs: Arc<Dirs>,
     seen: Arc<Mutex<BTreeSet<String>>>,
     hello: std::time::Duration,
+    frames_own_only: bool,
 }
 
 impl AppState {
@@ -49,12 +50,19 @@ impl AppState {
             dirs: Arc::new(dirs),
             seen: Arc::default(),
             hello: crate::HELLO_TIMEOUT,
+            frames_own_only: false,
         }
     }
 
     /// The same state with another wait for `hello`.
     pub fn with_hello_timeout(mut self, hello: std::time::Duration) -> Self {
         self.hello = hello;
+        self
+    }
+
+    /// The same state, with the app's page served under [`FRAMES_OWN_ONLY`] or not.
+    pub fn with_frames_own_only(mut self, on: bool) -> Self {
+        self.frames_own_only = on;
         self
     }
 }
@@ -134,12 +142,39 @@ fn mime(path: &str) -> &'static str {
     }
 }
 
-async fn index() -> Response {
-    embedded("index.html")
+/// The policy of the desktop app's own page (issues.md 22): a frame of the board loads
+/// only this server's pages. A user pane's frame is one (`/panes/<id>/…`); the app's web
+/// page pane is a webview of its own, not a frame. One directive and no other: the
+/// board's scripts and styles are not this policy's business.
+pub const FRAMES_OWN_ONLY: &str = "frame-src 'self'";
+
+/// The address asks for the app's page: `app=1` in its query, as the app's windows have
+/// it (`board_url`) and the board reads it (`inApp`). The same server's page in a browser
+/// tab (the app's Help menu) has none, and its web page pane frames other sites.
+fn app_page(uri: &axum::http::Uri) -> bool {
+    uri.query()
+        .is_some_and(|q| q.split('&').any(|pair| pair == "app=1"))
 }
 
-async fn file(uri: axum::http::Uri) -> Response {
-    embedded(uri.path().trim_start_matches('/'))
+/// The board's file at `path`; its page, when the app asked for it, under
+/// [`FRAMES_OWN_ONLY`].
+fn board_file(s: &AppState, uri: &axum::http::Uri, path: &str) -> Response {
+    let mut response = embedded(path);
+    if s.frames_own_only && path == "index.html" && app_page(uri) {
+        response.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(FRAMES_OWN_ONLY),
+        );
+    }
+    response
+}
+
+async fn index(State(s): State<AppState>, uri: axum::http::Uri) -> Response {
+    board_file(&s, &uri, "index.html")
+}
+
+async fn file(State(s): State<AppState>, uri: axum::http::Uri) -> Response {
+    board_file(&s, &uri, uri.path().trim_start_matches('/'))
 }
 
 /// An installed user pane's file (step 8.1), under its Content-Security-Policy: its own

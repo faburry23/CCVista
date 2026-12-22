@@ -104,6 +104,7 @@ fn a_hub_held_by_a_hung_git_leaves_the_server_answering() {
         allow: Vec::new(),
         shell: Arc::new(NoopShell),
         hello_timeout: Duration::from_secs(5),
+        frames_own_only: false,
     })
     .unwrap();
     let _gate = Gate(root.clone());

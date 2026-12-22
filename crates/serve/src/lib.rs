@@ -38,6 +38,12 @@ pub struct ServeConfig {
     pub shell: Arc<dyn Shell>,
     /// How long a new socket may take to send `hello` ([`HELLO_TIMEOUT`]; tests pass less).
     pub hello_timeout: std::time::Duration,
+    /// The desktop app's own page (the board asked for with `app=1`) is served with
+    /// `Content-Security-Policy: frame-src 'self'`: a frame of it loads only this server's
+    /// pages, so a user pane cannot take its frame to another site (issues.md 22). False
+    /// for `ccboard serve` and `panes dev`: a browser tab's web page pane frames other
+    /// sites.
+    pub frames_own_only: bool,
 }
 
 /// A socket that has not said `hello` by then is closed with 4408 (review.md B.9).
@@ -239,7 +245,8 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
     let listener = runtime.block_on(tokio::net::TcpListener::bind(("127.0.0.1", cfg.port)))?;
     let addr = listener.local_addr()?;
     let state = routes::AppState::new(hub, token.clone(), cfg.allow, cfg.dirs.clone())
-        .with_hello_timeout(cfg.hello_timeout);
+        .with_hello_timeout(cfg.hello_timeout)
+        .with_frames_own_only(cfg.frames_own_only);
     let (stop, stop_rx) = tokio::sync::oneshot::channel::<()>();
     let thread = std::thread::spawn(move || {
         runtime.block_on(async move {

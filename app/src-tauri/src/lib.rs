@@ -56,6 +56,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         allow: Vec::new(),
         shell: Arc::new(shell::AppShell::new(app.handle().clone())),
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
+        // a frame of the app's page loads only the board's own pages (issues.md 22)
+        frames_own_only: true,
     })?;
     let url = board_url(running.addr, &running.token);
     // more windows open on the same address, each with its label (owner's note 10)

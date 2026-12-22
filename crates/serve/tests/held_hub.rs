@@ -57,6 +57,7 @@ fn a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files() {
         allow: Vec::new(),
         shell: Arc::new(NoopShell),
         hello_timeout: Duration::from_secs(5),
+        frames_own_only: false,
     })
     .unwrap();
     let (port, token) = (running.addr.port(), running.token.clone());

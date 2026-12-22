@@ -47,6 +47,7 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         allow: a.allow.clone(),
         shell: Arc::new(NoopShell),
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
+        frames_own_only: false,
     };
     // watched before the server starts: a signal that comes while it starts is kept for
     // the wait below, not left to end the process with server.json behind
