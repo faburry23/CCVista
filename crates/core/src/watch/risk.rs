@@ -593,6 +593,20 @@ fn close(
     out.push(simple);
 }
 
+/// A `rules.<name>.…` setting whose name is no built-in rule (owner's note 7): refused
+/// by the hub's `settings_put` and by a settings file's import (issue 38).
+pub fn unknown_rule(key: &str) -> bool {
+    let Some(rest) = key.strip_prefix("rules.") else {
+        return false;
+    };
+    let Some((name, _)) = rest.rsplit_once('.') else {
+        return rest != "enabled";
+    };
+    let builtin =
+        RULES.iter().any(|(n, _, _)| *n == name) || RAW_RULES.iter().any(|(n, ..)| *n == name);
+    !builtin
+}
+
 fn order(level: FindingLevel) -> u8 {
     match level {
         FindingLevel::Danger => 2,

@@ -138,7 +138,7 @@ impl Inner {
             },
             ClientFrame::SettingsPut { values } => {
                 // a rule's setting names a built-in rule (owner's note 7)
-                if let Some(k) = values.keys().find(|k| unknown_rule(k)) {
+                if let Some(k) = values.keys().find(|k| crate::watch::risk::unknown_rule(k)) {
                     return Some(error(
                         "unknown_rule",
                         &format!("{k}: no built-in rule has that name"),
@@ -769,21 +769,6 @@ pub const OPEN_SCHEMES: [&str; 7] = [
 fn openable(url: &str) -> bool {
     url.split_once("://")
         .is_some_and(|(scheme, rest)| !rest.is_empty() && OPEN_SCHEMES.contains(&scheme))
-}
-
-/// A `rules.<name>.…` setting whose name is no built-in rule (owner's note 7).
-fn unknown_rule(key: &str) -> bool {
-    let Some(rest) = key.strip_prefix("rules.") else {
-        return false;
-    };
-    let Some((name, _)) = rest.rsplit_once('.') else {
-        return rest != "enabled";
-    };
-    let builtin = crate::watch::risk::RULES.iter().any(|(n, _, _)| *n == name)
-        || crate::watch::risk::RAW_RULES
-            .iter()
-            .any(|(n, ..)| *n == name);
-    !builtin
 }
 
 impl Inner {

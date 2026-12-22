@@ -1604,3 +1604,24 @@ fn a_takeover_of_an_archive_that_ends_in_half_a_line_loses_no_line() {
     );
     assert_eq!(s.count("SELECT turns FROM sessions WHERE id = 'half'"), 5);
 }
+
+#[test]
+fn an_import_refuses_a_setting_for_a_rule_that_does_not_exist() {
+    // issue 38: `settings_put` refuses `rules.<name>.…` for no built-in rule; a file
+    // imported wrote it
+    use ccboard_core::store::config;
+    let s = store();
+    let file = json!({"ccboard": 1, "settings": {
+        "theme": "dark", "rules.no-such-rule.level": "danger"}});
+    let refused = config::plan(&s.conn, &file).unwrap_err();
+    assert!(refused.contains("rules.no-such-rule.level"), "{refused}");
+    assert!(config::import(&s.conn, &file).is_err());
+    assert!(
+        settings::get_all(&s.conn).unwrap().is_empty(),
+        "nothing of the file is written"
+    );
+    // a built-in rule's settings and the rules' switch are taken
+    let file = json!({"ccboard": 1, "settings": {
+        "rules.enabled": false, "rules.sudo.level": "off", "rules.chmod-777.notify": false}});
+    assert_eq!(config::import(&s.conn, &file).unwrap().settings.len(), 3);
+}
