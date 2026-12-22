@@ -16,8 +16,8 @@
 - `bash <(curl …)` is flagged as `curl … | bash` is (a download run by a shell unread).
 - `ccboard init` and the app's Install hook… refuse a `settings.json` in which one of the
   hook's events holds something that is not a list, instead of replacing it.
-- `ccboard config import` and Settings → Import… refuse a file that sets a risk rule
-  that does not exist, and import nothing of it.
+- `ccboard config import` refuses a file that sets a risk rule that does not exist, and
+  imports nothing of it.
 - A paced replay no longer stalls after a line whose tool input holds a `"timestamp"`
   far in the future.
 - Search no longer loses a line after a write to the archive was cut short (a full

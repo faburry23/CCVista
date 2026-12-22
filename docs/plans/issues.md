@@ -557,8 +557,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   the hub uses the same (`tests/store.rs`
   `an_import_refuses_a_setting_for_a_rule_that_does_not_exist`; `plan` returned Ok
   before). Only that check moved: an import still does not make `settings_put`'s other
-  check (a pane's 64 KB). The test calls `config::import`; that `ccboard config import`
-  and Settings → Import… go through it is by reading.
+  check (a pane's 64 KB). The test calls `config::plan` and `config::import`, the two
+  `ccboard config import` calls (`crates/cli/src/config.rs`, by reading; the command
+  itself is not run). Settings → Import… does not go through them: the board sends
+  `settings_put` and `layout_put` frames (`Screens.tsx` `ConfigFile`), where the hub
+  already refused such a setting; nothing changed there.
   A worker that cannot start, **fixed by reading, under no test**: `hub.rs`
   `spawn_build` clears the entry's `building`, so the next look for the session tries
   again (a failed thread spawn cannot be made to happen without a hook in the code;
