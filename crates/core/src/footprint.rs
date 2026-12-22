@@ -112,7 +112,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "`<app dir>/debug-logs/`",
         "",
-        "while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits; `ccboard debug send` and Help → Save debug logs… copy them",
+        "while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits, and the time on the last line of a run that never quit; `ccboard debug send` and Help → Save debug logs… copy them",
     ),
     row(
         Read,

@@ -17,7 +17,7 @@ prints the same list with the real paths on your machine and the port in use.
 | `<app dir>/sessions/<session-id>.ended` | its modification time and the process ids in it: the hook saw that session end in one of those processes, so that process's run of it is not running |
 | `<app dir>/debug-log.on` | at every start: only whether it exists |
 | `<app dir>/debug-runs/<pid>.json` | while the debug log is on, at start: the marks of earlier runs, to say which ended without quitting |
-| `<app dir>/debug-logs/` | while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits; `ccboard debug send` and Help → Save debug logs… copy them |
+| `<app dir>/debug-logs/` | while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits, and the time on the last line of a run that never quit; `ccboard debug send` and Help → Save debug logs… copy them |
 | `~/.claude/settings.json` | the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where |
 | `<app dir>/panes/<id>/` | your installed panes' files, served to the board under a strict Content-Security-Policy (step 8.1) |
 | a settings file you name | only `ccboard config import <file>` or the settings screen's Import…: the file you pick, nothing else |

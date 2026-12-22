@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Core and command line
+- The desktop app, when stopped from outside (`kill`, a tool that closes the port's
+  owner), says so in the debug log ("stopped from outside", with the signal) and quits as
+  Quit does, the windows saved. The next start's "an earlier run ended without quitting"
+  now gives `last_seen`, the time of that run's last log line.
 - The debug log names the command run (`grep`, `query`) and no longer its first argument,
   so what you searched for is not in `debug-logs/` nor in the zip of `debug send`.
 - A background task's output is read only from a `.output` file, and the board can ask

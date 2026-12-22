@@ -162,6 +162,8 @@ pub fn debug_log(app: &Path, commit: &str) -> bool {
             version = run.version,
             commit = run.commit,
             command = run.command,
+            // the time of its log's last line: a kill leaves no line of its own (issue 14)
+            last_seen = run.last_seen.as_deref().unwrap_or("unknown"),
             "an earlier run ended without quitting (a crash, a kill, or the Mac shut down)"
         );
     }

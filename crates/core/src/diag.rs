@@ -26,6 +26,44 @@ pub struct Unfinished {
     pub commit: String,
     /// The command (`serve`, the app's empty one).
     pub command: String,
+    /// The time of the last line its debug log has, as written there: its last sign of
+    /// life, which a kill that cannot be caught leaves too (issue 14). None when its log
+    /// is gone or has no line.
+    pub last_seen: Option<String>,
+}
+
+/// How much of a run's log is read from its end to find its last line.
+const TAIL: u64 = 4096;
+
+/// The time the last line of run `pid`'s debug log starts with (its newest file, should
+/// the system have given the pid twice).
+fn last_seen(app: &Path, pid: u32) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let end = format!("-{pid}.log");
+    let name = std::fs::read_dir(app.join(LOGS))
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(&end))
+        .max()?;
+    let mut file = std::fs::File::open(app.join(LOGS).join(name)).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    // a line cut by the tail's start has no time at its head: the last whole one
+    text.lines()
+        .rev()
+        .filter_map(|l| l.split_whitespace().next())
+        .find(|t| {
+            t.len() <= 40
+                && t.contains('T')
+                && t.starts_with(|c: char| c.is_ascii_digit())
+                && t.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-:.+".contains(c))
+        })
+        .map(str::to_string)
 }
 
 fn mark(app: &Path, pid: u32) -> PathBuf {
@@ -66,6 +104,7 @@ pub fn open_run(app: &Path, commit: &str, command: &str) -> Vec<Unfinished> {
             version: text("version"),
             commit: text("commit"),
             command: text("command"),
+            last_seen: last_seen(app, pid),
         });
         let _ = std::fs::remove_file(&path);
     }
@@ -356,6 +395,20 @@ mod tests {
         let gone = json!({"pid": 999_999_997u32, "started": 1000.0, "version": "0.1.0",
                           "commit": "abc1234", "command": "serve"});
         std::fs::write(app.join(RUNS).join("999999997.json"), gone.to_string()).unwrap();
+        // its debug log: the last line's time is its last sign of life (issue 14)
+        std::fs::create_dir_all(app.join(LOGS)).unwrap();
+        std::fs::write(
+            app.join(LOGS).join("2026-12-15T18-00-00-999999997.log"),
+            "2026-12-15T18:00:00.000001Z  INFO ccboard_core::paths: debug log started\n\
+             2026-12-15T18:23:41.120000Z DEBUG ccboard_serve: client gone client=2\n\n",
+        )
+        .unwrap();
+        // another run's log is not read for it
+        std::fs::write(
+            app.join(LOGS).join("2026-12-15T19-00-00-7.log"),
+            "2026-12-15T19:00:00.000000Z  INFO later\n",
+        )
+        .unwrap();
         let found = open_run(&app, "def5678", "");
         assert_eq!(
             found,
@@ -365,6 +418,7 @@ mod tests {
                 version: "0.1.0".into(),
                 commit: "abc1234".into(),
                 command: "serve".into(),
+                last_seen: Some("2026-12-15T18:23:41.120000Z".into()),
             }]
         );
         // reported once: its mark is gone; this run's is there
@@ -377,6 +431,48 @@ mod tests {
         // a clean quit leaves nothing to report
         close_run(&app);
         assert!(!mark(&app, std::process::id()).exists());
+        std::fs::remove_dir_all(&app).unwrap();
+    }
+
+    #[test]
+    fn a_run_s_last_sign_of_life_is_its_log_s_last_whole_line() {
+        let app = dir("last-seen");
+        std::fs::create_dir_all(app.join(LOGS)).unwrap();
+        let log = |name: &str, text: &str| std::fs::write(app.join(LOGS).join(name), text).unwrap();
+        // no log, an empty one, one with no time at a line's head: unknown
+        assert_eq!(last_seen(&app, 41), None);
+        log("2026-12-15T18-00-00-42.log", "");
+        assert_eq!(last_seen(&app, 42), None);
+        log("2026-12-15T18-00-00-43.log", "a panic's backtrace line\n");
+        assert_eq!(last_seen(&app, 43), None);
+        // lines without a time after the last timed one (a backtrace): the timed one
+        log(
+            "2026-12-15T18-00-00-44.log",
+            "2026-12-15T18:00:01.5Z  WARN panicked\n   at src/x.rs:1\n",
+        );
+        assert_eq!(
+            last_seen(&app, 44).as_deref(),
+            Some("2026-12-15T18:00:01.5Z")
+        );
+        // a long log: only its end is read, and the line the cut falls in is skipped
+        let long = "2026-12-15T18:00:02.0Z  INFO a line of the usual length, more or less\n"
+            .repeat(500)
+            + "2026-12-15T18:09:09.9Z  INFO the last\n";
+        log("2026-12-15T18-00-00-45.log", &long);
+        assert_eq!(
+            last_seen(&app, 45).as_deref(),
+            Some("2026-12-15T18:09:09.9Z")
+        );
+        // the pid given twice: the newer file; 5's log is not 45's
+        log(
+            "2026-12-16T09-00-00-44.log",
+            "2026-12-16T09:00:00.0Z  INFO again\n",
+        );
+        assert_eq!(
+            last_seen(&app, 44).as_deref(),
+            Some("2026-12-16T09:00:00.0Z")
+        );
+        assert_eq!(last_seen(&app, 5), None);
         std::fs::remove_dir_all(&app).unwrap();
     }
 

@@ -126,6 +126,55 @@ pub fn until_stopped() -> std::io::Result<()> {
     })
 }
 
+/// The signals that ask a program to stop, watched from the moment this is made: for the
+/// desktop app, which a kill from outside ended with no line in its log and no clean quit
+/// (issue 14). `ccboard serve` keeps [`until_stopped`]: it does not watch SIGHUP, which
+/// `nohup` relies on being ignored.
+#[cfg(unix)]
+pub struct StopSignals {
+    runtime: tokio::runtime::Runtime,
+    term: tokio::signal::unix::Signal,
+    int: tokio::signal::unix::Signal,
+    hup: tokio::signal::unix::Signal,
+}
+
+#[cfg(unix)]
+impl StopSignals {
+    /// Start watching SIGTERM, SIGINT and SIGHUP: from here on they no longer end the
+    /// process by themselves.
+    pub fn watch() -> std::io::Result<Self> {
+        use tokio::signal::unix::{SignalKind, signal};
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let (term, int, hup) = {
+            let _in = runtime.enter();
+            (
+                signal(SignalKind::terminate())?,
+                signal(SignalKind::interrupt())?,
+                signal(SignalKind::hangup())?,
+            )
+        };
+        Ok(Self {
+            runtime,
+            term,
+            int,
+            hup,
+        })
+    }
+
+    /// Block until one of them comes, and say which: "TERM", "INT" or "HUP".
+    pub fn wait(mut self) -> &'static str {
+        self.runtime.block_on(async {
+            tokio::select! {
+                _ = self.term.recv() => "TERM",
+                _ = self.int.recv() => "INT",
+                _ = self.hup.recv() => "HUP",
+            }
+        })
+    }
+}
+
 /// A random token: 32 bytes as hex.
 pub fn new_token() -> String {
     let mut bytes = [0u8; 32];

@@ -149,6 +149,7 @@ issue of its own when worked on.
   - **Closed by the owner's test, 2026-12-15 15:37:** closing port 58561 in Ports while
     watching the app ended the app (pid 35049) at once, again with no crash report. Not a
     ccboard bug: Ports ends the process that owns the port.
+  - **The owner took the proposal 2026-12-22; in code the same day** ((a) and (b) below; the app's part was not run: only the signal watcher and the log's last line have tests). Left: the owner repeats the Ports test and reads the log.
   - **Proposed (for the owner to decide whether it is worth it):** a kill from outside
     leaves only "an earlier run ended without quitting" at the next start. (a) The app
     catches SIGTERM, SIGINT and SIGHUP, writes "stopped from outside (TERM)" in its debug

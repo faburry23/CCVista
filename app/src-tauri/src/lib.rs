@@ -39,6 +39,10 @@ pub struct BrowserUrl(pub String);
 /// The server, kept for as long as the app runs.
 struct Server(Mutex<Option<Running>>);
 
+/// How long a quit asked for by a signal may take before the process is ended anyway.
+#[cfg(unix)]
+const QUIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let dirs = Dirs::from_env();
     let home = std::env::home_dir().unwrap_or_default();
@@ -77,6 +81,26 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // the hook is optional: one word at start only when ours points to a moved app (9.6c)
     hook_menu::check_moved(app.handle());
     app.manage(Server(Mutex::new(Some(running))));
+    // a stop from outside (`kill`, a tool that closes the port's owner, a logout) used to
+    // end the app with no line and no quit mark; now it says so and quits as Quit does
+    // (issue 14). SIGKILL cannot be caught: the next start's "last_seen" covers it.
+    #[cfg(unix)]
+    match ccboard_serve::StopSignals::watch() {
+        Ok(signals) => {
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let signal = signals.wait();
+                tracing::warn!(signal, "stopped from outside: quitting");
+                handle.exit(0);
+                // the signals stay caught: a quit that hangs must still end, or nothing
+                // short of SIGKILL would stop the app (the quit itself waits 2 s at most)
+                std::thread::sleep(QUIT_WAIT);
+                tracing::warn!("the quit did not finish: ending");
+                std::process::exit(1);
+            });
+        }
+        Err(e) => tracing::warn!(error = %e, "the stop signals are not watched"),
+    }
     Ok(())
 }
 
