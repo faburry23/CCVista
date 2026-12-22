@@ -319,7 +319,7 @@ pub const COMMENTS: &[(&str, &str)] = &[
     ("findings.session_id", "The session."),
     ("findings.turn", "The turn."),
     ("findings.seq", "The log line it is about."),
-    ("findings.kind", "danger, secret or claim."),
+    ("findings.kind", "danger, secret, claim or loop."),
     ("findings.level", "danger, caution or info."),
     (
         "findings.text",

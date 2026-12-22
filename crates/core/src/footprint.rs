@@ -140,6 +140,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Read,
+        "the followed session's project folder, through `git`",
+        "",
+        "`git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows (with git's file-system monitor and hooks turned off); nothing when the folder is no git repository",
+    ),
+    row(
+        Read,
         "the session's project folder",
         "",
         "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link",
@@ -178,7 +184,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "the machine's host name (the `hostname` program, run once per export)",
         "when an export is made with secrets redacted (the board, the HTTP API, `ccboard export --redact`)",
-        "so your user name and host name can be replaced in the text; the only program ccboard runs besides read-only `git` commands",
+        "so your user name and host name can be replaced in the text. The other programs ccboard runs: read-only `git` commands; `ditto` (macOS) to zip the debug logs for `ccboard debug send`; your system's opener for `ccboard panes dev`; `tailscale` only with `--tailscale`. Never `claude`",
     ),
     row(
         Write,

@@ -785,7 +785,7 @@ function Settings() {
               )}
               <span className="dim">
                 {" "}
-                the same four events, posted as JSON: the state only, never the
+                every notification, posted as JSON: the state only, never the
                 session's content
               </span>
             </td>

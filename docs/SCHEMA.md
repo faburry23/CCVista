@@ -155,7 +155,7 @@ Everything the watchers noticed.
 | `session_id` | TEXT | The session. |
 | `turn` | INTEGER | The turn. |
 | `seq` | INTEGER | The log line it is about. |
-| `kind` | TEXT | danger, secret or claim. |
+| `kind` | TEXT | danger, secret, claim or loop. |
 | `level` | TEXT | danger, caution or info. |
 | `text` | TEXT | What was noticed (never a secret's value). |
 | `detail` | TEXT | More detail. |

@@ -91,6 +91,9 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Documents corrected: the hook registers four events (SessionEnd too); the webhook gets
+  the budget and context notifications as well; SECURITY lists git on the project folder
+  and every program ccboard runs; the schema's finding kinds include `loop`.
 - Security: Export never saves the answer to an earlier click (an unredacted file could
   be saved by a click that asked for a redacted one). The page pane checks an address
   from a saved or imported layout as it checks a typed one.

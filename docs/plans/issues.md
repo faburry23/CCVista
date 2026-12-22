@@ -553,13 +553,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   first fixed), the features map (`docs/plans/handover-features-report.md`), the
   planning files (TODO's Backlog contradicts its ticked lines; owner checks missing
   for about 17 fixes, issues 22, 34 and 15 in no TODO section; step ids used in two
-  senses; `phase-2-fixes.md` all done), and the user-facing docs: the hook registers
-  four events, help 80-privacy and SPEC 7.8 say three; webhook events stated three
-  ways (SECURITY, help 50, the Settings text); SCHEMA's `findings.kind` lacks `loop`
-  (the comment in `db.rs`); SECURITY's "only program run" row is wrong at its source,
-  `footprint.rs` (`ditto`, `open`, `tailscale`, `kill` are run too); no SECURITY row
-  for git on the project folder; "Ended today" on Home tests the start day; SPEC
-  still plans an updater. **The log-parsing sweep's findings, reported only:** a
+  senses; `phase-2-fixes.md` all done), and the user-facing docs (corrected the same evening: the hook's four
+  events, the webhook's events, SCHEMA's `loop`, SECURITY's programs and its git row,
+  SPEC's updater line; still open: "Ended today" on Home tests the start day, the
+  pane marker "paused · filter active", PROTOCOL's optional marks, one "While you were
+  away" per session, `y` in the files pane missing from the help). **The log-parsing sweep's findings, reported only:** a
   zero-usage assistant line empties the context gauge (`state/cost.rs`); a `system`
   line with no known tag becomes a prompt (`adapter/claude/mod.rs`); a background
   agent stopped with `TaskStop` stays running; findings appended after the whole

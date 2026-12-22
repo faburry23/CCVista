@@ -592,7 +592,9 @@ in crates/core/src/shell.rs (review DOC-14).
 ### 7.8 Hook
 `ccboard hook` reads JSON from stdin (`ref:NOTES.md` §9). On `SessionStart`: write
 `<app dir>/sessions/<session-id>.json` with `transcript_path`, `cwd`, `time`. On
-`Notification` and `Stop`: touch `<app dir>/wake`. Always exit 0. Print nothing.
+`Notification` and `Stop`: touch `<app dir>/wake`. On `SessionEnd`: write
+`<app dir>/sessions/<session-id>.ended` (the time and the processes above the hook), so
+an `/exit`ed session reads as ended. Always exit 0. Print nothing.
 Finish in under 50 ms. Opt-in `--carry-over`: on `SessionStart`, print the previous
 session's open to-dos to stdout (this is the only thing that is ever printed; Claude
 Code adds stdout to the model's context). Port from `ref:src/ccview/hook.py`.
@@ -601,7 +603,8 @@ Registration for `~/.claude/settings.json`:
 {"hooks": {
   "SessionStart": [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
   "Notification": [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
-  "Stop":         [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}]
+  "Stop":         [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
+  "SessionEnd":   [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}]
 }}
 ```
 
@@ -750,7 +753,7 @@ What `app/src-tauri` does, and nothing more:
 6. Web panes: a child webview positioned over the leaf (Tauri 2 multi-webview, feature
    `unstable`). If the spike in step 4.3 shows it is not usable, use a separate
    always-on-top window instead and write that in the Decisions log.
-7. Updater (`tauri-plugin-updater`) against GitHub releases (step 4.4).
+7. No updater in v1 (DECISIONS): ccboard itself never asks the internet.
 
 ---
 
