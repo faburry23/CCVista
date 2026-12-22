@@ -168,24 +168,41 @@ impl Recorder {
             return false;
         }
         self.next_try = Some(Instant::now() + RETRY_LOCK);
+        match self.open_lock() {
+            Some(file) => self.lock_opened(file, conn),
+            None => false,
+        }
+    }
+
+    /// Open the session's lock file, made when it is not there.
+    fn open_lock(&self) -> Option<File> {
         let _ = std::fs::create_dir_all(&self.dir);
         let path = self.dir.join(format!("{}.lock", self.session_id));
-        let file = match OpenOptions::new()
+        let opened = OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
-            .open(&path)
-        {
-            Ok(file) => file,
-            Err(e) => {
-                tracing::warn!(path = %path.display(), error = %e, "archive: cannot open the lock file");
-                return false;
-            }
-        };
+            .open(&path);
+        if let Err(e) = &opened {
+            tracing::warn!(path = %path.display(), error = %e, "archive: cannot open the lock file");
+        }
+        opened.ok()
+    }
+
+    /// Lock the lock file opened; true when this recorder now holds the session.
+    fn lock_opened(&mut self, file: File, conn: Option<&Connection>) -> bool {
         if file.try_lock().is_err() {
             if !std::mem::replace(&mut self.busy_said, true) {
                 tracing::debug!(session = %self.session_id, "archive: another follower records this session (said once)");
             }
+            return false;
+        }
+        // the file locked must still be the one at the path: `ccboard clean` or the
+        // retention may have unlinked it since it was opened, and a lock on it then
+        // keeps nobody out (sweep 4, finding 9). Tried again in a while.
+        let path = self.dir.join(format!("{}.lock", self.session_id));
+        if !is_at(&file, &path) {
+            let _ = file.unlock();
             return false;
         }
         self.lock = Some(file);
@@ -640,12 +657,51 @@ pub fn remove_free_lock(dir: &Path, session_id: &str) -> bool {
     let Ok(file) = OpenOptions::new().write(true).open(&path) else {
         return false;
     };
+    remove_opened_lock(&file, &path)
+}
+
+/// [`remove_free_lock`], for the lock file opened at `path`.
+fn remove_opened_lock(file: &File, path: &Path) -> bool {
     if file.try_lock().is_err() {
         return false; // a recorder holds it
     }
-    let removed = std::fs::remove_file(&path).is_ok();
+    // only the file that was locked: one made at the path since (the first unlinked by
+    // another `clean`) is a recorder's (sweep 4, finding 9)
+    let removed = is_at(file, path) && std::fs::remove_file(path).is_ok();
     let _ = file.unlock();
     removed
+}
+
+/// The open `file` is the file at `path` now: not unlinked and not replaced since it was
+/// opened. By device and inode on Unix, by volume serial number and file index on
+/// Windows; elsewhere it cannot be told and is taken as the same.
+#[cfg(unix)]
+fn is_at(file: &File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (file.metadata(), std::fs::metadata(path)) {
+        (Ok(open), Ok(at)) => open.dev() == at.dev() && open.ino() == at.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(windows)]
+fn is_at(file: &File, path: &Path) -> bool {
+    use winapi_util::file::information;
+    let Ok(at) = File::open(path) else {
+        return false;
+    };
+    match (information(file), information(&at)) {
+        (Ok(open), Ok(at)) => {
+            open.volume_serial_number() == at.volume_serial_number()
+                && open.file_index() == at.file_index()
+        }
+        _ => false,
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn is_at(_file: &File, _path: &Path) -> bool {
+    true
 }
 
 /// A recorder holds the session's lock.
@@ -739,23 +795,47 @@ pub fn clean_archive(
     }
     gone.sort_by(|a, b| a.updated.total_cmp(&b.updated));
     if !dry_run {
-        for a in &gone {
-            if let Some(conn) = conn {
-                let _ = super::db::remove_session(conn, &a.session_id);
-                // the board's cleared entries of that session go with it (review BRD-21)
-                let _ = super::settings::drop_acks(conn, &a.session_id);
-            }
-            for ext in ["jsonl", "meta.json", "lock", "keep"] {
-                let _ = std::fs::remove_file(dir.join(format!("{}.{ext}", a.session_id)));
-            }
-            let _ = std::fs::remove_dir_all(dir.join(&a.session_id));
-            // the diffs Ctrl+O wrote for it (owner's note 11)
-            if let Some(app) = dir.parent() {
-                remove_diffs(&super::diffs_dir(app), &a.session_id);
-            }
-        }
+        gone.retain(|a| remove_archived(dir, conn, &a.session_id));
     }
     gone
+}
+
+/// Remove one session for the retention: its index rows, board marks, files, folder and
+/// diffs. Its lock is taken first and held until its files are gone, the lock file last:
+/// a recorder that took the lock since the sessions were listed keeps its session, and
+/// none takes it meanwhile (sweep 4, finding 9). True when it was removed.
+fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> bool {
+    let path = dir.join(format!("{session_id}.lock"));
+    let opened = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path);
+    let Ok(lock) = opened else {
+        return false;
+    };
+    if lock.try_lock().is_err() {
+        return false; // a recorder holds it
+    }
+    if !is_at(&lock, &path) {
+        let _ = lock.unlock();
+        return false;
+    }
+    if let Some(conn) = conn {
+        let _ = super::db::remove_session(conn, session_id);
+        // the board's cleared entries of that session go with it (review BRD-21)
+        let _ = super::settings::drop_acks(conn, session_id);
+    }
+    for ext in ["jsonl", "meta.json", "keep", "lock"] {
+        let _ = std::fs::remove_file(dir.join(format!("{session_id}.{ext}")));
+    }
+    let _ = std::fs::remove_dir_all(dir.join(session_id));
+    // the diffs Ctrl+O wrote for it (owner's note 11)
+    if let Some(app) = dir.parent() {
+        remove_diffs(&super::diffs_dir(app), session_id);
+    }
+    let _ = lock.unlock();
+    true
 }
 
 /// Why [`delete_session`] did not delete a session.
@@ -824,11 +904,84 @@ fn remove_diffs(diffs: &Path, session_id: &str) {
     }
 }
 
-// Unix only: the one test is about Unix file modes (on Windows the module was empty and
-// its import unused, which `-D warnings` refuses)
+// Unix only: the first test is about Unix file modes (on Windows the module was empty
+// and its import unused, which `-D warnings` refuses), the others unlink a file that is
+// open, which Windows does in its own way
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    /// An empty folder for one test, holding a short log; (the archive folder, the log).
+    fn folders(name: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("ccboard-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let archive = root.join("archive");
+        std::fs::create_dir_all(&archive).unwrap();
+        let log = root.join("log.jsonl");
+        std::fs::write(&log, "{\"type\": \"user\"}\n").unwrap();
+        (archive, log)
+    }
+
+    #[test]
+    fn a_lock_file_unlinked_before_it_is_locked_makes_no_owner() {
+        // sweep 4, finding 9: a recorder that had opened the lock file and not yet locked
+        // it, while `ccboard clean` removed the file, locked a file no longer at the path
+        // and recorded; the next recorder made a new lock file and recorded too
+        let (archive, log) = folders("unlinked-lock");
+        let mut first = Recorder::new(&log, "s", &archive);
+        let opened = first.open_lock().unwrap();
+        assert!(
+            remove_free_lock(&archive, "s"),
+            "clean removes the free lock"
+        );
+        let first_owns = first.lock_opened(opened, None);
+        let mut second = Recorder::new(&log, "s", &archive);
+        second.poll(None);
+        let owners = (first_owns, second.owner);
+        drop((first, second));
+        let _ = std::fs::remove_dir_all(archive.parent().unwrap());
+        assert_eq!(owners, (false, true), "one recorder owns the session");
+    }
+
+    #[test]
+    fn a_lock_file_made_since_this_one_was_opened_is_not_removed() {
+        // the other side: a `clean` that opened the lock file before another removed it
+        // unlinked the new one a recorder had made and locked since
+        let (archive, log) = folders("stale-lock");
+        let path = archive.join("s.lock");
+        std::fs::write(&path, "").unwrap();
+        let stale = OpenOptions::new().write(true).open(&path).unwrap();
+        assert!(remove_free_lock(&archive, "s"));
+        let mut recorder = Recorder::new(&log, "s", &archive);
+        recorder.poll(None);
+        assert!(recorder.owner);
+        let removed = remove_opened_lock(&stale, &path);
+        let there = path.exists();
+        drop(recorder);
+        let _ = std::fs::remove_dir_all(archive.parent().unwrap());
+        assert!(!removed && there, "the recorder's lock file was unlinked");
+    }
+
+    #[test]
+    fn the_retention_takes_a_sessions_lock_before_its_files() {
+        // a recorder that took the lock after the retention listed the sessions (an old
+        // session resumed at that moment) lost its archive and its lock file under it
+        let (archive, log) = folders("retention-lock");
+        let mut recorder = Recorder::new(&log, "s", &archive);
+        recorder.poll(None);
+        assert!(recorder.owner);
+        let files = || ["jsonl", "lock"].map(|ext| archive.join(format!("s.{ext}")).exists());
+        let held = (remove_archived(&archive, None, "s"), files());
+        drop(recorder);
+        let free = (remove_archived(&archive, None, "s"), files());
+        let _ = std::fs::remove_dir_all(archive.parent().unwrap());
+        assert_eq!(held, (false, [true, true]), "a held session stays");
+        assert_eq!(
+            free,
+            (true, [false, false]),
+            "a free one goes, its lock too"
+        );
+    }
 
     #[test]
     fn the_temp_file_has_the_targets_mode_before_any_data() {
