@@ -57,7 +57,9 @@ export class WsTransport implements Transport {
   private ping: unknown = null;
   private retry: unknown = null;
   /** What the user saved while there was no connection (a layout, settings): sent as
-   * the next one opens, before the board reads the server's (issue 35). */
+   * the next one opens, before the board reads the server's (issue 35). One layout
+   * per name, the newest, and the settings as one frame: the board saves its layout
+   * after every change, and each one was kept (issue 39). */
   private held: ClientFrame[] = [];
 
   constructor(private o: WsOptions) {}
@@ -124,6 +126,8 @@ export class WsTransport implements Transport {
     if (code === 4403) {
       // the token is wrong for good (the server restarted): retrying cannot help
       this.stopped = true;
+      // nothing is sent from here on: what is held is dropped (issue 39)
+      this.held = [];
       this.emitState("refused");
       return;
     }
@@ -137,8 +141,28 @@ export class WsTransport implements Transport {
   send(frame: ClientFrame): void {
     if (this.ws && this.ws.readyState === 1)
       this.ws.send(JSON.stringify(frame));
-    else if (frame.type === "layout_put" || frame.type === "settings_put")
-      this.held.push(frame);
+    else if (!this.stopped) this.hold(frame);
+  }
+
+  /** Keeps a layout or settings saved with no connection, in place of the one held for
+   * the same layout's name, or merged into the settings held. */
+  private hold(frame: ClientFrame): void {
+    if (frame.type !== "layout_put" && frame.type !== "settings_put") return;
+    const at = this.held.findIndex(
+      (h) =>
+        h.type === frame.type &&
+        (frame.type === "settings_put" || h.name === frame.name),
+    );
+    if (at < 0) this.held.push(frame);
+    else if (frame.type === "layout_put") this.held[at] = frame;
+    else
+      this.held[at] = {
+        ...frame,
+        values: {
+          ...(this.held[at].values as object),
+          ...(frame.values as object),
+        },
+      };
   }
 
   onFrame(cb: (f: ServerFrame) => void): () => void {
