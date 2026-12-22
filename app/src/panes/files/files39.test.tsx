@@ -32,6 +32,7 @@ const project: ServerFrame = {
 
 function board(ui: { tree: LayoutNode; focused: string }) {
   const sent: ClientFrame[] = [];
+  const copied: string[] = [];
   const t = new FakeTransport(frames as ServerFrame[]);
   attach(t);
   t.connect();
@@ -40,7 +41,7 @@ function board(ui: { tree: LayoutNode; focused: string }) {
     <BoardContext.Provider
       value={{
         send: (f) => void sent.push(f),
-        copy: () => {},
+        copy: (text) => void copied.push(text),
         history: async () => [],
       }}
     >
@@ -48,8 +49,14 @@ function board(ui: { tree: LayoutNode; focused: string }) {
     </BoardContext.Provider>,
   );
   act(() => t.push(project));
-  return { t, sent };
+  return { t, sent, copied };
 }
+
+const filter = (text: string) =>
+  act(() => useUi.setState({ filters: { "": text } }));
+const selects = (sent: ClientFrame[]) =>
+  sent.filter((f) => f.type === "select");
+const menus = () => document.querySelectorAll('[role="menu"]').length;
 
 test("Enter does not open a marked file the list no longer shows (issue 39)", () => {
   const { sent } = board({ tree: { view: "files" }, focused: "" });
@@ -114,4 +121,53 @@ test("two files panes on one session each keep their own file's preview (issue 3
   // a file picked next waits for its own answer, not the last one's
   pick("f", "test_hello.py");
   expect(detail("f")).toBe("test_hello.pyreading…");
+});
+
+test("y, Y, g and Ctrl+o leave a marked file the list no longer shows alone (issue 39)", () => {
+  const { sent, copied } = board({ tree: { view: "files" }, focused: "" });
+  // the mark on hello.py, which Claude changed
+  act(() => paneAction("next_entry", ""));
+  expect(texts(".files-file.at")).toEqual(["hello.py ✎1 $1"]);
+  // the filter hides it, and its mark with it
+  filter("readme");
+  expect(texts(".files-file")).toEqual(["README.md"]);
+  for (const key of ["copy", "copy_more", "sync", "open_editor"])
+    act(() => paneAction(key, ""));
+  // each on its own: one failing does not hide the next
+  expect.soft(copied).toEqual([]);
+  expect.soft(selects(sent)).toEqual([]);
+  expect.soft(menus()).toBe(0);
+  // back in the list: no menu waited for its row, and the keys act on the mark
+  filter("");
+  expect(texts(".files-file.at")).toEqual(["hello.py ✎1 $1"]);
+  expect.soft(menus()).toBe(0);
+  copied.length = 0;
+  sent.length = 0;
+  act(() => paneAction("copy", ""));
+  act(() => paneAction("copy_more", ""));
+  expect(copied).toEqual(["@hello.py", `${D}/hello.py`]);
+  act(() => paneAction("sync", ""));
+  expect(selects(sent)).toMatchObject([{ file: `${D}/hello.py` }]);
+  act(() => paneAction("open_editor", ""));
+  expect(menus()).toBe(1);
+});
+
+test("with a file open and the mark hidden, y and Y copy the open file (issue 39)", () => {
+  const { copied } = board({ tree: { view: "files" }, focused: "" });
+  fireEvent.click(
+    [...document.querySelectorAll<HTMLElement>(".files-file")].find((e) =>
+      e.textContent?.startsWith("README.md"),
+    ) ?? document.body,
+  );
+  expect(texts(".files-file.selected")).toEqual(["README.md"]);
+  // the mark one file further, then hidden by the filter; the open file stays shown
+  act(() => paneAction("next_entry", ""));
+  const marked = texts(".files-file.at");
+  expect(marked.length).toBe(1);
+  expect(marked).not.toEqual(["README.md"]);
+  filter("readme");
+  expect(texts(".files-file")).toEqual(["README.md"]);
+  act(() => paneAction("copy", ""));
+  act(() => paneAction("copy_more", ""));
+  expect(copied).toEqual(["@README.md", `${D}/README.md`]);
 });

@@ -360,13 +360,23 @@ function Full(props: PaneProps) {
   // only a mark the list shows: one filtered out (t, the filter) has no row to see, and
   // Enter opened it all the same (issue 39)
   usePaneKey("expand", () => mark && markedRow != null && open(mark));
-  usePaneKey("sync", () => current && showChange(current));
+  // y, Y, g and Ctrl+o likewise (issue 39): the mark while the list shows it, else the
+  // open file, which the detail still shows; never a mark with no row. `current` stays
+  // the arrows' own: the mark is where it was when its row is back
+  const target = (markedRow != null ? mark : null) ?? picked;
+  usePaneKey("sync", () => target && showChange(target));
   // phase 9.4b, note 11: the file at its first line, or the session's diff of it, picked
   // in a menu at the file
   const api = useBoardApi();
   const askDiff = useFileDiff();
   const [choosing, setChoosing] = useState<string | null>(null);
-  usePaneKey("open_editor", () => current && setChoosing(current));
+  // its menu is drawn at the file's row: with no row it waited and came up when the row
+  // was back
+  usePaneKey(
+    "open_editor",
+    () =>
+      target && fileRows.some((r) => r.path === target) && setChoosing(target),
+  );
   const menuFor = (path: string) =>
     choosing === path ? (
       <OpenMenu
@@ -384,14 +394,14 @@ function Full(props: PaneProps) {
       />
     ) : null;
   usePaneKey("copy", () => {
-    if (!current) return;
-    props.copy(`@${rel(current, root)}`);
-    setCopied(current);
+    if (!target) return;
+    props.copy(`@${rel(target, root)}`);
+    setCopied(target);
   });
   usePaneKey("copy_more", () => {
-    if (!current) return;
-    props.copy(current);
-    setCopied(current);
+    if (!target) return;
+    props.copy(target);
+    setCopied(target);
   });
   return (
     <div className="files-full">
