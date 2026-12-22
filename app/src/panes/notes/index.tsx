@@ -8,6 +8,7 @@ import { fit, ShowsMore } from "../../lib/fit";
 import { hint } from "../../lib/keys";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useBoardApi } from "../../shell/context";
+import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
@@ -70,6 +71,10 @@ function Full(props: PaneProps) {
   // nothing is typed or saved before the session's notes have come: what was typed
   // over an empty editor would replace them (issue 39)
   const loaded = useSub((s) => s.notesLoaded);
+  // with no database the server answers `notes_get` with the error `no_store` and never
+  // with the notes: said, where "loading…" stayed for good (issue 39). The error names
+  // no subscription and no request, so any `no_store` among the newest errors counts
+  const noStore = useBoard((s) => s.errors.some((e) => e.code === "no_store"));
   const session = useSub((s) => s.session?.id ?? null);
   const sub = useSubName();
   const marks = useSub((s) => s.marks);
@@ -155,7 +160,13 @@ function Full(props: PaneProps) {
       <ShowsMore when={shown.size < blocks.length} />
       <div className="dim notes-head">
         notes · {hint("new_entry", keys)} new entry ·{" "}
-        {!loaded ? "loading…" : state === "saved" ? "saved" : "saving…"}
+        {loaded
+          ? state === "saved"
+            ? "saved"
+            : "saving…"
+          : noStore
+            ? "notes cannot be read"
+            : "loading…"}
       </div>
       <textarea
         ref={area}
