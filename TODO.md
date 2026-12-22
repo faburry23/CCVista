@@ -302,7 +302,7 @@ Steps of the old PLAN section 14; each one's full text is in
   opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26; an unknown status word fixed in code), notifications
   repeated or lost (27), secrets an export keeps (28), the debug log keeps command words
   (29, fixed in code), `init` writes a stale copy (30, fixed in code), the index can lose rows (31; a failed write fixed in code), the server waits on
-  the hub's lock (32), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34),
+  the hub's lock (32), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),
   things lost or crossed on the board (35; the notes' last second fixed in code), tests
   bound to the clock (36; Home.test's time zone fixed), Windows only
   (37), smaller ones (38).

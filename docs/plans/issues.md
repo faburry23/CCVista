@@ -361,7 +361,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `panes/registry.ts`: `PANES` is `{}`, so `PANES["constructor"]` is truthy and the board
   throws outside any boundary. Reachable from an imported settings file, `ccboard config
   import`, `?pane=constructor`; once in `last`, every start is blank.
-- **34. Board keys (reported).** Enter and Space on a focused button or link (a Home
+- **34. Board keys (the first two: proved, fixed in code 2026-12-22; reported: the filter box that lost focus, the game's keyboard).** Enter and Space on a focused button or link (a Home
   card, a strip tab, "Esc · close") are taken by the board and the button does nothing;
   with a screen open, `Ctrl+w`, `j`, `k`, `z` act on the panes behind it. Esc cannot close
   a filter box that lost focus. A game keeps the keyboard after Alt+arrow moved the

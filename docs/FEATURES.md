@@ -3128,6 +3128,7 @@ menu bar (desktop app)".
 #### Tests (BRD)
 - `app/src/shell/hash.test.ts` › "every hash the menu bar sends is one the board accepts (PLAN 9.1)", "the grammar: screens, keys, layouts, theme, density; anything else is ignored", "the actions do what their keys do".
 - `app/src/shell/Help.test.tsx` › "#screen/help opens it too (the desktop app's Help menu)"; `app/src/shell/PaneMenu.test.tsx` › "the menu bar opens the pane menu at Save layout as… and at Load layout…"; `app/src/shell/Strip.test.tsx` › "h opens Home and again closes it; Escape leaves it; #key/home opens it (note 35)"; `app/src/App.test.tsx` › "#sessions in the address opens the sessions screen (the tray's menu)".
+- `app/src/shell/keys34.test.tsx` (issue 34) › "Enter and Space on a button focused with the keyboard are the button's" (not prevented; `z` on it still zooms) and "with a screen open the panes behind it take no key; Escape and the screens' keys still work" (`z`, `j`, `k`, `/`, Ctrl+w change nothing; `?` swaps the screen, Escape closes it) — `Shell.tsx` `keyboardFocused`, `OVER_A_SCREEN`. Not reached: a real browser's `:focus-visible` after a click (jsdom gives every focused button the ring).
 
 #### Shares
 - `menu-actions.json` read by `app/src-tauri/src/menu.rs:449` (SYS, F-33's app half): the one list both sides test against.

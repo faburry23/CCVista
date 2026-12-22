@@ -53,6 +53,9 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Enter and Space on a button reached with Tab (a Home card, a tab, "Esc · close") press
+  it; and while a screen is open (Settings, Sessions, Help…) keys no longer act on the
+  panes behind it (Ctrl+w closed one, `z` zoomed).
 - An installed pane whose frame goes to another page is cut off from the board (nothing
   sent, nothing taken, "failed · reload"): a pane without network permission could
   leave its sandbox that way and keep receiving the session.
