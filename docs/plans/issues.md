@@ -213,7 +213,7 @@ issue of its own when worked on.
   - **`main` came back with `twelve` (a lead, the review of 2026-12-22):** every browser
     tab is labelled `main` too (`lib/window.ts`), so a tab opened with "Open the board in
     your browser" (used that day, issue 13) saves its layout over the app's `main`.
-- **17. No way to get the resume command of an archived session (2026-12-16).** To restart
+- **17. No way to get the resume command of an archived session (2026-12-16).** (The owner said go, 2026-12-22. In code the same day: the Sessions row's menu and the replay bar; Home's ended cards have it with issue 5. Left: the owner's check.) To restart
   a session in Claude Code, the owner found it in Sessions and opened its replay: the
   replay's tab and bar offer no Copy resume command, and on Home no card showed for it, so
   its id could not be copied. Today the command is only on an ENDED tab's ⧉ and an ended

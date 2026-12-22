@@ -41,6 +41,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Copy resume command for an archived session: in its row's menu on the Sessions screen
+  and on the replay bar ("⧉ resume").
 - A session that ends keeps a card on Home under "Ended today" (ENDED, Open, Copy resume
   command), also when its tab had been closed with ×; before, its card just went.
 - ⌘N after closing the last window brings that window back with its layout, instead of

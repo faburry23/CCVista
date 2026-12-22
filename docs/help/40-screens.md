@@ -66,7 +66,10 @@ by turn, {key:replay_pause} or ▶ shows the rest at once, or pick a speed first
 
 **Keep and delete.** A right-click on a row, or its ⋯ button, opens its menu: **Keep**
 (the retention never removes it; 🔒 marks it), **Keep this project's sessions** (every
-session of that folder, now and later), and **Delete…**, which asks first, with "their
+session of that folder, now and later), **Copy resume command** (one session that is not
+running: the line that resumes it in a Terminal, `cd` to its folder and `claude --resume`
+with its id; ccboard only copies it, and Claude Code resumes a session only while it
+still keeps that session's log), and **Delete…**, which asks first, with "their
 notes and bookmarks too" unticked by default. Tick rows in the first column (Shift+click
 ticks a range) and the menu acts on all of them. A session still running, or on a board,
 is never deleted; you are told which. Under the table: the archive's size and the
@@ -77,7 +80,7 @@ The replay bar's buttons: ⏮ starts the replay again, ⏸ and ▶ pause and res
 changes the speed from where the replay is. "turn N of M" says where it is; type a later
 turn in the field and press Enter to go there. A replay only goes forward: to see an
 earlier turn, start it again. A paused replay stays paused after a jump, at the turn's
-prompt.
+prompt. "⧉ resume" copies the replayed session's resume command, as the Sessions menu does.
 
 ## The day view
 

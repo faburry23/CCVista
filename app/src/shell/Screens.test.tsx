@@ -26,7 +26,9 @@ afterEach(() => {
   reset();
 });
 
+const copied: string[] = [];
 function board() {
+  copied.length = 0;
   const sent: ClientFrame[] = [];
   const t = new FakeTransport(frames as ServerFrame[]);
   attach(t);
@@ -35,7 +37,7 @@ function board() {
     <BoardContext.Provider
       value={{
         send: (f) => void sent.push(f),
-        copy: () => {},
+        copy: (text) => void copied.push(text),
         history: async () => [],
       }}
     >
@@ -888,6 +890,23 @@ test("the replay bar: start again, pause, step, to the end, the speed and a turn
   expect(bar().textContent).toContain("turn 1 of 3");
   const press = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
+  // issue 17: no resume command until the replayed session's folder is known
+  expect(
+    screen.queryByRole("button", { name: "copy resume command" }),
+  ).toBeNull();
+  act(() =>
+    t.push({
+      type: "session",
+      sub: "main",
+      session: { id: "abc123456", path: "x.jsonl", cwd: "/Users/dev/it's" },
+      meta: {},
+      switched: true,
+    } as unknown as ServerFrame),
+  );
+  press("copy resume command");
+  expect(copied).toEqual([
+    "cd '/Users/dev/it'\\''s' && claude --resume abc123456",
+  ]);
   press("start again");
   expect(of("replay").pop()).toEqual({
     type: "replay",
@@ -1019,8 +1038,14 @@ test("sessions: rows are picked, kept and deleted from their menu; the sizes und
   expect(lines()).toEqual([
     "1 Keep",
     "2 Keep this project's sessions",
-    "3 Delete…",
+    "3 Copy resume command",
+    "4 Delete…",
   ]);
+  // issue 17: the line that resumes it in a Terminal; nothing is sent
+  fireEvent.keyDown(menu(), { key: "3" });
+  expect(copied).toEqual(["cd '/Users/dev/demo' && claude --resume a"]);
+  expect(of("subscribe")).toEqual([]);
+  fireEvent.contextMenu(tr("a"));
   fireEvent.keyDown(menu(), { key: "1" });
   expect(of("sessions_keep").pop()).toEqual({
     type: "sessions_keep",

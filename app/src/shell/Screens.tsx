@@ -30,6 +30,7 @@ import {
   startReplay,
   startsPaused,
 } from "../lib/replay";
+import { copyResume } from "../lib/resume";
 import type { ThemeChoice } from "../lib/theme";
 import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
@@ -1148,6 +1149,15 @@ function Sessions() {
             },
           ]
         : []),
+      // issue 17: one session with its folder; a running one is resumed already
+      ...(on.length === 1 && r.project && !runs(r.id)
+        ? [
+            {
+              label: "Copy resume command",
+              run: () => copyResume(r.project ?? "", r.id, api.copy),
+            },
+          ]
+        : []),
       {
         label: `Delete${n}…`,
         run: () => {
@@ -1516,6 +1526,7 @@ export function Screens() {
 export function ReplayBar() {
   const api = useBoardApi();
   const replaying = useBoard((s) => s.subs.main.replaying);
+  const shown = useBoard((s) => s.subs.main.session);
   const keys = useUi((s) => s.keys);
   const [goTo, setGoTo] = useState("");
   if (!replaying) return null;
@@ -1620,6 +1631,17 @@ export function ReplayBar() {
           }}
         />
       </span>{" "}
+      {/* issue 17: the replayed session's own folder, once its `session` frame is in */}
+      {shown?.id === session && shown.cwd ? (
+        <button
+          type="button"
+          aria-label="copy resume command"
+          title="copy the command that resumes this session in a Terminal"
+          onClick={() => copyResume(shown.cwd ?? "", session, api.copy)}
+        >
+          ⧉ resume
+        </button>
+      ) : null}{" "}
       <button type="button" onClick={() => backToLive(api.send)}>
         back to live
       </button>
