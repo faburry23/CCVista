@@ -802,6 +802,30 @@ fn without_carry_over_the_hook_copies_the_notes_and_reads_no_log() {
 }
 
 #[test]
+fn carried_notes_start_with_one_carried_over_line() {
+    // sweep 4, finding 10: notes that were themselves carried over kept their own first
+    // line under the new one: after n sessions the notes began with n of them
+    let env = Env::new();
+    env.log("mixed.jsonl", "previous");
+    let db = env.app().join("ccboard.sqlite");
+    {
+        let conn = ccboard_core::store::db::open(&db).unwrap();
+        let carried = "<!-- carried over from session aaaaaaaa -->\n\nkeep these\n";
+        ccboard_core::store::notes::notes_set(&conn, "previous", carried).unwrap();
+    }
+    hook(
+        &env,
+        &serde_json::from_str(&payload(&env, "next", "clear")).unwrap(),
+    );
+    let conn = ccboard_core::store::db::open(&db).unwrap();
+    let notes = ccboard_core::store::notes::notes_get(&conn, "next").unwrap();
+    assert_eq!(
+        notes,
+        "<!-- carried over from session previous -->\n\nkeep these\n"
+    );
+}
+
+#[test]
 fn carry_over_of_a_20_mb_log_is_fast() {
     // review.md B.8: only the lines that can make a to-do list are parsed. Under 50 ms
     // in --release (process start included); a debug build only has to finish.
