@@ -435,6 +435,106 @@ fn serve_stops_cleanly_on_sigterm() {
     assert!(!info.exists(), "server.json is left behind");
 }
 
+/// A made-up `tailscale` in a folder to put first on PATH (the real one never runs in a
+/// test): `status --json` gives a tailnet name, anything else runs `serve`.
+#[cfg(unix)]
+fn fake_tailscale(env: &Env, serve: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = env.root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1\" = status ]; then\n  echo '{{\"Self\": {{\"DNSName\": \"box.example.ts.net.\"}}}}'\n  exit 0\nfi\n{serve}\n"
+    );
+    let path = bin.join("tailscale");
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:/usr/bin:/bin", bin.display())
+}
+
+#[cfg(unix)]
+#[test]
+fn serve_stops_when_tailscale_serve_ends_at_once() {
+    // sweep 4, finding 5: `tailscale serve` that ended at once (HTTPS not enabled, port
+    // 443 served by something else) was never looked at: the tailnet address with the
+    // token was printed all the same and `ccboard serve` ran on
+    let env = Env::new();
+    let path = fake_tailscale(&env, "echo 'serve is not enabled' >&2\nexit 3");
+    let out = env
+        .cmd()
+        .args(["serve", "--tailscale"])
+        .env("PATH", path)
+        .timeout(std::time::Duration::from_secs(30))
+        .output()
+        .unwrap();
+    let (said, err) = (
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    assert!(
+        !said.contains("box.example.ts.net"),
+        "the tailnet address was printed: {said}"
+    );
+    assert_eq!(out.status.code(), Some(1), "{said}{err}");
+    assert!(err.contains("tailscale serve ended"), "{err}");
+    assert!(
+        !env.app().join("server.json").exists(),
+        "server.json is left behind"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn serve_prints_the_tailnet_address_while_tailscale_serve_runs() {
+    use std::io::BufRead;
+    let env = Env::new();
+    let path = fake_tailscale(&env, "trap 'exit 0' TERM\nwhile :; do sleep 0.05; done");
+    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let serve = std::process::Command::new(bin)
+        .args(["serve", "--tailscale"])
+        .env("CLAUDE_CONFIG_DIR", env.claude())
+        .env("CCBOARD_DIR", env.app())
+        .env("HOME", &env.root)
+        .env("PATH", path)
+        .current_dir(env.work())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut serve = Reaped(serve);
+    let lines = std::io::BufReader::new(serve.0.stdout.take().unwrap()).lines();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in lines.map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                return;
+            }
+        }
+    });
+    let wait = std::time::Duration::from_secs(30);
+    let local = rx.recv_timeout(wait).expect("the local address");
+    assert!(local.starts_with("http://127.0.0.1:"), "{local}");
+    let tailnet = rx.recv_timeout(wait).expect("the tailnet address");
+    assert!(
+        tailnet.starts_with("https://box.example.ts.net/?token="),
+        "{tailnet}"
+    );
+    let sent = std::process::Command::new("kill")
+        .args(["-TERM", &serve.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    let deadline = Instant::now() + wait;
+    let status = loop {
+        if let Some(status) = serve.0.try_wait().unwrap() {
+            break Some(status);
+        }
+        if Instant::now() > deadline {
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+    };
+    assert_eq!(status.and_then(|s| s.code()), Some(0), "a clean stop");
+}
+
 #[cfg(unix)]
 #[test]
 fn panes_dev_stops_cleanly_on_sigterm() {
