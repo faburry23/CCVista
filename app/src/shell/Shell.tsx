@@ -11,7 +11,7 @@ import {
   resizeLeaf,
 } from "../layout/tree";
 import { actionFor, hint, keyName } from "../lib/keys";
-import { notify } from "../lib/notice";
+import { notify, whenCopied, type Copied } from "../lib/notice";
 import { boardText } from "../lib/summary";
 import { scoped } from "../lib/window";
 import { sendPaneKey } from "../lib/paneKeys";
@@ -143,7 +143,7 @@ function keyboardFocused(el: HTMLElement | null): boolean {
 export function boardKey(
   action: string | null,
   send: (f: ClientFrame) => void = () => {},
-  copy: (text: string) => void = () => {},
+  copy: (text: string) => Copied = () => {},
 ): boolean {
   const ui = useUi.getState();
   const dirs: Record<string, "left" | "right" | "up" | "down"> = {
@@ -242,8 +242,9 @@ export function boardKey(
     case "copy_board": {
       // phase 9.4d: the board as plain text, for a chat
       const text = boardText(useBoard.getState(), Date.now());
-      copy(text);
-      notify(`copied board (${text.split("\n").length} lines)`);
+      whenCopied(copy(text), () =>
+        notify(`copied board (${text.split("\n").length} lines)`),
+      );
       return true;
     }
     case "next_mark":
@@ -276,7 +277,7 @@ export function boardKey(
 export function runHashAction(
   action: HashAction,
   send: (f: ClientFrame) => void,
-  copy: (text: string) => void = () => {},
+  copy: (text: string) => Copied = () => {},
 ): void {
   switch (action.kind) {
     case "screen":

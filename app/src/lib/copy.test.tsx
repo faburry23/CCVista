@@ -9,6 +9,8 @@ import type { PaneProps } from "../panes/types";
 import { BoardContext, type BoardApi } from "../shell/context";
 import { Shell } from "../shell/Shell";
 import { reset } from "../test/board";
+import { attach } from "../transport/connect";
+import { FakeTransport } from "../transport/fake";
 import { useNotice } from "./notice";
 import { copyResume } from "./resume";
 
@@ -99,4 +101,61 @@ test("the resume command is said to be copied only when it was (issue 39)", asyn
   useNotice.setState(null, true);
   copyResume("/w/demo", "s1", () => {});
   expect(text()).toBe("resume command copied");
+});
+
+test("the board as text and a search hit's line are said to be copied only when they were (issue 39)", async () => {
+  // the two callers that still said "copied" at once: Ctrl+y (copy_board) and `y` on a
+  // row of the search screen
+  let took = false;
+  const t = new FakeTransport([]);
+  attach(t);
+  t.connect();
+  const api: BoardApi = {
+    send: () => {},
+    copy: () => Promise.resolve(took),
+    history: async () => [],
+  };
+  render(
+    <BoardContext.Provider value={api}>
+      <Shell />
+    </BoardContext.Provider>,
+  );
+  const text = () => useNotice.getState()?.text;
+  const board = () =>
+    act(
+      async () => void fireEvent.keyDown(window, { key: "y", ctrlKey: true }),
+    );
+  await board();
+  expect(text()).toBe("not copied");
+  took = true;
+  await board();
+  expect(text()).toMatch(/^copied board \(\d+ lines\)$/);
+  // the search screen, one hit, `y` on its row
+  act(() => void fireEvent.keyDown(window, { key: "S" }));
+  fireEvent.change(screen.getByLabelText("search words"), {
+    target: { value: "pytest" },
+  });
+  act(() =>
+    t.push({
+      type: "search",
+      hits: [
+        {
+          started: "2026-11-24T10:00:01Z",
+          session_id: "abc123456",
+          project: "/Users/dev/demo",
+          turn: 2,
+          kind: "commands",
+          line: "python -m pytest -q",
+        },
+      ],
+    }),
+  );
+  const row = document.querySelector(".search-hits tbody tr")!;
+  const line = () => act(async () => void fireEvent.keyDown(row, { key: "y" }));
+  took = false;
+  await line();
+  expect(text()).toBe("not copied");
+  took = true;
+  await line();
+  expect(text()).toBe("copied the line");
 });
