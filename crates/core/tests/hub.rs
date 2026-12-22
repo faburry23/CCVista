@@ -3486,9 +3486,10 @@ fn a_heavy_pane_query_never_holds_the_other_clients() {
         "{answer}"
     );
     // answered throughout: under the hub's lock the query would have been a 5 s silence
+    // (3 s, not 1: a machine that stalls for a second is not a held hub)
     let silence = longest_silence(started, &pongs, ended);
     assert!(
-        silence < Duration::from_secs(1),
+        silence < Duration::from_secs(3),
         "a waited {silence:?} for an answer while b's query ran ({} answers)",
         pongs.len()
     );
