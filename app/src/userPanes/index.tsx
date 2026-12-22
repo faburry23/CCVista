@@ -224,7 +224,10 @@ export function useBridge(
             ...((s.settings[settingsKey(id)] ?? {}) as Record<string, unknown>),
             [m.key]: m.value,
           };
-          if (JSON.stringify(all).length > SETTINGS_MAX) {
+          // bytes, as the server counts them (issue 38: counted in characters, a
+          // value in another script was "saved" here and refused there)
+          const size = new TextEncoder().encode(JSON.stringify(all)).length;
+          if (size > SETTINGS_MAX) {
             reply(m.req, undefined, "a pane's settings hold 64 KB at most");
             break;
           }

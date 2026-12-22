@@ -472,8 +472,9 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   2^63 never fires (`notify.rs`
   `an_idle_reminder_set_absurdly_far_never_fires_at_once`); `statusUpdatedAt` is read as
   a decimal in both places (`follower.rs`
-  `of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not`). The rest stands
-  as reported.
+  `of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not`). A fourth the same day: a pane's `settings.set` counts its 64 KB in bytes, as the server
+  does (`userPanes.test.tsx`, "the 64 KB of a pane's settings are bytes", failed before).
+  The rest stands as reported.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 

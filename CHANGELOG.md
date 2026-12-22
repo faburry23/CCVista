@@ -291,5 +291,7 @@
 - A tester kit (`make tester`): the app with a guide, for someone trying it on their Mac.
 
 ### Your own panes
+- A pane's settings limit (64 KB) is counted in bytes on the board as on the server: a
+  large value in a non-Latin script was reported saved and then lost.
 - Install a folder as a sandboxed pane (`ccboard panes install`), with the `@ccboard/pane-sdk`
   package, a dev loop (`ccboard pane dev`) and four examples.

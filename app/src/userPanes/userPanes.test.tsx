@@ -319,6 +319,18 @@ test("a query asked before the frame's load event is still answered (issue 35)",
   expect(last(got, "reply")).toMatchObject({ req: 1 });
 });
 
+test("the 64 KB of a pane's settings are bytes, as the server counts them (issue 38)", () => {
+  // 40,000 letters of two bytes each: under the limit counted in characters, over it
+  // in bytes. The board said "saved" and the server then refused it
+  const { sent, got, say } = board(info());
+  say({ type: "settings.set", req: 1, key: "big", value: "é".repeat(40_000) });
+  expect(last(got, "reply")).toMatchObject({
+    req: 1,
+    error: "a pane's settings hold 64 KB at most",
+  });
+  expect(sent.filter((f) => f.type === "settings_put")).toEqual([]);
+});
+
 test("settings are the pane's own, 64 KB at most", () => {
   const { sent, got, say } = board(info());
   say({ type: "settings.set", req: 1, key: "color", value: "red" });
