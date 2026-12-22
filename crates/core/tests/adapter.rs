@@ -352,6 +352,33 @@ fn unknown_shapes_are_counted_by_kind() {
 }
 
 #[test]
+fn the_kinds_of_unknown_shapes_are_bounded() {
+    // issue 39: a log with many distinct `type` values (line or block) made one counter
+    // and up to three shapes each, without end
+    use ccboard_core::adapter::{KINDS_MAX, OTHER_KIND};
+    let mut adapter = ClaudeAdapter::new();
+    for i in 0..1000 {
+        feed_json(
+            &mut adapter,
+            json!({"type": format!("future-{i}"), "message": {"content": "?"}}),
+        );
+    }
+    // a kind seen before the bound still counts under its own name
+    feed_json(
+        &mut adapter,
+        json!({"type": "future-0", "message": {"content": "?"}}),
+    );
+    let s = adapter.skipped();
+    assert_eq!(s.total(), 1001, "nothing is lost from the total");
+    assert_eq!(s.most_common().len(), KINDS_MAX + 1);
+    assert_eq!(s.shapes().len(), KINDS_MAX + 1);
+    assert_eq!(s.get("line:future-0"), 2);
+    assert_eq!(s.get(&format!("line:future-{}", KINDS_MAX - 1)), 1);
+    assert_eq!(s.get(&format!("line:future-{KINDS_MAX}")), 0);
+    assert_eq!(s.get(OTHER_KIND), 1000 - KINDS_MAX as u64);
+}
+
+#[test]
 fn fixtures_have_no_unknown_shapes() {
     // review ADP-9: every fixture, not a list that misses the ones added later; drift
     // has unknown shapes on purpose (its own tests) and mixed is checked below

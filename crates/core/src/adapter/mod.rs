@@ -17,7 +17,7 @@ pub trait Adapter {
 
 /// Counters of log shapes the adapter did not understand, by kind (`line:<type>`,
 /// `block:<type>`, `attachment:queued_command`, `orphan-result`, `second-result`,
-/// `bad-json`, `adapter-error`).
+/// `bad-json`, `adapter-error`), at most [`KINDS_MAX`] of them and [`OTHER_KIND`].
 /// A non-zero count is the first sign that a Claude Code update changed the log.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Skipped {
@@ -27,6 +27,12 @@ pub struct Skipped {
     shapes: Vec<(String, Vec<String>)>,
 }
 
+/// Distinct kinds counted under their own name. A kind's name can come from the log
+/// (`line:<type>`, `block:<type>`), so a log with many made the counters grow without
+/// end; the kinds after these are counted together as [`OTHER_KIND`] (issue 39).
+pub const KINDS_MAX: usize = 64;
+/// The one name for every kind first seen after [`KINDS_MAX`] others.
+pub const OTHER_KIND: &str = "other";
 /// Example shapes kept per kind.
 pub const SHAPES_MAX: usize = 3;
 /// How deep a shape goes into nested objects.
@@ -99,8 +105,20 @@ pub fn shape(v: &serde_json::Value) -> String {
 }
 
 impl Skipped {
+    /// The name a kind is counted under: its own while it is known or there is room for
+    /// one more, [`OTHER_KIND`] after that.
+    fn name<'a>(&self, kind: &'a str) -> &'a str {
+        let known = || self.counts.iter().any(|(k, _)| k == kind);
+        if kind == OTHER_KIND || self.counts.len() < KINDS_MAX || known() {
+            kind
+        } else {
+            OTHER_KIND
+        }
+    }
+
     /// Count one more shape of this kind.
     pub fn add(&mut self, kind: &str) {
+        let kind = self.name(kind);
         match self.counts.iter_mut().find(|(k, _)| k == kind) {
             Some((_, n)) => *n += 1,
             None => self.counts.push((kind.to_string(), 1)),
@@ -110,6 +128,7 @@ impl Skipped {
     /// Count one more of this kind and keep the shape of what was not understood, if it
     /// is a new one and fewer than [`SHAPES_MAX`] are kept.
     pub fn note(&mut self, kind: &str, value: &serde_json::Value) {
+        let kind = self.name(kind);
         self.add(kind);
         let s = shape(value);
         match self.shapes.iter_mut().find(|(k, _)| k == kind) {
