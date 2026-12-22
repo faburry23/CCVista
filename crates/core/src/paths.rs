@@ -233,6 +233,9 @@ mod tests {
     fn the_flag_file_turns_the_debug_log_on() {
         // 9.13: the app's Help → Debug log writes the flag; the next start reads it
         let dir = std::env::temp_dir().join(format!("ccboard-paths-{}", std::process::id()));
+        // removed first: named by the pid only, a folder a failed run left would be met
+        // again by a later process with the same pid (tests' review, 21)
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let from_env = std::env::var_os("CCBOARD_DEBUG").is_some_and(|v| v == "1");
         assert_eq!(
@@ -249,6 +252,9 @@ mod tests {
     fn a_files_two_times_come_from_one_read() {
         // review FOL-17: the locator read a log's birth and its mtime with two stats
         let dir = std::env::temp_dir().join(format!("ccboard-times-{}", std::process::id()));
+        // removed first: named by the pid only, a folder a failed run left would be met
+        // again by a later process with the same pid (tests' review, 21)
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("s.jsonl");
         std::fs::write(&file, b"{}\n").unwrap();

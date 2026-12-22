@@ -454,6 +454,9 @@ mod tests {
         // hook… registered the missing program; SYS-6: an app macOS runs from
         // AppTranslocation registered a path that is gone after it quits
         let dir = std::env::temp_dir().join(format!("ccboard-hook-refuse-{}", std::process::id()));
+        // removed first: named by the pid only, a folder a failed run left would be met
+        // again by a later process with the same pid (tests' review, 21)
+        let _ = std::fs::remove_dir_all(&dir);
         let app = dir.join("ccboard.app/Contents/MacOS");
         std::fs::create_dir_all(&app).unwrap();
         let exe = app.join("ccboard-app");
@@ -590,6 +593,9 @@ mod tests {
     #[test]
     fn moved_when_the_program_is_gone() {
         let dir = std::env::temp_dir().join(format!("ccboard-hook-menu-{}", std::process::id()));
+        // removed first: named by the pid only, a folder a failed run left would be met
+        // again by a later process with the same pid (tests' review, 21)
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let there = dir.join("ccboard");
         std::fs::write(&there, b"").unwrap();
