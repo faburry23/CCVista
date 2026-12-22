@@ -22,6 +22,13 @@ not there and opens it; in a browser tab it shows where the file is.
 **Advanced: the other watchers.** Secrets, claims and loops, each on or off (all on by
 default). One that is off marks nothing in what is read from then on.
 
+### This board in a browser
+
+"Copy the board's address with its token" copies the address a browser on this Mac can
+open the board with. Anyone with that address can read your sessions, so paste it only
+where you trust. It works on this Mac only (for your other devices, see
+`ccboard serve --tailscale`), and the token changes each time ccboard starts.
+
 ### Settings and layouts as a file
 
 Settings → Export… saves your settings and saved layouts as one file

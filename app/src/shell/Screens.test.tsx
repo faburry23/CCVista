@@ -126,6 +126,40 @@ test("settings: the webhook URL is saved when it is http or https (step 6.2)", (
   });
 });
 
+test("settings: Copy the board's address with its token, beside a warning (issue 13)", () => {
+  window.sessionStorage.setItem("ccboard-token", "tok123");
+  board();
+  key(",");
+  const button = screen.getByRole("button", {
+    name: "Copy the board's address with its token",
+  });
+  // the warning is there before anything is copied
+  expect(button.closest("td")?.textContent).toContain(
+    "Anyone with this address can read your sessions",
+  );
+  expect(copied).toEqual([]);
+  fireEvent.click(button);
+  expect(copied).toEqual([
+    `${window.location.origin}/?token=tok123&follow=any`,
+  ]);
+  expect(screen.getByLabelText("board address").textContent).toContain(
+    "copied",
+  );
+  window.sessionStorage.removeItem("ccboard-token");
+});
+
+test("settings: with no token held, the address is not offered (issue 13)", () => {
+  window.sessionStorage.removeItem("ccboard-token");
+  board();
+  key(",");
+  const button = screen.getByRole("button", {
+    name: "Copy the board's address with its token",
+  }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.click(button);
+  expect(copied).toEqual([]);
+});
+
 test("settings: Send a test posts the address typed and shows the answer (owner's note 31)", () => {
   const { t, sent } = board();
   key(",");

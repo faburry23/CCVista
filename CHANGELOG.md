@@ -67,6 +67,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Settings → "Copy the board's address with its token": the address a browser on this
+  Mac opens the board with. Anyone with it can read your sessions.
 - The files pane opens on the list of files with none open: click one, or move with ↓ and
   ↑ and press Enter. It used to open the last file Claude touched.
 - Two copies of one user pane on the board each get the answers to their own `query`

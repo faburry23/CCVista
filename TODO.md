@@ -291,7 +291,8 @@ Steps of the old PLAN section 14; each one's full text is in
   Home), 17 (Copy resume command in the Sessions menu and on the replay bar), 14's proposal (a
   stop from outside is logged and quits cleanly; the next start says when the run was last
   seen), 12 (a diff that cannot be rebuilt shows the changes as logged), 8 (files opens on
-  the list; a click, or the arrows and Enter, open a file).
+  the list; a click, or the arrows and Enter, open a file), 13 (Settings copies the
+  board's address with its token).
 
 - [ ] **20 to 38. Found by the code review of 2026-12-22** (seven reviewers, one per area;
   each entry in issues.md says whether it was proved by a test, read again, or only

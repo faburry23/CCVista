@@ -4913,6 +4913,7 @@ the import file must say `"ccboard": 1`.
 - `app/src/shell/Screens.test.tsx` › "settings: the theme applies at once and is saved" — `data-theme="light"`, `settings_put {theme}`.
 - `app/src/shell/Screens.test.tsx` › "settings: the two following choices are ask and ask with nothing saved, and are saved (FLW-5a)" — the selects' options and default; `settings_put`.
 - `app/src/shell/Screens.test.tsx` › "settings: the webhook URL is saved when it is http or https (step 6.2)" — `ftp://` not saved; trimmed https saved.
+- `app/src/shell/Screens.test.tsx` › "settings: Copy the board's address with its token, beside a warning (issue 13)"; › "settings: with no token held, the address is not offered (issue 13)" — `Screens.tsx` Settings row "This board in a browser": `storedToken()` (transport/ws.ts), copied as `<origin>/?token=…&follow=any` through the board's `copy`.
 - `app/src/shell/Screens.test.tsx` › "settings: Send a test posts the address typed and shows the answer (owner's note 31)" — `webhook_test {url}` from the box (unsaved); "sending…"; `test-failed` class on `ok:false`; `dim` on ok.
 - `app/src/shell/Screens.test.tsx` › "settings: Import… reads the file and sends its settings and layouts (phase 9.5b)" — `pane:` and `games.*.best` dropped; `settings_put {theme}`, `layout_put work`; theme applied.
 - `app/src/shell/Screens.test.tsx` › "settings: Export… gathers the settings and every layout into one file" — `layouts_list`, one `layout_get` per name, the file only after every layout came.

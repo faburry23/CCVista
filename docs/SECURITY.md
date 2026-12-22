@@ -81,6 +81,9 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   `Access-Control-Allow-Origin: *` because a sandboxed pane loads its scripts from an opaque
   origin. Nothing from a session is ever served there: a pane gets the session only through
   the board, inside its sandbox.
+  The token is never shown in the address bar. Settings → "Copy the board's address with
+  its token" puts the address with the token on your clipboard when you ask for it: anyone
+  who has it, on this Mac, can read your sessions until ccboard next starts.
 - With `--tailscale` only: `tailscale serve` on top of the local server, so devices on
   your own tailnet can open the board. Requests must carry a Tailscale login, and
   `--allow LOGIN` limits which logins are accepted.

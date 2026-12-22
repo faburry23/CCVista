@@ -130,6 +130,10 @@ issue of its own when worked on.
   owner's wish is to see it). Also seen: after closing the tab, the Ports app still showed
   the listener. That listener is the app's own server (the window uses it too), so it
   stays while the app runs: by design.
+  Fixed in code 2026-12-22 (the owner chose a button): Settings → "This board in a
+  browser" → "Copy the board's address with its token", beside a line saying anyone with
+  it can read the sessions and that it works on this Mac only. Tests: `Screens.test.tsx`,
+  the two "(issue 13)" tests (failed before). Left: the owner's check.
 - **14. The app closed by itself (about 15:23 local).** The owner closed the server's
   listener from the Ports app; the app kept working normally, then closed on its own a
   little later. The measurement's last sample of the app (pid 8466) is 15:23:31, the next

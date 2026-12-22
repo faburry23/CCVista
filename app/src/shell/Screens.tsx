@@ -35,6 +35,7 @@ import type { ThemeChoice } from "../lib/theme";
 import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
 import { inApp } from "../transport/live";
+import { storedToken } from "../transport/ws";
 import { useBoardApi } from "./context";
 import { EDITORS } from "../lib/editor";
 import { ChoiceMenu } from "../lib/OpenMenu";
@@ -533,6 +534,10 @@ function Settings() {
   useEffect(() => {
     if (tested) setTesting(false);
   }, [tested]);
+  // issue 13: the address with the token, for the owner to copy (the address bar never
+  // shows the token: it is taken from it at load)
+  const token = storedToken();
+  const [addressCopied, setAddressCopied] = useState(false);
   const set = (key: string, value: unknown) => {
     const next = { ...values, [key]: value };
     applySettings(next);
@@ -782,6 +787,36 @@ function Settings() {
                 {" "}
                 the same four events, posted as JSON: the state only, never the
                 session's content
+              </span>
+            </td>
+          </tr>
+          <tr>
+            <th>This board in a browser</th>
+            <td>
+              <button
+                type="button"
+                disabled={token === ""}
+                onClick={() => {
+                  api.copy(
+                    `${window.location.origin}/?token=${encodeURIComponent(token)}&follow=any`,
+                  );
+                  setAddressCopied(true);
+                }}
+              >
+                Copy the board's address with its token
+              </button>
+              {addressCopied && (
+                <span className="dim" role="status" aria-label="board address">
+                  {" "}
+                  copied
+                </span>
+              )}
+              <span className="dim">
+                {" "}
+                Anyone with this address can read your sessions: paste it only
+                where you trust. It works on this Mac only; for your other
+                devices, see ccboard serve --tailscale. The token changes each
+                time ccboard starts.
               </span>
             </td>
           </tr>
