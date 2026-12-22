@@ -100,7 +100,9 @@ test("ended today lists today's row; older lists the other after a search", () =
     query: "old",
     req: expect.stringMatching(/^home-/),
   });
-  act(() => useBoard.setState({ sessions: [lastMonth] }));
+  // the search's answer, where Home reads it (it was set on `sessions`, the Sessions
+  // screen's rows, which Home never reads: the test passed on the first answer alone)
+  act(() => useBoard.setState({ homeSessions: [lastMonth] }));
   const older = within(block("Older"));
   expect(older.getByText("old1's title")).toBeTruthy();
   expect(older.queryByText("Open")).toBeNull(); // Replay only
