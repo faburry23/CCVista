@@ -1,5 +1,5 @@
 // Issue 39: Home's "Ended today" goes by when a session ended, not when it started.
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { reset } from "../test/board";
@@ -55,4 +55,62 @@ test("a session that started yesterday and ended today is under Ended today (iss
   expect(ended.getByText("untimed's title")).toBeTruthy();
   expect(ended.queryByText("yesterday's title")).toBeNull();
   expect(ended.queryByText("overnight's title")).not.toBeNull();
+});
+
+test("an Ended today card prints when the session ended, not when it started (issue 39)", () => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  useUi.setState({ home: true });
+  render(
+    <BoardContext.Provider
+      value={{ send: () => {}, copy: () => {}, history: async () => [] }}
+    >
+      <Home />
+    </BoardContext.Provider>,
+  );
+  // local times, set explicitly: started 23:10 the day before, ended 00:40 today
+  const started = new Date(2026, 11, 9, 23, 10, 0).getTime();
+  const last = new Date(2026, 11, 10, 0, 40, 0).getTime();
+  act(() =>
+    useBoard.setState({
+      homeSessions: [
+        row("overnight", started, last),
+        // no last line's time: its start, as the list goes by
+        row("untimed", new Date(2026, 11, 10, 9, 5, 0).getTime(), null),
+      ],
+    }),
+  );
+  const text = (id: string) =>
+    document.querySelector(`.home-card[data-session="${id}"]`)?.textContent ??
+    "no card";
+  expect(text("overnight")).toContain("2026-12-10 00:40");
+  expect(text("overnight")).not.toContain("23:10");
+  expect(text("untimed")).toContain("2026-12-10 09:05");
+});
+
+test("an Older card still prints when the session started (issue 39)", () => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  useUi.setState({ home: true });
+  render(
+    <BoardContext.Provider
+      value={{ send: () => {}, copy: () => {}, history: async () => [] }}
+    >
+      <Home />
+    </BoardContext.Provider>,
+  );
+  fireEvent.change(screen.getByLabelText("search older sessions"), {
+    target: { value: "docs" },
+  });
+  act(() =>
+    useBoard.setState({
+      homeSessions: [
+        row(
+          "old",
+          new Date(2026, 10, 3, 23, 10, 0).getTime(),
+          new Date(2026, 10, 4, 0, 40, 0).getTime(),
+        ),
+      ],
+    }),
+  );
+  const card = document.querySelector('.home-card[data-session="old"]');
+  expect(card?.textContent ?? "no card").toContain("2026-11-03 23:10");
 });
