@@ -3,9 +3,10 @@
 ## Unreleased
 
 ### Core and command line
-- A redacted export no longer loses the text between a quoted "BEGIN … PRIVATE KEY"
-  line and a later "END" line (whole turns went, and a JSON export could stop parsing);
-  a real key is still replaced whole.
+- A redacted export no longer loses everything between a quoted "BEGIN … PRIVATE KEY"
+  line and an "END" line far after it (whole turns went, and a JSON export could stop
+  parsing); a real key is still replaced whole. Markers less than 8,000 characters
+  apart are still read as one key.
 - A redacted export and the secrets watcher now find a secret set inside a command line
   (`cd app && DB_PASSWORD=… npm run x`, `docker run -e POSTGRES_PASSWORD=…`), not only
   at the start of a line.

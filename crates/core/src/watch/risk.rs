@@ -729,20 +729,29 @@ fn reader_is_inert(before: &str) -> bool {
     matches!(reader, Some("cat" | "tee"))
 }
 
-/// Whether anything in `text` may run what was written or printed: a shell, `eval`,
-/// `source`, `.` or `xargs` as a word of its own.
-fn may_run_it(text: &str) -> bool {
-    text.split(|c: char| c.is_whitespace() || "|;&(){}`$\"'".contains(c))
-        .map(|w| w.rsplit('/').next().unwrap_or(w))
-        .any(|w| SHELLS.contains(&w) || ["eval", "source", ".", "xargs"].contains(&w))
+/// The commands known to run nothing they are given: only these may stand beside a
+/// heredoc's body that is left out. A list of what might run it (shells, `eval`, a pipe)
+/// was tried first and kept missing one: `./x.sh`, `python3 x.py`, `make`, `psql -f`.
+const RUN_NOTHING: [&str; 12] = [
+    "cat", "tee", "echo", "printf", "chmod", "mkdir", "cd", "ls", "pwd", "touch", "true", ":",
+];
+
+/// Whether every command in `text` is one of [`RUN_NOTHING`], run plainly (no `sudo`).
+fn runs_nothing(text: &str) -> bool {
+    let simple = split(text);
+    !simple.is_empty()
+        && simple
+            .iter()
+            .all(|c| !c.sudo && RUN_NOTHING.contains(&c.cmd()))
+        && !text.contains(['`', '$'])
 }
 
 /// `command` without the bodies of the heredocs nothing runs (issue 20): a script only
 /// written with `cat > x.sh <<EOF` was read as commands and its `rm -rf` flagged. A body
-/// is left out only when its reader is `cat` or `tee`, the command has no pipe, and no
-/// shell, `eval`, `source`, `.` or `xargs` is anywhere else in it (`cat <<EOF | sh`, `{ cat <<EOF … } | sh`,
-/// `cat > x.sh <<EOF … ; bash x.sh`); in every other case it is read as before. A `<<`
-/// whose end word never comes is not taken for a heredoc.
+/// is left out only when its reader is `cat` or `tee` and every command of what is left
+/// runs nothing ([`RUN_NOTHING`]), with no substitution in it; in every other case the
+/// command is read whole, as before. A `<<` whose end word never comes is not taken for
+/// a heredoc.
 fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
     if !command.contains("<<") {
         return command.into();
@@ -768,8 +777,7 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
         i += len + 1;
     }
     let rest = out.join("\n");
-    // piped anywhere, what takes it may act on it (`| psql`, `| ssh host`)
-    if rest.contains('|') || may_run_it(&rest) {
+    if !runs_nothing(&rest) {
         return command.into();
     }
     rest.into()

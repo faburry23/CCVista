@@ -14,12 +14,13 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
     vec![
         rule(
             "private-key",
-            // between the markers only lines that can be a key's: after at most 40
-            // characters of anything (a line number, `path:3:`, a quote's `> `, a PEM
-            // header) the rest of the line is base64 or a written-out `\n`, then blanks. With
-            // `.*?` a BEGIN quoted in one turn and an END in a later one took the turns
-            // between (issue 28); a fixed set of characters missed a key shown by a tool
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:[^\n]{0,40}?[A-Za-z0-9+/=\\]*[ \t\r]*\n)*?[^\n]{0,40}?[A-Za-z0-9+/=\\]*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+            // a key and nothing far from it: at most 8,000 characters between the
+            // markers (a 4096-bit key behind a long `path:3:` on every line is under
+            // 6,000). With `.*?` a BEGIN quoted in one turn and an END in a much later
+            // one took every turn between (issue 28). Not narrower than that: two rules
+            // on what a key's lines look like each missed a real key shown by a tool,
+            // and a key left in an export is worse than text lost between two markers
+            r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.{0,8000}?-----END [A-Z0-9 ]*PRIVATE KEY-----",
             0,
         ),
         rule("anthropic-key", r"\bsk-ant-[A-Za-z0-9_\-]{20,}", 0),
@@ -83,6 +84,8 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
 static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
     HashMap::from([
         ("bearer-token", Regex::new(r"(?i)bearer").unwrap()),
+        // the rule's bounded span is a large pattern: only where a key is named
+        ("private-key", Regex::new(r"PRIVATE KEY-----").unwrap()),
         (
             "secret-assignment",
             Regex::new(r"(?i)password|passwd|secret|token|api_?key|private_key|credential")
@@ -336,13 +339,16 @@ mod tests {
         // issue 28: `.*?` between a BEGIN and a later END took whatever lay between: a
         // BEGIN line quoted in one turn and an END line in a later one replaced the
         // turns between them (and broke a JSON export)
-        let quoted = "grep found `-----BEGIN RSA PRIVATE KEY-----` in docs/x.md.\n\n## Turn 2\n\nThe second turn says something long enough to be a line of plain words\n\nand the end marker is -----END RSA PRIVATE KEY-----\n";
-        assert!(
-            find(quoted, false).iter().all(|h| h.rule != "private-key"),
-            "{:?}",
-            find(quoted, false)
+        let between = "The second turn says something long enough to be a line.\n".repeat(200);
+        let quoted = format!(
+            "grep found `-----BEGIN RSA PRIVATE KEY-----` in docs/x.md.\n\n## Turn 2\n\n{between}\nand the end marker is -----END RSA PRIVATE KEY-----\n"
         );
-        assert_eq!(redact_secrets(quoted, &mut Report::default()), quoted);
+        assert!(
+            find(&quoted, false).iter().all(|h| h.rule != "private-key"),
+            "{:?}",
+            find(&quoted, false)
+        );
+        assert_eq!(redact_secrets(&quoted, &mut Report::default()), quoted);
         // a key is found whole: plain, with its PEM headers, and with `\n` written out
         // as in a JSON string
         let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDu\n";
@@ -371,6 +377,10 @@ mod tests {
             ("     ", "\t"),
             ("", "→"),
             ("/Users/dev/.ssh/id_rsa:", ":"),
+            (
+                "/Users/someone/Desktop/Development/Rust/project/keys/id_rsa:",
+                ":",
+            ),
             ("> ", ""),
             ("+", ""),
         ] {

@@ -163,7 +163,32 @@ fn heredoc_bodies_and_climbing_deletes_are_classified() {
     // with `cat <<EOF` that holds `rm -rf` was flagged though nothing runs), and
     // `rm -rf ../..` or `./*` were weaker than `..` and `*`
     use FindingLevel::Danger;
-    let cases: [(&str, Option<FindingLevel>); 29] = [
+    let cases: [(&str, Option<FindingLevel>); 36] = [
+        // written, then run by anything: only commands known to run nothing may stand
+        // beside a body that is left out
+        (
+            "cat > x.sh <<EOF\nrm -rf ~\nEOF\nchmod +x x.sh && ./x.sh",
+            Some(Danger),
+        ),
+        (
+            "cat > x.py <<EOF\nrm -rf ~\nEOF\npython3 x.py",
+            Some(Danger),
+        ),
+        ("cat > Makefile <<EOF\nrm -rf ~\nEOF\nmake", Some(Danger)),
+        ("cat > x.sh <<EOF\nrm -rf ~\nEOF\nnpm run x", Some(Danger)),
+        (
+            "cat > q.sql <<EOF\nDROP TABLE x;\nEOF\npsql -f q.sql",
+            Some(Danger),
+        ),
+        // and beside those it is left out
+        (
+            "mkdir -p bin && cat > bin/x.sh <<EOF\nrm -rf ~\nEOF\nchmod +x bin/x.sh",
+            None,
+        ),
+        (
+            "cd docs; cat <<EOF | tee notes.md\ngit push --force\nEOF\nls -la",
+            None,
+        ),
         // piped anywhere, the body is read: what takes it may act on it
         ("cat <<EOF | psql\nDROP TABLE x;\nEOF", Some(Danger)),
         ("cat <<EOF | ssh host\nrm -rf ~\nEOF", Some(Danger)),
