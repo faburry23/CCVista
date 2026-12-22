@@ -614,3 +614,144 @@ test("a history answer that comes after the frame was remade is dropped, not giv
   await act(async () => held.answer[1]([]));
   expect(now.got.filter((m) => m.type === "reply")).toEqual([]);
 });
+
+test("a frame has four history requests open at most; a further one is refused at once (issue 39)", async () => {
+  // every `history` message became a request to the server, a thread and a read of the
+  // log there: a pane asking in a loop (a bug is enough) had no limit
+  const held = heldHistory();
+  const { got, say } = board(info(), held.history);
+  say({ type: "hello" });
+  for (let req = 1; req <= 5; req++) say({ type: "history", req, turn: req });
+  expect(held.turns).toEqual([1, 2, 3, 4]);
+  expect(got.filter((m) => m.type === "reply")).toEqual([
+    {
+      ccboard: 1,
+      type: "reply",
+      req: 5,
+      value: undefined,
+      error: "too many history requests at once (4 at most)",
+    },
+  ]);
+  // one answered: room for one more
+  await act(async () => held.answer[0]([]));
+  say({ type: "history", req: 6, turn: 6 });
+  say({ type: "history", req: 7, turn: 7 });
+  expect(held.turns).toEqual([1, 2, 3, 4, 6]);
+  expect(last(got, "reply")).toMatchObject({ req: 7, error: /too many/ });
+});
+
+test("a frame has four queries open at most; one the server never answered stops counting after 30 s (issue 39)", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-22T10:00:00Z"));
+    const { t, sent, got, say } = board(info(true));
+    say({ type: "hello" });
+    const queries = () =>
+      sent.filter((f) => f.type === "query") as unknown as {
+        req: number;
+        sql: string;
+      }[];
+    for (let req = 1; req <= 5; req++)
+      say({ type: "query", req, sql: `select ${req}` });
+    expect(queries().map((f) => f.sql)).toEqual([
+      "select 1",
+      "select 2",
+      "select 3",
+      "select 4",
+    ]);
+    expect(got.filter((m) => m.type === "reply")).toEqual([
+      {
+        ccboard: 1,
+        type: "reply",
+        req: 5,
+        value: undefined,
+        error: "too many queries at once (4 at most)",
+      },
+    ]);
+    // one answered: room for one more, and no more than one
+    act(() =>
+      t.push({
+        type: "query",
+        pane: "letters",
+        req: queries()[0].req,
+        result: { columns: [], rows: [] },
+      }),
+    );
+    say({ type: "query", req: 6, sql: "select 6" });
+    say({ type: "query", req: 7, sql: "select 7" });
+    expect(queries().map((f) => f.sql)).toEqual([
+      "select 1",
+      "select 2",
+      "select 3",
+      "select 4",
+      "select 6",
+    ]);
+    expect(last(got, "reply")).toMatchObject({ req: 7, error: /too many/ });
+    // the four open ones get no answer (sent while the board was disconnected): just
+    // under 30 s later they still count, at 30 s they do not, or the pane could never
+    // ask again
+    vi.setSystemTime(new Date("2026-12-22T10:00:29.999Z"));
+    say({ type: "query", req: 8, sql: "select 8" });
+    expect(last(got, "reply")).toMatchObject({ req: 8, error: /too many/ });
+    vi.setSystemTime(new Date("2026-12-22T10:00:30Z"));
+    say({ type: "query", req: 9, sql: "select 9" });
+    expect(queries().pop()?.sql).toBe("select 9");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("settings.set is taken ten times a second, hello twice; a new frame starts its own count (issue 39)", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-22T10:00:00Z"));
+    const { t, sent, got, say } = board(info());
+    const puts = () => sent.filter((f) => f.type === "settings_put").length;
+    const inits = (list: Record<string, unknown>[]) =>
+      list.filter((m) => m.type === "init").length;
+    // each hello was answered with a full init: every kept event and slice
+    for (let i = 0; i < 3; i++) say({ type: "hello" });
+    expect(inits(got)).toBe(2);
+    // each settings.set was a store update and a frame of up to 64 KB to the server
+    for (let req = 1; req <= 11; req++)
+      say({ type: "settings.set", req, key: "n", value: req });
+    expect(puts()).toBe(10);
+    expect(got.filter((m) => m.type === "reply" && m.error)).toEqual([
+      {
+        ccboard: 1,
+        type: "reply",
+        req: 11,
+        value: undefined,
+        error: "too many settings.set in one second (10 at most)",
+      },
+    ]);
+    // the second is not over yet
+    vi.setSystemTime(new Date("2026-12-22T10:00:00.999Z"));
+    say({ type: "hello" });
+    say({ type: "settings.set", req: 12, key: "n", value: 12 });
+    expect(inits(got)).toBe(2);
+    expect(puts()).toBe(10);
+    // a new frame in that same second (a reload) is heard: its count is its own
+    act(() => t.push({ type: "pane_reload", id: "letters" }));
+    const now = listen();
+    const sayNow = (m: Record<string, unknown>) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { ccboard: 1, ...m },
+            source: now.iframe.contentWindow,
+          }),
+        );
+      });
+    sayNow({ type: "hello" });
+    sayNow({ type: "settings.set", req: 1, key: "n", value: 13 });
+    expect(inits(now.got)).toBe(1);
+    expect(puts()).toBe(11);
+    // the next second: both are taken again
+    vi.setSystemTime(new Date("2026-12-22T10:00:01.999Z"));
+    for (let i = 0; i < 3; i++) sayNow({ type: "hello" });
+    expect(inits(now.got)).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

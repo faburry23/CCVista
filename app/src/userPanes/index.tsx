@@ -55,6 +55,41 @@ export const DEAD_MS = 10_000;
 /** The most a pane's settings may hold (the server refuses more too). */
 export const SETTINGS_MAX = 64 * 1024;
 
+/** How many `history` requests, and how many `query` requests, one frame may have open:
+ * a further one is answered at once with an error. Each costs the server a thread and a
+ * read of the log, or a query of up to 5 s that holds the window's other frames
+ * (issue 39). */
+export const OPEN_MAX = 4;
+/** An open query the server has not answered for this long no longer counts (one sent
+ * while the board was disconnected never is), or four of them would refuse the pane's
+ * queries until it is reloaded. */
+export const QUERY_WAIT_MS = 30_000;
+/** How many `settings.set` messages a frame may send in one second: each is a store
+ * update and a frame of up to 64 KB to the server. */
+export const SETTINGS_SET_PER_SECOND = 10;
+/** How many `hello` messages a frame is answered in one second: each answer is an
+ * `init`, every kept event and slice. */
+export const HELLO_PER_SECOND = 2;
+
+/** One second's count of a message. */
+type Rate = { at: number; n: number };
+/** Count one more message at `now`; false when the second already holds `max`. */
+function within(rate: Rate, max: number, now: number): boolean {
+  if (now - rate.at >= 1000) {
+    rate.at = now;
+    rate.n = 0;
+  }
+  rate.n += 1;
+  return rate.n <= max;
+}
+/** What one frame has open and has sent of late. */
+const noUse = (el: HTMLIFrameElement | null) => ({
+  el,
+  history: 0,
+  hello: { at: 0, n: 0 } as Rate,
+  set: { at: 0, n: 0 } as Rate,
+});
+
 /** The settings key a pane's own settings live under. */
 export const settingsKey = (id: string) => `pane:${id}`;
 
@@ -135,8 +170,12 @@ export function useBridge(
   // one frame on, nothing is sent to it and nothing is taken from it, and it shows
   // "failed · reload", which makes a new frame on the pane's own page (issue 22)
   const loads = useRef(0);
-  // this frame's open queries: the number sent to the server → the number the frame gave
-  const asked = useRef(new Map<number, unknown>());
+  // this frame's open queries: the number sent to the server → the number the frame
+  // gave, and when
+  const asked = useRef(new Map<number, { req: unknown; at: number }>());
+  // what the frame on screen has open and has sent this second (issue 39); a frame
+  // remade (a reload, an active pane shown again) starts from nothing
+  const use = useRef(noUse(null));
   const left = useRef(false);
   const counted = useRef<HTMLIFrameElement | null>(null);
   const post = (m: Record<string, unknown>) => {
@@ -178,8 +217,12 @@ export function useBridge(
       lastPong.current = Date.now();
       setFailed(false); // it answers: not failed, whatever a hidden spell said (PAN-4)
       const s = useBoard.getState();
+      if (use.current.el !== frame.current) use.current = noUse(frame.current);
+      const mine = use.current;
       switch (m.type) {
         case "hello": {
+          // no `req` to answer: a hello over the limit is left out
+          if (!within(mine.hello, HELLO_PER_SECOND, Date.now())) break;
           ready.current = true;
           initRef.current();
           break;
@@ -217,14 +260,25 @@ export function useBridge(
           // active pane hidden and shown) numbers its requests from 1 again, and its
           // own request of this number would be settled with these events (issue 39)
           const from = frame.current;
-          void propsRef.current
-            .requestHistory(Number(m.turn))
-            .then((events) => {
+          if (mine.history >= OPEN_MAX) {
+            reply(
+              m.req,
+              undefined,
+              `too many history requests at once (${OPEN_MAX} at most)`,
+            );
+            break;
+          }
+          mine.history += 1;
+          void propsRef.current.requestHistory(Number(m.turn)).then(
+            (events) => {
+              mine.history -= 1;
               if (frame.current === from) reply(m.req, events);
-            });
+            },
+            () => void (mine.history -= 1),
+          );
           break;
         }
-        case "query":
+        case "query": {
           if (!(info.manifest.permissions?.query && info.accepted.query)) {
             reply(
               m.req,
@@ -239,8 +293,23 @@ export function useBridge(
             reply(m.req, undefined, "query needs a whole-number req");
             break;
           }
+          const now = Date.now();
+          for (const [wire, q] of asked.current)
+            if (now - q.at >= QUERY_WAIT_MS) {
+              // nobody waits for it any more: its answer, if one comes, is dropped
+              asked.current.delete(wire);
+              waiting.delete(wire);
+            }
+          if (asked.current.size >= OPEN_MAX) {
+            reply(
+              m.req,
+              undefined,
+              `too many queries at once (${OPEN_MAX} at most)`,
+            );
+            break;
+          }
           wireReq += 1;
-          asked.current.set(wireReq, m.req);
+          asked.current.set(wireReq, { req: m.req, at: now });
           waiting.add(wireReq);
           api.send({
             type: "query",
@@ -254,6 +323,7 @@ export function useBridge(
                 : undefined,
           });
           break;
+        }
         case "settings.get": {
           const all = (s.settings[settingsKey(id)] ?? {}) as Record<
             string,
@@ -265,6 +335,14 @@ export function useBridge(
         case "settings.set": {
           if (typeof m.key !== "string") {
             reply(m.req, undefined, "settings.set needs a key");
+            break;
+          }
+          if (!within(mine.set, SETTINGS_SET_PER_SECOND, Date.now())) {
+            reply(
+              m.req,
+              undefined,
+              `too many settings.set in one second (${SETTINGS_SET_PER_SECOND} at most)`,
+            );
             break;
           }
           const all = {
@@ -306,7 +384,7 @@ export function useBridge(
           // only the frame that asked hears it, under the number it gave
           const wire = Number(k.slice(id.length + 1));
           if (!asked.current.has(wire)) continue;
-          const req = asked.current.get(wire);
+          const req = asked.current.get(wire)?.req;
           asked.current.delete(wire);
           waiting.delete(wire);
           postRef.current({
