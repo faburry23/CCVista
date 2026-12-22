@@ -282,7 +282,11 @@ fixes the review of 2026-11-26 asked for):
   running is marked and opens live instead (**Follow**, which puts it on the board);
   **Replay** is there for every row. A replay opens as a tab (▶) in the strip's row; your
   live session's tab is a click away and back; coming back to the replay starts it over at
-  once; × closes it (owner's note 35). The replay bar's controls (owner's note 15): ⏮
+  the speed it was opened with; × closes it (owner's note 35). Home's Replay, a tab opened
+  at full speed and ⏮ at full speed start the replay paused at its first turn's prompt
+  (`replay` with `paused: true`), so its controls work and a resume gives the rest at once
+  (issue 2, the owner's choice of 2026-12-22); a search hit and a pane's own replay stay
+  at full speed, done on arrival. The replay bar's controls (owner's note 15): ⏮
   starts it again, ⏸/▶ pauses and resumes, ⏭ (`.`) goes to the next turn's prompt, ⏩
   (`>`) to the end, a speed menu changes the speed from where it is, and "turn N of M"
   with a field goes to a later turn (a replay only goes forward; M from the archive's

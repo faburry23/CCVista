@@ -85,7 +85,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `panes` | | the installed user panes (step 8.1) |
 | `query` | `pane`, `req`, `sql`, `params?`, `limit?` | read-only SQL for a user pane installed with the database accepted |
 | `export` | `session`, `format`, `redact: bool`, `full: bool`, `turn?` (one turn only) | |
-| `replay` | `sub?` ("main"), `session`, `speed: number` (0 = at once), `req?` | point the subscription at an archived session, played back at that speed |
+| `replay` | `sub?` ("main"), `session`, `speed: number` (0 = at once), `paused?: bool`, `req?` | point the subscription at an archived session, played back at that speed; with `paused: true` it starts paused at its first turn's prompt (issue 2), the rest to come on a resume, a step or a seek |
 | `replay_pause` | `sub`, `paused: bool` | pause or resume a replay (the space key) |
 | `replay_speed` | `sub`, `speed` | a replay's speed from now on, from where it is (owner's note 15) |
 | `replay_seek` | `sub`, `to` | move a replay forward at once: `to` is `"end"` or `{"turn": N}` (to that turn's prompt); a turn already reached changes nothing; a paused replay stays paused; the answer is `replay_state` |

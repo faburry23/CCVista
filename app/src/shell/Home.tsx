@@ -93,11 +93,14 @@ function ArchivedCard({ r, open }: { r: SessionRow; open: boolean }) {
         <button
           type="button"
           onClick={() =>
+            // everything read at once, waiting at turn 1 with its controls (issue 2)
             startReplay(
               r.id,
               0,
               api.send,
               replayLabel(r.id, r.project, r.started),
+              "main",
+              true,
             )
           }
         >

@@ -2640,7 +2640,7 @@ _BRD-1: Replay of an archived session and its controls — board half_
 SPEC 3.6 (replay), Appendix E.6 "Replay header" (space pauses), `docs/DECISIONS.md:797` (a replay tab left and returned to starts over), `:806` (note 15: turn counts from meta.json, seek only forward), the file header `lib/replay.ts:1-3` ("Back to live" returns to the session shown when the first replay began; owner, 2026-12-09). Note 17 (`:800`): a leaf may replay a session of its own, no tab.
 #### Code (BRD)
 - `lib/replay.ts:14` `replayLabel(id, project, started)` — the tab's words: folder name · local day.
-- `lib/replay.ts:27` `startReplay(id, speed, send, label, sub = "main")` — for a leaf's subscription: `setSub(sub, {replaying})` and the `replay` frame, no tab; for main: the frame, `replaying`, `returnTo` kept from the first replay, the tab appended (deduped by session), screen and Home closed.
+- `lib/replay.ts` `startsPaused(speed)` (issue 2: full speed starts paused at turn 1) and `startReplay(id, speed, send, label, sub = "main", paused = false)` (`paused` only on main: Home's Replay, a ▶ tab at speed 0; the bar's ⏮ sends the same; tests: `Home.test.tsx` › "Replay on an ended row starts at full speed, waiting at its first turn (issue 2)", `Screens.test.tsx` › "the replay bar…", core `tests/hub.rs::a_replay_asked_for_paused_waits_at_its_first_turn_with_the_rest_to_come`) — for a leaf's subscription: `setSub(sub, {replaying})` and the `replay` frame, no tab; for main: the frame, `replaying`, `returnTo` kept from the first replay, the tab appended (deduped by session), screen and Home closed.
 - `lib/replay.ts:58` `backToLive(send)` — clears main's `replaying`/`returnTo`, then `Strip.follow(back)` or `followNewest`; traces it.
 - `lib/replay.ts:67` `closeReplayTab(id, send)` — drops the tab; if it is the one on the board, `backToLive`.
 - `store/apply.ts:309` `applySub` case `replay_state` — updates `replaying.{speed,paused,done,turn,turns_total}` only while `s.replaying` is set.
@@ -2690,7 +2690,7 @@ Code-only: the bar says "read-only" and the pause hint with the current key; `do
 #### Tests (BRD)
 - `app/src/shell/Screens.test.tsx` › "the replay bar: start again, pause, step, to the end, the speed and a turn to go to (note 15)" — `.`/`>` do nothing when not replaying; "turn 1 of 3"; ⏮ sends `replay`; ⏸ `replay_pause true`; ⏭ `replay_step`; ⏩ `replay_seek end`; the speed menu `replay_speed 10`; Enter in the field with 3 seeks, with 1 refused with the notice; `.`/`>` while replaying; `turns_total: null` → "turn 2" without "of".
 - `app/src/shell/Screens.test.tsx` › "sessions: the table filters through the server; a row opens a replay" — the bar's words "▶ replay abc12345 at 10× · read-only · space pauses"; space toggles through `replay_pause`; "⏸ replay paused"; "replay done"; back to live subscribes `returnTo` and the bar goes.
-- `app/src/shell/Strip.test.tsx` › "a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab brings it back at once (note 35)", "× on a replay tab closes it; on the current one it goes back to live (note 35)", "back to live returns to the session shown before the replay, the pin kept (owner, 2026-12-09)", "back to live with nothing to return to follows the newest running session, not the hub's pick (owner, 2026-12-09)" — see F-42.
+- `app/src/shell/Strip.test.tsx` › "a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab brings it back at its speed (note 35, issue 2)", "× on a replay tab closes it; on the current one it goes back to live (note 35)", "back to live returns to the session shown before the replay, the pin kept (owner, 2026-12-09)", "back to live with nothing to return to follows the newest running session, not the hub's pick (owner, 2026-12-09)" — see F-42.
 
 #### Shares
 - Store `subs.main.replaying {session, speed, paused, done, turn, turns_total}` (written by the `replay_state` frame, F-41) and `replayTabs`, `returnTo` with F-42.
@@ -3980,7 +3980,7 @@ and the + button are plain buttons with `title`s; the rows tick only while a run
 - `app/src/shell/Strip.test.tsx` › "in a focused files pane h is the file's versions, not Home (note 35)" — pane key wins.
 - `app/src/shell/Strip.test.tsx` › "× on a running tab hides it; the board follows the other; Home brings it back (note 35)" — `hideTab`, the Home card says "(tab hidden)", a click unhides.
 - `app/src/shell/Strip.test.tsx` › "a hidden session that ends leaves no ENDED tab (note 35)" — `hiddenTabs` emptied.
-- `app/src/shell/Strip.test.tsx` › "a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab brings it back at once (note 35)" — `replay` frame with `speed: 0` on the tab click.
+- `app/src/shell/Strip.test.tsx` › "a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab brings it back at its speed (note 35, issue 2)" — `replay` frame with the tab's speed (10) on the tab click; a tab at speed 0 asks `paused: true`.
 - `app/src/shell/Strip.test.tsx` › "× on a replay tab closes it; on the current one it goes back to live (note 35)" — subscribe to `returnTo`.
 - `app/src/shell/Strip.test.tsx` › "paused, the strip says when the board catches up and how, with no count; a click catches up (note 38)" — the words and the click.
 - `app/src/shell/Strip.test.tsx` › "a second window keeps its own pin and last session, follow.pin:w2 (note 10)" — scoped keys.

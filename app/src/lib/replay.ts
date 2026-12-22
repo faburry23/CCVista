@@ -22,15 +22,21 @@ export function replayLabel(
   return `${name || id.slice(0, 8)}${t == null ? "" : ` · ${localDay(t)}`}`;
 }
 
+/** Whether a replay at `speed` starts paused at its first turn: at full speed it would be
+ * done on arrival, its controls greyed (issue 2; the owner's choice, 2026-12-22). */
+export const startsPaused = (speed: number): boolean => speed === 0;
+
 /** Replay session `id` at `speed` (0 = at once) on the board, over any screen or Home; its
  * tab goes to the end of the strip's row. The hub starts a replay over on each request:
- * coming back to a replay tab starts it again (owner's note 35). */
+ * coming back to a replay tab starts it again (owner's note 35). With `paused` it waits at
+ * its first turn's prompt, the rest to come (issue 2). */
 export function startReplay(
   id: string,
   speed: number,
   send: Send,
   label: string,
   sub = "main",
+  paused = false,
 ): void {
   if (sub !== "main") {
     // a leaf's own subscription (note 17): no tab, the strip and the screens stay
@@ -40,7 +46,14 @@ export function startReplay(
   }
   // the id pairs a refusal (`error` with this `req`) with this ask (changes.md B5)
   const req = nextReq();
-  send({ type: "replay", sub: "main", session: id, speed, req });
+  send({
+    type: "replay",
+    sub: "main",
+    session: id,
+    speed,
+    ...(paused ? { paused } : {}),
+    req,
+  });
   useBoard.setState((s) => ({
     ...subPatch(s, "main", {
       replaying: { session: id, speed },

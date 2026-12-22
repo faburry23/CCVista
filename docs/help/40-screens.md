@@ -60,7 +60,9 @@ still running (marked ●) opens live: **Follow** keeps the window on it, as a s
 does. **Replay** shows any session again on the board at a speed you choose; {key:replay_pause} pauses and resumes; the
 bar's "back to live" returns to the live session. A replay opens as a tab (▶) in the
 strip's row; your live session's tab is a click away and back; coming back to the replay
-starts it over at once; × closes it.
+starts it over at the speed it had; × closes it. A replay at full speed (Home's **Replay**,
+a tab opened at full speed, ⏮ at full speed) waits at its first turn, paused: ⏭ goes turn
+by turn, {key:replay_pause} or ▶ shows the rest at once, or pick a speed first.
 
 **Keep and delete.** A right-click on a row, or its ⋯ button, opens its menu: **Keep**
 (the retention never removes it; 🔒 marks it), **Keep this project's sessions** (every

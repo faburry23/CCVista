@@ -9,7 +9,7 @@ import { hint } from "../lib/keys";
 import { notify, useCurrentNotice } from "../lib/notice";
 import { sendPaneKey } from "../lib/paneKeys";
 import { useUi } from "../store/ui";
-import { closeReplayTab, startReplay } from "../lib/replay";
+import { closeReplayTab, startReplay, startsPaused } from "../lib/replay";
 import { copyResume } from "../lib/resume";
 import { scoped } from "../lib/window";
 import { entries } from "../store/slices";
@@ -571,10 +571,19 @@ export function SessionRows({ now }: { now: number }) {
               title={
                 here
                   ? "this replay is on the board"
-                  : "replay this session again, from the start at once"
+                  : "replay this session again, from its first turn"
               }
               onClick={() => {
-                if (!here) startReplay(r.session, 0, api.send, r.label);
+                // at the speed it was opened with; full speed waits at turn 1 (issue 2)
+                if (!here)
+                  startReplay(
+                    r.session,
+                    r.speed,
+                    api.send,
+                    r.label,
+                    "main",
+                    startsPaused(r.speed),
+                  );
                 else useUi.setState({ home: false });
               }}
             >

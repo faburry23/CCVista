@@ -278,6 +278,15 @@ issue of its own when worked on.
     row gains the `[1m]` suffix, seen in the owner's context pane on 2026-12-15;
     CHANGELOG.
 
+## 2. A replay from Home opens already finished, its controls greyed (2026-12-12)
+
+- **Fixed in code 2026-12-22** (the owner's choice the same day: full speed, then paused at
+  turn 1): `replay` takes `paused: true`, and the hub then stops at the first turn's prompt,
+  paused, with the rest to come. Home's Replay asks for it; a ▶ tab comes back at the speed
+  it was opened with, paused at turn 1 when that is full speed; ⏮ at full speed too. Left as
+  they were: a search hit (full speed, to reach its turn) and the pane menu's replay (a
+  pane's own subscription has no replay bar). Left: the owner's check (Home → Replay: the
+  bar says "⏸ replay paused … turn 1 of N", ⏭ steps, ▶ shows the rest).
 - **Seen (owner, testing the build of pull request #28):** Sessions (`s`) → a row opens a
   replay whose controls work. Home → Replay on a card opens one that shows "replay done":
   pause, next turn and end greyed, as if it had finished.

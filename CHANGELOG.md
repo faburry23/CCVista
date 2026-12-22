@@ -31,6 +31,10 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- A replay opened from Home no longer arrives finished with its buttons greyed: it waits at
+  its first turn, paused, with everything read; step through it, pick a speed, or resume to
+  see the rest at once. A replay's tab comes back at the speed it was opened with, and ⏮ at
+  full speed starts paused too.
 - The help names what it left out: Keys… in the pane menu, Save layout as… in the File
   menu, a click (board) and a right-click (menu) on the menu bar icon, a double-click to
   open an entry, costly turns marked only once five turns have a cost, and the one-turn

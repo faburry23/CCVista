@@ -309,6 +309,10 @@ pub enum ClientFrame {
         /// Times the original pace (0 = as fast as possible).
         #[serde(default)]
         speed: f64,
+        /// Start at the first turn's prompt, paused (issue 2): at full speed the rest
+        /// comes at once when it is resumed, instead of a replay done on arrival.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        paused: bool,
         /// A request id that comes back on the answer and on any `error` for it
         /// (changes.md B5, 2026-12-11).
         #[serde(default, skip_serializing_if = "Option::is_none")]

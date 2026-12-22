@@ -952,6 +952,27 @@ test("the replay bar: start again, pause, step, to the end, the speed and a turn
   );
   expect(bar().textContent).toContain("turn 2");
   expect(bar().textContent).not.toContain("turn 2 of");
+  // at full speed, ⏮ asks for a replay that waits at its first turn: one done on
+  // arrival would grey every control again (issue 2)
+  act(() =>
+    t.push({
+      type: "replay_state",
+      sub: "main",
+      speed: 0,
+      paused: false,
+      done: true,
+      turn: 3,
+      turns_total: 3,
+    }),
+  );
+  press("start again");
+  expect(of("replay").pop()).toEqual({
+    type: "replay",
+    sub: "main",
+    session: "abc123456",
+    speed: 0,
+    paused: true,
+  });
 });
 
 test("sessions: rows are picked, kept and deleted from their menu; the sizes under the table (note 16)", async () => {

@@ -135,6 +135,22 @@ test("Open on an ended row keeps a tab for it and subscribes", () => {
   expect(useUi.getState().home).toBe(false);
 });
 
+test("Replay on an ended row starts at full speed, waiting at its first turn (issue 2)", () => {
+  const { sent } = home();
+  fireEvent.click(within(block("Ended today")).getByText("Replay"));
+  expect(sent.filter((f) => f.type === "replay")).toEqual([
+    {
+      type: "replay",
+      sub: "main",
+      session: "today1",
+      speed: 0,
+      paused: true,
+      req: expect.any(String),
+    },
+  ]);
+  expect(useUi.getState().home).toBe(false);
+});
+
 test("Copy resume command on an ended card puts the line in the clipboard (note 35)", () => {
   const { copied, sent } = home();
   fireEvent.click(

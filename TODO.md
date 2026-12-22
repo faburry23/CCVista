@@ -293,7 +293,9 @@ Steps of the old PLAN section 14; each one's full text is in
 
 - [ ] **2. A replay from Home opens already finished, its controls greyed** (2026-12-12).
   Home, a ▶ tab clicked again, a search hit and the pane menu replay at full speed, so the
-  replay is done on arrival; Sessions uses its speed menu. The owner decides the speed.
+  replay is done on arrival; Sessions uses its speed menu. Fixed in code 2026-12-22 (the
+  owner's choice: full speed, then paused at turn 1; a search hit and a pane's own replay
+  stay as they were); left: the owner's check.
 
 - [x] **1. The app froze while quitting, and the Mac with it** (2026-11-29). Fixed in code
   2026-11-30 (the server stops within 2 s). Closed 2026-12-08: the owner quit with Cmd+Q on

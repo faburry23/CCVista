@@ -1239,7 +1239,7 @@ function replayFromSessions() {
   return b;
 }
 
-test("a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab brings it back at once (note 35)", () => {
+test("a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab brings it back at its speed (note 35, issue 2)", () => {
   const { sent } = replayFromSessions();
   expect(replayTab()!.textContent).toMatch(/^▶ old · /);
   expect(replayTab()!.className).toContain("current");
@@ -1247,15 +1247,32 @@ test("a replay is a tab: ▶ current; a session tab leaves it, the ▶ tab bring
   expect(useBoard.getState().subs.main.replaying).toBeNull();
   expect(replayTab()!.className).not.toContain("current");
   fireEvent.click(replayTab()!);
+  // the speed Sessions opened it with, not full speed (a replay done on arrival)
+  expect(replays(sent).pop()).toEqual({
+    type: "replay",
+    sub: "main",
+    session: "archived1",
+    speed: 10,
+    req: expect.any(String),
+  });
+  expect(useBoard.getState().subs.main.replaying).toMatchObject({
+    session: "archived1",
+  });
+  // a tab opened at full speed (a search hit) comes back waiting at its first turn
+  fireEvent.click(document.querySelector('.strip-row[data-session="other"]')!);
+  act(() =>
+    useBoard.setState((s) => ({
+      replayTabs: s.replayTabs.map((r) => ({ ...r, speed: 0 })),
+    })),
+  );
+  fireEvent.click(replayTab()!);
   expect(replays(sent).pop()).toEqual({
     type: "replay",
     sub: "main",
     session: "archived1",
     speed: 0,
+    paused: true,
     req: expect.any(String),
-  });
-  expect(useBoard.getState().subs.main.replaying).toMatchObject({
-    session: "archived1",
   });
 });
 

@@ -200,6 +200,8 @@ struct Entry {
     git_due: bool,
     /// A replay of an archived log at this speed (PLAN 3.6); never recorded again.
     pace: Option<f64>,
+    /// The replay starts paused at its first turn's prompt (issue 2).
+    start_paused: bool,
     /// The replay state last sent: (paused, done).
     replay_sent: Option<(bool, bool, u32)>,
     /// A replay's turns, from the archive's meta.json (owner's note 15).
@@ -692,6 +694,8 @@ struct Build {
     session: crate::follow::Session,
     dirs: Dirs,
     pace: Option<f64>,
+    /// A replay that starts paused at its first turn's prompt (issue 2).
+    start_paused: bool,
     record: bool,
     /// The settings' changes to the watchers, set before the log is read (owner's note
     /// 7): the catch-up runs the watchers.
@@ -715,6 +719,7 @@ impl Build {
             session,
             dirs,
             pace,
+            start_paused,
             record,
             config,
         } = self;
@@ -747,6 +752,11 @@ impl Build {
             None => Follower::new(session, &dirs, Options::default()),
         };
         follower.watchers_mut().configure(&config);
+        if start_paused {
+            // the catch-up below reads to the first prompt and stops there (issue 2)
+            follower.set_paused(true);
+            follower.seek(SeekTo::Turn(1));
+        }
         follower.catch_up(); // before anyone is greeted, keeping no batch (9.7)
         Built {
             key,
@@ -957,8 +967,9 @@ impl Inner {
                 sub,
                 session,
                 speed,
+                paused,
                 req,
-            } => self.replay(id, sub, &session, speed, req.as_deref()),
+            } => self.replay(id, sub, &session, (speed, paused), req.as_deref()),
             // answered in `Hub::receive`, off the lock (changes.md B18)
             ClientFrame::FileChange { .. } => {}
             ClientFrame::TaskOutput { sub, task_id } => {
@@ -1140,8 +1151,16 @@ impl Inner {
     }
 
     /// Point a client's subscription at an archived session played back at `speed`
-    /// (0 = at once). Its own entry: another client's replay keeps its own pace.
-    fn replay(&mut self, id: u64, sub: String, session: &str, speed: f64, req: Option<&str>) {
+    /// (0 = at once), `paused` at its first turn when asked so. Its own entry: another
+    /// client's replay keeps its own pace.
+    fn replay(
+        &mut self,
+        id: u64,
+        sub: String,
+        session: &str,
+        (speed, paused): (f64, bool),
+        req: Option<&str>,
+    ) {
         let path = crate::store::archive_dir(&self.cfg.dirs.app).join(format!("{session}.jsonl"));
         if !safe_id(session) || !path.is_file() {
             let e =
@@ -1152,7 +1171,7 @@ impl Inner {
         let key = format!("replay:{id}:{session}");
         // `prepare` made it fresh and read it (off the lock); this is the fallback
         if !self.entries.contains_key(&key) {
-            let entry = self.replay_entry(&path, speed);
+            let entry = self.replay_entry(&path, speed, paused);
             self.entries.insert(key.clone(), entry);
         }
         let Some(client) = self.clients.get_mut(&id) else {
@@ -1173,9 +1192,10 @@ impl Inner {
         self.send_replay_state(&key);
     }
 
-    fn replay_entry(&self, path: &Path, speed: f64) -> Entry {
+    fn replay_entry(&self, path: &Path, speed: f64, paused: bool) -> Entry {
         let mut entry = self.new_entry(Target::Explicit(path.to_string_lossy().into_owned()));
         entry.pace = Some(speed.max(0.0));
+        entry.start_paused = paused;
         entry.turns_total = archived_turns(path);
         entry
     }
@@ -1213,7 +1233,12 @@ impl Inner {
                 }
                 key
             }
-            ClientFrame::Replay { session, speed, .. } => {
+            ClientFrame::Replay {
+                session,
+                speed,
+                paused,
+                ..
+            } => {
                 let path =
                     crate::store::archive_dir(&self.cfg.dirs.app).join(format!("{session}.jsonl"));
                 if !safe_id(session) || !path.is_file() {
@@ -1221,7 +1246,7 @@ impl Inner {
                 }
                 // a replay starts over each time it is asked for
                 let key = format!("replay:{id}:{session}");
-                let entry = self.replay_entry(&path, *speed);
+                let entry = self.replay_entry(&path, *speed, *paused);
                 self.entries.insert(key.clone(), entry);
                 key
             }
@@ -1263,6 +1288,7 @@ impl Inner {
             building: false,
             recorder_job: None,
             pace: None,
+            start_paused: false,
             replay_sent: None,
             turns_total: None,
             asked: None,
@@ -1305,6 +1331,7 @@ impl Inner {
             session,
             dirs,
             pace: entry.pace,
+            start_paused: entry.start_paused,
             record: record && entry.pace.is_none(),
             config,
         })

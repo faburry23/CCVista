@@ -1109,6 +1109,93 @@ fn a_replay_steps_seeks_changes_speed_and_starts_again() {
 }
 
 #[test]
+fn a_replay_asked_for_paused_waits_at_its_first_turn_with_the_rest_to_come() {
+    // issue 2: Home's Replay asked for full speed and got a replay already done, its
+    // controls greyed. `paused` starts it at the first turn's prompt, paused; a resume at
+    // full speed gives the rest at once
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (live, live_rx) = hub.connect();
+    subscribe(&hub, live, "main");
+    hub.tick(); // the recorder archives s1 (3 turns)
+    drain(&live_rx);
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        r#"{"type": "replay", "session": "s1", "speed": 0, "paused": true}"#,
+    );
+    let first = drain(&rx);
+    let state = first
+        .iter()
+        .rfind(|f| f["type"] == "replay_state")
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        (
+            &state["paused"],
+            &state["done"],
+            &state["turn"],
+            &state["speed"]
+        ),
+        (&json!(true), &json!(false), &json!(1), &json!(0.0)),
+        "{state}"
+    );
+    let snapshot = first.iter().find(|f| f["type"] == "snapshot").unwrap();
+    let turns: Vec<u64> = snapshot["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["turn"].as_u64())
+        .collect();
+    assert!(
+        turns.contains(&1) && turns.iter().all(|t| *t <= 1),
+        "the first prompt is on the board and nothing after it: {turns:?}"
+    );
+    // paused: ticks give nothing more
+    hub.tick();
+    hub.tick();
+    assert!(
+        !drain(&rx).iter().any(|f| f["type"] == "events"),
+        "nothing while paused"
+    );
+    // a step goes to turn 2 and keeps the pause
+    hub.receive(id, r#"{"type": "replay_step", "sub": "main"}"#);
+    let mut last = Value::Null;
+    let mut state_until = |done: &dyn Fn(&Value) -> bool, what: &str| {
+        common::wait_until(
+            || {
+                hub.tick();
+                if let Some(f) = drain(&rx)
+                    .into_iter()
+                    .rfind(|f| f["type"] == "replay_state")
+                {
+                    last = f;
+                }
+                done(&last)
+            },
+            Duration::from_secs(10),
+            what,
+        );
+        last.clone()
+    };
+    let stepped = state_until(&|f| f["turn"] == 2, "turn 2");
+    assert_eq!(stepped["paused"], true);
+    // resumed at full speed: the end at once
+    hub.receive(
+        id,
+        r#"{"type": "replay_pause", "sub": "main", "paused": false}"#,
+    );
+    let end = state_until(&|f| f["done"] == true, "the end");
+    assert_eq!((&end["turn"], &end["paused"]), (&json!(3), &json!(false)));
+    // without `paused`, full speed is done on arrival, as before (a search hit)
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 0}"#);
+    let again = drain(&rx);
+    let state = again.iter().rfind(|f| f["type"] == "replay_state").unwrap();
+    assert_eq!((&state["done"], &state["turn"]), (&json!(true), &json!(3)));
+}
+
+#[test]
 fn sessions_are_kept_and_deleted_but_never_one_followed() {
     // owner's note 16: the sessions screen's keep and delete
     let s = setup();

@@ -24,7 +24,12 @@ import {
 } from "../lib/keys";
 import { localTime, money, parseTs, size } from "../lib/format";
 import { notify } from "../lib/notice";
-import { backToLive, replayLabel, startReplay } from "../lib/replay";
+import {
+  backToLive,
+  replayLabel,
+  startReplay,
+  startsPaused,
+} from "../lib/replay";
 import type { ThemeChoice } from "../lib/theme";
 import { useBoard } from "../store/store";
 import { useUi } from "../store/ui";
@@ -1542,7 +1547,16 @@ export function ReplayBar() {
           type="button"
           aria-label="start again"
           title="start again"
-          onClick={() => send({ type: "replay", sub: "main", session, speed })}
+          onClick={() =>
+            send({
+              type: "replay",
+              sub: "main",
+              session,
+              speed,
+              // at full speed it would be done at once again (issue 2)
+              ...(startsPaused(speed) ? { paused: true } : {}),
+            })
+          }
         >
           ⏮
         </button>
