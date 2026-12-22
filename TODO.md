@@ -287,7 +287,8 @@ Steps of the old PLAN section 14; each one's full text is in
   Fixed in code 2026-12-22, left: the owner's check of each: 6, 7 (when a match was
   stepped to), 18 (Esc forgets the place, the owner's choice), 19 (the launch notice; what
   an ended agent shows is still to watch), 4 (no false $0; why that session had no saved
-  cost is still to find out), 16 (⌘N shows a hidden window first; untested in the app).
+  cost is still to find out), 16 (⌘N shows a hidden window first; untested in the app), 5 (the ended card stays on
+  Home).
 
 - [ ] **20 to 38. Found by the code review of 2026-12-22** (seven reviewers, one per area;
   each entry in issues.md says whether it was proved by a test, read again, or only

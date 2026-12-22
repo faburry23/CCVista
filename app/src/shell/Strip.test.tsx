@@ -1223,6 +1223,12 @@ test("a hidden session that ends leaves no ENDED tab (note 35)", () => {
   );
   expect(tabIds()).toEqual(["mixed"]);
   expect(useBoard.getState().hiddenTabs).toEqual([]);
+  // issue 5: Home still has it, to open or resume; gone from there when it runs again
+  expect(useBoard.getState().endedSeen.map((r) => [r.id, r.state])).toEqual([
+    ["other", "not_running"],
+  ]);
+  act(() => t.push(two));
+  expect(useBoard.getState().endedSeen).toEqual([]);
 });
 
 const replays = (sent: ClientFrame[]) =>

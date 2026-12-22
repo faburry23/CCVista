@@ -151,6 +151,43 @@ test("Replay on an ended row starts at full speed, waiting at its first turn (is
   expect(useUi.getState().home).toBe(false);
 });
 
+test("a session that ended while Home was open keeps a card: ENDED, Open, Copy resume command (issue 5)", () => {
+  const { copied, subs } = home();
+  const gone: LiveSession = {
+    id: "gone",
+    cwd: "/Users/dev/api",
+    state: "not_running",
+    has_log: true,
+    title: "The one that ended",
+  };
+  act(() => useBoard.setState({ endedSeen: [gone] }));
+  const card = document.querySelector<HTMLElement>(
+    '[aria-label="Ended today"] .home-card[data-session="gone"]',
+  )!;
+  expect(card.textContent).toContain("ENDED");
+  expect(card.textContent).toContain("The one that ended");
+  fireEvent.click(within(card).getByText("Copy resume command"));
+  expect(copied).toEqual(["cd '/Users/dev/api' && claude --resume gone"]);
+  fireEvent.click(within(card).getByText("Open"));
+  expect(subs().pop()).toMatchObject({ session: "gone" });
+  expect(useBoard.getState().endedTabs.map((t) => t.id)).toEqual(["gone"]);
+  expect(useUi.getState().home).toBe(false);
+});
+
+test("an ended session the archive already lists has one card, not two (issue 5)", () => {
+  home();
+  act(() =>
+    useBoard.setState({
+      endedSeen: [
+        { id: "today1", cwd: "/Users/dev/docs", state: "not_running" },
+      ],
+    }),
+  );
+  expect(
+    document.querySelectorAll('.home-card[data-session="today1"]').length,
+  ).toBe(1);
+});
+
 test("Copy resume command on an ended card puts the line in the clipboard (note 35)", () => {
   const { copied, sent } = home();
   fireEvent.click(

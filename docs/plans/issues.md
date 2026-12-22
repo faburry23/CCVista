@@ -25,7 +25,7 @@ issue of its own when worked on.
     known: why that long session had none (or one that said 0): its cost pane tells (it
     hides the total without a `cost-state`). Proposed: send `cost_usd` only when
     `cost.saved` is set, so the card shows no cost, never a false $0.
-- **5. Home: a session that ends while its tab is closed disappears.** On Home, with the
+- **5. Home: a session that ends while its tab is closed disappears.** (Fixed in code 2026-12-22: the card stays under "Ended today"; no message is shown for a hidden tab's end, as before. Left: the owner's check.) On Home, with the
   second session's tab closed with ×, `/exit` in it: no message, and its card goes. With
   its tab open the same end shows ENDED and the resume command. The owner expects the
   card to stay and behave the same way (ENDED, Copy resume command).

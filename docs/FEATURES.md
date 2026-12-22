@@ -4069,6 +4069,7 @@ ticks only while a session is `working` (`Home.tsx:148`).
 - `app/src/shell/Home.test.tsx` › "a click on a card shows that session on the board and leaves Home" — one `subscribe`; `home` false.
 - `app/src/shell/Home.test.tsx` › "Open on an ended row keeps a tab for it and subscribes" — the synthetic `endedTabs` entry; subscribe; leave.
 - `app/src/shell/Home.test.tsx` › "Copy resume command on an ended card puts the line in the clipboard (note 35)" — `cd '/Users/dev/docs' && claude --resume today1`; no subscribe.
+- `app/src/shell/Home.test.tsx` › "a session that ended while Home was open keeps a card: ENDED, Open, Copy resume command (issue 5)", "an ended session the archive already lists has one card, not two (issue 5)"; `Strip.test.tsx` › "a hidden session that ends leaves no ENDED tab (note 35)" also checks `endedSeen` (`store/apply.ts` `leftNow`, `seenEnded`: every session that left `live`, until it runs again; `Home.tsx` `EndedCard`). Not reached: `endedSeen` is the board's memory only, so a reload forgets it and the card comes back only as the archive's row.
 - `app/src/shell/Strip.test.tsx` › "the row of tabs: 🏠 Home first and + last, with no session running (note 35)", "h opens Home and again closes it; Escape leaves it; #key/home opens it (note 35)", "in a focused files pane h is the file's versions, not Home (note 35)", "× on a running tab hides it; the board follows the other; Home brings it back (note 35)" — see F-42.
 
 #### Shares

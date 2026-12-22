@@ -120,8 +120,9 @@ If a step seems to need one of these, stop and ask the owner.
   colour, how long in that state, what Claude is doing right now (the running
   command, the file being edited, or "thinking"), the project name, the turn number.
   Under it, always, a row of tabs: **🏠 Home** first (a view of every session as a card in
-  place of the panes: the running ones with state, turn and cost, those ended today, older
-  ones by search; key `h`, View → Home; owner's note 35), then one tab per running
+  place of the panes: the running ones with state, turn and cost, those ended today (the
+  archive's, and every session seen to end since the board loaded, its tab hidden or not,
+  with ENDED, Open and Copy resume command: issue 5), older ones by search; key `h`, View → Home; owner's note 35), then one tab per running
   session, the oldest on the left, each once it has a conversation (a log: `claude
   --resume`'s picker never gets one, note 34), and **+** last, which goes to Home; clicking
   a tab puts that session on the board. A pane may show another session than the strip's
