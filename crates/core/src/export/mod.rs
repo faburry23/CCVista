@@ -119,7 +119,17 @@ fn secrets_out(t: &Transcript, report: &mut redact::Report) -> Transcript {
                 return e.clone();
             };
             redact::redact_value(&mut v, report);
-            serde_json::from_value(v).unwrap_or_else(|_| e.clone())
+            let mut clean: crate::model::Event =
+                serde_json::from_value(v).unwrap_or_else(|_| e.clone());
+            // a call's line shows a value of its input: one under a key that names a
+            // secret is replaced there first, and the line made again (issue 39:
+            // `vault · login <the api_key>` stayed in every format)
+            if let crate::model::EventBody::ToolCall(c) = &mut clean.body
+                && redact::redact_fields(&mut c.input, report)
+            {
+                c.summary = crate::adapter::claude::summary::call_summary(&c.name, &c.input);
+            }
+            clean
         })
         .collect();
     let mut clean = Transcript::build(&t.path, t.meta.clone(), events);

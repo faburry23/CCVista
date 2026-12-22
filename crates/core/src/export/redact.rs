@@ -871,6 +871,29 @@ pub fn redact_document(value: &mut serde_json::Value, who: &Identity, report: &m
     }
 }
 
+/// Every string under a key that names a secret (`"api_key": "…"`) replaced as the
+/// `secret-field` rule does, at any depth; reported with line 0. Whether one was.
+pub fn redact_fields(value: &mut serde_json::Value, report: &mut Report) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |any, v| redact_fields(v, report) | any),
+        Value::Object(map) => map.iter_mut().fold(false, |any, (key, v)| {
+            if let Value::String(s) = v {
+                let field = redact_field(key, s, report);
+                let found = field.is_some();
+                if let Some(field) = field {
+                    *s = field;
+                }
+                return found | any;
+            }
+            redact_fields(v, report) | any
+        }),
+        _ => false,
+    }
+}
+
 /// `value` as the `secret-field` rule leaves it when it stands under `key` in a JSON
 /// object, or `None` when the key names no secret: the rule reads `"key": "value"`.
 fn redact_field(key: &str, value: &str, report: &mut Report) -> Option<String> {

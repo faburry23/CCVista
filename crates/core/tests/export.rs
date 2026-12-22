@@ -442,6 +442,50 @@ fn a_redacted_json_export_always_parses() {
 }
 
 #[test]
+fn a_value_under_a_secret_s_name_is_not_repeated_in_the_call_s_line() {
+    // issue 39: an MCP call's line shows its first input value. Under `api_key` that
+    // value was replaced in the JSON export's `input` only: `vault · login <the value>`
+    // stayed in its `summary` and in the Markdown and HTML call lines
+    let dir = common::TempDir::new();
+    let mut log = std::fs::read_to_string(fixtures().join("mixed.jsonl")).unwrap();
+    log += &format!(
+        "{}\n",
+        serde_json::json!({"type": "assistant", "timestamp": "2026-11-24T10:01:01.000Z",
+        "message": {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "toolu_login", "name": "mcp__vault__login",
+                "input": {"api_key": "abcd1234efgh", "team": "made-up-team"}}]}})
+    );
+    let path = dir.join("mixed.jsonl");
+    std::fs::write(&path, log).unwrap();
+    let t = Transcript::load(&path).unwrap();
+    let who = Identity::default();
+    for format in ["md", "html", "json"] {
+        let plain = render(&t, format, &Options::default()).unwrap();
+        assert!(
+            plain.contains("abcd1234efgh"),
+            "{format}: the call is exported"
+        );
+        let out = exported(&t, format, &who);
+        assert!(
+            !out.contains("abcd1234efgh"),
+            "{format} keeps the value of the call's first input"
+        );
+        assert!(out.contains("[REDACTED:secret-field]"), "{format}");
+    }
+    let json = exported(&t, "json", &who);
+    assert!(json.contains("made-up-team"), "the other input stays");
+    let doc: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let login = doc["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == "toolu_login")
+        .unwrap();
+    assert_eq!(login["summary"], "vault · login [REDACTED:secret-field]");
+    assert_eq!(login["input"]["api_key"], "[REDACTED:secret-field]");
+}
+
+#[test]
 fn a_secret_only_in_a_files_original_is_redacted_in_the_review() {
     // review STO-18: the review rebuilds a file's content before its first change from the
     // raw log's `originalFile` (the adapter drops it), so a secret only there skipped the
