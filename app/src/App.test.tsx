@@ -520,6 +520,17 @@ test("an unknown view shows an empty frame that says so", () => {
   );
 });
 
+test("a view named like an Object property is an unknown pane, not a blank board (issue 33)", () => {
+  for (const view of ["constructor", "toString", "__proto__"]) {
+    useUi.setState({ tree: { view }, focused: "" });
+    const { unmount } = render(<Shell />);
+    expect(document.querySelector(".pane-name")?.textContent).toBe(
+      `unknown pane: ${view}`,
+    );
+    unmount();
+  }
+});
+
 test("b bookmarks the selected entry with a label, B lands on the next one", () => {
   const t = new FakeTransport(frames as ServerFrame[]);
   attach(t);

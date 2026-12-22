@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Core and command line
+- The debug log names the command run (`grep`, `query`) and no longer its first argument,
+  so what you searched for is not in `debug-logs/` nor in the zip of `debug send`.
+- A background task's output is read only from a `.output` file, and the board can ask
+  the app to open only `rules.toml`: a crafted log line or frame can no longer name
+  another file.
 - The dangerous-command rules see more: a command followed by `2>&1` or `2>/dev/null`
   (`git checkout -- . 2>&1` was missed), commands inside `for … do`, `if … then`, `( … )`,
   `$( … )` and backticks, `bash -c "$(curl …)"`, `git clean --force`, `git branch --delete
@@ -36,6 +41,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- A layout whose pane is named `constructor` or `toString` (an imported settings file)
+  shows "unknown pane" instead of a blank board.
 - The messages pane shows an image in a prompt or an answer as its address instead of
   loading it: showing a message no longer contacts the site an image names.
 - A replay opened from Home no longer arrives finished with its buttons greyed: it waits at

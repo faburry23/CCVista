@@ -1320,6 +1320,38 @@ fn a_task_output_is_read_from_the_file_its_log_line_named() {
 }
 
 #[test]
+fn a_task_output_is_never_read_from_a_file_that_is_not_an_output_file() {
+    // issue 24: a log line can name any path as a task's output; only `.output` files
+    // are read, as the recorder copies only those (review STO-D1)
+    let s = setup();
+    let secret = s.project.join("secret.txt");
+    std::fs::write(&secret, "the password\n").unwrap();
+    let text = std::fs::read_to_string(fixtures().join("web.jsonl")).unwrap();
+    let path = s.logs().join("w1.jsonl");
+    std::fs::write(
+        &path,
+        text.replace("/tmp/demo/bg1.output", &in_json(&secret)),
+    )
+    .unwrap();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        &json!({"type": "subscribe", "sub": "main", "session": path, "history": "all"}).to_string(),
+    );
+    hub.tick();
+    drain(&rx);
+    hub.receive(
+        id,
+        r#"{"type": "task_output", "sub": "main", "task_id": "bg1"}"#,
+    );
+    let got = drain(&rx);
+    let all = serde_json::to_string(&got).unwrap();
+    assert!(!all.contains("the password"), "{all}");
+    assert_eq!(got[0]["lines"], json!([]), "{all}");
+}
+
+#[test]
 fn a_change_from_an_archived_session_is_rebuilt_for_the_history_pane() {
     let s = setup();
     s.log("mixed.jsonl", "s1");
@@ -1591,8 +1623,9 @@ fn a_1m_session_at_176k_gets_no_context_warning() {
 }
 
 #[test]
-fn open_path_opens_only_a_file_in_the_app_folder() {
-    // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder
+fn open_path_opens_only_the_rules_file() {
+    // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder, and
+    // nothing else inside it (issue 25)
     let s = setup();
     let notes = Arc::new(Notes::default());
     let hub = Hub::new(HubConfig {
@@ -1606,6 +1639,11 @@ fn open_path_opens_only_a_file_in_the_app_folder() {
     std::fs::write(&rules, "# mine\n").unwrap();
     let elsewhere = s.project.join("x.txt");
     std::fs::write(&elsewhere, "x").unwrap();
+    // issue 25: a file of an installed pane, or the archive, is inside the folder too
+    let pane = s.dirs.app.join("panes/x");
+    std::fs::create_dir_all(&pane).unwrap();
+    std::fs::write(pane.join("run.command"), "#!/bin/sh\n").unwrap();
+    std::fs::write(pane.join("rules.toml"), "# not the one\n").unwrap();
     let (id, rx) = hub.connect();
     drain(&rx);
     let open = |path: String| {
@@ -1618,6 +1656,8 @@ fn open_path_opens_only_a_file_in_the_app_folder() {
     assert_eq!(open(rules.to_string_lossy().into())[0]["type"], "pong");
     for bad in [
         elsewhere.to_string_lossy().into_owned(),
+        pane.join("run.command").to_string_lossy().into_owned(),
+        pane.join("rules.toml").to_string_lossy().into_owned(),
         s.dirs
             .app
             .join("../proj/x.txt")

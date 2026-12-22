@@ -178,6 +178,22 @@ fn debug_send_zips_no_macos_dot_underscore_files() {
 }
 
 #[test]
+fn the_debug_log_names_the_subcommand_and_never_its_arguments() {
+    // issue 29: `ccboard grep <words>` put the words in the debug log, and so in the zip
+    // of `debug send`; SECURITY.md promises ids, paths, counts and errors
+    let env = Env::new();
+    let log = env.app().join("debug-logs/commands.log");
+    let _ = stdout(
+        env.cmd()
+            .env("CCBOARD_DEBUG", "1")
+            .args(["grep", "SECRETWORD"]),
+    );
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert!(text.contains("command=\"grep\""), "{text}");
+    assert!(!text.contains("SECRETWORD"), "{text}");
+}
+
+#[test]
 fn the_debug_log_is_written_only_when_asked() {
     // review.md B.1: PLAN 11's debug log, only with CCBOARD_DEBUG=1; a short command
     // writes `debug-logs/commands.log` (owner's note 20: the app and serve, one file a run)

@@ -297,13 +297,13 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   (read).** The hub's key is `replay:<client>:<session>` (`hub.rs` `replay`, `prepare`):
   a pane's own replay of the session the strip replays starts the strip's over, and
   pause, speed and seek from either move both. Proposed: the subscription in the key.
-- **24. `task_output` reads any path a log line names (read).** The recorder takes only
+- **24. `task_output` reads any path a log line names (proved; fixed in code 2026-12-22).** The recorder takes only
   `.output` files ("a log line can name any path", `store/archive.rs`); the hub's
   `TaskOutput` tails whatever `<output-file>` a task notification named
   (`state/background.rs` adopts it) and sends the last lines to the client, a tailnet
   viewer included. Needs a crafted line in a followed log. Proposed: the same `.output`
   rule.
-- **25. `shell open_path` opens any file under ccboard's folder (read).** `in_app_dir`
+- **25. `shell open_path` opens any file under ccboard's folder (proved; fixed in code 2026-12-22).** `in_app_dir`
   (`requests.rs`) accepts every file there, and installed panes are copied there with
   their modes: a `run.command` inside a pane would be started by one frame from any
   token holder. The only caller sends `rules.toml`. Proposed: only `rules.toml` (and the
@@ -328,7 +328,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   raises no finding. The private-key rule, run over the whole document, replaces
   everything between a stray BEGIN line and a later END line: turns gone from a Markdown
   export, a JSON export that no longer parses.
-- **29. The debug log keeps the first two words of the command line (read).**
+- **29. The debug log keeps the first two words of the command line (proved; fixed in code 2026-12-22).**
   `paths.rs` logs `args().skip(1).take(2)`, so `ccboard grep <words>` or `ccboard query
   <sql>` puts the words in `debug-logs/` and in the zip of `debug send`. SECURITY.md says
   ids, paths, counts and errors. Proposed: the subcommand only.
@@ -350,7 +350,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   stops reading keeps its socket task and two threads for ever (`socket.send` has no
   timeout); a panic inside a tick leaves a hub that still answers pings but never ticks
   again, with its database handle gone.
-- **33. A layout leaf named like an Object property blanks the board (read).**
+- **33. A layout leaf named like an Object property blanks the board (proved; fixed in code 2026-12-22).**
   `panes/registry.ts`: `PANES` is `{}`, so `PANES["constructor"]` is truthy and the board
   throws outside any boundary. Reachable from an imported settings file, `ccboard config
   import`, `?pane=constructor`; once in `last`, every start is blank.

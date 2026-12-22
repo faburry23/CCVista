@@ -1022,7 +1022,7 @@ DECISIONS note 7 (a built-in rule can be turned off, re-levelled or silenced fro
 - `tests/hub.rs::the_rules_request_lists_the_built_in_and_the_users_rules` — `builtin.len() == RULES + RAW_RULES`; the user's `tf` rule with `notify false`; `path` ends `rules.toml`.
 - `tests/hub.rs::rules_init_writes_the_file_once_and_never_over_the_users` — the template names `rm-recursive`; a second `rules_init` leaves `# mine`.
 - `tests/hub.rs::a_setting_for_a_rule_that_does_not_exist_is_refused` — `unknown_rule`; a real rule saves.
-- `tests/hub.rs::open_path_opens_only_a_file_in_the_app_folder` — `rules.toml` opens, nothing else.
+- `tests/hub.rs::open_path_opens_only_the_rules_file` — `rules.toml` opens, nothing else (issue 25: not a pane's `run.command`, not another `rules.toml` deeper in the folder).
 - `notify.rs::tests::a_quiet_finding_notifies_nothing`.
 #### Shares
 - `watch::WatchConfig::{from_settings, is_key}`, `watch::risk::{RULES, RAW_RULES}`, `watch::rules::{FILE, load, template, level_name}` with F-09's core half (and F-10/F-11 for `secrets.*`/`claims.enabled` keys); settings `rules.*` with F-24; `Follower::watchers_mut` (F-07); `write_atomic` (F-19); `Finding.quiet` with F-13.
@@ -2367,11 +2367,14 @@ DECISIONS note 11 (three lines: `file_diff` off the lock, only the log path and 
 - `requests.rs:586` `fn file_diff` — scope `turn`+turn → `DiffScope::Turn`, `session` → `Session`, else `error bad_frame`; `Transcript::load(log)` else `error no_session`; `originals_from_log(log, path)`; `rel(path, cwd)` for the headers; `review::file_diff(...)` → `NoSuchFile` → `error no_such_file`, `CannotRebuild`/`NoDifference` → `FileDiff{file: null, note}`; write `<app>/diffs/<session>-<flat>.diff` with `write_atomic` → `FileDiff{file}` or `note: cannot write…`.
 - `requests.rs:735` `OPEN_SCHEMES` (http, https, vscode, vscode-insiders, cursor, zed, jetbrains), `requests.rs:745` `fn openable`.
 - `requests.rs:378` `shell` `open_url` arm — only when `openable`; `requests.rs:388-391` `open_path` arm → `in_app_dir` else `error bad_shell`.
-- `requests.rs:794` `fn in_app_dir` — both canonicalized; must be a file under the app dir.
+- `requests.rs` `fn in_app_dir` — both canonicalized; must be `<app dir>/rules.toml` itself (issue 25: any file of the folder included installed panes' files).
 #### Tests (PRO)
 - `tests/hub.rs::file_diff_writes_the_turns_or_the_sessions_diff_under_diffs` — the turn-2 diff's exact text and file name `s1-_Users_dev_demo_app.py.diff`; the session diff; `/etc/hosts` → `no_such_file`; a turn that did not change it → `no_such_file`.
 - `tests/hub.rs::open_url_takes_the_web_and_the_editors_only` — seven good schemes reach the shell; `file:`, `javascript:`, `vscode:` (no `://`), `ssh:`, `""` → `error`.
-- `tests/hub.rs::open_path_opens_only_a_file_in_the_app_folder` — `rules.toml` opens; a file outside, `app/../proj/x.txt`, a missing file → `bad_shell`.
+- `tests/hub.rs::open_path_opens_only_the_rules_file` — `rules.toml` opens; a file outside, `app/../proj/x.txt`, a missing file, `panes/x/run.command`, `panes/x/rules.toml` → `bad_shell`.
+- `tests/hub.rs::a_task_output_is_never_read_from_a_file_that_is_not_an_output_file` (issue 24) — a task whose log line names `secret.txt` gets no lines.
+- `crates/cli/tests/cli.rs::the_debug_log_names_the_subcommand_and_never_its_arguments` (issue 29) — `grep SECRETWORD` logs `command="grep"` only.
+- `App.test.tsx` › "a view named like an Object property is an unknown pane, not a blank board (issue 33)" — `constructor`, `toString`, `__proto__` (`panes/registry.ts`: `PANES` has no prototype).
 #### Shares
 - `export::review::{file_diff, rel, DiffScope, NoDiff}` with F-25 (the review export's code, note 11); `state::versions::originals_from_log` with F-66; `store::diffs_dir`, `store::archive::write_atomic` with F-19/F-09 (`rules_init` uses the same writer); `Shell::open_url`/`open_path` with F-30/app; `follower_for` (F-28).
 #### Not covered

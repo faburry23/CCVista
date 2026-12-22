@@ -986,7 +986,13 @@ impl Inner {
                 else {
                     return;
                 };
-                let named = task.output_path.as_ref().map(PathBuf::from);
+                // only a task output file, as the recorder copies only those: a log
+                // line can name any path (review STO-D1; issue 24)
+                let named = task
+                    .output_path
+                    .as_ref()
+                    .map(PathBuf::from)
+                    .filter(|p| p.extension().is_some_and(|x| x == "output"));
                 let archived = named.as_ref().and_then(|p| p.file_name()).map(|name| {
                     crate::store::archive_dir(&self.cfg.dirs.app)
                         .join(&f.session().session_id)
