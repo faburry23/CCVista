@@ -868,7 +868,7 @@ fn git_is_read_for_a_new_session_and_after_tool_results_only() {
 #[test]
 fn an_archived_session_replays_at_its_pace_times_the_speed() {
     let s = setup();
-    // mixed.jsonl spans 26 s of log time; at 100x that is about a quarter of a second
+    // mixed.jsonl spans 26 s of log time
     s.log("mixed.jsonl", "s1");
     let hub = s.hub(true);
     let (live, live_rx) = hub.connect();
@@ -884,12 +884,20 @@ fn an_archived_session_replays_at_its_pace_times_the_speed() {
     drain(&rx); // welcome
     hub.receive(id, r#"{"type": "replay", "session": "../s1", "speed": 1}"#);
     assert_eq!(drain(&rx)[0]["code"], "no_archive");
-    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 100}"#);
+    // at 1x: started at 100x the whole log was due a quarter of a second after the
+    // replay was made, and a machine that stalled that long gave every line at once
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
     let greeting = drain(&rx);
     assert_eq!(greeting[0]["type"], "session");
     assert_eq!(greeting[0]["sub"], "main");
     let first = greeting[1]["events"].as_array().unwrap().len();
     assert!(first < all, "only the first lines at once ({first})");
+    // at 100x the 26 s left are about a quarter of a second: at 1x the wait below ends
+    // long before the last line
+    hub.receive(
+        id,
+        r#"{"type": "replay_speed", "sub": "main", "speed": 100}"#,
+    );
     let mut seen = first;
     wait_until(
         || {
@@ -901,7 +909,7 @@ fn an_archived_session_replays_at_its_pace_times_the_speed() {
             }
             seen >= all
         },
-        Duration::from_secs(5),
+        Duration::from_secs(10),
         "the rest of the replay",
     );
     let states: Vec<Value> = greeting
@@ -912,7 +920,7 @@ fn an_archived_session_replays_at_its_pace_times_the_speed() {
     assert_eq!(states.len(), 1);
     assert_eq!(
         (states[0]["speed"].clone(), states[0]["paused"].clone()),
-        (json!(100.0), json!(false))
+        (json!(1.0), json!(false))
     );
     // the live client is not moved, and the replay is not archived again
     hub.tick();
