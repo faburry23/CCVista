@@ -102,6 +102,19 @@ fn has_ours(entry: &Value) -> bool {
     commands(entry).any(|c| parse(c).is_some())
 }
 
+/// Why [`merge`] would replace something of the user's whole, when it would: a settings
+/// file that is not an object, or whose `hooks` is not one (issue 30). The command line
+/// refuses such a file instead.
+pub fn unmergeable(settings: &Value) -> Option<&'static str> {
+    match settings {
+        Value::Object(root) => match root.get("hooks") {
+            None | Some(Value::Object(_)) => None,
+            Some(_) => Some("its \"hooks\" is not an object"),
+        },
+        _ => Some("it is not a JSON object"),
+    }
+}
+
 /// `settings` with our entries added to every event that has none of ours yet; the
 /// user's own hooks and other settings stay. A file that is not an object becomes one.
 /// Returns whether anything changed.

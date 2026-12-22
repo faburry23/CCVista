@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Core and command line
+- `ccboard init` reads Claude Code's `settings.json` again after you answer `y`, so what
+  was saved while its question was open is kept; and it refuses a settings file that is
+  not an object, or whose `hooks` is not one, instead of replacing it.
 - The desktop app, when stopped from outside (`kill`, a tool that closes the port's
   owner), says so in the debug log ("stopped from outside", with the signal) and quits as
   Quit does, the windows saved. The next start's "an earlier run ended without quitting"

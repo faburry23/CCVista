@@ -916,6 +916,84 @@ fn init_changes_nothing_when_the_settings_cannot_be_read() {
     assert_ne!(code, 0, "{out}");
 }
 
+#[test]
+fn init_keeps_what_was_saved_while_its_question_was_open() {
+    // issue 30: the file was read before the question and that copy written after the
+    // "y", so what Claude Code or the user saved meanwhile was overwritten
+    use std::io::{Read, Write};
+    use std::process::Stdio;
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    std::fs::write(&settings, json!({"model": "opus"}).to_string()).unwrap();
+    let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("ccboard"))
+        .env("CLAUDE_CONFIG_DIR", env.claude())
+        .env("CCBOARD_DIR", env.app())
+        .env("HOME", &env.root)
+        .env_remove("CCBOARD_DEBUG")
+        .current_dir(env.work())
+        .arg("init")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // wait for the question itself, read on a thread so a hang is a failure, not a wait
+    let mut out = child.stdout.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        let mut byte = [0u8; 1];
+        while !seen.ends_with(b"[y/N] ") && matches!(out.read(&mut byte), Ok(1)) {
+            seen.push(byte[0]);
+        }
+        let _ = tx.send(seen);
+        // the pipe stays open for what init prints after the answer
+        let _ = std::io::copy(&mut out, &mut std::io::sink());
+    });
+    let asked = rx
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("init asks");
+    assert!(
+        asked.ends_with(b"[y/N] "),
+        "{}",
+        String::from_utf8_lossy(&asked)
+    );
+    // saved while the question is open
+    std::fs::write(
+        &settings,
+        json!({"model": "sonnet", "theme": "dark"}).to_string(),
+    )
+    .unwrap();
+    child.stdin.take().unwrap().write_all(b"y\n").unwrap();
+    assert!(child.wait().unwrap().success());
+    let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert_eq!(
+        (v["model"].as_str(), v["theme"].as_str()),
+        (Some("sonnet"), Some("dark")),
+        "{v}"
+    );
+    assert!(ccboard_core::hook_setup::registered(&v).is_some(), "{v}");
+}
+
+#[test]
+fn init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not() {
+    // issue 30: such a root or `hooks` was replaced by ours without a word
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    for mine in [
+        json!(["not", "an", "object"]),
+        json!({"model": "opus", "hooks": "mine"}),
+    ] {
+        std::fs::write(&settings, mine.to_string()).unwrap();
+        let (out, code) = stdout(env.cmd().arg("init").write_stdin("y\n"));
+        assert_ne!(code, 0, "{mine}: {out}");
+        assert_eq!(
+            std::fs::read_to_string(&settings).unwrap(),
+            mine.to_string(),
+            "as it was: {out}"
+        );
+    }
+}
+
 // ---- the store ------------------------------------------------------------------------
 
 const MIXED: &str = "11111111-2222-4333-8444-555555555555";

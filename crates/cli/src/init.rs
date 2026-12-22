@@ -61,7 +61,15 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         println!("Nothing changed.");
         return Ok(0);
     }
-    let current = current?;
+    // read again: what Claude Code or the user saved while the question was open must
+    // not be overwritten by the copy read before it (issue 30)
+    drop(current);
+    let current = read_settings(&path)?;
+    // a root or a `hooks` that is not an object would be replaced whole by `merge`:
+    // refused, the file left as it is
+    if let Some(why) = hook_setup::unmergeable(&current) {
+        anyhow::bail!("{}: {why}; nothing changed", path.display());
+    }
     // ours under another path (a moved binary) or without the carry-over asked for is
     // replaced, as the app's Update hook… does (review SYS-10)
     let wanted = hook_setup::parse(&hook_command()).map(|h| hook_setup::Hook {
