@@ -519,7 +519,11 @@ impl Hub {
             // the subscribers that had `none` meanwhile learn of the session now, not on
             // the next tick (changes.md A6, 2026-12-11); with nobody on the entry yet the
             // greeting below says it all (`switched` would mark the skipped counts sent)
-            if inner.install(built) && !inner.subscribers(&key).is_empty() {
+            // A replay asked for again (the replay bar's "start again") has its asker on
+            // the entry already: `replay` greets it, once, as for a switch (issue 38: it
+            // was greeted here and there, the first page and every slice twice)
+            let replay = matches!(frame, ClientFrame::Replay { .. });
+            if inner.install(built) && !replay && !inner.subscribers(&key).is_empty() {
                 inner.switched(&key);
             }
         }
@@ -1196,7 +1200,7 @@ impl Inner {
         if entry.follower.is_none() {
             self.locate(&key, Instant::now());
         }
-        self.greet(id, &sub, &key, &history);
+        self.greet(id, &sub, &key, &history, false);
     }
 
     /// Point a client's subscription at an archived session played back at `speed`
@@ -1229,7 +1233,11 @@ impl Inner {
             self.release(&key);
             return;
         };
-        if let Some(old) = client.subs.insert(sub.clone(), key.clone())
+        let old = client.subs.insert(sub.clone(), key.clone());
+        // the replay the subscription is on, asked for again: it starts over, and the
+        // board starts afresh as for a switch (its selection is of a turn yet to come)
+        let again = old.as_deref() == Some(key.as_str());
+        if let Some(old) = old
             && old != key
         {
             self.release(&old);
@@ -1237,7 +1245,7 @@ impl Inner {
         if self.entries.get(&key).is_some_and(|e| e.follower.is_none()) {
             self.locate(&key, Instant::now());
         }
-        self.greet(id, &sub, &key, &HistorySpec::default());
+        self.greet(id, &sub, &key, &HistorySpec::default(), again);
         self.send_replay_state(&key);
     }
 
@@ -1440,7 +1448,7 @@ impl Inner {
 
     /// Everything a new subscription needs, in order: the session, its history in
     /// chunks, every slice, the status.
-    fn greet(&mut self, id: u64, sub: &str, key: &str, history: &HistorySpec) {
+    fn greet(&mut self, id: u64, sub: &str, key: &str, history: &HistorySpec, switched: bool) {
         let Some(entry) = self.entries.get(key) else {
             return;
         };
@@ -1461,7 +1469,7 @@ impl Inner {
                 texts.push(text);
             }
         };
-        greeting(f, sub, history, false, &mut push);
+        greeting(f, sub, history, switched, &mut push);
         for frame in extras(entry, sub) {
             push(frame);
         }

@@ -1127,6 +1127,31 @@ fn a_replay_steps_seeks_changes_speed_and_starts_again() {
 }
 
 #[test]
+fn a_replay_asked_for_again_is_greeted_once() {
+    // issue 38: the replay bar's "start again" asks for the replay its subscription is
+    // already on; the hub greeted it twice (the whole first page and every slice, twice)
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (live, live_rx) = hub.connect();
+    subscribe(&hub, live, "main");
+    hub.tick(); // the recorder archives s1
+    drain(&live_rx);
+    let (id, rx) = hub.connect();
+    let count = |frames: &[Value], kind: &str| frames.iter().filter(|f| f["type"] == kind).count();
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
+    let first = drain(&rx);
+    assert_eq!(count(&first, "session"), 1, "{:?}", types(&first));
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
+    let again = drain(&rx);
+    assert_eq!(count(&again, "session"), 1, "{:?}", types(&again));
+    assert_eq!(count(&again, "replay_state"), 1, "{:?}", types(&again));
+    // the one greeting starts the board afresh, as the first of the two did
+    let session = again.iter().find(|f| f["type"] == "session").unwrap();
+    assert_eq!(session["switched"], true);
+}
+
+#[test]
 fn two_subscriptions_of_one_client_replay_the_same_session_each_on_its_own() {
     // issue 23: the replay's key had the client and the session, not the subscription, so
     // a pane's own replay of the session the strip replays started the strip's over, and
