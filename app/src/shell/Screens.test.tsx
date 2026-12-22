@@ -93,6 +93,19 @@ test("settings: the theme applies at once and is saved", () => {
   });
 });
 
+test("settings: the notification sound is default until none is chosen, and is saved (step 6.3)", () => {
+  const { sent } = board();
+  key(",");
+  const sound = screen.getByLabelText("notify.sound") as HTMLSelectElement;
+  expect(sound.value).toBe("default");
+  expect([...sound.options].map((o) => o.value)).toEqual(["default", "none"]);
+  fireEvent.change(sound, { target: { value: "none" } });
+  expect(sent.filter((f) => f.type === "settings_put").pop()).toEqual({
+    type: "settings_put",
+    values: { "notify.sound": "none" },
+  });
+});
+
 test("settings: the two following choices are ask and ask with nothing saved, and are saved (FLW-5a)", () => {
   const { sent } = board();
   key(",");

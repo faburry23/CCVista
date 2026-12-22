@@ -103,6 +103,16 @@ impl Quiet {
     }
 }
 
+/// The sound's setting (step 6.3): `"default"` (the default) for the system's notification
+/// sound, `"none"` for silent ones. One switch for every kind.
+pub const SOUND: &str = "notify.sound";
+
+/// Whether notifications sound, from the setting's value: not when it is `"none"`; an
+/// unset or unknown value is the default.
+pub fn sound(value: Option<&serde_json::Value>) -> bool {
+    value.and_then(serde_json::Value::as_str) != Some("none")
+}
+
 /// The idle reminder's setting: minutes, 0 (the default) for off.
 pub const IDLE_MINUTES: &str = "notify.idle_minutes";
 
@@ -528,6 +538,18 @@ mod tests {
             n.idle(LiveState::YourTurn, Some(0), ten_minutes, 5, 1)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn the_sound_is_on_unless_the_setting_says_none() {
+        // step 6.3: one switch, "default" or "none"; unset or anything else is the default
+        use serde_json::json;
+        assert!(sound(None));
+        assert!(sound(Some(&json!("default"))));
+        assert!(!sound(Some(&json!("none"))));
+        for odd in [json!("Glass"), json!(false), json!(0), json!(null)] {
+            assert!(sound(Some(&odd)), "{odd}");
+        }
     }
 
     #[test]

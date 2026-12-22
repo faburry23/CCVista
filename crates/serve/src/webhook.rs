@@ -68,8 +68,8 @@ fn shown_host(url: &str) -> String {
 }
 
 impl Shell for WebhookShell {
-    fn notify(&self, title: &str, body: &str, session: &str, turn: u32) {
-        self.inner.notify(title, body, session, turn);
+    fn notify(&self, title: &str, body: &str, session: &str, turn: u32, sound: bool) {
+        self.inner.notify(title, body, session, turn, sound);
     }
     fn open_url(&self, url: &str) {
         self.inner.open_url(url);

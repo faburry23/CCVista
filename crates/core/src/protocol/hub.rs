@@ -2302,6 +2302,7 @@ impl Inner {
             .map(project_name)
             .unwrap_or_default();
         let settings = self.all_settings();
+        let sound = super::notify::sound(settings.get(super::notify::SOUND));
         let (shown, quiet) = self.deliver(&settings, &session, state, notices);
         let minute = self.minute();
         let Some(n) = self.notifiers.get_mut(&session) else {
@@ -2309,7 +2310,9 @@ impl Inner {
         };
         for n in n.quiet(shown, quiet, minute) {
             let n = n.named(&project);
-            self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+            self.cfg
+                .shell
+                .notify(&n.title, &n.body, &session, n.turn, sound);
         }
     }
 
@@ -2350,6 +2353,7 @@ impl Inner {
         let settings = self.held_settings.clone().map(|h| h.1).unwrap_or_default();
         // no notices: nothing for the webhook, which got each one when it happened
         let (_, quiet) = self.deliver(&settings, "", None, Vec::new());
+        let sound = super::notify::sound(settings.get(super::notify::SOUND));
         let minute = self.minute();
         for session in orphans {
             let Some(n) = self.notifiers.get_mut(&session) else {
@@ -2358,7 +2362,9 @@ impl Inner {
             let shown = n.quiet(Vec::new(), quiet, minute);
             let done = !n.holding();
             for n in shown {
-                self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+                self.cfg
+                    .shell
+                    .notify(&n.title, &n.body, &session, n.turn, sound);
             }
             if done && !self.live.iter().any(|s| s.id == session) {
                 self.notifiers.remove(&session);
@@ -2469,10 +2475,11 @@ impl Inner {
             return;
         }
         let (shown, quiet) = self.deliver(&settings, "", None, notices);
+        let sound = super::notify::sound(settings.get(super::notify::SOUND));
         let minute = self.minute();
         let notices = self.budget.quiet(shown, quiet, minute);
         for n in notices {
-            self.cfg.shell.notify(&n.title, &n.body, "", n.turn);
+            self.cfg.shell.notify(&n.title, &n.body, "", n.turn, sound);
         }
     }
 

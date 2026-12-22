@@ -1533,14 +1533,17 @@ struct Notes(
     Mutex<Vec<bool>>,
     Mutex<Vec<Option<String>>>,
     Mutex<Vec<PathBuf>>,
+    /// Each notification's `sound`, in order (step 6.3).
+    Mutex<Vec<bool>>,
 );
 
 impl Shell for Notes {
-    fn notify(&self, title: &str, body: &str, session: &str, _turn: u32) {
+    fn notify(&self, title: &str, body: &str, session: &str, _turn: u32, sound: bool) {
         self.0
             .lock()
             .unwrap()
             .push((title.into(), body.into(), session.into()));
+        self.8.lock().unwrap().push(sound);
     }
     fn open_url(&self, url: &str) {
         self.4.lock().unwrap().push(url.into());
@@ -1990,6 +1993,51 @@ fn a_fast_dangerous_command_without_a_prompt_notifies() {
     // once per call
     hub.tick();
     assert_eq!(notes.0.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_notification_sounds_unless_the_sound_setting_is_none() {
+    // step 6.3: `notify.sound`, one switch: unset is "default" (the shell is told to
+    // sound), "none" is silent, "default" sounds again; the notices themselves the same
+    let s = setup();
+    let log = s.log("mixed.jsonl", "s1");
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: true,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    std::fs::write(
+        s.dirs.claude.join("sessions/1.json"),
+        json!({"pid": std::process::id(), "sessionId": "s1", "status": "busy"}).to_string(),
+    )
+    .unwrap();
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    let fast = |call: &str| {
+        let c = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": call, "name": "Bash", "input": {"command": "rm -rf ~/secret-project"}}]}});
+        let r = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": call, "content": ""}]}});
+        append(&log, format!("{c}\n{r}\n").as_bytes());
+        hub.tick();
+    };
+    let put = |value: &str| {
+        hub.receive(
+            id,
+            &json!({"type": "settings_put", "values": {"notify.sound": value}}).to_string(),
+        );
+    };
+    fast("snd1");
+    put("none");
+    fast("snd2");
+    put("default");
+    fast("snd3");
+    assert_eq!(*notes.8.lock().unwrap(), [true, false, true]);
+    assert_eq!(notes.0.lock().unwrap().len(), 3);
 }
 
 #[test]
@@ -4076,7 +4124,7 @@ fn recording_forced_off_stays_off_whatever_the_settings_say() {
 struct Poster;
 
 impl Shell for Poster {
-    fn notify(&self, _title: &str, _body: &str, _session: &str, _turn: u32) {}
+    fn notify(&self, _title: &str, _body: &str, _session: &str, _turn: u32, _sound: bool) {}
     fn open_url(&self, _url: &str) {}
     fn set_tray(&self, _info: &ccboard_core::shell::TrayInfo) {}
     fn save_file(&self, _name: &str, _content: &[u8]) -> std::io::Result<Option<PathBuf>> {

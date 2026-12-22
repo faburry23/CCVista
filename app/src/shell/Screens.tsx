@@ -77,6 +77,7 @@ export const DEFAULTS: Record<string, unknown> = {
   outliers: true,
   "budget.day_usd": 0,
   "budget.week_usd": 0,
+  "notify.sound": "default",
   "notify.quiet_from": "",
   "notify.quiet_to": "",
   editor_url: "",
@@ -763,6 +764,10 @@ function Settings() {
           <tr>
             <th>Notify: context nearly full</th>
             <td>{toggle("notify.compaction")}</td>
+          </tr>
+          <tr>
+            <th>Notification sound</th>
+            <td>{choice("notify.sound", ["default", "none"])}</td>
           </tr>
           <tr>
             <th>Quiet hours (local; findings still notify)</th>
