@@ -282,6 +282,14 @@ impl Notifier {
         out
     }
 
+    /// Nobody follows the session any more: the state it was last seen in is forgotten,
+    /// so what it does meanwhile is the past when someone comes back (no "Claude
+    /// finished" for a turn that ended unwatched); what was posted is remembered, so an
+    /// open prompt is not posted twice (issue 27).
+    pub fn unfollowed(&mut self) {
+        self.state = None;
+    }
+
     /// Whether notices are held for after quiet hours.
     pub fn holding(&self) -> bool {
         !self.away.is_empty()

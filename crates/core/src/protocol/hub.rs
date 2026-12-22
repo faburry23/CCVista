@@ -1550,8 +1550,13 @@ impl Inner {
             // or coming back to an open prompt posts it again (issue 27); it goes when
             // the session leaves the running list (`live_sessions`)
             let runs = self.live.iter().any(|s| s.id == session);
-            if !followed && !runs && self.notifiers.get(&session).is_some_and(|n| !n.holding()) {
+            if followed {
+                continue;
+            }
+            if !runs && self.notifiers.get(&session).is_some_and(|n| !n.holding()) {
                 self.notifiers.remove(&session);
+            } else if let Some(n) = self.notifiers.get_mut(&session) {
+                n.unfollowed();
             }
         }
         let built: Vec<Built> = self.built_rx.try_iter().collect();

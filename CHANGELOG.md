@@ -4,7 +4,8 @@
 
 ### Core and command line
 - The risk rules no longer flag a script that is only written with a heredoc
-  (`cat > x.sh <<EOF … rm -rf … EOF`); one given to a shell still is. `rm -rf ../..` and
+  (`cat > x.sh <<EOF … rm -rf … EOF`); one a shell may run still is, and your own rules
+  still read the whole command. `rm -rf ../..` and
   `rm -rf ./*` are danger, as `..` and `*` are.
 - Coming back to a session whose permission prompt or question is still open no longer
   notifies (and calls the webhook) a second time.

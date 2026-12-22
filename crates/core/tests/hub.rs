@@ -3163,6 +3163,35 @@ fn coming_back_to_a_session_with_an_open_prompt_does_not_notify_again() {
     hub.tick();
     hub.tick();
     assert_eq!(posted(), 1, "{:?}", notes.0.lock().unwrap());
+    // and what happened while nobody looked is the past: the session works again, is
+    // left, finishes, and coming back posts no "Claude finished" for it
+    live("busy", None);
+    common::wait_until(
+        || {
+            hub.tick();
+            drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "status" && f["state"] == "working")
+        },
+        Duration::from_secs(10),
+        "working again",
+    );
+    hub.receive(id, r#"{"type": "unsubscribe", "sub": "main"}"#);
+    hub.tick_at(Instant::now() + Duration::from_secs(31));
+    assert_eq!(hub.followers(), 0);
+    live("idle", None);
+    subscribe(&hub, id, "main");
+    common::wait_until(
+        || {
+            hub.tick();
+            drain(&rx).iter().any(|f| f["type"] == "status")
+        },
+        Duration::from_secs(10),
+        "the session's status once more",
+    );
+    hub.tick();
+    hub.tick();
+    assert_eq!(posted(), 1, "{:?}", notes.0.lock().unwrap());
 }
 
 #[test]

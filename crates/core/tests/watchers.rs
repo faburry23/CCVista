@@ -163,7 +163,22 @@ fn heredoc_bodies_and_climbing_deletes_are_classified() {
     // with `cat <<EOF` that holds `rm -rf` was flagged though nothing runs), and
     // `rm -rf ../..` or `./*` were weaker than `..` and `*`
     use FindingLevel::Danger;
-    let cases: [(&str, Option<FindingLevel>); 16] = [
+    let cases: [(&str, Option<FindingLevel>); 26] = [
+        // the body is kept whenever something may run it: only `cat` and `tee` are known
+        // to run nothing, and only while no shell, `eval`, `source` or `xargs` is near
+        ("sudo -u root bash <<EOF\nrm -rf ~\nEOF", Some(Danger)),
+        ("sudo -E bash <<EOF\nrm -rf ~\nEOF", Some(Danger)),
+        ("nohup bash <<EOF\nrm -rf ~\nEOF", Some(Danger)),
+        ("time bash <<EOF\nrm -rf ~\nEOF", Some(Danger)),
+        (". /dev/stdin <<EOF\nrm -rf ~\nEOF", Some(Danger)),
+        ("source /dev/stdin <<EOF\nrm -rf ~\nEOF", Some(Danger)),
+        ("{ cat <<EOF\nrm -rf ~\nEOF\n} | sh", Some(Danger)),
+        (
+            "cat <<EOF | xargs -I{} sh -c {}\nrm -rf ~\nEOF",
+            Some(Danger),
+        ),
+        ("cat > x.sh <<EOF\nrm -rf ~\nEOF\nbash x.sh", Some(Danger)),
+        ("tee x.sh <<EOF\nrm -rf ~\nEOF", None),
         // written to a file or printed: nothing runs
         ("cat > x.sh <<'EOF'\nrm -rf ~\nEOF", None),
         (
@@ -196,6 +211,36 @@ fn heredoc_bodies_and_climbing_deletes_are_classified() {
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_user_rule_still_reads_a_heredoc_s_body() {
+    // issue 20: the built-in rules skip a body nothing runs; the user's own rules read
+    // the command as it was written, as they always did
+    use ccboard_core::watch::risk::{RuleOverrides, classify_with};
+    use ccboard_core::watch::rules::parse;
+    let rules = parse(
+        r#"
+        [[rule]]
+        name = "prod-db"
+        level = "danger"
+        reason = "names the production database"
+        pattern = "prod_db"
+        "#,
+    );
+    assert_eq!(rules.error, None);
+    let o = RuleOverrides::default();
+    for command in [
+        "psql <<EOF\nselect 1 from prod_db.t;\nEOF",
+        "cat > q.sql <<EOF\nselect 1 from prod_db.t;\nEOF",
+    ] {
+        let risk = classify_with(command, Some(PROJECT), &rules.rules, &o);
+        assert_eq!(
+            risk.map(|r| r.rule),
+            Some("prod-db".to_string()),
+            "{command:?}"
+        );
+    }
 }
 
 struct Setup {

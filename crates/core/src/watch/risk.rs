@@ -665,13 +665,35 @@ pub fn classify_with(
     if !overrides.enabled {
         return None;
     }
-    classify_depth(
-        &without_heredoc_bodies(command),
-        project,
-        user,
-        overrides,
-        0,
-    )
+    let read = without_heredoc_bodies(command);
+    let found = classify_depth(&read, project, user, overrides, 0);
+    if read == command {
+        return found;
+    }
+    // the user's own rules read the command as it was written, bodies included: a
+    // pattern of theirs is about the text, whoever reads it (issue 20)
+    let simple = split(command);
+    let own = user
+        .iter()
+        .filter(|r| r.matches(command, &simple))
+        .filter_map(|r| {
+            let level = match overrides.levels.get(&r.name) {
+                Some(changed) => (*changed)?,
+                None => r.level,
+            };
+            Some(Risk {
+                level,
+                reason: r.reason.clone(),
+                rule: r.name.clone(),
+            })
+        });
+    found.into_iter().chain(own).reduce(|best, r| {
+        if order(r.level) > order(best.level) {
+            r
+        } else {
+            best
+        }
+    })
 }
 
 /// The word that ends a heredoc started on `line`, and whether it is `<<-` (the body's
@@ -696,20 +718,31 @@ fn heredoc_end(line: &str) -> Option<(String, bool)> {
     None
 }
 
-/// Whether a command on `line` is a shell: a heredoc given to it, or piped into it, runs.
-fn has_a_shell(line: &str) -> bool {
-    line.split(['|', ';', '&', '(']).any(|piece| {
-        piece
-            .split_whitespace()
-            .find(|w| !["sudo", "env", "exec", "command"].contains(w) && !w.contains('='))
-            .is_some_and(|w| SHELLS.contains(&w.rsplit('/').next().unwrap_or(w)))
-    })
+/// Whether the command that reads a heredoc (the text before its `<<`) is one known to
+/// run nothing of what it reads: `cat` or `tee`, as the first word.
+fn reader_is_inert(before: &str) -> bool {
+    let piece = before.rsplit(['|', ';', '&', '(', '{', '`']).next();
+    let reader = piece
+        .unwrap_or_default()
+        .split_whitespace()
+        .find(|w| !w.contains('='));
+    matches!(reader, Some("cat" | "tee"))
 }
 
-/// `command` without the bodies of the heredocs no shell runs (issue 20): a script
-/// written with `cat > x.sh <<EOF` was read as commands and its `rm -rf` flagged though
-/// nothing ran. A body given to a shell (`bash <<EOF`, `cat <<EOF | sh`) stays. A `<<`
-/// whose end word never comes is not taken for a heredoc: nothing is left out.
+/// Whether anything in `text` may run what was written or printed: a shell, `eval`,
+/// `source`, `.` or `xargs` as a word of its own.
+fn may_run_it(text: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || "|;&(){}`$\"'".contains(c))
+        .map(|w| w.rsplit('/').next().unwrap_or(w))
+        .any(|w| SHELLS.contains(&w) || ["eval", "source", ".", "xargs"].contains(&w))
+}
+
+/// `command` without the bodies of the heredocs nothing runs (issue 20): a script only
+/// written with `cat > x.sh <<EOF` was read as commands and its `rm -rf` flagged. A body
+/// is left out only when its reader is `cat` or `tee` and no shell, `eval`, `source`, `.`
+/// or `xargs` is anywhere else in the command (`cat <<EOF | sh`, `{ cat <<EOF … } | sh`,
+/// `cat > x.sh <<EOF … ; bash x.sh`); in every other case it is read as before. A `<<`
+/// whose end word never comes is not taken for a heredoc.
 fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
     if !command.contains("<<") {
         return command.into();
@@ -728,12 +761,17 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
         let Some(len) = lines[i..].iter().position(|l| is_end(l)) else {
             continue;
         };
-        if has_a_shell(line) {
-            out.extend(&lines[i..i + len]);
+        let before = line.split("<<").next().unwrap_or_default();
+        if !reader_is_inert(before) {
+            return command.into();
         }
         i += len + 1;
     }
-    out.join("\n").into()
+    let rest = out.join("\n");
+    if may_run_it(&rest) {
+        return command.into();
+    }
+    rest.into()
 }
 
 /// The command a shell's `-c` or `eval` runs (review STA-4); classified again, two levels

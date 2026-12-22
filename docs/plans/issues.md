@@ -357,11 +357,13 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   stops reading keeps its socket task and two threads for ever (`socket.send` has no
   timeout); a panic inside a tick leaves a hub that still answers pings but never ticks
   again, with its database handle gone.
-  Tried 2026-12-22, not reproduced: `crates/serve/tests/slow_hub.rs` with three more
-  connections and three `/panes/` requests during the hung `git` still answered health 20
-  times, before any change. The reason is that `git` runs on its own thread
-  (`ccboard-git`) and no longer holds the hub's lock, so that test holds nothing; proving
-  this needs a way for a test to keep the hub busy (a session catching up on a large
+  Tried 2026-12-22, not reproduced, and still standing as read: `connect`, `disconnect`
+  and `dev_pane` take the hub's mutex on an async worker. `crates/serve/tests/slow_hub.rs`
+  with three more connections and three `/panes/` requests during the hung `git` answered
+  health 20 times before any change, because `git` runs on its own thread (`ccboard-git`)
+  and holds no lock: **that test no longer holds the hub at all**, so it proves less than
+  its name says. A proof needs one of changes.md B7's paths held from a test (a
+  `sessions` frame over a large archive, `clean_now`, the recorder's poll on a large
   log). Nothing changed in the code.
 - **33. A layout leaf named like an Object property blanks the board (proved; fixed in code 2026-12-22).**
   `panes/registry.ts`: `PANES` is `{}`, so `PANES["constructor"]` is truthy and the board
