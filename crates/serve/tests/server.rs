@@ -393,6 +393,51 @@ fn user_pane_files_are_served_under_their_csp() {
 }
 
 #[test]
+fn a_user_panes_files_are_served_as_what_they_are() {
+    // issue 39 (sweep 3, finding 8): with `nosniff`, a page named `index.htm` or a
+    // `.wasm` module served as `application/octet-stream` is not drawn or not loaded
+    let s = server(&[]);
+    let folder = s.root.join("pane-kinds");
+    std::fs::create_dir_all(&folder).unwrap();
+    let kinds = [
+        ("index.htm", "text/html; charset=utf-8"),
+        ("photo.jpg", "image/jpeg"),
+        ("photo.jpeg", "image/jpeg"),
+        ("moving.gif", "image/gif"),
+        ("small.webp", "image/webp"),
+        ("module.wasm", "application/wasm"),
+        ("notes.txt", "text/plain; charset=utf-8"),
+        ("app.js.map", "application/json"),
+        // as before
+        ("app.js", "text/javascript; charset=utf-8"),
+        ("data.bin", "application/octet-stream"),
+    ];
+    for (name, _) in kinds {
+        std::fs::write(folder.join(name), "x").unwrap();
+    }
+    std::fs::write(
+        folder.join("manifest.json"),
+        r#"{"id": "kinds", "title": "Kinds", "entry": "index.htm"}"#,
+    )
+    .unwrap();
+    ccboard_core::panes::install(
+        &s.root.join("app"),
+        &folder,
+        &ccboard_core::panes::Accepted::default(),
+    )
+    .unwrap();
+    for (name, kind) in kinds {
+        let (status, text) = get(s.port(), &format!("/panes/kinds/{name}"), &[]);
+        assert_eq!(status, 200, "{name}");
+        let lower = text.to_lowercase();
+        assert!(
+            lower.contains(&format!("content-type: {kind}\r\n")),
+            "{name} is served as {kind}: {text}"
+        );
+    }
+}
+
+#[test]
 fn a_server_that_stops_leaves_the_running_ones_file() {
     // review SYS-20: each server writes <app dir>/server.json and whichever stopped first
     // removed it: with the app and `ccboard serve` both up, `ccboard audit` said no
