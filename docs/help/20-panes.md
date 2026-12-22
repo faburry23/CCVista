@@ -73,7 +73,12 @@ Everything that needed you: failed commands, denied ones, tool errors, API error
 (Claude's request failed: a login that expired, an overloaded server), interruptions,
 compactions (the conversation was summarized to make room), findings (a dangerous
 command, a secret in the output, a claim of success with nothing to show for it, a loop)
-and, when the log has lines ccboard does not understand, one "log format" entry. Your
+and, when the log has lines ccboard does not understand, one "log format" entry. A
+secret's finding names what it is and where, never the value: a key or a token of a
+known service, a private key, a password in a URL, a secret assignment, and also a password on
+a command line (`--password …`), a password given to curl (`curl -u user:password`), a
+basic authorization or an API key header, an AWS secret key. A flag's help text, a
+placeholder and a `$VARIABLE` raise nothing. Your
 own risk rules live in `rules.toml` in the data folder (Help → Open data folder), one
 `[[rule]]` each: a `name`, a `level` (`danger`, the default, or `caution`), an optional
 `reason`, and either a `pattern` (a regular expression on the command) or a `command`
@@ -148,7 +153,9 @@ and takes no typing until that session's notes have come.
 
 The project's files, marked with what Claude read and changed. The pane opens on the
 list: click a file to read it, or move with {key:next_entry} and {key:prev_entry} and
-open it with {key:expand}.
+open it with {key:expand} (only while the list shows the marked file: when
+{key:files_touched} or a filter hides it, {key:expand} does nothing and the mark is back
+when the file is).
 {key:files_touched} shows touched files only, {key:files_view} switches between the file
 and its changes, {key:files_history} lists its versions in this session. {key:open_editor}
 opens the file in your editor, or the session's diff of it ([open in editor](40-screens.md#open-in-editor)).

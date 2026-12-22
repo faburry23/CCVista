@@ -15,7 +15,8 @@ limit), a daily and a weekly budget with today's and this week's spend under the
 **Advanced: risk rules.** The switch turns every risk rule off or on. Below it, each
 built-in rule with what it catches: its level (its own by default; off, caution or danger)
 and whether it notifies (off: the command is still marked ☠ or ⚠ in the panes, nothing
-pops up). Under the table, your own rules in `rules.toml` and **Edit rules…**, which
+pops up). `pipe-to-shell`, a download run by a shell unread, covers `curl … | bash` and
+also `bash <(curl …)`. Under the table, your own rules in `rules.toml` and **Edit rules…**, which
 creates the file (every built-in rule named in its comments, and two examples) if it is
 not there and opens it; in a browser tab it shows where the file is.
 
@@ -113,7 +114,8 @@ expression, or that repeats a repetition (`C++`, `a**`), is searched as typed. P
 match whole words only: `zebr` does not find "zebras"; search `zebr.*` (a regular
 expression) for the start of a word. Enter or a click on a hit opens that session as a replay with the hit's
 turn selected, so every pane shows it; the replay bar's "back to live" returns. `y` on a
-hit copies its line; "more" shows the next fifty.
+hit copies its line; "more" shows the next fifty (a click, or Enter with the keyboard's
+focus on it).
 
 **The prompt library** is this screen with the kind "prompts" and no words: your newest
 prompts first, from every session, ready to copy.

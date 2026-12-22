@@ -12,11 +12,14 @@ session running), with how long it has been so. Next to it: the project, the tur
 
 A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
 ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
-card: the running ones with their state, turn and cost, the ones that ended today (a
+card: the running ones with their state, turn and cost, the ones that ended today (by
+the time of their last line, so one that started yesterday and ended today is there; a
 session that ends while the board is open stays there for the rest of that day as ENDED,
 with Open and Copy resume command, whether or not its tab was hidden), and a search over older ones; a click on a card shows that session on the board. {key:home}
 opens Home (except in a focused files pane, where {key:files_history} is the file's
-versions); press it again, or Escape, to go back. A session's tab shows its state, how long
+versions); press it again, or Escape, to go back. While Home is open the panes behind it
+take no key: {key:home}, Escape and the keys that open a screen (settings, sessions,
+search, export, help) are the ones that act, and `End` does nothing to a pane. A session's tab shows its state, how long
 a working one has worked, and its project; click it to put that session on the board (see
 "Which session the board shows" below).
 
@@ -59,7 +62,8 @@ same with the mouse). A turn the pane has nothing of lands on the last entry bef
 The board has one place in time. Scroll up in messages (or any reading pane) and the whole
 board pauses: the other panes go to the turn you are reading and follow your scroll; the
 turns pane's highlight shows where you are. The strip says "⏸ paused · catching up in
-20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`,
+20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`
+(with no screen and no Home over the panes),
 or scrolling the pane you read back to its bottom. After a while without a key or a scroll
 the board catches up by itself (Settings → Catch up after). A filter in a pane does not
 pause the board: that pane shows "⏸ paused · filter active, Esc" in its bottom corner,

@@ -3,6 +3,31 @@
 ## Unreleased
 
 ### Core and command line
+- A redacted export and the secrets watcher now find a password given on a command line
+  (`--password=…`, `--password …`), `curl -u user:password`, an `Authorization: Basic …`
+  or `X-Api-Key: …` header, and `aws_secret_access_key = …`. A flag's help text, a
+  placeholder and a `$VARIABLE` are left alone.
+- A redacted export keeps an SSH remote readable (`git@github.com:org/repo` came out as
+  `[email]:org/repo`), and a tool call's line no longer repeats a value given under a
+  secret's name (`api_key`) that was already replaced in its input.
+- Security, macOS and Linux: a new archive log, its `meta.json`, the copies of tool
+  results and task outputs and a new database are created for your user only (0600; they
+  were 0644). Files already there keep the mode they have.
+- `bash <(curl …)` is flagged as `curl … | bash` is (a download run by a shell unread).
+- `ccboard init` and the app's Install hook… refuse a `settings.json` in which one of the
+  hook's events holds something that is not a list, instead of replacing it.
+- `ccboard config import` and Settings → Import… refuse a file that sets a risk rule
+  that does not exist, and import nothing of it.
+- A paced replay no longer stalls after a line whose tool input holds a `"timestamp"`
+  far in the future.
+- Search no longer loses a line after a write to the archive was cut short (a full
+  disk). The rows a failed write to the search index kept are written at the next poll,
+  also when the session has ended and its log no longer grows.
+- The context gauge and its forecast keep their value after an answer with no usage
+  numbers (one Claude Code makes up itself); it emptied the gauge. Token counts near the
+  largest number stop there. A `local_command` line with no known tag no longer starts a
+  turn. The "log format" count keeps at most 64 kinds by name, the rest as "other".
+- A session whose reading could not be started is tried again (it was never followed).
 - A session whose command was cut off (Claude Code killed, then resumed) no longer reads
   "working" for ever once Claude answers. A session open in two Claude Code processes
   shows the state of the one that changed last, and one process ending no longer hides
@@ -91,6 +116,17 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- While Home is open the panes behind it take no key (`z`, the arrows, Enter, `/` and
+  Ctrl+w acted on panes nobody saw); `h` leaves Home also when a files pane has the
+  focus. `End` no longer makes a pane behind Home or a screen catch up.
+- Home's "Ended today" lists the sessions that ended today. It listed those that
+  started today, so one begun before midnight was missing.
+- Search: Enter on "more" loads the next fifty (it opened the marked hit).
+- The files pane: Enter no longer opens a marked file that `t` or the filter took out of
+  the list. Two files panes on one session each show their own file (one stayed on
+  "reading…").
+- A background task whose id holds a quote no longer replaces the tasks pane with an
+  error.
 - Settings → Import… lists what the file would change and asks before applying it (it
   applied at once, a webhook address and the archive's limits included).
 - With a session started in your home folder, the files pane never previews a file in

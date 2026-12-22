@@ -205,6 +205,20 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Owner checks (built and tested; only you can check these, in the built app)
 
+- [ ] **Issue 39, Home's keys** on Home with a board behind it: `z`, the arrows, Enter,
+  `/`, Ctrl+w and End do nothing to the panes (leave Home: the layout, the zoom and the
+  place are as they were); `h` and Escape leave Home, also when a files pane has the
+  focus; `,` opens Settings over Home and Escape goes back to Home. With Settings open,
+  End scrolls the screen, not the pane behind.
+- [ ] **Issue 39, Ended today** a session started before midnight and ended after it is
+  under Home's "Ended today" the next morning, not missing.
+- [ ] **Issue 39, Search's "more"** a search with more than fifty hits: Tab to "more",
+  Enter: the next fifty come and no replay opens.
+- [ ] **Issue 39, the files pane's Enter** mark a file Claude did not touch with the
+  arrows, press `t` (touched only): Enter opens nothing; `t` again: the mark is back
+  and Enter opens the file.
+- [ ] **Issue 39, two files panes** two files panes on one session, a different file
+  open in each: both show their file, none stays on "reading…".
 - [ ] **Issue 9** Help → Turn on Claude Code's to-do tools…: the dialog shows the line and
   the file; Yes adds it to `~/.claude/settings.json` and nothing else changes; a new
   Claude Code session keeps a to-do list and the To-dos pane shows it; Turn off… takes
@@ -360,14 +374,16 @@ Steps of the old PLAN section 14; each one's full text is in
   subscriptions share one replay (23, fixed in code), `task_output` reads any path (24, fixed in code), `open_path`
   opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26, fixed in code but the reused pid: the owner's call), notifications
   repeated or lost (27, both fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
-  (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; a failed write and the calls past 5,000 fixed in code, the half line not yet), the server waits on
+  (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; fixed in code: a failed write, the calls past 5,000, the half line), the server waits on
   the hub's lock (32, fixed in code; a client that stops reading and a panic inside a tick are left), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; all four fixed in code, left: the owner's check),
   things lost or crossed on the board (35; fixed in code: the notes' last second, two leaves' query replies, a pane drawn after a click pausing the board, a layout or setting saved while disconnected; the rest reported), tests
   bound to the clock (36, fixed; the 50 ms of the 20 MB carry-over runs nowhere now: the owner's call), Windows only
   (37; an id with a colon and `ccboard ps` fixed in code, the rest needs a Windows machine), smaller ones (38; fixed in code: to-dos by number, the idle
   reminder, a decimal status time, a pane's settings in bytes, a late history answer, an
   output path with a space, a preview of a named pipe, ⏮ greeting twice, a call's time
-  across a queued prompt, the tests pane going back to a turn's run; the rest in issues.md).
+  across a queued prompt, the tests pane going back to a turn's run, a replay's time
+  from a nested timestamp, an import's check of a rule's name, a worker that cannot
+  start (by reading, no test); the rest in issues.md).
 
 - [ ] **39. The second sweep of 2026-12-22** (four reviewers): fixed in code: a user
   pane's `select` could send any frame, the session id `.` emptied the archive, the files
@@ -376,8 +392,14 @@ Steps of the old PLAN section 14; each one's full text is in
   pane on another session's leaf, the page pane's address from a layout, a redacted JSON
   export that does not parse, `secret-assignment` cutting a value, a heredoc body with
   `$(…)`. Decided by the owner 2026-12-22 and built: hidden folders under the home
-  folder never previewed; Settings → Import… lists and asks. Open, each line
-  in issues.md: the smaller ones; the hand-over note at the top of issue 39 lists what is owed.
+  folder never previewed; Settings → Import… lists and asks. Fixed in code the same
+  evening, each line in issues.md: `bash <(curl …)`, the failed flush's retry, a hook
+  event that is not a list, the board's smaller ones (left: the owner's checks, under
+  "Owner checks"), the redaction's smaller ones, the archive's file modes, a call line
+  repeating a secret, four of the log-parsing sweep's seven. Open: two patches kept and
+  not applied (each needs the owner's decision), the third sweep's and the pane SDK
+  review's findings, a background agent stopped with `TaskStop`; the hand-over note at
+  the top of issue 39 lists what is owed.
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guessed a 200k window below 200k instead of reading the `model` attachment's
