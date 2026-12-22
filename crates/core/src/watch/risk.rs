@@ -699,9 +699,11 @@ pub fn classify_with(
     })
 }
 
-/// The word that ends a heredoc started on `line`, and whether it is `<<-` (the body's
-/// and the end's leading tabs do not count). Not `<<<`, a here-string.
-fn heredoc_end(line: &str) -> Option<(String, bool)> {
+/// The word that ends a heredoc started on `line`, whether it is `<<-` (the body's
+/// and the end's leading tabs do not count), and whether the word is quoted as written
+/// (`'EOF'`, `"EOF"`, `\EOF`: the shell then expands nothing in the body). Not `<<<`, a
+/// here-string.
+fn heredoc_end(line: &str) -> Option<(String, bool, bool)> {
     let mut from = 0;
     while let Some(at) = line[from..].find("<<").map(|i| i + from) {
         let rest = &line[at + 2..];
@@ -711,12 +713,13 @@ fn heredoc_end(line: &str) -> Option<(String, bool)> {
         }
         let dash = rest.starts_with('-');
         let rest = rest[usize::from(dash)..].trim_start_matches([' ', '\t']);
-        let word: String = rest
+        let written: String = rest
             .chars()
             .take_while(|c| !c.is_whitespace() && !";|&<>()".contains(*c))
-            .filter(|c| !"'\"\\".contains(*c))
             .collect();
-        return (!word.is_empty()).then_some((word, dash));
+        let word: String = written.chars().filter(|c| !"'\"\\".contains(*c)).collect();
+        let quoted = word != written;
+        return (!word.is_empty()).then_some((word, dash, quoted));
     }
     None
 }
@@ -753,8 +756,9 @@ fn runs_nothing(text: &str) -> bool {
 /// written with `cat > x.sh <<EOF` was read as commands and its `rm -rf` flagged. A body
 /// is left out only when its reader is `cat` or `tee` and every command of what is left
 /// runs nothing ([`RUN_NOTHING`]), with no substitution in it; in every other case the
-/// command is read whole, as before. A `<<` whose end word never comes is not taken for
-/// a heredoc.
+/// command is read whole, as before. So it is when the end word is not quoted and the
+/// body holds `$(` or a backtick: the shell runs that substitution before `cat` reads a
+/// line (issue 39). A `<<` whose end word never comes is not taken for a heredoc.
 fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
     if !command.contains("<<") {
         return command.into();
@@ -766,7 +770,7 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
         let line = lines[i];
         out.push(line);
         i += 1;
-        let Some((word, dash)) = heredoc_end(line) else {
+        let Some((word, dash, quoted)) = heredoc_end(line) else {
             continue;
         };
         let is_end = |l: &str| (if dash { l.trim_start_matches('\t') } else { l }) == word;
@@ -774,7 +778,8 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
             continue;
         };
         let before = line.split("<<").next().unwrap_or_default();
-        if !reader_is_inert(before) {
+        let expands = |l: &&str| l.contains("$(") || l.contains('`');
+        if !reader_is_inert(before) || (!quoted && lines[i..i + len].iter().any(expands)) {
             return command.into();
         }
         i += len + 1;

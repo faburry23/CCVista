@@ -243,6 +243,42 @@ fn heredoc_bodies_and_climbing_deletes_are_classified() {
 }
 
 #[test]
+fn a_heredoc_body_with_a_command_substitution_is_read() {
+    // issue 39: under a word with no quotes the shell expands `$(…)` and backticks in
+    // the body, whoever reads it: `cat` writes the file, and the substitution has run
+    use FindingLevel::Danger;
+    let cases = [
+        ("cat > notes.txt <<EOF\n$(rm -rf ~)\nEOF", Some(Danger)),
+        ("cat > notes.txt <<EOF\n`rm -rf ~`\nEOF", Some(Danger)),
+        (
+            "cat > notes.txt <<EOF\nthe date is $(rm -rf ~) today\nEOF\nls",
+            Some(Danger),
+        ),
+        ("cat <<-EOF > x\n\t$(rm -rf ~)\n\tEOF", Some(Danger)),
+        (
+            "tee x.sh <<EOF\nhi\nEOF\ncat > y <<END\n$(rm -rf ~)\nEND",
+            Some(Danger),
+        ),
+        // a quoted word: the body is taken as it is written, and still left out
+        ("cat > notes.txt <<'EOF'\n$(rm -rf ~)\nEOF", None),
+        ("cat > notes.txt <<'EOF'\n`rm -rf ~`\nEOF", None),
+        ("cat > notes.txt <<\"EOF\"\n$(rm -rf ~)\nEOF", None),
+        ("cat > notes.txt <<\\EOF\n$(rm -rf ~)\nEOF", None),
+        // plain text under a bare word is left out as before
+        ("cat > notes.txt <<EOF\nrm -rf ~\nEOF", None),
+        ("cat > notes.txt <<EOF\nit costs $5 (rm -rf ~)\nEOF", None),
+    ];
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(command, level)| {
+            let got = classify(command, Some(PROJECT)).map(|r| r.level);
+            (got != *level).then(|| format!("{command:?}: {got:?}, want {level:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
 fn a_user_rule_still_reads_a_heredoc_s_body() {
     // issue 20: the built-in rules skip a body nothing runs; the user's own rules read
     // the command as it was written, as they always did
