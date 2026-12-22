@@ -179,6 +179,7 @@ history from a remembered offset (review.md B.7).
 - `crates/core/tests/adapter.rs::garbage_and_unknown_lines_are_ignored` — ten junk lines give no event.
 - `crates/core/tests/adapter.rs::unknown_shapes_are_counted_by_kind` — `block:hologram`,
   `line:telepathy`, `bad-json`, `orphan-result` each 1; total 4; `summary(4)` text.
+- `crates/core/tests/adapter.rs::the_kinds_of_unknown_shapes_are_bounded` (issue 39) — 1000 distinct line types and one of them again: 65 kinds and 65 sets of shapes (`KINDS_MAX` 64 under their own name, the rest under `OTHER_KIND` "other"), the total unchanged (`adapter/mod.rs` `Skipped::name`).
 - `crates/core/tests/adapter.rs::fixtures_have_no_unknown_shapes` — every fixture but drift/mixed is
   clean; mixed has exactly bad-json×2 and orphan-result×1.
 - `crates/core/tests/adapter.rs::drift_keeps_shapes_never_values` — shapes of drift.jsonl hold no value.
@@ -189,6 +190,7 @@ history from a remembered offset (review.md B.7).
 - `crates/core/tests/adapter.rs::server_tools_are_known_by_name_never_by_input_or_result` — one
   `server_tool` notice, no ToolCall, no encrypted text on the wire.
 - `crates/core/tests/adapter.rs::slash_command_logged_as_system_local_command` — `system/local_command`.
+- `crates/core/tests/adapter.rs::a_local_command_line_without_a_known_tag_starts_no_turn` (issue 39) — a `system` / `local_command` line whose text has no tag of LOG_FORMAT §4: no `UserPrompt`, no turn (`user.rs` `classify_command` → `classify_from(…, None)`; `fn system` calls it in place of `classify`).
 - `crates/core/tests/adapter.rs::cost_state_line` — all six `CostState` fields.
 - `crates/core/tests/adapter.rs::a_queued_prompt_as_blocks_is_a_prompt_and_any_other_shape_is_counted`
   — `attachment:queued_command` drift.
@@ -200,6 +202,7 @@ history from a remembered offset (review.md B.7).
 - `crates/core/tests/real_logs.rs::every_local_log_parses_without_unknown_shapes` (opt-in,
   `CCBOARD_REAL_LOGS=1`; counts only), `::the_shapes_phase_5_asks_about` (opt-in survey),
   `::the_survey_prints_names_and_shapes_only`, `::the_shape_check_refuses_values` (always run).
+- `crates/core/tests/real_logs.rs::the_shapes_the_third_sweep_asks_about` (opt-in, numbers only; issue 39) — text lines by `stop_reason` and the last text before the next prompt, `apiBlockIndex` present or not, a text block beside a `tool_result`, user lines by `origin`. The counts of 2026-12-22 are in LOG_FORMAT.md, what they settle in issues.md 39.
 #### Shares
 - `Skipped` → `State::set_skipped` (`state/mod.rs:231-233`) → `Errors.drift` string
   (`state/errors.rs:121-128`), called from `follow/follower.rs:327`; with F-07, F-64.
@@ -829,10 +832,11 @@ Beyond SPEC: `EVENTS` has four events (hook_setup.rs:10); the pointer also carri
 - `crates/core/tests/hook_setup.rs::merge_adds_every_event_and_keeps_the_users_own` — all four events added, the user's Stop and PreToolUse kept, idempotent.
 - `crates/core/tests/hook_setup.rs::registered_reads_back_the_path_and_the_carry_over` — None for someone else's; path with a space and carry-over read back.
 - `crates/core/tests/hook_setup.rs::remove_takes_ours_out_and_leaves_the_users_hooks` — exactly the user's settings back; `hooks` removed when only ours; a mixed entry keeps the user's command.
-- `crates/core/tests/hook_setup.rs::a_settings_file_that_is_not_an_object_becomes_one` — null/array/string → object; `remove` leaves them; a non-list event is replaced.
+- `crates/core/tests/hook_setup.rs::a_settings_file_that_is_not_an_object_becomes_one` — null/array/string → object; `remove` leaves them; a non-list event is replaced (what `merge` does; `unmergeable` now names that shape, so the callers refuse the file first: issue 39).
 - `crates/core/tests/hook_setup.rs::a_path_with_shell_characters_is_single_quoted_and_read_back` *(unix)* — FOL-8: `$`, `'`, backtick, `"`, `\` round-trip.
 - `crates/core/tests/hook_setup.rs::remove_keeps_the_order_of_the_settings_and_the_users_own_empty_entry` — FOL-9.
 - `crates/core/tests/hook_setup.rs::hooks_that_is_not_an_object` — FOL-12: `"hooks": 3` merged over; `registered` None; `remove` leaves it.
+- `crates/core/tests/hook_setup.rs::an_event_whose_hooks_are_not_a_list_is_not_merged_over` (issue 39) — `{"hooks": {"Stop": {…}}}` and `{"hooks": {"SessionEnd": "mine"}}`: `unmergeable` is Some ("an event in its \"hooks\" is not a list"); an event that is none of the four (`PreToolUse`) is never looked at and `merge` keeps it.
 - `crates/core/tests/hook_setup.rs::an_install_without_session_end_reports_it_and_merge_adds_only_that` — FLW-1: `missing: ["SessionEnd"]`; merge adds only that event.
 - `crates/cli/tests/cli.rs::the_hook_writes_no_pointer_outside_its_folder` — SYS-16: `../escaped`, `a/b`, `..\c` write nothing.
 - `crates/cli/tests/cli.rs::the_hook_is_silent_and_always_exits_zero` — valid payload, `not json`, empty, array, `{"cwd": 5}`: exit 0, no stdout/stderr; the pointer has `session_id` and `source`.
@@ -904,7 +908,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - `app/src-tauri/src/hook_menu.rs::tests::the_label_follows_what_is_registered` — none → Install, another path → Update, ours → Remove.
 - `app/src-tauri/src/hook_menu.rs::tests::an_install_without_session_end_is_offered_update_hook` — `missing == ["SessionEnd"]` → Update hook…; `notice` says update, or moved when the program is gone, or nothing when complete.
 - `app/src-tauri/src/hook_menu.rs::tests::update_adds_session_end_to_an_old_install` — `apply(Install{updating})` fills the missing event and keeps the user's `say done` Stop hook.
-- `app/src-tauri/src/hook_menu.rs::tests::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is` — `apply(Install)` on `{"hooks": [...]}` and on a root array: an error that says nothing changed, the file byte for byte as it was (issue 30).
+- `app/src-tauri/src/hook_menu.rs::tests::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is` — `apply(Install)` on `{"hooks": [...]}`, on a root array (issue 30) and on `{"hooks": {"Stop": {…}}}` (issue 39): an error that says nothing changed, the file byte for byte as it was.
 - `app/src-tauri/src/hook_menu.rs::tests::install_is_refused_without_the_command_or_from_a_translocated_app` — `refusal` for no bundled command and for an AppTranslocation path; none for a normal app.
 - `app/src-tauri/src/hook_menu.rs::tests::an_app_outside_applications_is_warned_about_before_installing` — a build folder warns; `/Applications` and `~/Applications` do not; another user's `Applications` and `/ApplicationsOld` warn.
 - `app/src-tauri/src/hook_menu.rs::tests::install_writes_a_missing_file_and_remove_takes_only_ours_out` — install creates `.claude/settings.json`; remove leaves none of ours.
@@ -968,6 +972,7 @@ Beyond SPEC: `RiskWatch.risky` bounded at 1,000 (risk.rs:700); `inner` recursion
 - `crates/core/src/follow/follower.rs:328-331` — after a batch with findings/events the follower publishes `rules::current(path).error` to the state (`set_rules_problem`).
 #### Tests (FOL)
 - `crates/core/tests/watchers.rs::classify_cases` — 57 commands with their expected level or None (rm variants, git, SQL, pipe-to-shell, chmod, sudo, dd, device write, kill, fork bomb, cp outside, comments/newlines STA-3, prefixes/shells/eval/`$HOME` STA-4, safe look-alikes).
+- `crates/core/tests/watchers.rs::a_shell_fed_a_download_by_process_substitution_is_flagged` (issue 39) — `bash <(curl …)`, `sh <(wget …)`, `bash < <(curl …)`, after `cd … &&`, with a `cd` inside the group, and a shell that is also at the end of a pipe: danger, `pipe-to-shell`; `diff <(curl …) <(curl …)`, `bash <(cat install.sh)`, `bash < install.sh` and a plain group after `&&`: nothing (`risk.rs` `split`: `fed`, the reader's `piped_from`).
 - `crates/core/tests/watchers.rs::commands_behind_redirects_keywords_and_groups_are_classified` (issue 20) — 34 commands: a descriptor before a redirect (`. 2>&1`), `>&` to a device, commands after `do`/`then`/`{`/`!`, inside `( … )`, `$( … )`, backticks and a quoted word's `$( … )`, `bash -c "$(curl …)"`, runs of punctuation (`);`, `)|`, `&&(`), git's long flags and `-C`, and the safe look-alikes (`kill -1 1234`, `git restore --staged .`, a loop of echoes).
 - `crates/core/tests/watchers.rs::heredoc_bodies_and_climbing_deletes_are_classified` (issue 20's leftovers, 36 cases) — a heredoc's body is left out only when its reader is `cat` or `tee` and every other command is one that runs nothing (`risk.rs` `RUN_NOTHING`: `mkdir -p bin && cat > bin/x.sh <<EOF … ; chmod +x bin/x.sh`, `cd docs; cat <<EOF | tee notes.md … ; ls -la`); read whole for `bash <<EOF`, `sudo -u root bash`, `nohup`/`time bash`, `. /dev/stdin`, `{ cat <<EOF … } | sh`, `cat <<EOF | psql`, `| ssh host`, and a file written then run (`./x.sh`, `python3 x.py`, `make`, `npm run x`, `psql -f q.sql`, `bash x.sh`); `<<<` is no heredoc; `rm -rf ../..`, `../../`, `./*`, `./` are danger, `../build` and `./build` are not. `::a_user_rule_still_reads_a_heredoc_s_body` — a user pattern matches inside a body the built-in rules skip. Not reached: a file written by `cat` and run by a later, separate Bash call.
 - `crates/core/tests/watchers.rs::the_follower_flags_the_force_push_by_its_call_id` — one Danger finding in turn 1 with the call id; `calls` slice marks `risk`.
@@ -1016,7 +1021,7 @@ DECISIONS note 7 (a built-in rule can be turned off, re-levelled or silenced fro
 - `hub.rs:670-672` `Build.config`, `hub.rs:1273/1294` `find` — the config read when the Build is made; `hub.rs:723` `Build::run` — `watchers_mut().configure(&config)` before `catch_up` (the catch-up runs the watchers).
 - `hub.rs:1332-1337` `install` — configured again from the DB as it is now (a change during the read).
 - `hub.rs:737` `Inner::set_watch_config` — every live follower's watchers, from `requests.rs:171-173` when a `settings_put` key `WatchConfig::is_key`.
-- `requests.rs:751` `fn unknown_rule` — the validation (F-24); `requests.rs:139-145` the `unknown_rule` error.
+- `watch/risk.rs` `pub fn unknown_rule` (moved from `requests.rs`, issue 38; a settings import uses it too) — the validation (F-24); `requests.rs:139-145` the `unknown_rule` error.
 - `requests.rs:288` `Rules` → `requests.rs:767` `Inner::rules` — `risk::RULES` (level null) + `risk::RAW_RULES` (`level_name`), `rules::load(<app>/rules.toml)` → `user`, `error`, `path`.
 - `requests.rs:289-300` `RulesInit` — if no file, `write_atomic(path, rules::template())`; errors logged; then `rules()`.
 - `requests.rs:388-391` `open_path` — how the board opens `rules.toml` in the system editor (F-26).
@@ -1063,6 +1068,7 @@ by a command is not an assignment). Beyond SPEC: `OUTPUT_MAX` 200,000 chars; one
 - `crates/core/tests/watchers.rs::two_hits_with_rule_and_place_and_none_for_hashes` — secrets.jsonl: AWS key in the prompt, GitHub token in command output (call id), neither value in text or detail.
 - `crates/core/tests/watchers.rs::one_finding_per_rule_turn_and_place` — three results with the same token in one turn → one finding.
 - `crates/core/tests/watchers.rs::code_printed_by_a_command_is_no_secret_but_an_env_line_is` — note 8: Rust source lines are not assignments; `API_TOKEN=abc123` is.
+- `crates/core/tests/watchers.rs::a_password_given_to_curl_is_named_and_a_flag_s_help_is_not` (issue 39) — `curl -u alice:hunter22 …` in a command: one finding, "password given to curl in a command (turn 1)", the value never shown; a result that prints `--password string` and `--user string` raises nothing. The five new rules and their names: `watch/secrets.rs` `name`, `export/redact.rs` `SECRET_RULES` (F-25).
 - `crates/core/tests/watchers.rs::a_secret_written_with_multiedit_or_notebookedit_is_found` — STA-5: both report "in a file Claude wrote".
 - `crates/core/tests/watchers.rs::past_its_bound_the_secrets_watcher_forgets_the_oldest_call_only` — FOL-20: after 5,000 pending calls a Write's echo is still known as an edit.
 - `crates/core/tests/watchers.rs::each_watcher_switched_off_finds_nothing_and_the_others_still_do` — `secrets.enabled=false` → none.
@@ -1389,7 +1395,7 @@ ago counts); 9.10a (`spend`, `local_day_start`, `local_week_start`).
 - `crates/core/src/store/search.rs:565` `spend(conn, from, to)` — `SELECT started, cost FROM turns WHERE cost IS NOT NULL AND started >= iso(from−1d) AND started < iso(to+1d)`, then `parse_ms` and an exact `[from, to)` compare; a turn without a cost adds 0.
 - `crates/core/src/store/index.rs:170-175` `write_turns` — `turns.started` and `turns.cost` (`t.cost_usd` from the cost slice) are what `spend` sums.
 #### Tests (STO)
-- `tests/store.rs::a_flush_that_fails_keeps_its_rows_for_the_next_one` (issue 31) — a database that refuses writes (`query_only`): `flush` errs and `pending_rows` is unchanged; the next flush writes every row once (`store/index.rs` `flush` → `write`). The `calls` table past 5,000 calls: `::every_call_of_a_long_session_is_indexed` (issue 31). Not reached: a half line in the archive (issue 31's last part).
+- `tests/store.rs::a_flush_that_fails_keeps_its_rows_for_the_next_one` (issue 31) — a database that refuses writes (`query_only`): `flush` errs and `pending_rows` is unchanged; the next flush writes every row once (`store/index.rs` `flush` → `write`). The `calls` table past 5,000 calls: `::every_call_of_a_long_session_is_indexed` (issue 31). A half line in the archive (issue 31's last part) and the retry of a failed flush (issue 39): F-19's tests.
 - `crates/core/tests/store.rs::the_spend_of_a_local_day_and_week` — at +02:00: Tuesday 00:00 and Monday 00:00 local; Monday-only, today-only (a turn with no cost adds 0), the week's total; at −05:00 the week starts on Monday from Monday, Tuesday and Sunday, and the next Monday at its midnight. One timestamp without milliseconds (`2026-12-06T22:10:00Z`).
 #### Shares
 - `turns` table (F-21) written by the indexer from the cost slice (F-67's `cost_usd` per turn); recording off → no rows → no spend.
@@ -1621,12 +1627,15 @@ lock is retried every 2 s (`RETRY_LOCK`). None of these constants are in SPEC or
 - `crates/core/src/store/archive.rs:327` `copy_task_outputs` — each collected `.output` file into `<archive>/<id>/tasks/` via `copy_if_grown`.
 - `crates/core/src/store/archive.rs:335` `write_meta` — `{session_id, project, title, claude_code_version, started, last_update, turns, original, archived_bytes, recorded_at}` through `write_atomic`.
 - `crates/core/src/store/archive.rs:350` `close` / `358` `Drop` — unlock, `owner = false`.
-- `crates/core/src/store/archive.rs:365` `write_atomic`, `372` `write_atomic_synced`, `376` `write_replacing` — follow a link, keep the mode, temp next to the target, rename; remove the temp on failure.
+- `crates/core/src/store/archive.rs:365` `write_atomic`, `372` `write_atomic_synced`, `376` `write_replacing` — follow a link, keep the mode, temp next to the target, rename; remove the temp on failure. `write_replacing(…, private)`: a file not there yet is made 0600 on Unix when `private` (the meta.json); `private()` is the `OpenOptions` that create a session's file 0600 (the archive log, the copies, the database through `db::open_waiting`; issue 39). The line numbers here are older than that change.
 - `crates/core/src/store/archive.rs:400` `temp_next_to` — `.<name>.<pid>[.n].tmp`, `create_new`, the target's mode before any byte (SYS-29, SYS-30).
-- `crates/core/src/store/archive.rs:436` `copy_if_grown` — copy when the destination's size differs; `449` `copy_newer` — recursive.
+- `crates/core/src/store/archive.rs:436` `copy_if_grown` — copy when the destination's size differs, through `private()` and `io::copy`, no longer `fs::copy`, which gave the copy the mode of Claude Code's file (issue 39); `449` `copy_newer` — recursive.
 - `crates/core/src/store/archive.rs:541` `session_size` — log bytes + folder bytes (`folder_size`, 525).
 #### Tests (STO)
 - `crates/core/tests/store.rs::the_recorder_archives_and_indexes` — a byte-for-byte mirror; 6 fts_commands, 3 prompts, 3 turns, the sessions row's turns/project; an appended prompt is archived and indexed; meta.json exists.
+- `crates/core/tests/store.rs::a_write_to_the_archive_cut_short_loses_no_line` and `::a_takeover_of_an_archive_that_ends_in_half_a_line_loses_no_line` (issue 31) — an archive left with half a line: after the rest is copied, or after a takeover and then the rest, all 5 prompts are indexed (`archive.rs` `Recorder.noted`: how far the archive is noted, the end of a whole line).
+- `crates/core/tests/store.rs::rows_a_failed_flush_kept_are_written_at_the_next_poll_without_new_lines` (issue 39) — a database that refuses writes while a line is archived: 3 prompts; the next poll copies nothing and writes the kept rows: 4, the sessions row's turns 4, and once only (`Recorder.flush_failed`, `Recorder::flush`). Not reached: a recorder closed before the retry.
+- `crates/core/tests/store.rs::the_archive_and_the_database_are_made_for_their_user_only` *(unix; issue 39)* — the database, its `-wal` and `-shm`, the archive log, its meta.json and a tool-result copy are 0600 though the sources are 0644; set to 0640, they stay 0640 after the next write, a grown output copied again and the database opened again. Not in it: a task output's copy (the same `copy_if_grown`), the folders, the `.lock` and `.keep` files.
 - `crates/core/tests/store.rs::only_one_recorder_records_and_a_replaced_log_stops_it` — the second recorder gets 0 and is not owner; a shorter log sets `stopped` and the archive stays.
 - `crates/core/tests/store.rs::a_log_two_processes_append_to_is_archived_whole` — two append handles on one log, 80 whole lines, polls landing on a half-written line: the archive equals the log, 80 prompts each indexed once (issue 15; passed without a change).
 - `crates/core/tests/store.rs::tool_results_are_copied_but_never_read` — `<id>/tool-results/b1.txt` is copied byte for byte.
@@ -1969,6 +1978,7 @@ copies with the notice "copied the line".
 - `app/src/shell/Screens.test.tsx` › "search: a regular expression is marked as the server matched it, C++ as typed" — `colou?r` marks both; `C++` as a word; `x*` marks nothing.
 - `app/src/shell/Screens.test.tsx` › "search: Enter on a hit replays its session, then selects its turn once the session arrives" — the screen closes; `replay speed 0`; no `select` before the session frame; then `select {turn:2, src:"search"}` and the local selection.
 - `app/src/shell/Search.test.tsx` › "a hit in the session on the board lands on its turn after the replay starts (BRD-6)" — `openHit` on the board's own session: selection null until the `switched` session frame, then turn 2.
+- `app/src/shell/search39.test.tsx` › 'Enter on "more" loads more and opens no hit (issue 39)' — fifty hits, the focus on "more", Enter: no `replay` frame, no `jumpTo`, the key not prevented; a click on it sends `search {query, limit: 100}`; Enter on a hit's row still opens it (`Search.tsx` `onKey`: Enter on a button is the button's). That the key becomes the click is the browser's, not run in the test DOM.
 - `app/src/shell/Strip.test.tsx` › "a replay opened from search is not ended when a session pinned before it ends (BRD-28)" — see F-42.
 
 #### Shares
@@ -1982,7 +1992,7 @@ copies with the notice "copied the line".
 - Two hits opened in a row before the first's session frame: `jumpTo` is replaced; the first replay is replaced by the second (`startReplay` again). Right; not tested.
 - A hit's `turn` beyond the replay's turns: `select` is sent; the Shell's "turn N is not in this session" notice fires from `lastTurn()` once turns are known (`Shell.tsx:333–338`). Not tested.
 - `y` only when the event target is a `<tr>` (`:138`) — pressing `y` with the focus in the search input does nothing (and does not reach the board's `copy`, since `typing` guards it). Not tested.
-- "more": `setLimit(n + 50)` re-sends the whole query with a bigger limit; the reply replaces hits (no append). Not tested beyond the first page.
+- "more": `setLimit(n + 50)` re-sends the whole query with a bigger limit; the reply replaces hits (no append). The request for the second page is tested (`search39.test.tsx`), the reply to it is not.
 - The `onKey` handler stops propagation for every key but Escape (`:129–130`): board keys (`z`, `[`) do not act while the search screen has focus, by design. Not tested.
 - `marked` with a regex containing a capture group and `|` is fine; a regex that matches the empty string (`x*`) is skipped per match (`:55`). Tested for `x*`.
 
@@ -2106,7 +2116,7 @@ PROTOCOL.md `settings_get`/`settings_put{values?}` (`unknown_rule` for a `rules.
 - `requests.rs:115-133` `LayoutsList`, `LayoutGet` (null when none), `LayoutPut` (echo), `LayoutDelete` (then the list).
 - `requests.rs:134-136` `SettingsGet` → `settings::get_all`.
 - `requests.rs:137-177` `SettingsPut` — `unknown_rule` check (requests.rs:139-145) → `error unknown_rule`; `pane:` size check → `error too_big`; `settings::put`; `recording_change` → `set_record` + `shell.recording`; `launch_at_login_change` → `shell.launch_at_login`; any `WatchConfig::is_key` → `set_watch_config`; reply `Settings{values: get_all}`.
-- `requests.rs:751` `fn unknown_rule` — `rules.enabled` allowed; `rules.<name>.<key>` must name a `RULES` or `RAW_RULES` entry; `rules.<name>` without a key is unknown unless `enabled`.
+- `watch/risk.rs` `pub fn unknown_rule` (moved there by issue 38; `requests.rs` `SettingsPut` and `store/config.rs` `plan` call it) — `rules.enabled` allowed; `rules.<name>.<key>` must name a `RULES` or `RAW_RULES` entry; `rules.<name>` without a key is unknown unless `enabled`.
 - `requests.rs:34/36` `PANE_SETTINGS`, `PANE_SETTINGS_MAX`.
 - `hub.rs:737` `Inner::set_watch_config` — `watch_config(db)` onto every live follower's watchers.
 - `hub.rs:627` `fn watch_config` — `WatchConfig::from_settings(get_all)`, default without a DB.
@@ -2164,7 +2174,8 @@ and the help), and the file export also drops `games.*.best`.
 - `crates/core/tests/store.rs::the_old_finding_switch_reads_as_both_new_ones` — `notify.finding=false` reads as both; a set `notify.secret` wins.
 - `crates/core/tests/store.rs::the_windows_open_at_quit_are_read_back` — empty with no database; a list round-trips; a non-list is empty.
 - `crates/core/tests/store.rs::retention_drops_the_seen_lists_of_the_sessions_it_removes` — `drop_acks` (also F-20).
-- No STO test of `config::export/plan/import`, `recording`, `recording_change`, `launch_at_login_change`, `layouts::get` on unparsable JSON.
+- `crates/core/tests/store.rs::an_import_refuses_a_setting_for_a_rule_that_does_not_exist` (issue 38) — `rules.no-such-rule.level` in a file: `config::plan` errs naming the key, `config::import` errs and no setting is written; `rules.enabled`, `rules.sudo.level`, `rules.chmod-777.notify` are taken (3 settings).
+- No other STO test of `config::export/plan/import`; none of `recording`, `recording_change`, `launch_at_login_change`, `layouts::get` on unparsable JSON.
 - `crates/core/src/store/config.rs::tests::a_machines_own_settings_stay_out_of_the_file` — `kept` is false for `pane:…`, `ack:…`, `games.snake.best` and `windows.open`; true for `theme`, `follow.pin`, `follow.pin:w2`, `notify.danger`, `keys` (changes.md B13).
 #### Shares
 - The `settings` table is read by the hub at start (`log_settings`, `hub.rs:53-55`), by `clean()` (F-20), `check_budget` (F-16), `compaction_share` (F-17), the watch config (F-09/10/11, `requests.rs:171`), `keep_projects` (F-20), `diag::retention` (F-36), `settings::recording` (F-19 on/off at start: `app/src-tauri/src/lib.rs:48`, `crates/cli/src/serve.rs:40`, `crates/cli/src/panes.rs:70`), `windows_open` (F-34, `lib.rs:63`).
@@ -2187,7 +2198,7 @@ and the help), and the file export also drops `games.*.best`.
 - SPEC 12 does not list `debug.keep_days`/`debug.keep_mb` though the settings screen and SECURITY do (`Screens.tsx:80-81, 807-811`, `footprint.rs:240`). Doc drift; nice to have.
 
 #### Notes (interconnection)
-The settings table is read by eleven features and written by four surfaces: the board's `settings_put` (answered to the sender only), the tray's `put_settings` (broadcast), `ccboard config import` (no validation: `unknown_rule`, layout shape, `windows.open` all pass), and the app at start (`launch_at_login`, `windows.open`). Every default exists twice: the core's and `DEFAULTS` in `Screens.tsx` (changes.md B16). The settings keys that exist are listed under F-24's STO entry; SPEC 12 lacks two.
+The settings table is read by eleven features and written by four surfaces: the board's `settings_put` (answered to the sender only), the tray's `put_settings` (broadcast), `ccboard config import` (it refuses a setting for a rule that does not exist, issue 38; nothing else is validated: layout shape, a pane's 64 KB), and the app at start (`launch_at_login`, `windows.open`). Every default exists twice: the core's and `DEFAULTS` in `Screens.tsx` (changes.md B16). The settings keys that exist are listed under F-24's STO entry; SPEC 12 lacks two.
 
 ### F-25 Export: Markdown, HTML, JSON, review; redaction; the export screen
 
@@ -2253,12 +2264,15 @@ chars, short user names only in paths and before `@`.
 - `crates/core/tests/export.rs::html_escapes_everything_from_the_log` — `<script>` and `<div onclick>` in notes are text; `*ok*` is `<em>`.
 - `crates/core/tests/export.rs::json_carries_diffs_not_tool_data` — `format`, no `data`, `diffs[0].kind == "edit"`.
 - `crates/core/tests/export.rs::redaction_replaces_secrets_and_anonymizes` — github token, `API_KEY=` assignment, `~`, `[email]`, `[host]`, `[user]`; 2 hits; the report never repeats the secret; a short user name only in paths and before `@`.
+- `crates/core/tests/export.rs::an_ssh_remote_is_no_email_address` (issue 39) — `git@github.com:org/repo.git` and `ssh://git@github.com/org/repo` keep their name when anonymized; an address before a colon, at a line's end, and a person's with a path after it (`alice@host:/srv`) are still `[email]` (`redact.rs` `ssh_remote`, `anonymize` through `replace_checked`).
+- `crates/core/tests/export.rs::a_value_under_a_secret_s_name_is_not_repeated_in_the_call_s_line` (issue 39) — an MCP call with `{"api_key": …, "team": …}`: the value is in no redacted md, html or json; the JSON's `summary` is `vault · login [REDACTED:secret-field]`, its `input.api_key` replaced, the other input kept (`export/mod.rs` `secrets_out`, `redact.rs` `redact_fields`, `summary::call_summary` again). Only strings directly under a secret-named key; the board's line is unchanged.
 - `crates/core/tests/export.rs::one_turn_only` — every format keeps turn 2's prompt and nothing of turn 1; the review drops turn 1's files; `export_name` both forms (9.3d).
 - `crates/core/tests/export.rs::a_planted_env_secret_is_redacted_in_every_format` — `hunter22` (in an Edit's new_string) and `k3yvalue9` (in a prompt) gone from md/html/json/review; the report never repeats them (STO-4).
 - `crates/core/tests/export.rs::a_secret_only_in_a_files_original_is_redacted_in_the_review` — a secret only in `originalFile` is redacted in the whole and one-turn reviews, reported as `secret-assignment` (STO-18).
 - `crates/core/tests/export.rs::zero_lines_kept_is_one_and_never_a_panic` — `lines: 0` never panics; `cut(…, Some(0))` keeps one line (STO-3).
 - `crates/core/tests/export.rs::the_review_shows_the_home_it_is_given_as_a_tilde` — `home=/Users/dev` → `## ~/other/a.py`; `/` and None keep the path (STO-16).
 - `crates/core/src/export/redact.rs::tests::finds_rules_and_spans` — github and aws spans; a short hex is nothing.
+- `crates/core/src/export/redact.rs::tests::credentials_given_to_a_command_or_a_header_are_found` (issue 39) — 14 lines, each found by exactly one of `aws-secret-key`, `password-flag`, `curl-user`, `basic-auth`, `api-key-header` with the value's span, and replaced by `[REDACTED:<rule>]`; `::help_texts_prose_and_variables_are_no_credentials` — 31 lines no rule may touch (a flag's help, a sentence, `$VARIABLES`, placeholders, a redirection after `--password`, another program's `-u`, a name in code). `::the_prefilters_keep_every_match` also holds `AUTHORIZATION: BASIC …` and `X-API-KEY: …` for the two new rules. What each rule needs: DECISIONS, 2026-12-22.
 - `crates/core/src/export/redact.rs::tests::random_tokens_but_not_hashes_or_paths` — random token found only with the flag; hex and dashed folder names not; `==` padding; byte offsets next to multi-byte chars.
 - `crates/core/src/export/redact.rs::tests::a_declaration_in_code_is_no_secret_assignment` — `tokens: bool,` etc. are nothing; `API_TOKEN=`, `export DB_PASSWORD=`, `SECRET_KEY:`, `-API_KEY=` are (note 8).
 - `crates/core/src/export/redact.rs::tests::an_assignment_inside_a_command_line_is_found` (issue 28) — `cd app && DB_PASSWORD=… npm run x`, `docker run -e POSTGRES_PASSWORD=…`, `-e "POSTGRES_PASSWORD=…"`, `env API_KEY='…'`, `$ GITHUB_TOKEN="…"` each give one `secret-assignment` over the value alone; `the API_KEY: see the vault`, `MAX_TOKENS == limit`, `SECRET_LEN = 4096`, `?MY_TOKEN=…` in a URL give none. Known false alarms, as at the start of a line: `MAX_TOKENS=4096 cmd`, `-e API_KEY=$API_KEY`.
@@ -2566,7 +2580,7 @@ timestamp goes with the line before; a partial last line is never given.
 #### Code (FOL)
 - `crates/core/src/follow/tailer.rs:37` `struct Pace` — `lines: VecDeque<PacedLine>`, the open `file`, `started: Instant`, `from_ms` (log ms reached at `started`), `speed`, `paused_at`, `last_ms` (the last line given), `rush`.
 - `crates/core/src/follow/tailer.rs:59` `struct PacedLine` — `(ms since the first line, byte offset, len)`: 16 bytes per line.
-- `crates/core/src/follow/tailer.rs:69` `line_ms` — a byte scan for the first `"timestamp"` key (a key inside a JSON string has escaped quotes and never matches), parsed by `adapter::claude::time::parse_ms`.
+- `crates/core/src/follow/tailer.rs:69` `line_ms` — a byte scan for the `"timestamp"` key of the line's outermost object only (depth counted, strings stepped over whole; a nested one is another thing's time: issue 38), parsed by `time_after_key` → `adapter::claude::time::parse_ms`.
 - `crates/core/src/follow/tailer.rs:82` `index_lines` — one pass over the file: each complete line's time (monotonic: `max` so far; a line without one keeps the last), offset and length; the partial last line is dropped.
 - `crates/core/src/follow/tailer.rs:133` `Tailer::paced` — a tailer at offset 0 with a `Pace` (`started: Instant::now()`, `from_ms 0`, `speed`).
 - `crates/core/src/follow/tailer.rs:151` `set_paused`, `:158` `set_speed`, `:166` `rush`, `:173` `settle` — forward to `Pace` with `Instant::now()`; no-ops on a live tailer.
@@ -2588,6 +2602,7 @@ timestamp goes with the line before; a partial last line is never given.
 - `crates/core/src/follow/tailer.rs::pace_tests::from_full_speed_a_speed_goes_on_from_the_last_line_given` — speed 0 gives three lines; 1× after goes on from 200 ms, not from 0.
 - `crates/core/src/follow/tailer.rs::pace_tests::a_rush_gives_one_line_per_poll_whatever_the_time_paused_or_not` — paused + rush: one line per `due`, `more` while lines remain.
 - `crates/core/src/follow/tailer.rs::pace_tests::settling_starts_the_clock_at_the_last_line_given` — after three rushed lines and `settle`, the 1200 ms line is due 1000 ms later.
+- `crates/core/src/follow/tailer.rs::line_time_tests::a_line_s_time_is_its_own_timestamp_not_one_nested_in_it` (issue 38) — a tool input's 2099 `timestamp` before the line's own: the line's own; a line with only a nested one: None; spaces around the colon. `::a_replay_does_not_wait_for_a_nested_time_far_ahead` — `index_lines` over three lines, the middle one with the nested time: due at [0, 1000, 2000] ms.
 - `crates/core/tests/tailer.rs::a_paced_replay_keeps_offsets_not_lines` — B.6: 50,000 lines at speed 0 come out byte-exact; resident bytes < 10 MB and < a tenth of the data; `replay_state == (false, true)`; 0 resident after.
 - `crates/core/tests/tailer.rs::a_paced_replay_gives_lines_by_their_time` — the timestamp scan (spaced key, escaped key inside a string ignored), a line without a time goes with the one before, the partial line is never given; waits on conditions, not sleeps.
 - `crates/core/tests/follower.rs::a_paused_replay_seeks_to_a_turn_then_to_its_end_and_never_back` — note 15: paused gives nothing; `seek(Turn(3))` stops at turn 3's prompt (no more bytes on the next poll), still paused; `seek(End)` → `(true, true)` at the total; `seek(Turn(2))` refused.
@@ -2782,7 +2797,7 @@ not have is silently ignored (no `error`).
 - `hub.rs:1228` `new_entry` — an `Entry` at rest (`git_due: true`, everything else none/false).
 - `hub.rs:1260` `locate` — the under-lock fallback (`find` + `Build::run` + `install`), true on a switch.
 - `hub.rs:1271` `find` — `locator.poll()`; a new path marks `building` and returns a `Build`.
-- `hub.rs:1299` `spawn_build` — a tick's new session read on the `ccboard-follow` thread; `built_tx` + wake.
+- `hub.rs:1299` `spawn_build` — a tick's new session read on the `ccboard-follow` thread; `built_tx` + wake. A thread that cannot be spawned clears the entry's `building`, so the next `find` tries again (issue 38; by reading, under no test: a spawn cannot be made to fail without a hook).
 - `hub.rs:1313` `install` — put a `Built` on its entry unless gone or already on that path; re-applies the watch config and the current `record`; resets `last_status`, `skipped_sent`, `owner`.
 - `hub.rs:1351` `greet` — `none` when no follower; else `greeting` (session, snapshot chunks, every slice) + `extras` (skipped, recorder) + the cached status, each frame serialized as made (9.7).
 - `hub.rs:1444` `Inner::tick` — drain `history_rx`, drop silent clients (with `error silent` first, PRO-15), remove idle entries, install `built_rx`, `tick_entry` each, then `system_sample`, `live_sessions`, `heartbeat`, `check_budget`, the hourly `clean`.
@@ -3151,6 +3166,7 @@ menu bar (desktop app)".
 - `app/src/shell/Help.test.tsx` › "#screen/help opens it too (the desktop app's Help menu)"; `app/src/shell/PaneMenu.test.tsx` › "the menu bar opens the pane menu at Save layout as… and at Load layout…"; `app/src/shell/Strip.test.tsx` › "h opens Home and again closes it; Escape leaves it; #key/home opens it (note 35)"; `app/src/App.test.tsx` › "#sessions in the address opens the sessions screen (the tray's menu)".
 - `app/src/shell/keys34.test.tsx` (issue 34) › "Enter and Space on a button focused with the keyboard are the button's (issue 34)" (not prevented; `z` on it still zooms) and "with a screen open the panes behind it take no key; Escape and the screens' keys still work (issue 34)" (`z`, `j`, `k`, `/`, Ctrl+w change nothing; `?` swaps the screen, Escape closes it) — `Shell.tsx` `keyboardFocused`, `OVER_A_SCREEN`. Not reached: a real browser's `:focus-visible` after a click (jsdom gives every focused button the ring).
 - `app/src/shell/keys34.test.tsx` › "a button behind an open screen that still has the keyboard's focus is not pressed (issue 34)" — the strip button focused, Settings open: Space and Enter on it are taken; the screen's own "Esc · close" keeps Enter. Run in the app 2026-12-22 (the built bundle on fixtures): Tab to Home then Enter opens Home; File → Close All then New Window shows `main` again (issue 16, the log says "a hidden window shown again"); a TERM signal quits within a second and the log says "stopped from outside: quitting" (issue 14). Not run there: letter keys (`z`, `j`, Ctrl+w), which the background window control cannot send. The same test covers a button focused by a click (Windows and Linux); that the web view then skips the press was not seen in the app.
+- `app/src/shell/keys39.test.tsx` (issue 39) › "behind Home the panes take no key; h, Escape and the screens' keys still work" — on Home `z`, ↓, Enter, `/`, End and Ctrl+w tell the focused leaf nothing and change no zoom, filter or tree; `,` opens Settings over Home and Escape goes back to Home; `h` and Escape leave Home. › "on Home h leaves it even when the focused pane has its own h" — a focused files pane: `files_history` is not sent again, Home closes. › "with a screen open End is the screen's, not the pane's behind it" — End not prevented, no `catch_up`. › "the keys reach the focused pane with nothing over it (the test's own check)". Code: `Shell.tsx` `onKey` (`view` is null on Home; End returns before `catch_up` when `ui.screen != null || ui.home`; on Home only `home` and `OVER_A_SCREEN` act).
 
 #### Shares
 - `menu-actions.json` read by `app/src-tauri/src/menu.rs:449` (SYS, F-33's app half): the one list both sides test against.
@@ -3674,7 +3690,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `crates/cli/tests/cli.rs::measure_refuses_durations_it_cannot_use` — see F-37.
 - `crates/cli/tests/cli.rs::the_hook_writes_no_pointer_outside_its_folder`, `::the_hook_is_silent_and_always_exits_zero`, `::the_hook_answers_in_under_50_ms` (ignored), `::notification_and_stop_touch_the_wake_file`, `::a_stop_writes_a_late_pointer_once_and_never_rewrites_it`, `::session_end_writes_its_mark_and_leaves_the_pointer`, `::a_subagent_start_writes_no_pointer`, `::carry_over_prints_the_previous_sessions_open_todos_only_when_asked`, `::without_carry_over_the_hook_copies_the_notes_and_reads_no_log`, `::carry_over_of_a_20_mb_log_is_fast` — the hook as a program (FOL owns the assertions; the wiring `main.rs:130`, `:152` is what they exercise here).
 - `crates/cli/tests/cli.rs::init_asks_then_adds_the_hooks_once`, `::init_offers_session_end_to_an_install_without_it`, `::init_updates_a_stale_path_and_adds_carry_over`, `::init_changes_nothing_when_the_settings_cannot_be_read` — `init`'s question, merge, update, and the unreadable-file guard (F-08 CLI half).
-- issue 30: `crates/cli/tests/cli.rs::init_keeps_what_was_saved_while_its_question_was_open` (the test waits for the question on the program's output, saves other settings, then answers `y`: both are in the file with the hook) and `::init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not` (`hook_setup::unmergeable`; the file as it was, a non-zero exit). The app's Install hook… refuses the same shapes: `hook_menu.rs::tests::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is` (F-08).
+- issue 30: `crates/cli/tests/cli.rs::init_keeps_what_was_saved_while_its_question_was_open` (the test waits for the question on the program's output, saves other settings, then answers `y`: both are in the file with the hook) and `::init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not` (`hook_setup::unmergeable`; the file as it was, a non-zero exit; issue 39 added an event of ours whose hooks are not a list). The app's Install hook… refuses the same shapes: `hook_menu.rs::tests::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is` (F-08).
 - `crates/cli/tests/cli.rs::sessions_grep_stats_history_reindex` — `sessions` lists two with titles and marks a `.keep`ed one "kept"; `grep pytest` hits, an unknown pattern exits 1; `stats --all --format json` has two rows, `--project /nowhere` exits 1; `history <path>` names turn 1; `reindex` says "indexed 2 archived sessions".
 - `crates/cli/tests/cli.rs::export_to_stdout_and_to_a_redacted_file` — `-o -` md and review; `--format html --redact -o out.html` writes the file and `out.html.redact.txt`; an unknown id exits 1.
 - `crates/cli/tests/cli.rs::export_finds_the_folders_session` — no SESSION → the cwd's live log.
@@ -4091,7 +4107,7 @@ ticks only while a session is `working` (`Home.tsx:148`).
 - `app/src/shell/Home.tsx:53` `ArchivedCard({r, open})` — project, local time, title, turns · cost; **Open** (today only: adds an `endedTabs` entry then follows), **Replay** (`startReplay(id, 0, …)`), **Copy resume command** (today only).
 - `app/src/shell/Home.tsx:118` `Block({title, children})` — a `<section aria-label>` with "none" when empty.
 - `app/src/shell/Home.tsx:132` `useNow(ticking)` — the 1 s clock while ticking.
-- `app/src/shell/Home.tsx:143` `Home` — sends `sessions {query|null}` on each query change; "Running" from `live.filter(hasLog)`; "Ended today" kept from the no-query answer (`ended` state, `Home.tsx:156–166`); "Older" from a query's answer minus today's.
+- `app/src/shell/Home.tsx:143` `Home` — sends `sessions {query|null}` on each query change; "Running" from `live.filter(hasLog)`; "Ended today" kept from the no-query answer (`ended` state, `Home.tsx:156–166`); "Older" from a query's answer minus today's. A row is today's by `last_update`, else by `started` (`isToday`; issue 39: it went by the start).
 - `app/src/layout/Board.tsx:91–94` and `:437` — leaves hidden (`display: none`) while `home`; `<Home />` drawn in the board.
 - `app/src/shell/Shell.tsx:211–213` `boardKey("home")` toggles; `:166` `back` leaves Home after screens and before zoom.
 - `app/src/shell/Strip.tsx:477–487`, `:588–596` — the 🏠 row and the + button.
@@ -4099,6 +4115,7 @@ ticks only while a session is `working` (`Home.tsx:148`).
 #### Tests (BRD)
 - `app/src/shell/Home.test.tsx` › "the running sessions as cards: one waiting stands out with its turn and cost" — `sessions {query:null}` sent on mount; `waiting` class, "turn 3", "$1.50", the title; a working card has no turn.
 - `app/src/shell/Home.test.tsx` › "ended today lists today's row; older lists the other after a search" — today's row under "Ended today", not under "Older"; a query sends `sessions {query}`; the older row shows with Replay only; today's row stays.
+- `app/src/shell/home39.test.tsx` › "a session that started yesterday and ended today is under Ended today (issue 39)" — four rows at a set `now`: started and ended today, started 26 h ago and ended an hour ago, ended 26 h ago, and one with no `last_update` started today: the first, the second and the fourth are in the block, the third is not. "Older" after a search is not in it.
 - `app/src/shell/Home.test.tsx` › "a click on a card shows that session on the board and leaves Home" — one `subscribe`; `home` false.
 - `app/src/shell/Home.test.tsx` › "Open on an ended row keeps a tab for it and subscribes" — the synthetic `endedTabs` entry; subscribe; leave.
 - `app/src/shell/Home.test.tsx` › "Copy resume command on an ended card puts the line in the clipboard (note 35)" — `cd '/Users/dev/docs' && claude --resume today1`; no subscribe.
@@ -4633,7 +4650,7 @@ SPEC 3.3 "Following" (`docs/SPEC.md:166-180`): one place in time per subscriptio
 - `layout/Board.tsx:109` `paused = follow[sub]?.paused`, `:125-129` `timeline`, `tile`, `linked`, `atLatest`; `:131` `pause()` (only linked and not filtering → `pauseSub`), `:136` `follow()` (only when this leaf drives → `followSub`), `:144-157` the `catch_up` key → `followSub(sub)` and every `.vlist` to its bottom unless filtering; `:166` `place` (F-47) sets the driver; `:290-295` the filter marker.
 - `lib/VirtualList.tsx:42` `VirtualList` — `atLatest` → scroll to the end when the count changes (`:82-87`); `reveal`/`revealKey` (`:88-93`); `onScroll` (`:94-108`) only while `userScroll` (set by `onWheel`/`onTouchMove`/`onKeyDown` for `USER_MS`, `:60-74`): up and not at the bottom → `onScrollUp`, at the bottom → `onBottom`, the first row changed → `onUserTop`; hidden lists keep their last rows (`:109-122`); the `top` row for `onTop` (`:125-129`); the divider row (`:139`).
 - `store/ui.ts:40` `UiState.follow: Record<sub, {paused, left}>`, `:27` `followAgainSeconds`, `:36` `windowVisible`.
-- `shell/Shell.tsx:287-298` `paneAction` (read for context): `catch_up` goes to every `.leaf`, other actions to the focused one; `:461-467` `End` → the focused leaf's `catch_up`; `shell/Strip.tsx:947-957` the strip's paused button sends `catch_up` to every leaf.
+- `shell/Shell.tsx:287-298` `paneAction` (read for context): `catch_up` goes to every `.leaf`, other actions to the focused one; `:461-467` `End` → the focused leaf's `catch_up`, unless a screen or Home is over the panes (issue 39); `shell/Strip.tsx:947-957` the strip's paused button sends `catch_up` to every leaf.
 #### Tests (BRD)
 - `lib/follow.test.tsx` › "paused, a new entry gets the divider above it" — count 10 → 11 while paused: divider at 10.
 - `lib/follow.test.tsx` › "no divider during a replay (additions 4, BRD-11)".
@@ -4835,7 +4852,7 @@ fixed); DECISIONS 9.9b (Shift in a chord), BRD-14 (object-own keys in the gramma
 Code-only: `#sessions` without `screen/` still works (the tray's old form, `hash.ts:28–29`);
 `#help` alone is **not** accepted (`:28` excludes it; `#screen/help` is the form); the hash is
 removed from the address after acting (`Shell.tsx:482–486`); the "all to defaults" button in the
-editor (`Screens.tsx:152–156`); `End` always sends `catch_up` to the focused pane (`Shell.tsx:462–469`);
+editor (`Screens.tsx:152–156`); `End` sends `catch_up` to the focused pane, not behind a screen or Home (issue 39; `Shell.tsx` `onKey`);
 Escape in a text field still acts when a screen or the menu is open (`:441–442`); `Cmd/Ctrl` +
 `=`/`+`/`-`/`0` scale the text in the app only (`:447–461`).
 
@@ -5344,8 +5361,9 @@ calls only `onChange` (see Not covered).
 - `app/src/userPanes/userPanes.test.tsx` › "an installed pane runs sandboxed from its own address, and gets its slices" — `src` is `/panes/letters/index.html`, `sandbox` is `allow-scripts`; `init` carries `turns.entries`, events and `mode: "full"`; a turns delta posts a `slice`, new events post `events`; a `select` from the page sets the sub's selection. Rendered at 800×500 only.
 - › "a query with a req the server cannot read is answered, never left waiting" — `req: 2.5` gets an error reply and no frame; `limit: 3.7` is floored to 3.
 - › "query is refused without the permission, asked for with it" — the refusal text; with permission the `query` frame and the `reply` with `{columns, rows}`; `queryReplies` is emptied after delivery.
-- `app/src/userPanes/userPanes.test.tsx` › "two leaves of one pane each get their own query's answer (issue 35)" — two frames of `letters` both ask `req: 1`; the two frames sent carry different numbers; the answers, pushed in the other order, reach each frame once, as `req: 1`, with its own rows; the store is empty after. Not reached: an answer arriving after its frame was closed (it stays in the store).
+- `app/src/userPanes/userPanes.test.tsx` › "two leaves of one pane each get their own query's answer (issue 35)" — two frames of `letters` both ask `req: 1`; the two frames sent carry different numbers; the answers, pushed in the other order, reach each frame once, as `req: 1`, with its own rows; the store is empty after. An answer arriving after its frame was closed or reloaded is dropped: `query39.test.tsx`.
 - › "a query asked before the frame's load event is still answered (issue 35)" — query, then the frame's `load`, then the answer: the reply arrives.
+- `app/src/userPanes/query39.test.tsx` (issue 39) › "the answer to a query of a pane closed meanwhile is not kept" and "the answer to a query asked before the frame's reload is not kept" — the answer comes after the pane left the board, or after its frame's reload: `queryReplies` is `{}` (`userPanes/index.tsx` `waiting`: the numbers of the queries a frame still waits for, and a store subscription that deletes an answer under any other number).
 - › "settings are the pane's own, 64 KB at most" — `settings_put` under `pane:letters`; `settings.get` reads it back; a 70,000-char value is refused with the 64 KB error.
 - `app/src/userPanes/userPanes.test.tsx` › "the 64 KB of a pane's settings are bytes, as the server counts them (issue 38)" — 40,000 two-byte letters are refused by the board, nothing sent.
 - › "a pane that stops answering shows failed · reload" — 16 s of fake time without a pong shows "letters failed · reload".
@@ -6143,6 +6161,9 @@ asked).
 - › "the counter counts the marks: the tree's names, not the folder above (PAN-6)".
 - › "g on the file the pane is on shows its last change, as a click does (PAN-20)".
 - › "Ctrl+O offers the file or the session's diff of it (note 11)".
+`app/src/panes/files/files39.test.tsx` (issue 39):
+- › "Enter does not open a marked file the list no longer shows" — README.md marked with the arrows, then `t` (touched only) takes it out of the list: Enter sends no `file_read`, and after `t` again the mark is back and Enter opens it; the filter's case is not in the test (`index.tsx`: `expand` needs `markedRow`; the mark is kept).
+- › "two files panes on one session each keep their own file's preview" — the second pane's answer replaces the store's `file`; the first pane still shows its own text, not "reading…" (`Preview` keeps the last answer whose `path` is its own).
 `app/src/linking.test.tsx` › "a file clicked in files: diffs highlights every change of it; diffs back to files".
 - 9.2 renderings: both.
 #### Shares
@@ -6191,6 +6212,8 @@ tokens, sidechain usage excluded from the context gauge.
 - `crates/core/tests/state/cost.rs::a_context_past_the_largest_window_is_measured_against_it`.
 - `crates/core/tests/state/cost.rs::the_model_attachment_says_the_window` (issue 3) — 176k with a
   `[1m]` id: 1M, share 0.176; with another id: 200k, known; with no attachment: 200k, a guess.
+- `crates/core/tests/state/cost.rs::token_counts_near_the_largest_number_stop_there` (issue 39) — answers whose four counts are near `u64::MAX`: no panic; the context, turn 1's four sums and its output tokens are `u64::MAX`, its calls 2; contexts of 3, the largest, 3, the largest give a forecast of `Some(0)` (`cost.rs` `TokenSums::add`, `usage`, `turns_to_compact`; `turns.rs` `output_tokens`).
+- `crates/core/tests/state/cost.rs::an_answer_with_no_usage_numbers_leaves_the_context_gauge` (issue 39) — after 150k and 176k, a `<synthetic>` answer with every count 0: context 176000, share 0.88, the forecast as before it (`cost.rs` `usage`: the context is taken only when input + cache read + cache create is above 0). Not asserted: that "Context nearly full" (F-17) is not re-armed.
 - `::a_model_attachment_after_the_usage_recomputes_and_a_second_one_replaces_it`;
   `::the_forecast_uses_the_known_window_and_a_delta_follows_the_attachment` (0 turns → 28);
   `::a_context_larger_than_the_window_the_model_id_suggests_is_read_as_the_larger_one`.
@@ -6425,6 +6448,7 @@ and failed, the title counts running and uncleared failures).
 - › "c clears the failed task from the screen; the running one stays (2026-12-01)".
 - › "the counter counts the marks: name, the command's first line, the last event (PAN-6)".
 `app/src/panes/tasks/output.test.tsx` › "a double-click shows the task's output, read every second while open and visible" — the frame `{type:"task_output", sub:"main", task_id:"mon1"}`, 4 asks over 3 s, none while `windowVisible` is false, none after closing (900×600).
+`app/src/panes/tasks/tasks39.test.tsx` › "a selection landing on a task whose id holds a quote scrolls to it (issue 39)" — the pane is still drawn (the selector built from the id threw; `index.tsx` now `CSS.escape`).
 `app/src/linking.test.tsx` › "tasks: the task a clicked line started flashes, even when finished ones are hidden".
 - 9.2 renderings: both.
 #### Shares
