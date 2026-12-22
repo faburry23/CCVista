@@ -531,6 +531,32 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   newlines read whole: needs a rule for a line that is too long (**the owner's call**:
   stop following past 256 MiB as the recorder does, or skip the line).
 - **39. The second sweep (2026-12-22, four read-only agents; each line says what was seen).**
+  **Hand-over, 2026-12-22 17:56 (the session ended here; read this first).** The last
+  full `make lint && make test` seen green was on `8c2-batch` = the commit "Issue 38: an
+  output path with a space…" (1074 passed). **After it, eleven commits were brought over
+  from agents' worktrees and the full check was NOT run on the final tree**: seen
+  passing after them were the whole board suite (478 tests), `tsc`, and the core's unit,
+  `export` and `watchers` tests; not run: `make lint` (clippy, eslint, the docs
+  checker), the rest of the Rust tests, the SDK. First thing next session: `make lint &&
+  make test`, fix what it says. The eleven: issue 38 tests pane reveal; issue 34 a
+  game's keys, Esc on a filter box; issue 35 a pane drawn after a click, changes made
+  while disconnected; issue 39 Export's answer, a notes pane on another leaf, the page
+  pane's address, a redacted JSON export, `secret-assignment`'s whole value, a heredoc
+  body with a substitution. Each agent reported its test failing first and passing
+  after (not re-seen here, except by the suites above passing). **Docs owed for those
+  eleven:** CHANGELOG, DECISIONS (the agents' choices are in their commit bodies only),
+  FEATURES, help (`10-start.md` Escape and the filter; notes pane "loading…"), and the
+  lines below still say "reported" for the ones now fixed. Not applied (patches exist
+  only in the ended session): issue 26 (three patches), the half line of issue 31,
+  `line_ms`'s nested timestamp, `config import`'s rule check. Reviews that came back
+  and are not acted on: the planning files (TODO's Backlog contradicts its ticked
+  lines; owner checks missing for about 17 fixes; step ids used in two senses), the
+  user-facing docs (the hook has four events, the help says three; webhook events
+  stated three ways; SCHEMA's `findings.kind` lacks `loop`; SECURITY's "only program
+  run" row), and the features map (`docs/plans/handover-features-report.md`, the one
+  report saved to a file). The agents' worktrees are under `.claude/worktrees` (their
+  commits are all on `dev` now): `git worktree list`, then remove them. Nothing was
+  pushed: `dev` is 28 commits ahead of the merged PR 39.
   Found while running the checks, and fixed the same day: `ccboard serve` and `panes dev`
   listened for SIGTERM and Ctrl+C only after `server.json` was written, so a signal in
   between ended the process with the file left (`panes_dev_stops_cleanly_on_sigterm`
