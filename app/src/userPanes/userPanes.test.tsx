@@ -173,8 +173,9 @@ test("a query with a req the server cannot read is answered, never left waiting"
   expect((last(got, "reply") as { error?: string }).error).toMatch(/req/);
   expect(sent.some((f) => f.type === "query")).toBe(false);
   say({ type: "query", req: 9, sql: "select 1", limit: 3.7 });
+  // sent under the board's own number (issue 35), with a whole-number limit
   expect(sent.find((f) => f.type === "query")).toMatchObject({
-    req: 9,
+    sql: "select 1",
     limit: 3,
   });
 });
@@ -191,16 +192,16 @@ test("query is refused without the permission, asked for with it", () => {
   delete PANES["letters"];
   const allowed = board(info(true));
   allowed.say({ type: "query", req: 8, sql: "select 1" });
-  expect(allowed.sent.find((f) => f.type === "query")).toMatchObject({
-    pane: "letters",
-    req: 8,
-    sql: "select 1",
-  });
+  const asked = allowed.sent.find((f) => f.type === "query") as unknown as {
+    req: number;
+  };
+  expect(asked).toMatchObject({ pane: "letters", sql: "select 1" });
   act(() =>
     allowed.t.push({
       type: "query",
       pane: "letters",
-      req: 8,
+      // the board's number for it, not the frame's (issue 35)
+      req: asked.req,
       result: { columns: ["1"], rows: [[1]] },
     }),
   );
@@ -209,6 +210,92 @@ test("query is refused without the permission, asked for with it", () => {
     value: { columns: ["1"], rows: [[1]] },
   });
   // delivered answers are forgotten: a pane asking every second must not grow the store
+  expect(useBoard.getState().queryReplies).toEqual({});
+});
+
+test("two leaves of one pane each get their own query's answer (issue 35)", () => {
+  // each frame numbers its requests from 1 and the answer came back by pane id and
+  // number: both leaves got the first answer, one of them for the wrong question
+  const sent: ClientFrame[] = [];
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  act(() => t.push({ type: "panes", panes: [info(true)] }));
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "letters" },
+      second: { view: "letters" },
+    },
+    focused: "f",
+  });
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ f: { w: 400, h: 500 }, s: { w: 400, h: 500 } }} />
+    </BoardContext.Provider>,
+  );
+  const iframes = [
+    ...document.querySelectorAll<HTMLIFrameElement>(".user-pane iframe"),
+  ];
+  expect(iframes.length).toBe(2);
+  const got = iframes.map((iframe) => {
+    const list: Record<string, unknown>[] = [];
+    vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(
+      (m: unknown) => void list.push(m as Record<string, unknown>),
+    );
+    return list;
+  });
+  const say = (i: number, m: Record<string, unknown>) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { ccboard: 1, ...m },
+          source: iframes[i].contentWindow,
+        }),
+      );
+    });
+  say(0, { type: "query", req: 1, sql: "select 'a'" });
+  say(1, { type: "query", req: 1, sql: "select 'b'" });
+  const asked = sent.filter((f) => f.type === "query") as unknown as {
+    req: number;
+    sql: string;
+  }[];
+  expect(asked.map((f) => f.sql)).toEqual(["select 'a'", "select 'b'"]);
+  expect(asked[0].req).not.toBe(asked[1].req);
+  // the second question's answer first
+  for (const i of [1, 0])
+    act(() =>
+      t.push({
+        type: "query",
+        pane: "letters",
+        req: asked[i].req,
+        result: { columns: ["x"], rows: [[i === 0 ? "a" : "b"]] },
+      }),
+    );
+  const replies = got.map((list) => list.filter((m) => m.type === "reply"));
+  expect(replies[0]).toEqual([
+    {
+      ccboard: 1,
+      type: "reply",
+      req: 1,
+      value: { columns: ["x"], rows: [["a"]] },
+    },
+  ]);
+  expect(replies[1]).toEqual([
+    {
+      ccboard: 1,
+      type: "reply",
+      req: 1,
+      value: { columns: ["x"], rows: [["b"]] },
+    },
+  ]);
   expect(useBoard.getState().queryReplies).toEqual({});
 });
 

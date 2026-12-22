@@ -71,6 +71,11 @@ function readSlices(s: SubState, names: string[]): Record<string, unknown> {
 
 type Msg = { ccboard?: number; type?: string; [k: string]: unknown };
 
+/** The number of the last query sent to the server, for every frame of the board: each
+ *  frame numbers its own requests from 1, and two leaves of one pane would share a
+ *  number, and so an answer (issue 35). */
+let wireReq = 0;
+
 /** The bridge between the board and one pane's iframe. */
 export function useBridge(
   info: UserPaneInfo,
@@ -93,6 +98,8 @@ export function useBridge(
   // one frame on, nothing is sent to it and nothing is taken from it, and it shows
   // "failed · reload", which makes a new frame on the pane's own page (issue 22)
   const loads = useRef(0);
+  // this frame's open queries: the number sent to the server → the number the frame gave
+  const asked = useRef(new Map<number, unknown>());
   const left = useRef(false);
   const counted = useRef<HTMLIFrameElement | null>(null);
   const post = (m: Record<string, unknown>) => {
@@ -186,10 +193,12 @@ export function useBridge(
             reply(m.req, undefined, "query needs a whole-number req");
             break;
           }
+          wireReq += 1;
+          asked.current.set(wireReq, m.req);
           api.send({
             type: "query",
             pane: id,
-            req: Number(m.req),
+            req: wireReq,
             sql: String(m.sql ?? ""),
             params: Array.isArray(m.params) ? m.params.map(String) : [],
             limit:
@@ -244,9 +253,14 @@ export function useBridge(
         if (s.queryReplies === before.queryReplies) return;
         for (const [k, v] of Object.entries(s.queryReplies)) {
           if (before.queryReplies[k] === v || !k.startsWith(`${id}:`)) continue;
+          // only the frame that asked hears it, under the number it gave
+          const wire = Number(k.slice(id.length + 1));
+          if (!asked.current.has(wire)) continue;
+          const req = asked.current.get(wire);
+          asked.current.delete(wire);
           postRef.current({
             type: "reply",
-            req: Number(k.slice(id.length + 1)),
+            req,
             value: v.result,
             error: v.error,
           });
@@ -332,6 +346,8 @@ export function useBridge(
       setKey((k) => k + 1);
     },
     loaded: () => {
+      // a new page knows nothing of the questions the one before it asked
+      asked.current.clear();
       // a new frame element (the reload's, an active pane shown again) is the board's
       // own doing and starts on the pane's page: its loads count from one
       if (frame.current !== counted.current) {

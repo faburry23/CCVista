@@ -65,6 +65,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Two copies of one user pane on the board each get the answers to their own `query`
+  requests (both got the first answer, one of them for the wrong question).
 - Enter and Space on a button reached with Tab (a Home card, a tab, "Esc · close") press
   it; and while a screen is open (Settings, Sessions, Help…) keys no longer act on the
   panes behind it (Ctrl+w closed one, `z` zoomed).

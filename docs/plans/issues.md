@@ -374,7 +374,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   with a screen open, `Ctrl+w`, `j`, `k`, `z` act on the panes behind it. Esc cannot close
   a filter box that lost focus. A game keeps the keyboard after Alt+arrow moved the
   board's focus away.
-- **35. Things lost or crossed on the board (the first: proved, fixed in code 2026-12-22; reported: the rest).** The
+- **35. Things lost or crossed on the board (the notes pane's typing and the two leaves' `query` replies: proved, fixed in code 2026-12-22; reported: the rest).** The
   notes pane's last second of typing is lost when its full view unmounts (zoom, type,
   Esc within a second). A layout or setting changed while disconnected is dropped and
   the server's older one replaces it on reconnect. A pane added or changed after a click
