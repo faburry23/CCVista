@@ -295,7 +295,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   a second load of the frame that the board did not ask for stops the bridge and shows
   "failed"; the app's page gets `frame-src 'self'`.
 - **23. Two subscriptions of one client on the same archived session share one replay
-  (read).** The hub's key is `replay:<client>:<session>` (`hub.rs` `replay`, `prepare`):
+  (proved; fixed in code 2026-12-22: the subscription is in the key).** The hub's key is `replay:<client>:<session>` (`hub.rs` `replay`, `prepare`):
   a pane's own replay of the session the strip replays starts the strip's over, and
   pause, speed and seek from either move both. Proposed: the subscription in the key.
 - **24. `task_output` reads any path a log line names (proved; fixed in code 2026-12-22).** The recorder takes only

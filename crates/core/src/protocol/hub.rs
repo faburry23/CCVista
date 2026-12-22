@@ -667,6 +667,13 @@ fn key_of(target: &Target) -> String {
     }
 }
 
+/// The key of a replay's entry: one per client and subscription, so a pane's own replay
+/// of the session the strip replays has its own pace, pause and place (issue 23: without
+/// the subscription the second started the first over, and a control moved both).
+fn replay_key(client: u64, sub: &str, session: &str) -> String {
+    format!("replay:{client}:{sub}:{session}")
+}
+
 /// An archived session's id that names a file inside the archive folder.
 pub(super) fn safe_id(session: &str) -> bool {
     !session.is_empty() && !session.contains(['/', '\\']) && !session.contains("..")
@@ -1174,7 +1181,7 @@ impl Inner {
             self.send(id, &e);
             return;
         }
-        let key = format!("replay:{id}:{session}");
+        let key = replay_key(id, &sub, session);
         // `prepare` made it fresh and read it (off the lock); this is the fallback
         if !self.entries.contains_key(&key) {
             let entry = self.replay_entry(&path, speed, paused);
@@ -1240,6 +1247,7 @@ impl Inner {
                 key
             }
             ClientFrame::Replay {
+                sub,
                 session,
                 speed,
                 paused,
@@ -1251,7 +1259,7 @@ impl Inner {
                     return None; // `replay` answers with the error
                 }
                 // a replay starts over each time it is asked for
-                let key = format!("replay:{id}:{session}");
+                let key = replay_key(id, sub, session);
                 let entry = self.replay_entry(&path, *speed, *paused);
                 self.entries.insert(key.clone(), entry);
                 key

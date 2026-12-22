@@ -2601,7 +2601,7 @@ _PRO: Replay of an archived session and its controls (hub half)_
 SPEC 3.6; PROTOCOL.md `replay{sub?, session, speed}`, `replay_pause`, `replay_speed`, `replay_state`, `replay_seek{to}`, `replay_step`, `replay_state{speed, paused, done, turn, turns_total}`; DECISIONS note 15 (clock as `from_ms` at `started`; turns from meta.json; a seek rushes forward only; paused stays paused), note 35 (a replay restarts on each request; the hub builds it fresh), review B.11 (a replay never moves the tray), the hub's rule "never recorded, never notified".
 #### Code (PRO)
 - `hub.rs:201-206` `Entry.pace`, `replay_sent`, `turns_total`.
-- `hub.rs:1201-1212` `prepare` `Replay` arm — `safe_id` + `is_file` else None (`replay` answers); key `replay:<client>:<session>`; a *fresh* `replay_entry` inserted every time; `find` → Build (paced).
+- `hub.rs:1201-1212` `prepare` `Replay` arm — `safe_id` + `is_file` else None (`replay` answers); key `replay:<client>:<sub>:<session>` (`replay_key`, issue 23); a *fresh* `replay_entry` inserted every time; `find` → Build (paced).
 - `hub.rs:1133` `Inner::replay` — `no_archive` error for a bad id or a missing file; the fallback entry; point the sub at the key; `locate` fallback; `greet` with `"all"`; `send_replay_state`.
 - `hub.rs:1161` `replay_entry` — `Target::Explicit(path)`, `pace = max(speed, 0)`, `turns_total = archived_turns(path)`.
 - `hub.rs:620` `fn archived_turns` — `turns` from `<log>.meta.json`.
@@ -2619,6 +2619,7 @@ SPEC 3.6; PROTOCOL.md `replay{sub?, session, speed}`, `replay_pause`, `replay_sp
 - `tests/hub.rs::an_archived_session_replays_at_its_pace_times_the_speed` — `../s1` → `no_archive`; at 100× the greeting holds only the first lines, the rest arrive as `events`; one `replay_state{speed 100, paused false}`; the live client is not switched.
 - `tests/hub.rs::a_replay_pauses_and_resumes` — `replay_state paused true`; nothing for 5 s; resume → `paused false`.
 - `tests/hub.rs::a_replay_steps_seeks_changes_speed_and_starts_again` — `turns_total 3`; a step moves one turn and keeps the pause; a seek back is refused (state unchanged); `replay_speed 10` keeps the turn; `seek end` → `done true, turn 3`; `replay` again restarts with a fresh snapshot at the start turn.
+- `tests/hub.rs::two_subscriptions_of_one_client_replay_the_same_session_each_on_its_own` (issue 23) — `main` and `s2` of one client replay `s1`, both paused at turn 1: the second starts no new `session`/`snapshot` for `main`, and a step on `s2` reaches turn 2 with no `replay_state` nor `events` for `main`.
 - `tests/hub.rs::a_replay_never_moves_the_tray` — the replay's subscriber gets `status`; the tray count does not grow.
 - `tests/hub.rs::sessions_are_kept_and_deleted_but_never_one_followed` — a replayed session counts as running for delete.
 - `tests/hub.rs::a_subscription_from_a_client_already_gone_leaves_nothing_open` — a replay from a dropped client makes no follower.

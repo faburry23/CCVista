@@ -48,6 +48,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- A pane's own replay of the session the strip is replaying no longer starts the strip's
+  replay over, and pausing or stepping one no longer moves the other.
 - Notes: what you typed in the last second is saved when the editor goes away (leaving
   its zoom, swapping the pane); before, it was lost.
 - Ctrl+O's "diff of this turn" and "diff of the session" no longer refuse a file changed

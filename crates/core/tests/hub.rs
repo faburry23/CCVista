@@ -1109,6 +1109,69 @@ fn a_replay_steps_seeks_changes_speed_and_starts_again() {
 }
 
 #[test]
+fn two_subscriptions_of_one_client_replay_the_same_session_each_on_its_own() {
+    // issue 23: the replay's key had the client and the session, not the subscription, so
+    // a pane's own replay of the session the strip replays started the strip's over, and
+    // a pause or a step from either moved both
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (live, live_rx) = hub.connect();
+    subscribe(&hub, live, "main");
+    hub.tick(); // the recorder archives s1 (3 turns)
+    drain(&live_rx);
+    let (id, rx) = hub.connect();
+    let states = |frames: &[Value], sub: &str| -> Vec<(bool, u64)> {
+        frames
+            .iter()
+            .filter(|f| f["type"] == "replay_state" && f["sub"] == sub)
+            .map(|f| (f["paused"].as_bool().unwrap(), f["turn"].as_u64().unwrap()))
+            .collect()
+    };
+    hub.receive(
+        id,
+        r#"{"type": "replay", "sub": "main", "session": "s1", "speed": 0, "paused": true}"#,
+    );
+    assert_eq!(states(&drain(&rx), "main").last(), Some(&(true, 1)));
+    // a pane's own subscription replays the same session
+    hub.receive(
+        id,
+        r#"{"type": "replay", "sub": "s2", "session": "s1", "speed": 0, "paused": true}"#,
+    );
+    let second = drain(&rx);
+    assert_eq!(states(&second, "s2").last(), Some(&(true, 1)));
+    assert!(
+        !second
+            .iter()
+            .any(|f| f["sub"] == "main" && (f["type"] == "snapshot" || f["type"] == "session")),
+        "main's replay is not started over: {second:?}"
+    );
+    // a step on the pane's replay moves the pane's only
+    hub.receive(id, r#"{"type": "replay_step", "sub": "s2"}"#);
+    let mut seen = Vec::new();
+    common::wait_until(
+        || {
+            hub.tick();
+            seen.extend(drain(&rx));
+            states(&seen, "s2").last() == Some(&(true, 2))
+        },
+        Duration::from_secs(10),
+        "the pane's replay at turn 2",
+    );
+    assert_eq!(
+        states(&seen, "main"),
+        [],
+        "main's replay stayed where it was"
+    );
+    assert!(
+        !seen
+            .iter()
+            .any(|f| f["sub"] == "main" && f["type"] == "events"),
+        "nothing new for main: {seen:?}"
+    );
+}
+
+#[test]
 fn a_replay_asked_for_paused_waits_at_its_first_turn_with_the_rest_to_come() {
     // issue 2: Home's Replay asked for full speed and got a replay already done, its
     // controls greyed. `paused` starts it at the first turn's prompt, paused; a resume at
