@@ -1514,3 +1514,23 @@ fn deleting_a_name_that_is_not_a_sessions_id_removes_nothing() {
         assert_eq!(before(&s.archive), had, "{name:?}");
     }
 }
+
+#[test]
+fn every_call_of_a_long_session_is_indexed() {
+    // issue 31: the calls were read back from the state at the flush, which keeps the
+    // newest MAX_ENTRIES: the older ones of a long archive never reached the table
+    let s = store();
+    let path = s.archive.join("long.jsonl");
+    let calls = ccboard_core::state::MAX_ENTRIES + 1;
+    common::write_big_log(&path, calls, 2);
+    assert!(index::index_file(&s.conn, &path, "long").unwrap());
+    assert_eq!(
+        s.count("SELECT count(*) FROM calls WHERE session_id = 'long'"),
+        calls as i64
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM calls WHERE session_id = 'long' AND id = 'toolu_0'"),
+        1,
+        "the oldest call"
+    );
+}
