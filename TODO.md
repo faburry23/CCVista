@@ -285,6 +285,18 @@ Steps of the old PLAN section 14; each one's full text is in
   (17, 2026-12-16), the find box remembers its place per word (18, 2026-12-16), a background
   agent shows the launch notice (19, 2026-12-16).
 
+- [ ] **20 to 38. Found by the code review of 2026-12-22** (seven reviewers, one per area;
+  each entry in issues.md says whether it was proved by a test, read again, or only
+  reported): dangerous commands the rules miss (20), the messages pane loads images named
+  in the log (21), a user pane can leave its sandbox by navigating (22), two
+  subscriptions share one replay (23), `task_output` reads any path (24), `open_path`
+  opens any file in ccboard's folder (25), Claude's state wrong (26), notifications
+  repeated or lost (27), secrets an export keeps (28), the debug log keeps command words
+  (29), `init` writes a stale copy (30), the index can lose rows (31), the server waits on
+  the hub's lock (32), a leaf named `constructor` blanks the board (33), board keys (34),
+  things lost or crossed on the board (35), tests bound to the clock (36), Windows only
+  (37), smaller ones (38).
+
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guessed a 200k window below 200k instead of reading the `model` attachment's
   `[1m]`: fixed in code 2026-12-22, left: the owner's check. Open: the 92 % auto-compact
