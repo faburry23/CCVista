@@ -525,6 +525,31 @@ fn sidechain_result_is_labelled() {
 }
 
 #[test]
+fn a_successful_command_that_prints_exit_code_keeps_its_first_line() {
+    // issue 39 (sweep 3, finding 2): `echo "Exit code 3"` ended well, yet its result had
+    // exit code 3 and no first line. LOG_FORMAT 5: the prefix is written on errors only
+    let mut adapter = ClaudeAdapter::new();
+    let result = |id: &str, is_error: bool| {
+        json!({"type": "user", "message": {"content": [{
+            "type": "tool_result", "tool_use_id": id, "is_error": is_error,
+            "content": "Exit code 3\nthe rest",
+        }]}, "toolUseResult": {"stdout": "Exit code 3\nthe rest", "stderr": ""}})
+    };
+    let mut events = feed_json(&mut adapter, result("printed", false));
+    events.extend(feed_json(&mut adapter, result("failed", true)));
+    let r = results(&events);
+    let printed = &r["printed"];
+    assert_eq!(printed.content, "Exit code 3\nthe rest");
+    assert_eq!(printed.exit_code, Some(0));
+    // a failed command's prefix is its exit code, as before
+    let failed = &r["failed"];
+    assert_eq!(
+        (failed.exit_code, failed.content.as_str()),
+        (Some(3), "the rest")
+    );
+}
+
+#[test]
 fn result_without_seen_call() {
     // The follower started late: the call was never seen.
     let (_, events) = parse("mixed.jsonl");

@@ -129,7 +129,13 @@ fn build_result(
     output: String,
 ) -> ToolResult {
     let data = trimmed_data(d.get("toolUseResult"));
-    let (exit_code, mut content) = split_exit_code(&output);
+    // the prefix is written on errors only (LOG_FORMAT 5): a command that ended well
+    // and printed "Exit code 3" keeps that line, and its own exit code (issue 39)
+    let (exit_code, mut content) = if is_error {
+        split_exit_code(&output)
+    } else {
+        (None, output.clone())
+    };
     let note = data
         .get("returnCodeInterpretation")
         .and_then(Value::as_str)
