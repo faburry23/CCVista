@@ -125,7 +125,9 @@ Bookmarks are listed here too.
 
 ## Files (`files`)
 
-The project's files, marked with what Claude read and changed. Select one to read it.
+The project's files, marked with what Claude read and changed. The pane opens on the
+list: click a file to read it, or move with {key:next_entry} and {key:prev_entry} and
+open it with {key:expand}.
 {key:files_touched} shows touched files only, {key:files_view} switches between the file
 and its changes, {key:files_history} lists its versions in this session. {key:open_editor}
 opens the file in your editor, or the session's diff of it ([open in editor](40-screens.md#open-in-editor)).

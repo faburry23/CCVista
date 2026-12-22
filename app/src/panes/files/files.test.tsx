@@ -87,10 +87,41 @@ test("full: the project tree with marks; t shows touched files only", () => {
   ]);
 });
 
+test("full: opens on the list, no file open; the arrows and Enter open one (issue 8)", () => {
+  const { t, sent } = board();
+  act(() => t.push(project));
+  // nothing is read or selected until the owner picks a file
+  expect(sent.filter((f) => f.type === "file_read")).toEqual([]);
+  expect(document.querySelector(".files-file.selected")).toBeNull();
+  expect(document.querySelector(".files-detail")?.textContent).toContain(
+    "pick a file",
+  );
+  // the arrows move a mark over the files (folders are passed over), reading nothing
+  const at = () =>
+    document.querySelector(".files-file.at")?.getAttribute("data-path");
+  act(() => paneAction("next_entry", ""));
+  expect(at()).toBe(`${D}/hello.py`);
+  act(() => paneAction("next_entry", ""));
+  act(() => paneAction("next_entry", ""));
+  expect(at()).toBe(`${D}/src/app/main.py`);
+  act(() => paneAction("prev_entry", ""));
+  expect(at()).toBe(`${D}/README.md`);
+  expect(sent.filter((f) => f.type === "file_read")).toEqual([]);
+  // Enter opens the marked file
+  act(() => paneAction("expand", ""));
+  expect(sent.filter((f) => f.type === "file_read").pop()?.path).toBe(
+    `${D}/README.md`,
+  );
+  expect(
+    document.querySelector(".files-file.selected")?.getAttribute("data-path"),
+  ).toBe(`${D}/README.md`);
+});
+
 test("full: a preview read by the server; v for changes, h for versions", () => {
   const { t, sent } = board();
   act(() => t.push(project));
-  // the newest touched file is selected and asked for
+  // a click opens the file: it is selected and asked for
+  fireEvent.click(document.querySelector(`[data-path="${D}/hello.py"]`)!);
   expect(sent.filter((f) => f.type === "file_read").pop()).toEqual({
     type: "file_read",
     sub: "main",
@@ -164,7 +195,8 @@ test("the counter counts the marks: the tree's names, not the folder above (PAN-
 test("g on the file the pane is on shows its last change, as a click does (PAN-20)", () => {
   const { t } = board();
   act(() => t.push(project));
-  // the pane is on the newest touched file without a click: hello.py
+  // the arrow puts the pane on the first file without opening it: hello.py
+  act(() => paneAction("next_entry", ""));
   expect(useBoard.getState().subs.main.selection).toBeNull();
   act(() => paneAction("sync", ""));
   expect(useBoard.getState().subs.main.selection).toMatchObject({

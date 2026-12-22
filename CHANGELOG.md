@@ -67,6 +67,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- The files pane opens on the list of files with none open: click one, or move with ↓ and
+  ↑ and press Enter. It used to open the last file Claude touched.
 - Two copies of one user pane on the board each get the answers to their own `query`
   requests (both got the first answer, one of them for the wrong question).
 - Enter and Space on a button reached with Tab (a Home card, a tab, "Esc · close") press

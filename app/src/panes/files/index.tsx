@@ -1,7 +1,8 @@
 // Files (Appendix D; the reference's files pane): the project tree, marked with what
 // Claude did to each file this session: ✎N edited N times, + created, $N changed by
 // commands, r read. At any size (additions 9.1): the tree (t: touched files only) and,
-// for the selected file, a preview read from the project folder, or (v) its changes this
+// for the file picked (a click, or the arrows and Enter: the pane opens on the list with
+// none open, issue 8), a preview read from the project folder, or (v) its changes this
 // session, or (h) its versions; y copies @path, Y the full path. The server lists and
 // reads the folder only while asked.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -304,10 +305,32 @@ function Full(props: PaneProps) {
   // filter tests the whole paths; review PAN-6)
   const labels = useMemo(() => list.map((r) => r.label), [list]);
   useFindCount(labels, props);
-  const newest =
-    [...touchedList].sort((a, b) => b.last_seq - a.last_seq)[0]?.path ?? null;
-  const current = picked ?? newest;
-  const currentTouch = current ? touched.get(current) : undefined;
+  // the pane opens on the list: no file is open until one is picked (issue 8; it used
+  // to open the last file Claude touched). The arrows move a mark over the files, Enter
+  // opens the marked one, as a click does
+  const [mark, setMark] = useState<string | null>(null);
+  const opened = picked;
+  const current = mark ?? picked;
+  const currentTouch = opened ? touched.get(opened) : undefined;
+  const fileRows = useMemo(
+    () =>
+      list.flatMap((r, i) => (r.kind === "file" ? [{ path: r.path, i }] : [])),
+    [list],
+  );
+  const step = (by: 1 | -1) => {
+    if (fileRows.length === 0) return;
+    const at = fileRows.findIndex((r) => r.path === current);
+    const next =
+      at < 0
+        ? by === 1
+          ? 0
+          : fileRows.length - 1
+        : Math.min(fileRows.length - 1, Math.max(0, at + by));
+    setMark(fileRows[next].path);
+  };
+  usePaneKey("next_entry", () => step(1));
+  usePaneKey("prev_entry", () => step(-1));
+  const markedRow = fileRows.find((r) => r.path === mark)?.i ?? null;
   // the other panes show a file's last change (diffs: every change of it): a click, or g
   // on the file the pane is on (additions 1.3; review PAN-20)
   const showChange = (path: string) => {
@@ -321,6 +344,12 @@ function Full(props: PaneProps) {
       });
     props.pause();
   };
+  const open = (path: string) => {
+    setMark(null);
+    setPicked(path);
+    showChange(path);
+  };
+  usePaneKey("expand", () => mark && open(mark));
   usePaneKey("sync", () => current && showChange(current));
   // phase 9.4b, note 11: the file at its first line, or the session's diff of it, picked
   // in a menu at the file
@@ -379,6 +408,9 @@ function Full(props: PaneProps) {
             onScrollUp={() => {}}
             onBottom={() => {}}
             estimate={20}
+            reveal={markedRow}
+            revealKey={mark}
+            revealAlign="auto"
             render={(r) =>
               r.kind === "dir" ? (
                 <div
@@ -389,13 +421,10 @@ function Full(props: PaneProps) {
                 </div>
               ) : (
                 <div
-                  className={`files-file${current === r.path ? " selected" : ""}${r.touch ? "" : " untouched"}`}
+                  className={`files-file${opened === r.path ? " selected" : ""}${mark === r.path ? " at" : ""}${r.touch ? "" : " untouched"}`}
                   data-path={r.path}
                   style={{ paddingLeft: r.depth * 12 }}
-                  onClick={() => {
-                    setPicked(r.path);
-                    showChange(r.path);
-                  }}
+                  onClick={() => open(r.path)}
                   onDoubleClick={() => {
                     props.copy(r.path);
                     setCopied(r.path);
@@ -413,11 +442,11 @@ function Full(props: PaneProps) {
           />
         </div>
         <div className="files-detail">
-          {current ? (
+          {opened ? (
             <>
               <div>
-                <strong>{rel(current, root)}</strong>
-                {copied === current ? (
+                <strong>{rel(opened, root)}</strong>
+                {copied === opened ? (
                   <span className="dim"> · path copied</span>
                 ) : null}
               </div>
@@ -425,7 +454,7 @@ function Full(props: PaneProps) {
                 currentTouch ? (
                   <Versions
                     f={currentTouch}
-                    onSelect={(turn) => props.select({ turn, file: current })}
+                    onSelect={(turn) => props.select({ turn, file: opened })}
                   />
                 ) : (
                   <div className="dim">
@@ -433,13 +462,17 @@ function Full(props: PaneProps) {
                   </div>
                 )
               ) : view === "changes" ? (
-                <Changes path={current} />
+                <Changes path={opened} />
               ) : (
-                <Preview path={current} visible={props.visible} />
+                <Preview path={opened} visible={props.visible} />
               )}
             </>
           ) : (
-            <div className="dim">select a file</div>
+            <div className="dim">
+              pick a file: click it, or {hint("next_entry", keys)} /{" "}
+              {hint("prev_entry", keys)} and {hint("expand", keys)}
+              {copied && copied === mark ? " · path copied" : ""}
+            </div>
           )}
         </div>
       </div>

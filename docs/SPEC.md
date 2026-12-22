@@ -1113,7 +1113,8 @@ does not move.
 | questions, cost, context, git, system, notes, history, plot, games | ignore selections (the reference returns `True`: "always on screen"). History follows the **file** selection instead (reference `select_file`: the files pane publishes the path; history reloads). |
 
 Reverse links the reference also has:
-- files pane: `g` / Enter on a file selects its last change (`{turn: last_turn, seq:
+- files pane (owner, 2026-12-22, issue 8: it opens on the list, no file open; ↓/↑ move a
+  mark over the files, Enter or a click opens one): `g` / Enter on a file selects its last change (`{turn: last_turn, seq:
   last_seq, file}`) in every other pane. **Owner (2026-11-28): a single click does this
   too**, and a double-click copies the full path (`Y` likewise, `y` copies `@path`).
 - history pane: Enter on a row shows that change's diff **inline, under the list**, read

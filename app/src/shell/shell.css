@@ -978,6 +978,11 @@ a {
 .replay-turn {
   width: 4em;
 }
+/* the file the arrows are on, not yet opened (issue 8) */
+.files-file.at {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
 .files-file.untouched {
   color: var(--fg-muted);
 }

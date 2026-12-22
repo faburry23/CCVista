@@ -58,6 +58,10 @@ issue of its own when worked on.
     once (and the pane places its turn), then forgets the place (issue 18's choice).
 - **8. Files opens on the last touched file.** The files pane opens on TODO.md; the owner
   wants the list of files first, to pick one and open it. A wish as much as an issue.
+  Fixed in code 2026-12-22 (the owner chose "list first"): the full view opens with no
+  file open; a click opens one, ↓/↑ move a mark over the files and Enter opens the marked
+  one. Test: `files.test.tsx` › "full: opens on the list, no file open; the arrows and
+  Enter open one (issue 8)" (failed before). Left: the owner's check.
 - **9. To-dos stays empty.** The owner's understanding: Claude Code writes its to-do list
   only with `CLAUDE_CODE_ENABLE_TODO_TOOLS=true`. To find out (LOG_FORMAT, the made-up
   fixtures, never a real log): which tool the current Claude Code uses for its list; then
