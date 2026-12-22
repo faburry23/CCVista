@@ -4,7 +4,7 @@ Kept from the session of 2026-12-22 for the owner to triage (never a status).
 
 
 Nothing was changed, built or run; everything below is by reading. Paths are under
-`/Users/felipeburry/Desktop/Development/Rust/ccboard/`. Issue 22 and the rest of issues
+``. Issue 22 and the rest of issues
 20 to 39 are left out on purpose.
 
 **Verdict.** The SDK is small and its message shapes match the bridge (table in 1.0).
