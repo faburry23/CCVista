@@ -132,6 +132,9 @@ export function Search() {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
       setAt((i) => Math.min(Math.max(0, i + step), shown.length - 1));
+    } else if (e.key === "Enter" && e.target instanceof HTMLButtonElement) {
+      // "more" keeps its Enter, which loads the next fifty: it opened the marked hit
+      // (issue 39)
     } else if (e.key === "Enter" && shown[at]) {
       e.preventDefault();
       openHit(shown[at], api.send);
