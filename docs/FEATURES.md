@@ -6054,6 +6054,7 @@ without counts (STA-9), `Version.seq` at the call's line (STA-10).
 - `crates/core/tests/state/files.rs::one_pass_finds_each_files_first_original`.
 - `crates/core/tests/state/files.rs::a_diff_of_two_unrelated_long_texts_keeps_its_counts`.
 - `crates/core/tests/state/files.rs::a_files_diff_over_a_turn_or_the_session` (export::review
+- issue 12: `tests/state/files.rs::a_later_edit_s_original_anchors_the_versions_again` (`versions`: an Edit after a misfit whose `originalFile` is a text anchors the text again; a null one does not; the misfit's own `after` stays unknown) and `::a_diff_that_cannot_be_rebuilt_shows_the_changes_as_the_log_has_them` (`file_diff` → `as_logged`: a file changed only through Bash gives each change under its own header, turn and session scope; `NoSuchFile` unchanged). Not reached: the review export passes `first_originals_from_log` (one original per file, STA-16), so it gains nothing from the anchoring; why the owner's Bash hunks did not fit is not known.
   `file_diff`, F-26; built on `versions`).
 - `crates/core/src/state/versions.rs::tests::a_hunk_that_does_not_fit_is_an_error`.
 #### Shares

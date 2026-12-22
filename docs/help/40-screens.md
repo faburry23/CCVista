@@ -50,7 +50,11 @@ the file at the changed line; **2** the diff of this turn's changes to the file;
 diff of the whole session's changes to it, from before the first to after the last. Enter
 picks the highlighted line, Escape closes. A diff is written to a `.diff` file in
 ccboard's data folder (`diffs/`) and opened in the editor; it goes when the archive's
-retention removes the session. With no editor set, the menu says so. In the files pane
+retention removes the session. When the log does not have what is needed to rebuild the
+file before and after (a file changed only through shell commands, or changed outside
+Claude between two edits), the `.diff` starts with a line saying so and shows each change
+as the log has it, one after another, each with the line numbers the file had at that
+change. With no editor set, the menu says so. In the files pane
 the menu has two lines: **1** the file, **2** the session's diff of it.
 
 ## Sessions and replay

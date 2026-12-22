@@ -45,6 +45,10 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Ctrl+O's "diff of this turn" and "diff of the session" no longer refuse a file changed
+  through shell commands ("the file could not be rebuilt from the log"): the diff then
+  shows each change as the log has it, and says so on its first line. A file changed
+  outside Claude between two edits is rebuilt again from the next edit on.
 - Copy resume command for an archived session: in its row's menu on the Sessions screen
   and on the replay bar ("⧉ resume").
 - A session that ends keeps a card on Home under "Ended today" (ENDED, Open, Copy resume

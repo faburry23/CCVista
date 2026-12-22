@@ -102,7 +102,7 @@ issue of its own when worked on.
   **Closed 2026-12-16:** the menu item copies the same board text; the resume command of
   the day before is not seen again (most likely the copy of the moment before was still on
   the clipboard).
-- **12. Ctrl+O 2 and 3: "the file could not be rebuilt from the log".** On the last two
+- **12. Ctrl+O 2 and 3: "the file could not be rebuilt from the log".** (In code 2026-12-22: both proposals below, (1) and (2); left: the owner's check on that TODO.md. Why its Bash hunks did not fit, or whether it was only never seeded, is not known.) On the last two
   changes in diffs (TODO.md, edited by a `python3` heredoc through Bash: "via bash"),
   option 2 fails; on an older change it opens. Option 3 fails on every change of this
   session.
