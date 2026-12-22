@@ -325,8 +325,7 @@ impl Recorder {
         };
         data.truncate(end + 1);
         std::fs::create_dir_all(&self.dir)?;
-        OpenOptions::new()
-            .create(true)
+        private()
             .append(true)
             .open(&self.archive)?
             .write_all(&data)?;
@@ -382,7 +381,7 @@ impl Recorder {
             "archived_bytes": std::fs::metadata(&self.archive).map_or(0, |x| x.len()), "recorded_at": now_secs(),
         });
         let path = self.dir.join(format!("{}.meta.json", self.session_id));
-        if let Err(e) = write_atomic(&path, meta.to_string().as_bytes()) {
+        if let Err(e) = write_replacing(&path, meta.to_string().as_bytes(), false, true) {
             tracing::warn!(path = %path.display(), error = %e, "archive: writing the meta file failed");
         }
     }
@@ -404,21 +403,44 @@ impl Drop for Recorder {
 
 /// Write through a temporary file next to `path`, so readers never see half a file.
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    write_replacing(path, data, false)
+    write_replacing(path, data, false, false)
 }
 
 /// [`write_atomic`], and the data on the disk before the rename: for a file the user
 /// cannot lose, Claude Code's settings.json (review SYS-3). Slower: on macOS a full
 /// flush takes a large part of a second, too slow for the hook's pointer files.
 pub fn write_atomic_synced(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    write_replacing(path, data, true)
+    write_replacing(path, data, true, false)
 }
 
-fn write_replacing(path: &Path, data: &[u8], sync: bool) -> std::io::Result<()> {
+/// The options that create a file holding session content: for its user only (0600 on
+/// Unix; elsewhere the folder's rights). The mode is given when the file is made, so one
+/// already there keeps the mode it has (issue 39: the archive and the database were made
+/// 0644).
+pub(crate) fn private() -> OpenOptions {
+    let mut open = OpenOptions::new();
+    open.create(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.mode(0o600);
+    }
+    open
+}
+
+/// `private`: a file not there yet is made as [`private`] makes one.
+fn write_replacing(path: &Path, data: &[u8], sync: bool, private: bool) -> std::io::Result<()> {
     // a link is followed: the file it points to is replaced, the link stays (a
     // settings.json kept in a dotfiles folder); the file keeps its mode (review SYS-3)
     let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let mode = std::fs::metadata(&target).ok().map(|m| m.permissions());
+    #[cfg(unix)]
+    let mode = mode.or_else(|| {
+        use std::os::unix::fs::PermissionsExt;
+        private.then(|| std::fs::Permissions::from_mode(0o600))
+    });
+    #[cfg(not(unix))]
+    let _ = private;
     let (tmp, mut file) = temp_next_to(&target, mode.as_ref())?;
     let written = (|| {
         file.write_all(data)?;
@@ -484,7 +506,12 @@ fn copy_if_grown(src: &Path, dst: &Path) {
     if let Some(parent) = dst.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let _ = std::fs::copy(src, dst);
+    // not `fs::copy`: it gives the copy the mode of Claude Code's file
+    let copy = || {
+        let mut to = private().write(true).truncate(true).open(dst)?;
+        std::io::copy(&mut File::open(src)?, &mut to)
+    };
+    let _ = copy();
 }
 
 fn copy_newer(src: &Path, dst: &Path) {

@@ -336,6 +336,77 @@ fn the_recorder_archives_and_indexes() {
     assert!(s.archive.join("live-session.meta.json").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn the_archive_and_the_database_are_made_for_their_user_only() {
+    // issue 39: the archive's files and the database hold session content and were
+    // made with the default mode (0644: readable by every user of the machine)
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let set = |p: &std::path::Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap()
+    };
+    let s = store();
+    let database = s._tmp.join("ccboard.sqlite");
+    let dir = s._tmp.join("project-logs");
+    std::fs::create_dir_all(dir.join("sess/tool-results")).unwrap();
+    let output = dir.join("sess/tool-results/b1.txt");
+    std::fs::write(&output, b"big output").unwrap();
+    let log = dir.join("sess.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    // the modes of what is copied are set, not the umask's: readable by all
+    set(&output, 0o644);
+    set(&log, 0o644);
+    let mut r = Recorder::new(&log, "sess", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    let wal = s._tmp.join("ccboard.sqlite-wal");
+    assert!(wal.exists(), "the database's write-ahead log is there");
+    let made = [
+        database.clone(),
+        wal,
+        s._tmp.join("ccboard.sqlite-shm"),
+        s.archive.join("sess.jsonl"),
+        s.archive.join("sess.meta.json"),
+        s.archive.join("sess/tool-results/b1.txt"),
+    ];
+    let wrong: Vec<String> = made
+        .iter()
+        .filter(|p| mode(p) != 0o600)
+        .map(|p| format!("{:?} is {:o}", p.file_name().unwrap(), mode(p)))
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+
+    // a mode the user set on a file already there is kept: on the next write, and
+    // when the database is opened again
+    let kept = [
+        made[0].clone(),
+        made[3].clone(),
+        made[4].clone(),
+        made[5].clone(),
+    ];
+    for p in &kept {
+        set(p, 0o640);
+    }
+    common::append(&log, b"{\"type\": \"user\", \"timestamp\": \"2026-11-24T11:00:00.000Z\", \"message\": {\"content\": \"and the docs\"}}\n");
+    common::append(&output, b", and more");
+    // a new recorder: one copies the outputs again only every five seconds
+    drop(r);
+    let mut r = Recorder::new(&log, "sess", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    assert_eq!(
+        std::fs::read(&kept[3]).unwrap(),
+        b"big output, and more",
+        "the grown output was copied again"
+    );
+    drop(db::open(&database).unwrap());
+    let wrong: Vec<String> = kept
+        .iter()
+        .filter(|p| mode(p) != 0o640)
+        .map(|p| format!("{:?} is {:o}", p.file_name().unwrap(), mode(p)))
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
 #[test]
 fn only_one_recorder_records_and_a_replaced_log_stops_it() {
     let s = store();

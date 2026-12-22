@@ -86,6 +86,12 @@ pub fn open_waiting(path: &Path, busy: Duration) -> rusqlite::Result<Connection>
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
+    // a new database is its user's only, and SQLite gives its -wal and -shm files the
+    // same mode; one already there is opened and left as it is (issue 39)
+    let _ = super::archive::private()
+        .write(true)
+        .truncate(false)
+        .open(path);
     let conn = Connection::open(path)?;
     conn.busy_timeout(busy)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
