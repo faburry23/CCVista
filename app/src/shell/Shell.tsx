@@ -471,8 +471,12 @@ export function Shell({
       const over = useUi.getState().screen || useUi.getState().menu;
       if (typing && !(e.key === "Escape" && over)) return;
       const ui = useUi.getState();
-      const view =
-        leaves(ui.tree).find((l) => l.path === ui.focused)?.leaf.view ?? null;
+      // Home covers the panes: the focused one's own keys are not read (in a files pane
+      // h is the file's versions, and h did not leave Home there: issue 39)
+      const view = ui.home
+        ? null
+        : (leaves(ui.tree).find((l) => l.path === ui.focused)?.leaf.view ??
+          null);
       const name = keyName(e);
       // Enter and Space on a button or a link focused with the keyboard are its own
       // (a Home card, a strip tab, "Esc · close"): the board took them and the button
@@ -506,6 +510,9 @@ export function Shell({
         }
       }
       if (name === "End") {
+        // behind a screen or Home the pane is not on screen: End stays the browser's
+        // (the screen scrolls to its end; issue 39)
+        if (ui.screen != null || ui.home) return;
         // End (fixed): the focused pane catches up (f does every pane)
         document
           .querySelectorAll(`.leaf[data-path="${ui.focused}"]`)
@@ -519,6 +526,15 @@ export function Shell({
       // zoomed, j and k moved, / opened a filter: issue 34). Escape and the keys that
       // open a screen still act; the rest is the screen's own
       if (ui.screen != null && action != null && !OVER_A_SCREEN.has(action))
+        return;
+      // Home hides the panes too (issue 39): the same keys act, and the one that
+      // leaves Home
+      if (
+        ui.home &&
+        action != null &&
+        action !== "home" &&
+        !OVER_A_SCREEN.has(action)
+      )
         return;
       if (boardKey(action, api.send, api.copy)) e.preventDefault();
       else if (action) {
