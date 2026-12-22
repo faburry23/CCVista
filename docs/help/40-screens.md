@@ -108,7 +108,9 @@ Claude's answers and your notes. Type words (or a regular expression) and pick a
 you want only one. A search with any of `. ^ $ * + ? { } [ ] \ | ( )` in it is a regular
 expression when it is a valid one, so `main.rs` also finds `mainXrs`; put `\` before such
 a character to search for it as itself (`main\.rs`). Text that is no valid regular
-expression, or that repeats a repetition (`C++`, `a**`), is searched as typed. Enter or a click on a hit opens that session as a replay with the hit's
+expression, or that repeats a repetition (`C++`, `a**`), is searched as typed. Plain words
+match whole words only: `zebr` does not find "zebras"; search `zebr.*` (a regular
+expression) for the start of a word. Enter or a click on a hit opens that session as a replay with the hit's
 turn selected, so every pane shows it; the replay bar's "back to live" returns. `y` on a
 hit copies its line; "more" shows the next fifty.
 

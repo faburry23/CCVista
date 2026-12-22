@@ -426,6 +426,14 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `query` replies (each numbers its requests from 1). `useOldOutputs` never asks again
   after an empty answer, and asks once per call instead of once per turn. The transport
   never notices a dead connection (pings are sent, pongs not tracked).
+  `useOldOutputs`, read again 2026-12-22 (an agent, read only): both halves are as
+  reported in the code (`commands/data.ts:106-120`: the id goes into `asked` before the
+  answer and is never taken out; the guard is per call, the request per turn), but
+  neither is against what is written: every comment and the review that made the hook
+  say "once per call", and nothing says when to ask again. An empty answer comes when
+  the board is not connected (the request is dropped, the 10 s wait ends with nothing).
+  Asking again needs a rule (on reopen, after a reconnect, or after a timeout only) and
+  "once per turn" is a cost change: **the owner's call**, nothing changed.
 - **36. Tests bound to the clock or the machine (the first: proved with `TZ=Asia/Tokyo`, fixed 2026-12-22, its "now" is built from local time; reported: the rest).** `Home.test.tsx` builds
   "today" from a UTC time: it fails between UTC+9 and UTC+9:30. `tests/watchers.rs`
   `classify_cases` reads `$HOME` (a home under `/tmp` changes its results).
@@ -474,6 +482,12 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   a decimal in both places (`follower.rs`
   `of_two_live_files_the_newer_wins_whether_its_time_is_whole_or_not`). A fourth the same day: a pane's `settings.set` counts its 64 KB in bytes, as the server
   does (`userPanes.test.tsx`, "the 64 KB of a pane's settings are bytes", failed before).
+  Two more the same day: a `history` answer that comes after the subscription moved to
+  another session is dropped by the hub (`hub_slow_history.rs`
+  `a_history_answer_that_comes_after_the_subscription_moved_on_is_dropped`, failed
+  before; DECISIONS); the help now says plain words match whole words only (read in
+  `search.rs` `fts_query`: each word quoted, no prefix). Not said in the help, and the
+  owner's call: the board's search is case-sensitive, `ccboard grep -i` is not.
   The rest stands as reported.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)

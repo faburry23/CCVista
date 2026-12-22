@@ -766,6 +766,7 @@ SPEC 8 step 4 and E.3; PROTOCOL.md `subscribe.history: "all"|"tail"|number`, `sn
 - `tests/hub.rs::a_history_answer_names_its_turn_even_when_empty` — turns 2 and 999 both answered with `turn`.
 - `tests/hub.rs::deltas_of_one_poll_keep_the_order_new_entries_arrived_in`, `tests/hub.rs::one_big_poll_never_drops_a_client_that_keeps_up` — `coalesce` and the per-slice `deltas` frame.
 - `tests/hub_slow_history.rs::a_blocked_reread_of_an_old_turn_does_not_delay_another_sessions_frames` — a reread blocked on a pipe; `receive` returns at once; the answer comes when the pipe opens, with `turn 1`.
+- `tests/hub_slow_history.rs::a_history_answer_that_comes_after_the_subscription_moved_on_is_dropped` — the reread of session a's turn 1 waits on a pipe, the subscription moves to session b, the reread ends: no `history` frame is sent (issue 38; `hub.rs` `Answer` carries the session, `tick` compares it).
 #### Shares
 - `Follower::{history, kept, dropped, events_of_turn, reread_plan, poll, catch_up}` and `RereadPlan::run` with F-07's follower half (FOL owns `HISTORY_MAX`/`HISTORY_MAX_BYTES`/`MAX_READ_PER_POLL`); `json_size` (`follow::follower`) for the chunk cut; `SLICES` and `State::snapshot` with F-04; `Inner.history_tx/rx` (F-28); the `snapshot`/`events`/`state` frames with F-41 (the board's routing, `before`, `more`).
 #### Not covered
@@ -2916,12 +2917,12 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/src/routes.rs:63` `router` — `/`, `/api/health`, `/api/export/{id}`, `/ws`, `/panes/{id}/{*path}`, fallback `file`; all behind `gate`.
 - `crates/serve/src/routes.rs:76` `gate` — `refuse` → 403; notes each new login once on stderr with the `--allow` hint when `allow` is empty.
 - `crates/serve/src/routes.rs:102` `no_store` / `:109` `embedded` / `:117` `mime` / `:132` `index` / `:136` `file` — the embedded board with a MIME table by extension, `Cache-Control: no-store`, 404 otherwise.
-- `crates/serve/src/routes.rs:143` `pane_file` — a user pane's file (the dev pane first), under its CSP, `nosniff`, `Access-Control-Allow-Origin: *` (PAN owns the CSP; listed here because the route is the server's).
+- `crates/serve/src/routes.rs:143` `pane_file` — a user pane's file (the dev pane first), under its CSP, `nosniff`, `Access-Control-Allow-Origin: *` (PAN owns the CSP; listed here because the route is the server's). Its whole answer (`pane_file_now`: the hub's dev pane, the file read) runs on a blocking thread (issue 32).
 - `crates/serve/src/routes.rs:185` `health` — `{"ok":true,"version"}` with no token.
 - `crates/serve/src/routes.rs:190` `export` — `Authorization: Bearer <token>` compared with `same`; refuses ids with `/`, `\`, `..` (400); renders on `spawn_blocking` (SYS-5).
 - `crates/serve/src/routes.rs:222` `export_body` — `format` (default md), `full`, `turn`, `redact` (default on) → `render_redacted` or `render`; 404 when the archive has no `<id>.jsonl`; 400 on an unknown format.
 - `crates/serve/src/routes.rs:248` `ws` — `origin_ok` else 403 "reload the page"; upgrades to `session`.
-- `crates/serve/src/routes.rs:256` `session` — waits `s.hello` for the first text frame (else close 4408); it must be `hello` with a matching token (else close 4403); `hub.connect`; two blocking relays (hub → socket through a 64-slot mpsc; socket → hub through another 64-slot mpsc on a blocking thread calling `hub.receive` + `hub.wake`); close 1013 when the hub's channel closes; drains the inbox before `hub.disconnect`.
+- `crates/serve/src/routes.rs:256` `session` — waits `s.hello` for the first text frame (else close 4408); it must be `hello` with a matching token (else close 4403); `hub.connect`; two blocking relays (hub → socket through a 64-slot mpsc; socket → hub through another 64-slot mpsc on a blocking thread calling `hub.receive` + `hub.wake`); close 1013 when the hub's channel closes; drains the inbox before `hub.disconnect`. `hub.connect` and `hub.disconnect` run on blocking threads, never on an async worker (issue 32).
 - `crates/serve/src/tailscale.rs:13` `cli` — `tailscale` on PATH else `/Applications/Tailscale.app/Contents/MacOS/Tailscale`.
 - `crates/serve/src/tailscale.rs:27` `serve_command` — `tailscale serve http://127.0.0.1:<port>` (foreground).
 - `crates/serve/src/tailscale.rs:36` `dns_name` — `tailscale status --json` → `Self.DNSName` without the trailing dot.
@@ -6111,8 +6112,8 @@ asked).
 - `:157-199` `Row`, `rows()` — folders before files, sorted by relative path, depth.
 - `:202-217` `useProject` — sends `project_files {sub}` when visible, connected, a session exists, and the count of changed files moves; returns `s.project`.
 - `:219-236` `Preview` — sends `file_read {sub, path}` on path/visible/version-count change; shows `s.file` when its `path` matches, with `note`.
-- `:238-433` `Full` — root = `project.root ?? session.cwd`; `t`/`v`/`h`; the selection effect (`:253-266`); filter on the path; `useFindCount` on labels; `current = picked ?? newest touched`; `showChange` (`:298-308`); `g`; Ctrl+O menu; `y` → `@rel`, `Y` → full path; the hint line (incl. "the list stops at 20,000 files"); a `VirtualList` tree (`atLatest false`, `estimate 20`) with `data-path`, marks, double-click copies; the detail: `Versions` / `Changes` / `Preview`.
-- Keys handled: `files_touched`, `files_view`, `files_history`, `sync`, `open_editor`, `copy`, `copy_more`.
+- `:238-433` `Full` — root = `project.root ?? session.cwd`; `t`/`v`/`h`; the selection effect (`:253-266`); filter on the path; `useFindCount` on labels; no file open until one is picked (issue 8, 2026-12-22): `opened = picked`, `mark` = the file the arrows are on (`step`, over file rows only, revealed in the list), `current = mark ?? picked` for `g`, Ctrl+O and the copies; `open(path)` = pick + `showChange` (a click, or Enter on the mark); `showChange` (`:298-308`); `g`; Ctrl+O menu; `y` → `@rel`, `Y` → full path; the hint line (incl. "the list stops at 20,000 files"); a `VirtualList` tree (`atLatest false`, `estimate 20`) with `data-path`, marks, double-click copies; the detail: `Versions` / `Changes` / `Preview`.
+- Keys handled: `files_touched`, `files_view`, `files_history`, `sync`, `open_editor`, `copy`, `copy_more`, `next_entry`, `prev_entry`, `expand`.
 #### Tests (PAN)
 `app/src/panes/files/files.test.tsx` (own `board(size)` helper recording sent frames; `TILE` test 1, `FULL` the rest):
 - › "at tile size: the full view asks for the project tree".

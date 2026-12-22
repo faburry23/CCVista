@@ -69,6 +69,8 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- An old turn's events that arrive after the tab moved to another session are no longer
+  shown as that session's turn.
 - To-dos sorted "by number" are in number order (they were in the order received).
 - Settings → "Copy the board's address with its token": the address a browser on this
   Mac opens the board with. Anyone with it can read your sessions.

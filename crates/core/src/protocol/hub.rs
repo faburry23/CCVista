@@ -275,8 +275,9 @@ pub(super) struct Inner {
     history_rx: Receiver<Answer>,
 }
 
-/// A turn read again on a worker: the client, its subscription, the turn, the events.
-type Answer = (u64, String, u32, Vec<Event>);
+/// A turn read again on a worker: the client, its subscription, the session it was read
+/// for, the turn, the events.
+type Answer = (u64, String, String, u32, Vec<Event>);
 
 /// A hub kept busy by a test (`Hub::hold_for_test`); free again when dropped.
 #[doc(hidden)]
@@ -434,12 +435,16 @@ impl Hub {
             && let Some(plan) = inner.history_plan(id, sub, *turn)
         {
             let (done, wake) = (inner.history_tx.clone(), inner.wake_tx.clone());
+            let session = inner
+                .follower_for(id, sub)
+                .map(|f| f.session().session_id.clone())
+                .unwrap_or_default();
             drop(inner);
             let (sub, turn) = (sub.clone(), *turn);
             // the answer is sent by the next tick, which the worker wakes
             let read = move || {
                 let events = plan.run().events;
-                let _ = done.send((id, sub, turn, events));
+                let _ = done.send((id, sub, session, turn, events));
                 let _ = wake.send(());
             };
             if let Err(e) = std::thread::Builder::new()
@@ -1512,8 +1517,17 @@ impl Inner {
 
     fn tick(&mut self, now: Instant) {
         // turns read again on workers since the last tick (review PRO-6)
-        while let Ok((id, sub, turn, events)) = self.history_rx.try_recv() {
-            self.send_history(id, &sub, turn, &events);
+        while let Ok((id, sub, session, turn, events)) = self.history_rx.try_recv() {
+            // the answer names only the subscription and the turn: one read for a
+            // session the subscription has left would be taken for the same turn of the
+            // session it shows now (issue 38). It is dropped; the board's request for
+            // the old session ends by itself
+            let same = self
+                .follower_for(id, &sub)
+                .is_some_and(|f| f.session().session_id == session);
+            if same {
+                self.send_history(id, &sub, turn, &events);
+            }
         }
         let silent: Vec<u64> = self
             .clients
