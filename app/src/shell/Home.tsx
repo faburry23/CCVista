@@ -182,8 +182,11 @@ export function Home() {
   const [query, setQuery] = useState("");
   const now = useNow(live.some((r) => r.state === "working"));
   const today = localDay(now);
+  // by when it ended: the time of its last line (it went by the start, so a session
+  // begun before midnight and ended today was not there, issue 39); a row without
+  // that time goes by its start
   const isToday = (r: SessionRow) => {
-    const t = parseTs(r.started);
+    const t = parseTs(r.last_update) ?? parseTs(r.started);
     return t != null && localDay(t) === today;
   };
   const runs = (id: string) => live.some((r) => r.id === id);
