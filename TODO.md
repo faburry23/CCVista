@@ -304,7 +304,7 @@ Steps of the old PLAN section 14; each one's full text is in
   in the log (21, fixed in code 2026-12-22), a user pane can leave its sandbox by navigating (22, the bridge closes at a second load; a
   gap is left), two
   subscriptions share one replay (23, fixed in code), `task_output` reads any path (24, fixed in code), `open_path`
-  opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26; an unknown status word fixed in code), notifications
+  opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26, fixed in code but the reused pid: the owner's call), notifications
   repeated or lost (27, both fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
   (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; a failed write and the calls past 5,000 fixed in code, the half line not yet), the server waits on
   the hub's lock (32, fixed in code), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),

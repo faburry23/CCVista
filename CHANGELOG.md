@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Core and command line
+- A session whose command was cut off (Claude Code killed, then resumed) no longer reads
+  "working" for ever once Claude answers. A session open in two Claude Code processes
+  shows the state of the one that changed last, and one process ending no longer hides
+  the other. A session's row on Home agrees with its tab when Claude Code writes a
+  status word this version does not know.
 - A redacted JSON export always parses (a replacement could cut an escaped character
   in half). A secret set as `NAME="two words"` or holding a `#` is replaced whole.
 - A heredoc written with `cat` or `tee` is flagged again when its body holds `$(…)` or

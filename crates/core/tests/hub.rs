@@ -4310,3 +4310,47 @@ fn a_setting_for_a_rule_that_does_not_exist_is_refused() {
     );
     assert_eq!(drain(&rx)[0]["type"], "settings");
 }
+
+#[test]
+fn a_status_word_this_build_does_not_know_is_read_from_the_log_in_the_running_list_too() {
+    // issue 26: the followed session's own status took the log's word for an unknown
+    // `status` ("working" while a call runs), but its row in the running list still
+    // said "your turn"
+    let s = setup();
+    let prompt = json!({"type": "user", "message": {"role": "user", "content": "go"}});
+    let call = json!({"type": "assistant", "message": {"stop_reason": "tool_use",
+        "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "make"}}]}});
+    std::fs::write(s.logs().join("s1.jsonl"), format!("{prompt}\n{call}\n")).unwrap();
+    std::fs::write(
+        s.dirs.claude.join("sessions/1.json"),
+        json!({"pid": std::process::id(), "sessionId": "s1", "cwd": s.project,
+               "status": "compacting", "startedAt": 1_000})
+        .to_string(),
+    )
+    .unwrap();
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut frames = Vec::new();
+    let row = |frames: &[Value]| {
+        let list = frames.iter().rev().find(|f| f["type"] == "live")?;
+        let row = list["sessions"]
+            .as_array()?
+            .iter()
+            .find(|r| r["id"] == "s1")?;
+        row["turns"].is_number().then(|| row.clone())
+    };
+    let mut ahead = Duration::ZERO;
+    common::wait_until(
+        || {
+            ahead += Duration::from_secs(2);
+            hub.tick_at(Instant::now() + ahead);
+            frames.extend(drain(&rx));
+            row(&frames).is_some()
+        },
+        Duration::from_secs(10),
+        "the running list with the followed session",
+    );
+    let row = row(&frames).unwrap();
+    assert_eq!(row["state"], "working", "{row}");
+}

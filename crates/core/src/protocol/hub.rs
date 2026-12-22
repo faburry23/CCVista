@@ -1727,7 +1727,8 @@ impl Inner {
     }
 
     /// The turn, cost and title of a running session this hub follows live, not replayed
-    /// (Home's cards, note 35); a session nobody follows keeps none of them.
+    /// (Home's cards, note 35), and its state where only the log says it; a session
+    /// nobody follows keeps none of them.
     fn fill_followed(&self, s: &mut crate::follow::LiveSession) {
         let Some(f) = self
             .entries
@@ -1745,6 +1746,13 @@ impl Inner {
         let cost = &f.state().cost;
         s.cost_usd = cost.saved.as_ref().map(|_| cost.total_usd);
         s.title = meta.title.clone();
+        // a status word this build does not know: the follower read the state from its
+        // log, and the row says the same (issue 26: it said "your turn" beside a tab
+        // that said "working"). A session nobody follows has no log read to go by.
+        if let Some(live) = f.live().filter(|l| l.inferred && l.pid == s.pid) {
+            s.state = live.state;
+            s.since = live.since;
+        }
     }
 
     /// Remove archived sessions past the retention settings. Only while recording (with

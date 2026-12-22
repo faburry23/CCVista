@@ -858,3 +858,48 @@ fn a_paused_replay_seeks_to_a_turn_then_to_its_end_and_never_back() {
     f.poll();
     assert_eq!(f.replay_turn(), total);
 }
+
+#[test]
+fn a_second_process_on_the_session_is_seen_while_the_first_one_lives() {
+    // issue 26: the reader kept the first live file while its process lived, so a
+    // session open in two processes showed the first one's state for ever
+    let s = setup();
+    let me = std::process::id();
+    let sessions = s.dirs.claude.join("sessions");
+    let write = |name: &str, status: &str, at: i64| {
+        let body = json!({"pid": me, "sessionId": "s", "status": status, "statusUpdatedAt": at});
+        std::fs::write(sessions.join(name), body.to_string()).unwrap();
+    };
+    let mut reader = StatusReader::new(&s.dirs, "s");
+    write("1.json", "idle", 1_000);
+    assert_eq!(reader.read(LogFacts::default()).state, LiveState::YourTurn);
+    write("2.json", "busy", 2_000); // a second process, working now
+    let st = reader.read(LogFacts::default());
+    assert_eq!(st.state, LiveState::Working, "{st:?}");
+}
+
+#[test]
+fn a_process_that_ended_does_not_hide_one_that_runs() {
+    // issue 26: of two live files the newest was taken, then found ended: not running,
+    // though the session's other process (started after the mark) still runs
+    let s = setup();
+    let me = std::process::id();
+    let sessions = s.dirs.claude.join("sessions");
+    let write = |name: &str, status: &str, started: i64, at: i64| {
+        let body = json!({"pid": me, "sessionId": "s", "status": status,
+                          "startedAt": started, "statusUpdatedAt": at});
+        std::fs::write(sessions.join(name), body.to_string()).unwrap();
+    };
+    // started at 500 s, ended at 1,000 s (its file stays, its pid was taken again)
+    write("1.json", "idle", 500_000, 9_000_000);
+    s.ended("s", 1_000.0);
+    // resumed at 2,000 s
+    write("2.json", "busy", 2_000_000, 2_500_000);
+    let st = StatusReader::new(&s.dirs, "s").read(LogFacts::default());
+    assert_eq!(st.state, LiveState::Working, "{st:?}");
+    assert_eq!(
+        live_sessions(&s.dirs).len(),
+        1,
+        "the list shows the one that runs"
+    );
+}

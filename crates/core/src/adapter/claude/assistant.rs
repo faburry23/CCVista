@@ -45,6 +45,21 @@ impl ClaudeAdapter {
                 out.push(env.event(body));
             }
         }
+        // The main thread's answer: no call of its own is still running, so one without
+        // a result never gets it (Claude Code killed during a command and resumed in
+        // the same file; issue 26: it read "working", and was read again from that
+        // turn, for ever). Only a stop reason that says so counts: a line written
+        // before its message ended has none. A subagent's calls stay: it may still run.
+        let ended = matches!(
+            message.get("stop_reason").and_then(Value::as_str),
+            Some("end_turn" | "stop_sequence")
+        );
+        let answered = out
+            .iter()
+            .any(|e| matches!(e.body, EventBody::AssistantText(_)));
+        if ended && answered && !env.sidechain && !is_error {
+            self.calls.retain(|c| c.sidechain);
+        }
         out
     }
 

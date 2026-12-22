@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use ccboard_core::adapter::claude::RAW_DATA_KEY;
 use ccboard_core::model::{ErrorKind, Event, EventBody, ToolResult};
 use common::{feed_json, parse};
-use serde_json::json;
+use serde_json::{Value, json};
 
 // ---- real fixtures: an SDK session ------------------------------------------------
 
@@ -751,4 +751,31 @@ fn a_queued_prompt_as_blocks_is_a_prompt_and_any_other_shape_is_counted() {
     );
     assert!(feed_json(&mut a, queued(json!(42))).is_empty());
     assert_eq!(a.skipped().get("attachment:queued_command"), 1);
+}
+
+#[test]
+fn an_answer_forgets_the_calls_that_never_got_a_result() {
+    // issue 26: Claude Code killed during a command, then resumed in the same file: the
+    // call has no result for good, and the session read "working" (and was read again
+    // from that turn) for ever
+    let mut adapter = ClaudeAdapter::new();
+    let call = |id: &str, side: bool| {
+        json!({"type": "assistant", "isSidechain": side,
+        "message": {"stop_reason": "tool_use",
+                    "content": [{"type": "tool_use", "id": id, "name": "Bash"}]}})
+    };
+    let text = |stop: Value, side: bool| {
+        json!({"type": "assistant", "isSidechain": side,
+        "message": {"stop_reason": stop, "content": [{"type": "text", "text": "Done."}]}})
+    };
+    feed_json(&mut adapter, call("killed", false));
+    feed_json(&mut adapter, call("agents", true));
+    // text before more calls, a line with no stop reason yet, a subagent's answer: no end
+    feed_json(&mut adapter, text(json!("tool_use"), false));
+    feed_json(&mut adapter, text(Value::Null, false));
+    feed_json(&mut adapter, text(json!("end_turn"), true));
+    assert_eq!(adapter.pending_ids(), ["killed", "agents"]);
+    // the main thread's answer: nothing of its own is still running; a subagent may be
+    feed_json(&mut adapter, text(json!("end_turn"), false));
+    assert_eq!(adapter.pending_ids(), ["agents"]);
 }

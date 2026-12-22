@@ -352,7 +352,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   their modes: a `run.command` inside a pane would be started by one frame from any
   token holder. The only caller sends `rules.toml`. Proposed: only `rules.toml` (and the
   `.diff` files Ctrl+O writes, if they go through it).
-- **26. Claude's state can be wrong (the first: proved, fixed in code 2026-12-22 for the followed session, not for the running-sessions list; reported: the rest).** An unknown
+- **26. Claude's state can be wrong (the first four: proved, fixed in code 2026-12-22; left: the owner's check, and the reused pid, the owner's call).** An unknown
   or missing `status` in the live file reads as "your turn", not inferred
   (`follow/status.rs`): a new Claude Code status value would say "your turn" and send
   "finished" while Claude works. A call that never gets a result (Claude Code killed
@@ -361,6 +361,18 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   reader keeps the first live file while its pid lives (two processes on one session).
   A crashed session's pid taken by another program makes it "running" again when there
   is no ended mark.
+  Fixed 2026-12-22, each test seen failing first: the running list's row takes the
+  followed session's state when the status word is unknown (`hub.rs` `fill_followed`;
+  `tests/hub.rs::a_status_word_this_build_does_not_know_is_read_from_the_log_in_the_running_list_too`;
+  a session nobody follows still reads "your turn"); the main thread's answer
+  (`end_turn` or `stop_sequence`) forgets its calls without a result, a subagent's stay
+  (`adapter/claude/assistant.rs`; `tests/adapter.rs::an_answer_forgets_the_calls_that_never_got_a_result`);
+  the status reader looks at every live file on each read and counts a process whose
+  run ended as dead (`follow/status.rs` `scan`; `tests/follower.rs`
+  `a_second_process_on_the_session_is_seen_while_the_first_one_lives`,
+  `a_process_that_ended_does_not_hide_one_that_runs`). **Open, the owner's call:** the
+  reused pid (a crashed session with no ended mark whose pid another program took reads
+  as running: telling them apart needs the process's name or start time).
 - **27. Notifications can repeat or be lost (the repeat: proved, fixed in code 2026-12-22; reported: the lost "While you were away").** After a session's entry is
   closed for idleness (30 s without a subscriber) its notifier goes, so coming back to a
   session with an open prompt posts "needs your approval" again, and the webhook too. A
@@ -534,10 +546,8 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   **Hand-over, 2026-12-22 (the session ended here; read this first).** Everything the
   agents committed is on `dev` and their worktrees are removed. Nothing was pushed
   (PR 39 is merged, so a push needs a new pull request). **Not applied, to redo from
-  the lines of issues 26, 31 and 38 above** (the patches existed only in the ended
-  session): issue 26's three (`status.rs` scanning on every read and passing over ended
-  processes; `forget_unanswered` on a main-thread `end_turn`; `fill_followed` for an
-  unknown status), the half line of issue 31, `line_ms`'s nested timestamp, `config
+  the lines of issues 31 and 38 above** (the patches existed only in the ended
+  session; issue 26's three were redone the same evening): the half line of issue 31, `line_ms`'s nested timestamp, `config
   import`'s rule check, `spawn_build` clearing `building`. **Reviews that came back
   and are not acted on:** the tests' own (`docs/plans/handover-tests-report.md`, its
   first fixed), the features map (`docs/plans/handover-features-report.md`), the

@@ -56,6 +56,13 @@ impl<V> BoundedMap<V> {
         Some(value)
     }
 
+    /// Keep only the entries `keep` says yes to.
+    pub fn retain(&mut self, mut keep: impl FnMut(&V) -> bool) {
+        self.entries.retain(|_, (_, v)| keep(v));
+        let entries = &self.entries;
+        self.order.retain(|_, id| entries.contains_key(id));
+    }
+
     /// The values, oldest first.
     pub fn values(&self) -> Vec<&V> {
         let ids = self.order.values();
