@@ -136,9 +136,14 @@ function Leaf({
   const follow = useCallback(() => {
     if (linked && drivesSub(sub, me)) followSub(sub);
   }, [linked, sub, me]);
+  // the selection this leaf has answered: the one it was drawn with is not news (a pane
+  // added, changed or moved after a click on a turn paused the board again: issue 35)
+  const answered = useRef(selection);
   useEffect(() => {
     // a selection made elsewhere: this pane shows it, so it stops following; a pane that
     // shows one current state has nothing to show for it and keeps following
+    if (answered.current === selection) return;
+    answered.current = selection;
     if (selection && selection.origin !== me && timeline) pause();
   }, [selection, me, pause, timeline]);
   useEffect(() => {
