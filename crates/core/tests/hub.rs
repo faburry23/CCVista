@@ -1046,14 +1046,30 @@ fn a_replay_pauses_and_resumes() {
         (paused[0]["type"].clone(), paused[0]["paused"].clone()),
         (json!("replay_state"), json!(true))
     );
-    // paused: nothing more comes, however long it waits (1x would give the next line in 1 s)
-    hub.tick_at(Instant::now() + Duration::from_secs(5));
+    // paused: nothing more comes, though every line left is due (speed 0 = at once). The
+    // pace reads the clock itself, so a tick at a later time said nothing: the speed is
+    // what makes the rest due here, and only the pause holds it back
+    hub.receive(id, r#"{"type": "replay_speed", "sub": "main", "speed": 0}"#);
+    hub.tick();
     assert!(drain(&rx).iter().all(|f| f["type"] != "events"));
     hub.receive(
         id,
         r#"{"type": "replay_pause", "sub": "main", "paused": false}"#,
     );
-    assert_eq!(drain(&rx)[0]["paused"], false);
+    let resumed = drain(&rx);
+    let state = resumed.iter().find(|f| f["type"] == "replay_state");
+    assert_eq!(state.unwrap()["paused"], false, "{resumed:?}");
+    // resumed: the lines that were held back come
+    let mut frames = resumed;
+    wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames.iter().any(|f| f["type"] == "events")
+        },
+        Duration::from_secs(10),
+        "the replay's next lines once resumed",
+    );
 }
 
 #[test]
