@@ -297,6 +297,7 @@ function Full(props: PaneProps) {
         onTop={setTop}
         onUserTop={userTop(shown, props.selection, mine, props.place)}
         reveal={reveal}
+        revealKey={props.selection}
         flash={flash}
         onScrollUp={props.pause}
         onBottom={props.follow}
