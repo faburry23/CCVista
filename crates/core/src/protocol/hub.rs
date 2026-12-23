@@ -310,8 +310,9 @@ pub(super) struct Inner {
     /// (issue 39).
     query_tx: Sender<(u64, ServerFrame)>,
     query_rx: Receiver<(u64, ServerFrame)>,
-    /// How many of those workers run now, at most [`MAX_PANE_QUERIES`].
-    query_running: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many of those workers run now for each pane id: at most [`MAX_PANE_QUERIES`]
+    /// in all and [`MAX_QUERIES_PER_PANE`] for one. A pane with none has no entry.
+    query_running: Arc<Mutex<BTreeMap<String, usize>>>,
     /// How many of the next followers' polls panic (`Hub::panic_polls_for_test`); 0 in
     /// the product.
     panic_polls: u32,
@@ -322,26 +323,40 @@ pub(super) struct Inner {
     tick_failures: u32,
 }
 
-/// One running pane query's place among the [`MAX_PANE_QUERIES`]: given back when
-/// dropped, so also when the worker never started or its query panicked.
-struct QuerySlot(Arc<std::sync::atomic::AtomicUsize>);
+/// One running pane query's place among the [`MAX_PANE_QUERIES`], and among its pane's
+/// [`MAX_QUERIES_PER_PANE`]: given back when dropped, so also when the worker never
+/// started or its query panicked.
+struct QuerySlot {
+    running: Arc<Mutex<BTreeMap<String, usize>>>,
+    pane: String,
+}
 
 impl QuerySlot {
-    /// A place, when one is free.
-    fn take(running: &Arc<std::sync::atomic::AtomicUsize>) -> Option<Self> {
-        use std::sync::atomic::Ordering;
-        if running.fetch_add(1, Ordering::SeqCst) < MAX_PANE_QUERIES {
-            Some(Self(running.clone()))
-        } else {
-            running.fetch_sub(1, Ordering::SeqCst);
-            None
+    /// A place for a query of `pane`, when one is free in all and for that pane.
+    fn take(running: &Arc<Mutex<BTreeMap<String, usize>>>, pane: &str) -> Option<Self> {
+        let mut now = running.lock().unwrap_or_else(|e| e.into_inner());
+        let all: usize = now.values().sum();
+        let own = now.get(pane).copied().unwrap_or(0);
+        if all >= MAX_PANE_QUERIES || own >= MAX_QUERIES_PER_PANE {
+            return None;
         }
+        now.insert(pane.to_string(), own + 1);
+        Some(Self {
+            running: running.clone(),
+            pane: pane.to_string(),
+        })
     }
 }
 
 impl Drop for QuerySlot {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        let mut now = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        match now.get_mut(&self.pane) {
+            Some(n) if *n > 1 => *n -= 1,
+            _ => {
+                now.remove(&self.pane);
+            }
+        }
     }
 }
 
@@ -352,10 +367,16 @@ impl Drop for QuerySlot {
 pub const TICK_FAILURES_MAX: u32 = 5;
 
 /// The most user panes' queries that run at once, over every pane and client: each may
-/// take 5 s and hold what SQLite builds for it (16 MiB a value). One more is answered
+/// take 5 s and hold what SQLite builds for it (a row of 64 MiB at most). One more is answered
 /// "busy" (security review, 2026-12-23: a pane started a worker for every frame it sent).
 /// Eight: the board lets one pane's frame have four open, so two panes' worth.
 pub const MAX_PANE_QUERIES: usize = 8;
+
+/// The most of those that are one pane's (by the pane id of the request), in every
+/// window and client: one more is answered "busy" too. Four, what the board lets one
+/// frame have open: a pane that fills its own places leaves four to the others (second
+/// security review, 5b: eight slow queries of one pane refused every other pane).
+pub const MAX_QUERIES_PER_PANE: usize = 4;
 
 /// A turn read again on a worker: the client, its subscription, the session it was read
 /// for, the turn, the events.
@@ -575,7 +596,7 @@ impl Hub {
                 result: serde_json::Value::Null,
                 error: Some("busy: too many queries are running, ask again in a moment".into()),
             };
-            let Some(slot) = QuerySlot::take(&inner.query_running) else {
+            let Some(slot) = QuerySlot::take(&inner.query_running, pane) else {
                 inner.send(id, &busy);
                 return;
             };

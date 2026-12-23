@@ -465,6 +465,9 @@ test("a pane's queries fit what the server runs", () => {
   // one frame's open queries can all run at once, and one the board no longer counts
   // is one the server has stopped
   expect(LIMITS.query.open).toBeLessThanOrEqual(
+    contract.limits.max_queries_per_pane,
+  );
+  expect(contract.limits.max_queries_per_pane).toBeLessThanOrEqual(
     contract.limits.max_pane_queries,
   );
   expect(LIMITS.query.waitMs).toBeGreaterThanOrEqual(

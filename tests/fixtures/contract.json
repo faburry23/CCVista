@@ -111,6 +111,7 @@
     "first_page": 2000,
     "silence_max_ms": 60000,
     "max_pane_queries": 8,
+    "max_queries_per_pane": 4,
     "query_default_rows": 50,
     "query_max_rows": 1000,
     "query_time_ms": 5000,

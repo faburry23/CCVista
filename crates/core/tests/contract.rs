@@ -199,6 +199,7 @@ fn contract() -> Value {
             "first_page": hub::FIRST_PAGE,
             "silence_max_ms": hub::SILENCE_MAX.as_millis() as u64,
             "max_pane_queries": hub::MAX_PANE_QUERIES,
+            "max_queries_per_pane": hub::MAX_QUERIES_PER_PANE,
             "query_default_rows": query::DEFAULT_LIMIT,
             "query_max_rows": query::MAX_LIMIT,
             "query_time_ms": query::TIME_LIMIT.as_millis() as u64,
