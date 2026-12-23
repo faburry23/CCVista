@@ -1937,7 +1937,10 @@ fn deleting_a_session_holds_its_lock_until_its_files_are_gone() {
         (deleted, archived.exists(), owner),
         (Ok(()), false, Some(false)),
         "deleted, its log gone, and no recorder owns it"
+    );
+}
 
+#[test]
 fn a_log_rewritten_with_other_content_stops_the_recorder_and_the_archive_stays() {
     // the archive must stay a prefix of the log: a log replaced by one as long or longer
     // has other bytes where the archive ends, and appending its tail would mix two logs

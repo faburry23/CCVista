@@ -5134,6 +5134,7 @@ fn a_process_trying_for_a_lock_another_holds_posts_nothing() {
         [],
         "posted beside the recorder"
     );
+}
 
 #[test]
 fn system_off_stops_the_samples_of_the_client_that_sent_it_only() {
