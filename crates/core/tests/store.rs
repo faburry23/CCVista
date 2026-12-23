@@ -1907,3 +1907,35 @@ fn the_recorder_refuses_a_session_id_that_leaves_the_archive() {
     assert_eq!(r.stopped.as_deref(), Some("not a session id"));
     assert!(!r.may_take_over());
 }
+
+#[test]
+fn deleting_a_session_holds_its_lock_until_its_files_are_gone() {
+    // the delete asked whether a recorder held the lock, let it go, and then removed the
+    // rows and the files: a recorder that took the lock in between (the session resumed
+    // at that moment; here as the rows' removal is committed) lost its archive and its
+    // lock file under it, and went on as the owner of a session that was gone
+    use ccboard_core::store::archive::delete_session;
+    use std::sync::{Arc, Mutex};
+    let mut s = store();
+    let log = s._tmp.join("old.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let archived = s.archive.join("old.jsonl");
+    std::fs::copy(&log, &archived).unwrap();
+    assert_eq!(index::ensure(&s.conn, &s.archive).unwrap(), 1);
+    let resumed = Arc::new(Mutex::new(None));
+    let (slot, dir) = (resumed.clone(), s.archive.clone());
+    let _ = s.conn.commit_hook(Some(move || {
+        let mut r = Recorder::new(&log, "old", &dir);
+        r.poll(None);
+        *slot.lock().unwrap() = Some(r);
+        false
+    }));
+    let deleted = delete_session(&s.archive, &s.conn, "old", false);
+    let _ = s.conn.commit_hook(None::<fn() -> bool>);
+    let owner = resumed.lock().unwrap().as_ref().map(|r| r.owner);
+    assert_eq!(
+        (deleted, archived.exists(), owner),
+        (Ok(()), false, Some(false)),
+        "deleted, its log gone, and no recorder owns it"
+    );
+}

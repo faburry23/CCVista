@@ -867,22 +867,9 @@ fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> b
     if !safe_id(session_id) {
         return false;
     }
-    let path = dir.join(format!("{session_id}.lock"));
-    let opened = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path);
-    let Ok(lock) = opened else {
+    let Ok(Some(lock)) = removal_lock(dir, session_id) else {
         return false;
     };
-    if lock.try_lock().is_err() {
-        return false; // a recorder holds it
-    }
-    if !is_at(&lock, &path) {
-        let _ = lock.unlock();
-        return false;
-    }
     if let Some(conn) = conn {
         let _ = super::db::remove_session(conn, session_id);
         // the board's cleared entries of that session go with it (review BRD-21)
@@ -898,6 +885,26 @@ fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> b
     }
     let _ = lock.unlock();
     true
+}
+
+/// A session's lock, taken to remove the session: made when it is not there, locked, and
+/// still the file at its path. None when a recorder holds it (or took its place since it
+/// was opened); an error when the lock file cannot be opened.
+fn removal_lock(dir: &Path, session_id: &str) -> std::io::Result<Option<File>> {
+    let path = dir.join(format!("{session_id}.lock"));
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)?;
+    if lock.try_lock().is_err() {
+        return Ok(None); // a recorder holds it
+    }
+    if !is_at(&lock, &path) {
+        let _ = lock.unlock();
+        return Ok(None);
+    }
+    Ok(Some(lock))
 }
 
 /// Why [`delete_session`] did not delete a session.
@@ -916,7 +923,8 @@ pub enum Refused {
 /// Delete one archived session on the user's request (owner's note 16): its index rows
 /// and board marks, with `notes` its notes and bookmarks, then its log, meta, lock, keep
 /// marker, folder and diffs. Kept or not: keep stops the retention, not the user. Never
-/// one a recorder holds.
+/// one a recorder holds: its lock is taken first and held until its files are gone, the
+/// lock file last, as the retention does, so no recorder takes it meanwhile.
 pub fn delete_session(
     dir: &Path,
     conn: &Connection,
@@ -928,9 +936,17 @@ pub fn delete_session(
     {
         return Err(Refused::NotAnId);
     }
-    if held(dir, session_id) {
-        return Err(Refused::Held);
-    }
+    let lock = match removal_lock(dir, session_id) {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => return Err(Refused::Held),
+        // no lock file can be made (the archive folder is not there): none is held
+        Err(_) => None,
+    };
+    let unlock = || {
+        if let Some(lock) = &lock {
+            let _ = lock.unlock();
+        }
+    };
     let rows = || -> rusqlite::Result<()> {
         let tx = conn.unchecked_transaction()?;
         super::db::remove_session(&tx, session_id)?;
@@ -940,14 +956,18 @@ pub fn delete_session(
         }
         tx.commit()
     };
-    rows().map_err(|e| Refused::Index(e.to_string()))?;
-    for ext in ["jsonl", "meta.json", "lock", "keep"] {
+    if let Err(e) = rows() {
+        unlock();
+        return Err(Refused::Index(e.to_string()));
+    }
+    for ext in ["jsonl", "meta.json", "keep", "lock"] {
         let _ = std::fs::remove_file(dir.join(format!("{session_id}.{ext}")));
     }
     let _ = std::fs::remove_dir_all(dir.join(session_id));
     if let Some(app) = dir.parent() {
         remove_diffs(&super::diffs_dir(app), session_id);
     }
+    unlock();
     Ok(())
 }
 
