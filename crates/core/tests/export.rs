@@ -371,8 +371,9 @@ fn a_planted_env_secret_is_redacted_in_every_format() {
         let plain = render(&t, format, &Options::default()).unwrap();
         assert!(plain.contains("hunter22"), "{format}: the edit is exported");
         let out = exported(&t, format, &who);
-        for secret in ["hunter22", "k3yvalue9"] {
-            assert!(!out.contains(secret), "{format} keeps {secret}");
+        // the message names the place, never the value (code scanning alert 9)
+        for (n, planted) in ["hunter22", "k3yvalue9"].into_iter().enumerate() {
+            assert!(!out.contains(planted), "{format} keeps planted value {n}");
         }
     }
 }

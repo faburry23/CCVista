@@ -138,7 +138,9 @@ everything after is built once, on the versions that ship; one commit each).
   account by the README's steps (4.4's remaining part; no updater). 6.1 and 6.2 expanded
   2026-12-21 (6.3 was not expanded; its parts 1, 2 and 3 were built 2026-12-22 from the
   plan's "Decided" list and the owner's answers, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
-  nothing to change in `release.yml` (6.1a); left: 0.2.0 (6.1b), the owner's tag (6.1c).
+  nothing to change in `release.yml` (6.1a); 0.2.0 is in and on `main` (6.1b; pull request 41,
+  CI green on the three systems, merged by the owner 2026-12-22); left: the owner's tag
+  `v0.2.0-rc.1` on `main` and the `.dmg` on a fresh account (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
 - [ ] **Note 26** better notifications (6.3): text, colours, sounds; the duplicate "Claude needs
