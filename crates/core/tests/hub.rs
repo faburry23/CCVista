@@ -5171,3 +5171,28 @@ fn system_off_stops_the_samples_of_the_client_that_sent_it_only() {
     hub.tick_at(t0 + Duration::from_secs(6));
     assert_eq!((samples(&rx_a), samples(&rx_b)), (1, 0), "asked again");
 }
+
+#[test]
+fn an_unchanged_status_is_sent_again_after_five_seconds_and_not_a_millisecond_before() {
+    // the period is written out here, not read from the hub's constant: the test must
+    // fail when the constant changes
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let t0 = Instant::now();
+    // every tick so far is at t0, so the last status sent was sent at t0
+    tick_until(&hub, &rx, t0, "status");
+    hub.tick_at(t0);
+    drain(&rx);
+    let statuses = |at: Duration| {
+        hub.tick_at(t0 + at);
+        drain(&rx).iter().filter(|f| f["type"] == "status").count()
+    };
+    assert_eq!(statuses(Duration::from_millis(4_999)), 0, "not due yet");
+    assert_eq!(statuses(Duration::from_millis(5_000)), 1, "due");
+    // and counted from that one, not from the first
+    assert_eq!(statuses(Duration::from_millis(9_999)), 0, "not due yet");
+    assert_eq!(statuses(Duration::from_millis(10_000)), 1, "due again");
+}
