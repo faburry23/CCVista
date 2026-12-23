@@ -97,8 +97,30 @@ function toggleMark(send: (f: ClientFrame) => void): void {
       label: m.label ?? "",
     })),
   });
-  notify(`${had ? "bookmark removed" : "bookmarked"}: turn ${turn}`);
+  const said = `${had ? "bookmark removed" : "bookmarked"}: turn ${turn}`;
+  // said when the server has answered with these bookmarks, not as the frame is sent;
+  // with no connection the transport holds the frame, and the notice says so
+  answered?.();
+  answered = null;
+  if (s.connection !== "open") {
+    notify(`${said} · not saved yet: disconnected`);
+    return;
+  }
+  const off = useBoard.subscribe((now) => {
+    const main = now.subs.main;
+    // the list is another array once a `marks` frame came (or the session changed)
+    if (main.markList === markList) return;
+    if (main.session?.id !== session) off();
+    else if (main.marksLoaded && String(main.marks) === String(marks)) {
+      off();
+      notify(said);
+    }
+  });
+  answered = off;
 }
+
+/** Ends the wait for the server's answer to the last `b`: the next `b` waits for its own. */
+let answered: (() => void) | null = null;
 
 /** `B`: the first bookmark after the selected turn, wrapping; the panes land on its entry. */
 function nextMark(send: (f: ClientFrame) => void): void {

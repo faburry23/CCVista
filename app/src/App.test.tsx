@@ -556,8 +556,20 @@ test("b bookmarks the selected entry with a label, B lands on the next one", () 
     setSub("main", { selection: { turn: 3, seq: 42, origin: "here" } }),
   );
   act(() => void fireEvent.keyDown(window, { key: "b" }));
+  // "bookmarked" is said when the server has answered with the bookmarks, not as the
+  // frame is sent (the review of 2026-12-23)
+  const strip = () => screen.getByTestId("strip").textContent;
+  expect(strip()).not.toContain("bookmarked");
+  const sed = {
+    turn: 3,
+    line: 42,
+    label: "$ sed -i '' 's/hello/hi/' hello.py",
+  };
+  act(() => t.push({ type: "marks", sub: "main", turns: [3], marks: [sed] }));
+  expect(strip()).toContain("bookmarked: turn 3");
   act(() => setSub("main", { selection: { turn: 1, origin: "here" } }));
   act(() => void fireEvent.keyDown(window, { key: "b" }));
+  expect(strip()).not.toContain("bookmarked: turn 1");
   expect(useBoard.getState().subs.main.marks).toEqual([1, 3]);
   expect(sent.filter((f) => f.type === "marks_set").pop()).toEqual({
     type: "marks_set",
@@ -569,9 +581,28 @@ test("b bookmarks the selected entry with a label, B lands on the next one", () 
       { turn: 3, line: 42, label: "$ sed -i '' 's/hello/hi/' hello.py" },
     ],
   });
-  expect(screen.getByTestId("strip").textContent).toContain(
-    "bookmarked: turn 1",
+  act(() =>
+    t.push({
+      type: "marks",
+      sub: "main",
+      turns: [1, 3],
+      marks: [{ turn: 1, line: null, label: "" }, sed],
+    }),
   );
+  expect(strip()).toContain("bookmarked: turn 1");
+  // with no connection: said so, and the star is there all the same
+  act(() => t.close());
+  act(() => setSub("main", { selection: { turn: 2, origin: "here" } }));
+  act(() => void fireEvent.keyDown(window, { key: "b" }));
+  expect(useBoard.getState().subs.main.marks).toEqual([1, 2, 3]);
+  expect(strip()).toContain("bookmarked: turn 2 · not saved yet: disconnected");
+  // removed again, and connected again, for what follows
+  act(() => void fireEvent.keyDown(window, { key: "b" }));
+  expect(strip()).toContain(
+    "bookmark removed: turn 2 · not saved yet: disconnected",
+  );
+  act(() => useBoard.setState({ connection: "open" }));
+  act(() => setSub("main", { selection: { turn: 1, origin: "here" } }));
   // B after turn 1: the sed command's bookmark, with its line
   act(() => void fireEvent.keyDown(window, { key: "B", shiftKey: true }));
   expect(useBoard.getState().subs.main.selection).toMatchObject({

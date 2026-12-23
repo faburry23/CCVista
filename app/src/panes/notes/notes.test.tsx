@@ -78,7 +78,54 @@ test("full: the saved notes, autosave a second after typing, the notes are asked
       text: "first idea, changed",
     },
   ]);
-  expect(document.querySelector(".notes-head")?.textContent).toContain("saved");
+});
+
+const head = () => document.querySelector(".notes-head")?.textContent ?? "";
+
+test("the editor says saved once the server has answered with the text, saving… until then", () => {
+  // the review of 2026-12-23: "saved" was said as the frame was sent. A data folder
+  // that cannot be written answers nothing, and the editor said "saved" all the same
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  expect(head()).toMatch(/· saved$/);
+  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  fireEvent.change(area, { target: { value: "remember" } });
+  act(() => void vi.advanceTimersByTime(1001));
+  expect(sent.filter((f) => f.type === "notes_set").length).toBe(1);
+  expect(head()).toMatch(/· saving…$/);
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(head()).toMatch(/· saving…$/);
+  // an answer with another text (to a `notes_get` asked before the save) is not this
+  // save's, and does not take what was typed out of the editor
+  act(() => t.push(notes));
+  expect(area.value).toBe("remember");
+  expect(head()).toMatch(/· saving…$/);
+  act(() => t.push({ type: "notes", sub: "main", text: "remember" }));
+  expect(head()).toMatch(/· saved$/);
+  expect(area.value).toBe("remember");
+  // saved and answered: the server's text is shown again when it changes
+  act(() => t.push({ type: "notes", sub: "main", text: "from elsewhere" }));
+  expect(area.value).toBe("from elsewhere");
+  expect(head()).toMatch(/· saved$/);
+});
+
+test("typed with no connection: the editor says not saved yet, keeps the text, and says saved after the answer", () => {
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  act(() => t.close()); // the connection is lost
+  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  fireEvent.change(area, { target: { value: "typed offline" } });
+  expect(head()).toMatch(/· not saved yet: disconnected$/);
+  act(() => void vi.advanceTimersByTime(1001));
+  // handed to the transport, which holds it (ws.test.ts)
+  expect(sent.filter((f) => f.type === "notes_set").length).toBe(1);
+  expect(head()).toMatch(/· not saved yet: disconnected$/);
+  // connected again: the session is greeted and its notes, the older ones, come first
+  act(() => t.connect());
+  expect(area.value).toBe("typed offline");
+  expect(head()).toMatch(/· saving…$/);
+  act(() => t.push({ type: "notes", sub: "main", text: "typed offline" }));
+  expect(head()).toMatch(/· saved$/);
 });
 
 test("full: Ctrl+n adds a timestamped entry; bookmarks are listed and select", () => {

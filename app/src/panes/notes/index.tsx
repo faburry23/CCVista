@@ -1,5 +1,6 @@
 // Notes (Appendix D; the reference's notes pane): the user's own notes for this session,
-// saved by the server a second after the last keystroke (notes_set), with timestamped
+// sent to the server a second after the last keystroke (notes_set) and "saved" once it
+// has answered with them, with timestamped
 // entries (the new-entry key) and the bookmarks listed. Tile: the last entry's first line and the
 // bookmark count. Full: the editor and the bookmarks.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -76,6 +77,7 @@ function Full(props: PaneProps) {
   // no subscription and no request, so any `no_store` among the newest errors counts
   const noStore = useBoard((s) => s.errors.some((e) => e.code === "no_store"));
   const session = useSub((s) => s.session?.id ?? null);
+  const open = useBoard((s) => s.connection === "open");
   const sub = useSubName();
   const marks = useSub((s) => s.marks);
   const markList = useSub((s) => s.markList);
@@ -93,19 +95,28 @@ function Full(props: PaneProps) {
   // goes away before its second is up (a zoom left, the pane swapped), which used to
   // lose it (issue 35)
   const unsaved = useRef<{ session: string; text: string } | null>(null);
+  // the text sent and not answered yet: "saved" is said when the server's notes are
+  // that text (its answer to `notes_set`), not as the frame is sent; with no
+  // connection, or a data folder that cannot be written, no answer comes. Until it
+  // does the server's notes are older than the editor's and do not replace them
+  const sent = useRef<string | null>(null);
   useEffect(() => {
     if (editFor.current !== session) {
       editFor.current = session;
       editing.current = false;
       unsaved.current = null;
+      sent.current = null;
       setState("saved");
     }
-    if (!editing.current) setText(saved);
+    if (sent.current === saved) sent.current = null;
+    if (!editing.current && sent.current === null) setText(saved);
   }, [saved, session]);
   useEffect(() => {
     if (state !== "editing" || !session || editFor.current !== session) return;
     const t = setTimeout(() => {
       api.send({ type: "notes_set", sub, session, text });
+      // unless the server's notes are this text already (typed and taken back)
+      sent.current = text === getSub(sub).notes ? null : text;
       editing.current = false;
       unsaved.current = null;
       setState("saved");
@@ -161,9 +172,11 @@ function Full(props: PaneProps) {
       <div className="dim notes-head">
         notes · {hint("new_entry", keys)} new entry ·{" "}
         {loaded
-          ? state === "saved"
+          ? state === "saved" && text === saved
             ? "saved"
-            : "saving…"
+            : open
+              ? "saving…"
+              : "not saved yet: disconnected"
           : noStore
             ? "notes cannot be read"
             : "loading…"}
