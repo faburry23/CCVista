@@ -135,7 +135,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `recorder` | `sub`, `on: bool`, `stopped?: string` | |
 | `system` | `sub`, `sample{cpu_per_core[], mem, swap, load, claude{cpu, rss}}` | |
 | `skipped` | `sub`, `counts`, `shapes: {kind: [shape]}` (keys and JSON types, never values; up to three per kind) | drift counters, on change |
-| `notes` | `sub`, `text`, `req?` | reply to `notes_get` and `notes_set`, sent to the asking client only; `req` is the `notes_set`'s, when it gave one. No answer when the subscription follows no session or the write failed, unless the `notes_set` gave a `req`: then an `error` with it ("Request ids" below). The board says "saved" when this frame comes back with the text it sent |
+| `notes` | `sub`, `text`, `req?` | reply to `notes_get` and `notes_set`, sent to the asking client only; `req` is the `notes_set`'s, when it gave one. No answer when the subscription follows no session or the write failed, unless the `notes_set` gave a `req`: then an `error` with it ("Request ids" below). The board sends a `req` and says "saved" when this frame comes back with it, or with the text it sent (a server that sends no `req` back); at an `error` with it, "not saved:" and the message |
 | `marks` | `sub`, `turns: number[]`, `marks: [{turn, line, label}]`, `req?` | reply to `marks_get` and `marks_set`, sent to the asking client only; `req` is the `marks_set`'s, when it gave one. No answer when the subscription follows no session or the write failed, unless the `marks_set` gave a `req`: then an `error` with it ("Request ids" below) |
 | `layouts` | `names: string[]`, `req?` | reply to `layouts_list` and `layout_delete`; `req` is the `layout_delete`'s, when it gave one |
 | `layout` | `name`, `tree` (null when none), `req?` | reply to `layout_get` and `layout_put`; `req` is the `layout_put`'s, when it gave one |
@@ -202,3 +202,7 @@ way. Without `req` these requests are answered as before: the usual answer witho
 and no answer at all when the subscription follows no session or the write failed (a
 board of 0.2.0 sends none and reads no `req`). Adding the field did not change the
 protocol version: a side that does not know it ignores it.
+
+The board sends a `req` with `notes_set` and `marks_set` (one counter per page, as for
+the others). A server that does not send it back is read as before: "saved" and
+"bookmarked" by the answer's content, "not saved: no answer" after 5 s without one.
