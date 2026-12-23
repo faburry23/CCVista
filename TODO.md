@@ -47,9 +47,10 @@ them); what the owner still has to check is under "Owner checks".
 **First, what the session of 2026-12-23 left** (the hand-over,
 [handover-2026-12-23.md](docs/plans/handover-2026-12-23.md), says how to do each; in this order).
 - [ ] **Watch pull request 44** (`dev` to `main`, open since 2026-12-23): Linux and
-  Windows CI passed on it; the macOS check and `bench` were cancelled at 15 minutes with
-  no step run (no runner, it seems) and were rerun once: their result is on the pull
-  request, not here. Fix what fails with one commit and one push; do not rerun in a loop;
+  Windows CI passed on it; `bench` failed for a real reason (a replay twice as slow as on
+  `main`; fixed, see the hand-over's top) and runs only on pull requests: **run `make
+  bench` by hand after a change to `state/`, `watch/`, `follow/`, `adapter/` or
+  `export/redact.rs`**, `make test` skips it. Results are on the pull request, not here. Fix what fails with one commit and one push; do not rerun in a loop;
   **never merge: the owner does.** Do not open a second pull request.
 - [x] **The full check on `dev`:** `make lint && make test` exit 0 three times on
   2026-12-23, the last after the pane query batch: 1576 passed, 0 failed, 9 ignored.
@@ -60,8 +61,7 @@ them); what the owner still has to check is under "Owner checks".
 - [x] **The documents the batches owe:** written for every batch (two passes and the
   query batch's own).
 - [ ] **The wiki** (`~/Desktop/Development/Rust/ccboard-wiki/`, outside the repository):
-  updated for every batch, not pushed: only on the owner's word. After the merge its
-  CHANGELOG link in `What-Changed.md` changes from `dev` to `main`.
+  pushed on 2026-12-23. After the merge its CHANGELOG link in `What-Changed.md` changes from `dev` to `main`.
 - [x] **Push `dev` and open the pull request** to `main`: done 2026-12-23, pull request 44.
 - [x] **One owner per data folder** (the architecture review's change 4): on `dev`, six
   commits "Owner: …". Its trade-off is the owner's to confirm (the hand-over, section 7).
