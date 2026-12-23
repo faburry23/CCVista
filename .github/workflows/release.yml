@@ -4,8 +4,15 @@ on:
   push:
     tags: ["v*"]
 
+# Every job reads only, except where it says otherwise.
+permissions:
+  contents: read
+
 jobs:
   build:
+    # write: the Tauri action builds and uploads to the draft release in one step, so this
+    # job cannot be split without building another way. The token goes to that step alone
+    # (its `env`), and the checkout leaves none in .git/config for a build script to find.
     permissions:
       contents: write
     strategy:
@@ -23,6 +30,8 @@ jobs:
     # saved goes into the released bundle; slower, and releases are rare
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable
