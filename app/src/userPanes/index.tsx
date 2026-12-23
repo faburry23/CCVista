@@ -87,6 +87,20 @@ export const COPY_PER_SECOND = 3;
  * pane, and the clipboard is not handed 64 MB. */
 export const COPY_TEXT_MAX = 1024 * 1024;
 
+/** How many `settings.get` messages a frame is answered in one second: each answer is
+ * all of the pane's settings, up to 64 KB. The examples ask once, when they start. */
+export const SETTINGS_GET_PER_SECOND = 20;
+/** How many `select` messages a frame may send in one second: each changes the board's
+ * selection and is a frame to the server and to every board on the session. A key held
+ * down repeats about thirty times a second. */
+export const SELECT_PER_SECOND = 50;
+/** How many `found` messages a frame may send in one second: each redraws the filter
+ * box's counter. A pane sends one per draw. */
+export const FOUND_PER_SECOND = 50;
+/** How many errors a frame is sent in one second, whatever they are for: a refusal for
+ * each of 10,000 messages would be 10,000 messages. A call past it gets no answer. */
+export const ERRORS_PER_SECOND = 20;
+
 /** One second's count of a message. */
 type Rate = { at: number; n: number };
 /** Count one more message at `now`; false when the second already holds `max`. */
@@ -105,6 +119,10 @@ const noUse = (el: HTMLIFrameElement | null) => ({
   hello: { at: 0, n: 0 } as Rate,
   set: { at: 0, n: 0 } as Rate,
   copy: { at: 0, n: 0 } as Rate,
+  get: { at: 0, n: 0 } as Rate,
+  select: { at: 0, n: 0 } as Rate,
+  found: { at: 0, n: 0 } as Rate,
+  errors: { at: 0, n: 0 } as Rate,
 });
 
 /** The settings key a pane's own settings live under. */
@@ -230,8 +248,16 @@ export function useBridge(
 
   // pane → board
   useEffect(() => {
-    const reply = (req: unknown, value?: unknown, error?: string) =>
+    const reply = (req: unknown, value?: unknown, error?: string) => {
+      // an error for every message of a flood would be a flood: the first of a second
+      // are sent, the calls after them get no answer
+      if (
+        error !== undefined &&
+        !within(use.current.errors, ERRORS_PER_SECOND, Date.now())
+      )
+        return;
       postRef.current({ type: "reply", req, value, error });
+    };
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       if (left.current) return;
@@ -251,6 +277,8 @@ export function useBridge(
           break;
         }
         case "select": {
+          // no `req` to answer: a select over the limit is left out
+          if (!within(mine.select, SELECT_PER_SECOND, Date.now())) break;
           // only what a selection is made of, each of its own kind: the object went on
           // whole and was spread into the frame after its type, so a pane with no
           // permissions could send any client frame (issue 39)
@@ -298,6 +326,8 @@ export function useBridge(
           break;
         }
         case "found": {
+          // no `req` to answer: a found over the limit is left out
+          if (!within(mine.found, FOUND_PER_SECOND, Date.now())) break;
           // the filter box's counter; a user pane counts, it does not step (9.9b)
           const f = m.found as { index?: unknown; total?: unknown } | null;
           const total = Number(f?.total);
@@ -391,6 +421,14 @@ export function useBridge(
           break;
         }
         case "settings.get": {
+          if (!within(mine.get, SETTINGS_GET_PER_SECOND, Date.now())) {
+            reply(
+              m.req,
+              undefined,
+              `too many settings.get in one second (${SETTINGS_GET_PER_SECOND} at most)`,
+            );
+            break;
+          }
           const all = (s.settings[settingsKey(id)] ?? {}) as Record<
             string,
             unknown
