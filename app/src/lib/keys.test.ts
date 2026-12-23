@@ -4,6 +4,7 @@ import {
   DEFAULT_KEYS,
   actionFor,
   changesToStore,
+  checkedKeys,
   clash,
   current,
   hint,
@@ -185,4 +186,56 @@ test("Shift held makes a letter its capital whatever case the key came in; CapsL
   ).toBe("Ctrl+Shift+g");
   expect(ev("?", true, true)).toBe("?");
   expect(ev("ß", false, true)).toBe("ß");
+});
+
+test("key changes that come from the saved settings or a file are checked as an edit is: the one that clashes goes back to its default", () => {
+  // they went through `migrateKeys` only: with {zoom: "e"} saved, e was zoom and export
+  // had no key at all, with no word anywhere
+  const one = checkedKeys({ zoom: "e" });
+  expect(one.keys).toEqual({});
+  expect(one.lost).toEqual([
+    { id: "zoom", key: "e", why: clash("zoom", "e", {}) },
+  ]);
+  expect(one.lost[0].why).toBe("e is already export (export dialog)");
+  expect(actionFor("e", one.keys, null)).toBe("export");
+  expect(actionFor("z", one.keys, null)).toBe("zoom");
+  // a swap is two changes that clash with nothing, checked against the whole set
+  const swap = { zoom: "e", export: "z" };
+  expect(checkedKeys(swap)).toEqual({ keys: swap, lost: [] });
+  expect(checkedKeys({ zoom: "q" })).toEqual({ keys: { zoom: "q" }, lost: [] });
+  expect(checkedKeys({})).toEqual({ keys: {}, lost: [] });
+  // two changes on one key: the first loses it, the other keeps it
+  expect(checkedKeys({ zoom: "q", export: "q" })).toEqual({
+    keys: { export: "q" },
+    lost: [
+      { id: "zoom", key: "q", why: "q is already export (export dialog)" },
+    ],
+  });
+  // one that falls back to its default can meet another change there: that one goes too
+  const both = checkedKeys({ zoom: "Tab", export: "z" });
+  expect(both.keys).toEqual({});
+  expect(both.lost.map((l) => l.id)).toEqual(["zoom", "export"]);
+  // an id this version does not know is kept as it came, and is no clash
+  expect(checkedKeys({ later: "e" })).toEqual({
+    keys: { later: "e" },
+    lost: [],
+  });
+  // checking what was checked changes nothing
+  expect(checkedKeys(one.keys)).toEqual({ keys: {}, lost: [] });
+});
+
+test("after a swap either action can go back to its default: the other goes with it", () => {
+  // each 'default' was refused for the other (zoom on e, export on z): only a third key
+  // or 'all to defaults' got out. What the button does: the change taken out, then checked
+  const swap: Record<string, string> = { zoom: "e", export: "z" };
+  for (const [id, other] of [
+    ["zoom", "export"],
+    ["export", "zoom"],
+  ]) {
+    const next = { ...swap };
+    delete next[id];
+    const got = checkedKeys(next);
+    expect(got.keys).toEqual({});
+    expect(got.lost.map((l) => l.id)).toEqual([other]);
+  }
 });

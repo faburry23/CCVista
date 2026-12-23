@@ -15,9 +15,11 @@ import {
 import {
   DEFAULT_KEYS,
   changesToStore,
+  checkedKeys,
   clash,
   composing,
   current,
+  defOf,
   hint,
   keyName,
   migrateKeys,
@@ -106,13 +108,21 @@ export function applySettings(values: Record<string, unknown>): void {
     fontMono: String(setting(values, "font_mono") ?? ""),
     scale: clampScale(Number(setting(values, "ui_scale")) || 1),
     followAgainSeconds: Number(setting(values, "follow_again_seconds")) || 20,
-    keys: migrateKeys(
+    keys: savedKeys(values).keys,
+  });
+}
+
+/** The key changes the settings hold, renamed ids moved, and checked: they were used as
+ * they came, and two actions could end on one key (zoom saved on e: export had none). */
+function savedKeys(values: Record<string, unknown>) {
+  return checkedKeys(
+    migrateKeys(
       (setting<Record<string, string>>(values, "keys") ?? {}) as Record<
         string,
         string
       >,
     ),
-  });
+  );
 }
 
 function useSave() {
@@ -126,6 +136,10 @@ function KeysEditor() {
   const save = useSave();
   const [waiting, setWaiting] = useState<string | null>(null);
   const [why, setWhy] = useState<string | null>(null);
+  // the changes saved (or imported) that clash and are not used, until the next change
+  // made here is saved in their place
+  const values = useBoard((s) => s.settings);
+  const lost = useMemo(() => savedKeys(values).lost, [values]);
   const setKeys = (next: Record<string, string>) => {
     useUi.setState({ keys: next });
     save({ keys: next });
@@ -173,6 +187,12 @@ function KeysEditor() {
         ) : null}
       </h3>
       {why ? <div className="status-error keys-why">{why}</div> : null}
+      {lost.map((l) => (
+        <div key={l.id} className="status-error keys-lost">
+          {l.id} is not on {shown(l.key)}, as saved: {l.why}. It keeps its
+          default, {shown(defOf(l.id)?.key ?? "")}
+        </div>
+      ))}
       <table>
         <tbody>
           {DEFAULT_KEYS.map((d) => (
@@ -194,14 +214,24 @@ function KeysEditor() {
                     type="button"
                     className="key-default"
                     onClick={() => {
-                      const next = { ...keys };
-                      delete next[d.id];
-                      // refused as an edit is: while this one was changed, another
-                      // action may have taken its default key (zoom on q, export
-                      // then on z), and two would end on one key
-                      const reason = clash(d.id, d.key, next);
-                      setWhy(reason);
-                      if (!reason) setKeys(next);
+                      const rest = { ...keys };
+                      delete rest[d.id];
+                      // while this one was changed, another action may have taken
+                      // its default key (zoom on q, export then on z), and two
+                      // would end on one key: that one goes back to its default
+                      // too, and is named. Refused, a swap had no way back
+                      const { keys: next, lost: also } = checkedKeys(rest);
+                      setWhy(
+                        also.length
+                          ? also
+                              .map(
+                                (l) =>
+                                  `${l.id} is back on its default ${shown(defOf(l.id)?.key ?? "")} too: ${l.why}`,
+                              )
+                              .join("; ")
+                          : null,
+                      );
+                      setKeys(next);
                     }}
                   >
                     default ({shown(d.key)})

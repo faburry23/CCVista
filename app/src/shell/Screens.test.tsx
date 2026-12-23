@@ -81,7 +81,7 @@ test("settings: changing a key updates its hint; a clash is refused with its rea
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("settings: a key's 'default' button refuses a clash as an edit does, with the same reason", () => {
+test("settings: a key's 'default' button takes back with it the action that had taken that key, and says so", () => {
   const { sent } = board();
   // z was free while zoom was on q, so export took it: each step passed the check
   const keys = { zoom: "q", export: "z" };
@@ -93,25 +93,71 @@ test("settings: a key's 'default' button refuses a clash as an edit does, with t
   fireEvent.click(
     document.querySelector('[data-key="zoom"] .key-default') as Element,
   );
-  // refused: zoom back on z would leave two board actions on one key
-  expect(useUi.getState().keys).toEqual(keys);
-  expect(actionFor("z", useUi.getState().keys, null)).toBe("export");
+  // zoom back on z would leave two board actions on one key: export goes back to e
+  expect(useUi.getState().keys).toEqual({});
+  expect(actionFor("z", useUi.getState().keys, null)).toBe("zoom");
+  expect(actionFor("e", useUi.getState().keys, null)).toBe("export");
   expect(document.querySelector(".keys-why")?.textContent).toBe(
-    clash("zoom", "z", keys),
+    "export is back on its default e too: z is already zoom (zoom the focused pane / back)",
   );
-  expect(document.querySelector(".keys-why")?.textContent).toBe(
-    "z is already export (export dialog)",
-  );
-  expect(sent.filter((f) => f.type === "settings_put")).toEqual([]);
-  // the other way round is free: export back to e, then zoom back to z
-  fireEvent.click(
-    document.querySelector('[data-key="export"] .key-default') as Element,
-  );
-  expect(document.querySelector(".keys-why")).toBeNull();
+  expect(sent.filter((f) => f.type === "settings_put").pop()).toEqual({
+    type: "settings_put",
+    values: { keys: {} },
+  });
+});
+
+test("settings: after a swap each 'default' button is accepted (the two refused each other)", () => {
+  board();
+  key(",");
+  for (const id of ["zoom", "export"]) {
+    act(() => useUi.setState({ keys: { zoom: "e", export: "z" } }));
+    fireEvent.click(
+      document.querySelector(`[data-key="${id}"] .key-default`) as Element,
+    );
+    expect(useUi.getState().keys).toEqual({});
+    expect(document.querySelector(".keys-why")?.textContent).toContain(
+      "is back on its default",
+    );
+  }
+  // a default that clashes with nothing says nothing
+  act(() => useUi.setState({ keys: { zoom: "q" } }));
   fireEvent.click(
     document.querySelector('[data-key="zoom"] .key-default') as Element,
   );
+  expect(document.querySelector(".keys-why")).toBeNull();
+});
+
+test("settings: saved keys that clash are not used, and Keys says which action lost its key", () => {
+  // the saved settings and an imported file went through no check: with zoom saved on
+  // e, e zoomed and export had no key, and nothing said so
+  const { t, sent } = board();
+  act(() => t.push({ type: "settings", values: { keys: { zoom: "e" } } }));
   expect(useUi.getState().keys).toEqual({});
+  expect(actionFor("e", useUi.getState().keys, null)).toBe("export");
+  key(",");
+  const lost = () =>
+    Array.from(document.querySelectorAll(".keys-lost")).map(
+      (e) => e.textContent,
+    );
+  expect(lost()).toEqual([
+    "zoom is not on e, as saved: e is already export (export dialog). It keeps its default, z",
+  ]);
+  // nothing is written back for it, and the text size (which applies the settings
+  // again) says the same once
+  expect(sent.filter((f) => f.type === "settings_put")).toEqual([]);
+  act(() =>
+    t.push({
+      type: "settings",
+      values: { keys: { zoom: "e" }, ui_scale: 1.1 },
+    }),
+  );
+  expect(lost().length).toBe(1);
+  // a swap saved is two changes that clash with nothing
+  act(() =>
+    t.push({ type: "settings", values: { keys: { zoom: "e", export: "z" } } }),
+  );
+  expect(useUi.getState().keys).toEqual({ zoom: "e", export: "z" });
+  expect(lost()).toEqual([]);
 });
 
 test("settings: the theme applies at once and is saved", () => {

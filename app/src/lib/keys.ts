@@ -417,6 +417,32 @@ export function clash(
   return null;
 }
 
+/** Key changes checked as an edit is, each against all the others: one that clashes
+ * is taken out (its action is on its default again) and listed in `lost` with the
+ * reason; taken out, it may meet another change on its default key, and that one goes
+ * too. For what was never checked (the saved settings, an imported file) and for what
+ * is left when one change is taken back. An id not known here is kept as it came. */
+export function checkedKeys(
+  changes: Changes,
+  defs: KeyDef[] = DEFAULT_KEYS,
+): { keys: Changes; lost: { id: string; key: string; why: string }[] } {
+  const keys = { ...changes };
+  const lost: { id: string; key: string; why: string }[] = [];
+  for (;;) {
+    let out: { id: string; key: string; why: string } | null = null;
+    for (const [id, key] of Object.entries(keys)) {
+      if (defOf(id, defs) == null || defOf(id, defs)?.key === key) continue;
+      const why = clash(id, key, keys, defs);
+      if (why == null) continue;
+      out = { id, key, why };
+      break;
+    }
+    if (out == null) return { keys, lost };
+    lost.push(out);
+    delete keys[out.id];
+  }
+}
+
 /** Only the changes that differ from the defaults (what is stored). */
 export function changesToStore(
   changes: Changes,
