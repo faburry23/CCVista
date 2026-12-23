@@ -112,8 +112,9 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
 ///
 /// Nothing under a folder in `never` either, nor a file named there (Claude Code's own
 /// and ccboard's own: a session started in the home folder has both inside its project
-/// folder, with the credentials file and the server's token; issue 39), and nothing in a
-/// hidden folder of `home` when the project folder is the home folder or one above it.
+/// folder, with the credentials file and the server's token; issue 39), and no hidden file
+/// of `home` nor anything in a hidden folder of it when the project folder is the home
+/// folder or one above it.
 pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>) -> Preview {
     let none = |note: &str| Preview {
         content: None,
@@ -130,7 +131,7 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>)
         return none("Claude Code's or ccboard's own folder: not read");
     }
     if home.is_some_and(|h| home_hidden(root, &real, h)) {
-        return none("a hidden folder of your home folder: not read");
+        return none("a hidden file or folder of your home folder: not read");
     }
     // only a regular file is opened: opening a named pipe waits for a writer, for ever,
     // and the hub with it (issue 38)
@@ -174,10 +175,11 @@ pub fn never_previewed(claude: &Path, app: &Path, home: Option<&Path>) -> Vec<Pa
 }
 
 /// True when the project folder is the home folder or one above it (`/Users`, `/`) and
-/// `real` (a file inside it, links resolved) lies in one of the home folder's hidden
-/// folders: `~/.ssh`, `~/.aws`, `~/.config` hold keys and tokens, and a session started
-/// there has them all inside its project (issue 39, the owner's choice). A hidden file
-/// of the home folder itself and a project's own hidden folders are read.
+/// `real` (a file inside it, links resolved) is a hidden file of the home folder or lies
+/// in one of its hidden folders: `~/.ssh`, `~/.aws`, `~/.config` hold keys and tokens, so
+/// do `~/.netrc`, `~/.git-credentials`, `~/.npmrc`, `~/.pgpass`, `~/.zsh_history`, and a
+/// session started there has them all inside its project (issue 39, the owner's choices
+/// of 2026-12-22). A project's own hidden files and folders, further down, are read.
 fn home_hidden(root: &Path, real: &Path, home: &Path) -> bool {
     let (Ok(root), Ok(home)) = (root.canonicalize(), home.canonicalize()) else {
         return false;
@@ -188,10 +190,8 @@ fn home_hidden(root: &Path, real: &Path, home: &Path) -> bool {
     let Ok(rest) = real.strip_prefix(&home) else {
         return false;
     };
-    let mut parts = rest.components();
-    let first = parts.next();
-    parts.next().is_some()
-        && first.is_some_and(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+    let first = rest.components().next();
+    first.is_some_and(|c| c.as_os_str().to_string_lossy().starts_with('.'))
 }
 
 #[cfg(test)]
@@ -265,7 +265,9 @@ mod tests {
     #[test]
     fn the_home_folders_hidden_folders_are_never_previewed() {
         // issue 39, the owner's choice of 2026-12-22: a session started in the home
-        // folder has `~/.ssh`, `~/.aws` and the like inside its project folder
+        // folder has `~/.ssh`, `~/.aws` and the like inside its project folder, and
+        // `~/.netrc`, `~/.npmrc`, `~/.zsh_history` beside them (the second choice of
+        // that day: a hidden file of the home folder is not read either)
         let d = scratch("home");
         for (dir, file) in [
             (".ssh", "config"),
@@ -276,31 +278,41 @@ mod tests {
             std::fs::write(d.join(dir).join(file), "text").unwrap();
             std::fs::write(d.join(dir).join("deep/x.txt"), "text").unwrap();
         }
-        std::fs::write(d.join(".profile"), "text").unwrap();
+        std::fs::write(d.join(".netrc"), "text").unwrap();
+        std::fs::write(d.join("code/.env"), "text").unwrap();
         let read =
             |root: &Path, path: &str, home: &Path| preview(root, &d.join(path), &[], Some(home));
-        // the session's folder is the home folder: its hidden folders are not read
+        // the session's folder is the home folder: its hidden files and folders are not
+        // read
         for path in [
             ".ssh/config",
             ".aws/credentials",
             ".ssh/deep/x.txt",
             "src/../.ssh/config",
+            ".netrc",
+            "src/../.netrc",
         ] {
             let p = read(&d, path, &d);
             assert_eq!(
                 (p.content, p.note.as_str()),
-                (None, "a hidden folder of your home folder: not read"),
+                (
+                    None,
+                    "a hidden file or folder of your home folder: not read"
+                ),
                 "{path}"
             );
         }
-        // a hidden file of the home folder, a hidden folder further down, the rest: read
-        for path in [".profile", "code/.github/ci.yml", "src/a.py"] {
+        // a hidden file or folder further down, and the rest: read
+        for path in ["code/.env", "code/.github/ci.yml", "src/a.py"] {
             assert!(read(&d, path, &d).content.is_some(), "{path}");
         }
-        // a project that is not the home folder keeps its own hidden folders readable
+        // a project that is not the home folder keeps its own hidden files and folders
+        // readable
         let project = d.join("code");
         assert!(read(&project, "code/.github/ci.yml", &d).content.is_some());
+        assert!(read(&project, "code/.env", &d).content.is_some());
         assert!(read(&d, ".ssh/config", &project).content.is_some());
+        assert!(read(&d, ".netrc", &project).content.is_some());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -323,19 +335,22 @@ mod tests {
             std::fs::write(d.join(file), "text").unwrap();
         }
         let read = |path: &str| preview(&d, &d.join(path), &[], Some(&home));
-        for path in ["home/.ssh/config", "home/.ssh/deep/x.txt"] {
+        for path in ["home/.ssh/config", "home/.ssh/deep/x.txt", "home/.profile"] {
             let p = read(path);
             assert_eq!(
                 (p.content, p.note.as_str()),
-                (None, "a hidden folder of your home folder: not read"),
+                (
+                    None,
+                    "a hidden file or folder of your home folder: not read"
+                ),
                 "{path}"
             );
         }
-        // outside the home folder, further down in it, and its own hidden files: read
+        // outside the home folder, further down in it, and the project folder's own
+        // hidden folder: read
         for path in [
             "other/.ssh/config",
             "home/code/.github/ci.yml",
-            "home/.profile",
             ".hidden/k",
             "src/a.py",
         ] {
@@ -364,11 +379,15 @@ mod tests {
                 "{root:?}"
             );
         }
-        // the home folder's other hidden files are read (the owner's choice, 2026-12-22)
-        assert!(
-            preview(&d, &d.join(".profile"), &never, Some(&d))
-                .content
-                .is_some()
+        // the home folder's other hidden files are not read either (the owner's second
+        // choice of 2026-12-22), with their own note
+        let p = preview(&d, &d.join(".profile"), &never, Some(&d));
+        assert_eq!(
+            (p.content, p.note.as_str()),
+            (
+                None,
+                "a hidden file or folder of your home folder: not read"
+            )
         );
         let _ = std::fs::remove_dir_all(&d);
     }
