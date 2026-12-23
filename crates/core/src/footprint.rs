@@ -285,7 +285,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`<app dir>/panes/<id>/` and its `ccboard-install.json`",
-        "`ccboard panes install` or the board's install",
+        "`ccboard panes install`",
         "a copy of the pane's folder, and the permissions you accepted for it",
     ),
     row(
@@ -333,8 +333,8 @@ pub const ROWS: &[Row] = &[
     row(
         Delete,
         "`<app dir>/panes/<id>/`",
-        "`ccboard panes remove <id>` or the board's remove",
-        "an installed pane",
+        "`ccboard panes remove <id>`",
+        "an installed pane; its settings (`pane:<id>` in the database's settings) are deleted with it",
     ),
     row(
         Delete,

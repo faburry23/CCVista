@@ -53,7 +53,7 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 | `<app dir>/debug-log.on` | when you tick the app's Help → Debug log, or run `ccboard debug on` (removed when you untick it, or `ccboard debug off`) | turns the debug log on at the next start |
 | `~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS), or where you choose | only `ccboard debug send` (the Desktop) or the app's Help → Save debug logs… (the place chosen in its dialog; on macOS made first in the system's temporary folder, removed once zipped) | a copy of the debug logs and the run marks, to send with a report; never the archive nor anything under `~/.claude` |
 | `<app dir>/server.json` | while a server runs (removed when it stops) | its port and process id, for `ccboard audit` |
-| `<app dir>/panes/<id>/` and its `ccboard-install.json` | `ccboard panes install` or the board's install | a copy of the pane's folder, and the permissions you accepted for it |
+| `<app dir>/panes/<id>/` and its `ccboard-install.json` | `ccboard panes install` | a copy of the pane's folder, and the permissions you accepted for it |
 | the file you name (or `ccboard-<time>-<id>.<format>` in the current folder) and `<that file>.redact.txt` | `ccboard export` | the export; with `--redact`, also the report of what was replaced (never the secrets) |
 | a file you name | `ccboard config export <file>` or the settings screen's Export…; `ccboard measure --log <file>` | your settings and layouts; or CPU and memory samples (numbers only) |
 | `~/Library/Application Support/com.felipeburry.ccboard/.window-state.json` (macOS; the platform's config folder elsewhere) | desktop app, when it quits | the window's position and size |
@@ -70,7 +70,7 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 |---|---|---|
 | `<app dir>/archive/<session-id>…` (old archived sessions), their rows in the database and their `<app dir>/diffs/<session-id>-…` files | while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N` | ccboard's own copies past "Keep the archive" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours, being recorded or kept, never your notes and bookmarks |
 | `<app dir>/archive/<session-id>…`, its `<app dir>/diffs/<session-id>-…` files and its rows in the database; with your choice, its notes and bookmarks | only when you delete it in the sessions screen | one archived session (kept or not; never one running, followed by a board or being recorded); then the database is compacted (`VACUUM`) |
-| `<app dir>/panes/<id>/` | `ccboard panes remove <id>` or the board's remove | an installed pane |
+| `<app dir>/panes/<id>/` | `ccboard panes remove <id>` | an installed pane; its settings (`pane:<id>` in the database's settings) are deleted with it |
 | its own temporary and lock files | when they are done with | nothing of yours |
 <!-- end of the generated part -->
 

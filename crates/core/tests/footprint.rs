@@ -51,3 +51,25 @@ fn every_kind_is_there_and_paths_resolve() {
         assert!(ROWS.iter().any(|r| r.path.contains(path)), "{path}");
     }
 }
+
+#[test]
+fn only_the_command_installs_and_removes_a_pane() {
+    // issue 39 (the SDK review): two rows named "the board's install" and "the board's
+    // remove"; nothing in the board, the server or the desktop app calls
+    // panes::install or panes::remove, only `ccboard panes`
+    let pane_rows: Vec<_> = ROWS
+        .iter()
+        .filter(|r| r.path.contains("panes/<id>/") && r.act != Act::Read)
+        .collect();
+    assert_eq!(pane_rows.len(), 2);
+    for r in pane_rows {
+        assert!(!r.when.contains("the board"), "{}", r.when);
+        assert!(r.when.starts_with("`ccboard panes "), "{}", r.when);
+    }
+    // remove takes the pane's settings with it (crates/cli/src/panes.rs)
+    let remove = ROWS
+        .iter()
+        .find(|r| r.act == Act::Delete && r.path.contains("panes/<id>/"))
+        .unwrap();
+    assert!(remove.what.contains("`pane:<id>`"), "{}", remove.what);
+}
