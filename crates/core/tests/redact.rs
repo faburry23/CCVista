@@ -690,3 +690,135 @@ fn a_windows_home_is_taken_out_however_its_path_is_spelled() {
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn many_hits_are_found_once_each_in_order_and_reported_on_their_lines() {
+    // what the linear paths must keep (the second reviews of 2026-12-23): an earlier
+    // rule's span wins, the spans come in the text's order, each hit names its line
+    let key = format!("sk-ant-{}", "aB3dE6gH9j".repeat(3));
+    let text = format!(
+        "API_KEY={key}\nplain\nDB_PASSWORD=hunter22\n\nnote aB3dE6gH9jK2mN5pQ8sTaB3dE6gH9jK2mN5pQ8sT end\nTOKEN=abcd1234\n"
+    );
+    let found: Vec<(&str, &str)> = find(&text, true)
+        .iter()
+        .map(|s| (s.rule, &text[s.start..s.end]))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("anthropic-key", key.as_str()),
+            ("secret-assignment", "hunter22"),
+            ("random-token", "aB3dE6gH9jK2mN5pQ8sTaB3dE6gH9jK2mN5pQ8sT"),
+            ("secret-assignment", "abcd1234"),
+        ]
+    );
+    let mut report = Report::default();
+    let out = redact_secrets(&text, &mut report);
+    assert_eq!(
+        out,
+        "API_KEY=[REDACTED:anthropic-key]\nplain\nDB_PASSWORD=[REDACTED:secret-assignment]\n\nnote [REDACTED:token?] end\nTOKEN=[REDACTED:secret-assignment]\n"
+    );
+    let lines: Vec<(&str, usize)> = report
+        .hits
+        .iter()
+        .map(|(r, l, _)| (r.as_str(), *l))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("anthropic-key", 1),
+            ("secret-assignment", 3),
+            ("secret-assignment", 6),
+            ("random-token", 5),
+        ]
+    );
+    // a thousand hits: as many spans, in order, the last on its own line
+    let many = "DB_PASSWORD=hunter22\n".repeat(1000);
+    let spans = find(&many, true);
+    assert_eq!(spans.len(), 1000);
+    assert!(spans.windows(2).all(|w| w[0].end <= w[1].start));
+    let mut report = Report::default();
+    redact_secrets(&many, &mut report);
+    assert_eq!(report.hits.len(), 1000);
+    assert_eq!(report.hits[999].1, 1000);
+}
+
+#[test]
+fn a_private_key_is_found_between_its_nearest_markers() {
+    let begin = "-----BEGIN RSA PRIVATE KEY-----";
+    let end = "-----END RSA PRIVATE KEY-----";
+    let keys = |text: &str| -> Vec<String> {
+        find(text, false)
+            .iter()
+            .filter(|s| s.rule == "private-key")
+            .map(|s| text[s.start..s.end].to_string())
+            .collect()
+    };
+    // markers with no end are no key, however many
+    assert_eq!(keys(&format!("{begin}\n").repeat(500)), [""; 0]);
+    // the last BEGIN before an END is near enough when the first is not; a BEGIN inside
+    // a key starts none; two keys are two
+    let far = "x".repeat(8_001);
+    let text = format!("{begin}{far}{begin}\nabc\n{end} and {begin}\n{begin}\ndef\n{end}{end}");
+    assert_eq!(
+        keys(&text),
+        [
+            format!("{begin}\nabc\n{end}"),
+            format!("{begin}\n{begin}\ndef\n{end}")
+        ]
+    );
+    // 8,000 characters between the markers, not one more; characters, not bytes
+    for (between, found) in [
+        ("x".repeat(8_000), true),
+        ("x".repeat(8_001), false),
+        ("é".repeat(8_000), true),
+        ("é".repeat(8_001), false),
+    ] {
+        let text = format!("a {begin}{between}{end} b");
+        assert_eq!(keys(&text).len(), usize::from(found), "{}", between.len());
+    }
+}
+
+/// How long `find` (the secrets watcher runs it on every prompt, command and output)
+/// and `redact_secrets` take on texts with very many hits, printed. The second reviews
+/// of 2026-12-23: 39 s for 1 MiB of key markers, 7 to 43 s a MiB to redact many hits.
+/// `cargo test --release -p ccboard-core --test redact -- --ignored --nocapture timing`
+/// (`CCBOARD_TIMING_BYTES` for another size than 1 MiB).
+#[test]
+#[ignore = "a measurement: run it in a release build"]
+fn timing_of_texts_with_very_many_hits() {
+    let bytes: usize = std::env::var("CCBOARD_TIMING_BYTES")
+        .ok()
+        .and_then(|b| b.parse().ok())
+        .unwrap_or(1 << 20);
+    let mut slow = Vec::new();
+    for piece in [
+        "the quick brown fox jumps over the lazy dog\n",
+        "-----BEGIN PRIVATE KEY-----\n",
+        "-----BEGIN PRIVATE KEY----- ",
+        "AKIAABCDEFGHIJKLMNOP\n",
+        "API_TOKEN=abcd1234efgh5678\n",
+        "password: hunter2hunter2\n",
+        "\"token\": \"abcd1234abcd1234\", ",
+        "aB3dE6gH9jK2mN5pQ8sTaB3dE6gH9jK2mN5pQ8sT ",
+    ] {
+        let text = piece.repeat(bytes / piece.len());
+        let start = std::time::Instant::now();
+        let hits = find(&text, true).len();
+        let found = start.elapsed().as_secs_f64();
+        let start = std::time::Instant::now();
+        let mut report = Report::default();
+        let _ = redact_secrets(&text, &mut report);
+        let redacted = start.elapsed().as_secs_f64();
+        println!(
+            "{piece:?} x {}: find {found:.2} s ({hits} hits), redact {redacted:.2} s ({} replaced)",
+            bytes / piece.len(),
+            report.hits.len()
+        );
+        // a release build does a MiB of any of these in well under a second
+        if found.max(redacted) > 5.0 * (bytes as f64 / (1 << 20) as f64).max(1.0) {
+            slow.push(piece);
+        }
+    }
+    assert!(slow.is_empty(), "took long: {slow:?}");
+}

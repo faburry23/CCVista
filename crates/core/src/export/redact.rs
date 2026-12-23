@@ -46,8 +46,11 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             // 6,000). With `.*?` a BEGIN quoted in one turn and an END in a much later
             // one took every turn between (issue 28). Not narrower than that: two rules
             // on what a key's lines look like each missed a real key shown by a tool,
-            // and a key left in an export is worse than text lost between two markers
-            r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.{0,8000}?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+            // and a key left in an export is worse than text lost between two markers.
+            // This pattern is the BEGIN marker alone: [`private_keys`] looks for the END
+            // (as one pattern, `.{0,8000}?` between the markers, a megabyte of BEGIN
+            // lines took 39 s; the second security review of 2026-12-23)
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----",
             0,
         ),
         rule("anthropic-key", r"\bsk-ant-[A-Za-z0-9_\-]{20,}", 0),
@@ -246,6 +249,59 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
         ),
     ])
 });
+
+/// The END marker of the `private-key` rule.
+static KEY_END: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"-----END [A-Z0-9 ]*PRIVATE KEY-----").expect("a valid pattern"));
+
+/// Characters at most between a private key's two markers.
+const KEY_BETWEEN: usize = 8_000;
+
+/// The private keys in `text`: each BEGIN marker (`begin`) to the first END marker after
+/// it, when at most [`KEY_BETWEEN`] characters lie between them; a BEGIN inside a key
+/// found starts none. Both kinds of marker are found once, so the time is linear in the
+/// text.
+fn private_keys(begin: &Regex, text: &str) -> Vec<(usize, usize)> {
+    let ends: Vec<(usize, usize)> = KEY_END
+        .find_iter(text)
+        .map(|m| (m.start(), m.end()))
+        .collect();
+    let mut out = Vec::new();
+    let (mut next, mut from) = (0, 0);
+    for b in begin.find_iter(text) {
+        if b.start() < from {
+            continue;
+        }
+        while ends.get(next).is_some_and(|(start, _)| *start < b.end()) {
+            next += 1;
+        }
+        let Some(&(start, end)) = ends.get(next) else {
+            break;
+        };
+        // a character is one to four bytes: only a span between the two is counted
+        let bytes = start - b.end();
+        if bytes <= KEY_BETWEEN
+            || (bytes <= 4 * KEY_BETWEEN && text[b.end()..start].chars().count() <= KEY_BETWEEN)
+        {
+            out.push((b.start(), end));
+            from = end;
+        }
+    }
+    out
+}
+
+/// Where the rule `name` finds a secret in `text`: byte spans in the text's order, none
+/// over another.
+fn spans(name: &str, pattern: &Regex, group: usize, text: &str) -> Vec<(usize, usize)> {
+    if name == "private-key" {
+        return private_keys(pattern, text);
+    }
+    pattern
+        .captures_iter(text)
+        .filter_map(|found| secret_of(name, &found, group))
+        .map(|secret| (secret.start(), secret.end()))
+        .collect()
+}
 
 /// What a rule's match replaces: its group, or the first after it that took part (the
 /// assignment rule has one per way of writing a value). `None` where the pattern
@@ -617,40 +673,49 @@ pub struct SecretSpan {
 /// Where the secrets in `text` are. With `random_tokens`, also long random-looking
 /// tokens (the `random-token` rule).
 pub fn find(text: &str, random_tokens: bool) -> Vec<SecretSpan> {
-    let mut out = Vec::new();
+    // in the text's order and none over another, after each rule: a span is looked up
+    // among the earlier ones by a search, not by reading them all (40,000 assignments
+    // took 3.2 s in the secrets watcher; the second review of 2026-12-23)
+    let mut out: Vec<SecretSpan> = Vec::new();
     for (name, pattern, group) in SECRET_RULES.iter() {
         if !may_match(name, text) {
             continue;
         }
-        for m in pattern.captures_iter(text) {
+        let fresh: Vec<SecretSpan> = spans(name, pattern, *group, text)
+            .into_iter()
             // what an earlier rule found is found: one secret, one name
-            if let Some(g) = secret_of(name, &m, *group)
-                && !out
-                    .iter()
-                    .any(|s: &SecretSpan| s.start < g.end() && g.start() < s.end)
-            {
-                out.push(SecretSpan {
-                    rule: name,
-                    start: g.start(),
-                    end: g.end(),
-                });
-            }
+            .filter(|(start, end)| {
+                let at = out.partition_point(|s| s.end <= *start);
+                out.get(at).is_none_or(|s| s.start >= *end)
+            })
+            .map(|(start, end)| SecretSpan {
+                rule: name,
+                start,
+                end,
+            })
+            .collect();
+        if !fresh.is_empty() {
+            out.extend(fresh);
+            out.sort_by_key(|s| s.start);
         }
     }
     if random_tokens {
-        let taken: Vec<(usize, usize)> = out.iter().map(|s| (s.start, s.end)).collect();
+        let mut random = Vec::new();
         for (a, b) in tokens(text) {
-            let overlaps = taken
-                .iter()
-                .any(|(x, y)| (*x <= a && a < *y) || (*x < b && b <= *y));
+            // the token starts or ends inside what a rule found
+            let starts = out.partition_point(|s| s.end <= a);
+            let ends = out.partition_point(|s| s.end < b);
+            let overlaps = out.get(starts).is_some_and(|s| s.start <= a)
+                || out.get(ends).is_some_and(|s| s.start < b);
             if looks_random(&text[a..b]) && !overlaps {
-                out.push(SecretSpan {
+                random.push(SecretSpan {
                     rule: "random-token",
                     start: a,
                     end: b,
                 });
             }
         }
+        out.extend(random);
     }
     out.sort_by_key(|s| s.start);
     out
@@ -1102,9 +1167,29 @@ pub struct Report {
     pub hits: Vec<(String, usize, String)>,
 }
 
+/// The line a place of a text is on, for places asked in the text's order: each asks
+/// only for the lines since the one before (counted from the text's start for every hit,
+/// a megabyte of hits took 7 to 43 s to redact; the second security review of
+/// 2026-12-23).
+#[derive(Default)]
+struct Lines {
+    at: usize,
+    before: usize,
+}
+
+impl Lines {
+    /// The line (from 1) of the byte `start` of `text`, not before the last place asked.
+    fn of(&mut self, text: &str, start: usize) -> usize {
+        let start = start.min(text.len()).max(self.at);
+        let more = text.as_bytes()[self.at..start].iter();
+        self.before += more.filter(|b| **b == b'\n').count();
+        self.at = start;
+        self.before + 1
+    }
+}
+
 impl Report {
-    fn add(&mut self, rule: &str, text: &str, start: usize, secret: &str) {
-        let line = text[..start.min(text.len())].matches('\n').count() + 1;
+    fn add(&mut self, rule: &str, line: usize, secret: &str) {
         let preview = if secret.chars().count() > 8 {
             secret.chars().take(4).collect::<String>() + "…"
         } else {
@@ -1330,7 +1415,7 @@ fn redact_below(value: &mut serde_json::Value, named: Named, report: &mut Report
     if named != Named::Secret && (value.is_number() || !named.holds(&text)) {
         return false;
     }
-    report.add(name, "", 0, &text);
+    report.add(name, 1, &text);
     *value = Value::String(format!("[REDACTED:{name}]"));
     true
 }
@@ -1358,30 +1443,29 @@ pub fn redact_secrets(text: &str, report: &mut Report) -> String {
         if !may_match(name, &text) {
             continue;
         }
-        let source = text.clone();
-        text = pattern
-            .replace_all(&source, |c: &regex::Captures| {
-                let whole = c.get(0).unwrap();
-                let Some(secret) =
-                    secret_of(name, c, *group).filter(|s| !s.as_str().starts_with("[REDACTED"))
-                else {
-                    return whole.as_str().to_string();
-                };
-                report.add(name, &source, secret.start(), secret.as_str());
-                let (a, b) = (secret.start() - whole.start(), secret.end() - whole.start());
-                let w = whole.as_str();
-                format!("{}[REDACTED:{name}]{}", &w[..a], &w[b..])
-            })
-            .into_owned();
+        let (mut out, mut last, mut lines) = (String::new(), 0, Lines::default());
+        for (a, b) in spans(name, pattern, *group, &text) {
+            if text[a..b].starts_with("[REDACTED") {
+                continue;
+            }
+            report.add(name, lines.of(&text, a), &text[a..b]);
+            out.push_str(&text[last..a]);
+            out.push_str(&format!("[REDACTED:{name}]"));
+            last = b;
+        }
+        if last > 0 {
+            out.push_str(&text[last..]);
+            text = out;
+        }
     }
     let source = text.clone();
     let mut out = String::new();
-    let mut last = 0;
+    let (mut last, mut lines) = (0, Lines::default());
     for (a, b) in tokens(&source) {
         if !looks_random(&source[a..b]) {
             continue;
         }
-        report.add("random-token", &source, a, &source[a..b]);
+        report.add("random-token", lines.of(&source, a), &source[a..b]);
         out.push_str(&source[last..a]);
         out.push_str("[REDACTED:token?]");
         last = b;
