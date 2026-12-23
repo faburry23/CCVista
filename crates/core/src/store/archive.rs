@@ -96,7 +96,9 @@ impl Recorder {
             dir: dir.to_path_buf(),
             archive,
             owner: false,
-            stopped: None,
+            // the id is joined to the archive folder: one that names a file outside it
+            // (`../../x`, from a live file or a pointer) is never recorded
+            stopped: (!safe_id(session_id)).then(|| "not a session id".into()),
             lock: None,
             busy_said: false,
             next_try: None,
@@ -163,6 +165,9 @@ impl Recorder {
     fn take_lock(&mut self, conn: Option<&Connection>) -> bool {
         if self.owner {
             return true;
+        }
+        if self.stopped.is_some() {
+            return false; // no lock file for an id that is refused
         }
         if self.next_try.is_some_and(|t| Instant::now() < t) {
             return false;

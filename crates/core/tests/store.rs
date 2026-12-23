@@ -1883,3 +1883,27 @@ fn the_retention_never_empties_the_archive_for_a_file_named_dot_dot_jsonl() {
         "removed as {gone:?}: the kept session's log, its marker, the recent log, its folder"
     );
 }
+
+#[test]
+fn the_recorder_refuses_a_session_id_that_leaves_the_archive() {
+    // the id is what Claude Code's live file (`sessionId`) or a pointer file says: one
+    // like `../../escaped` joined to the archive folder is a file outside it, and the
+    // recorder made its lock there and copied the log there
+    let tmp = TempDir::new();
+    let archive = tmp.join("app").join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    let log = tmp.join("log.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "../../escaped", &archive);
+    let owner = r.take_over(None);
+    let copied = r.poll(None);
+    let outside = ["jsonl", "lock", "meta.json"].map(|ext| tmp.join(&format!("escaped.{ext}")));
+    let written: Vec<_> = outside.iter().filter(|p| p.exists()).collect();
+    assert!(
+        written.is_empty(),
+        "written outside the archive: {written:?}"
+    );
+    assert_eq!((owner, copied), (false, 0));
+    assert_eq!(r.stopped.as_deref(), Some("not a session id"));
+    assert!(!r.may_take_over());
+}

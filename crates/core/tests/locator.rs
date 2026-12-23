@@ -744,3 +744,30 @@ fn without_live_files_a_late_pointer_does_not_take_any_over() {
     s.pointer_at(&a, &early, NOW + 1.0); // a SessionStart (resume): it takes over
     assert_eq!(loc.poll().unwrap().path, early);
 }
+
+#[test]
+fn an_id_that_names_no_file_of_its_folder_is_not_a_sessions() {
+    // the id is joined to folders (the log's, the archive, the hook's `sessions`): one
+    // like `../../escaped` named a file outside them, and the recorder wrote it
+    let s = setup();
+    let a = s.folder("A");
+    let old = s.log(&a, "old", Some(NOW - 3600.0));
+    // a live file's: not a running session
+    let live = json!({"pid": std::process::id(), "sessionId": "../../escaped", "cwd": a,
+                      "startedAt": (NOW * 1000.0) as u64});
+    std::fs::write(s.dirs.claude.join("sessions/1.json"), live.to_string()).unwrap();
+    let found = s.locator(project(&a)).poll().unwrap();
+    assert_eq!((found.path, found.session_id.as_str()), (old, "old"));
+    // a pointer's: the session is its log's, under the log's name
+    let cur = s.log(&a, "cur", Some(NOW - 10.0));
+    let body =
+        json!({"transcript_path": cur, "session_id": "../../escaped", "cwd": a, "time": NOW});
+    let p = s.dirs.app.join("sessions/cur.json");
+    std::fs::write(&p, body.to_string()).unwrap();
+    set_mtime(&p, NOW);
+    let found = s.locator(project(&a)).poll().unwrap();
+    assert_eq!(
+        (found.path, found.session_id.as_str(), found.source),
+        (cur, "cur", Source::Pointer)
+    );
+}
