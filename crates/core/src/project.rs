@@ -124,16 +124,10 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>)
     let Some(real) = inside(root, path) else {
         return none("outside the project folder: not read");
     };
-    // the refusals compare the file's place, in one spelling of it ([`one_place`])
-    let place = one_place(&real);
-    let own = |dir: &PathBuf| {
-        let dir = dir.canonicalize();
-        dir.is_ok_and(|d| place.starts_with(one_place(&d)))
-    };
-    if never.iter().any(own) {
+    if never.iter().any(|dir| below(&real, dir).is_some()) {
         return none("Claude Code's or ccboard's own folder: not read");
     }
-    if let Some(rest) = home.and_then(|h| below_home(&place, h)) {
+    if let Some(rest) = home.and_then(|h| below(&real, h)) {
         if home_hidden(&rest) {
             return none("a hidden file or folder of your home folder: not read");
         }
@@ -182,36 +176,39 @@ pub fn never_previewed(claude: &Path, app: &Path, home: Option<&Path>) -> Vec<Pa
     never
 }
 
-/// `place` (a file inside the project folder, links resolved, in [`one_place`]'s
-/// spelling) from the home folder on; None outside it.
-fn below_home(place: &Path, home: &Path) -> Option<PathBuf> {
-    let home = one_place(&home.canonicalize().ok()?);
-    place.strip_prefix(&home).ok().map(Path::to_path_buf)
+/// `real` (a file inside the project folder, links resolved) from `dir` on, when it is
+/// `dir` or lies in it; None outside it. By the path as written and, on Unix, by what
+/// the folders are: a folder above `real` that is the same one as `dir` (device and
+/// inode) is `dir` under another name. On macOS every file of the data volume has a
+/// second path that is no link and that `canonicalize` leaves as asked
+/// (`/System/Volumes/Data/Users/x` is `/Users/x`): a session started in
+/// `/System/Volumes/Data` or below it had `~/.ssh`, `~/.claude` and the application
+/// data read by that path (the second reviews of 2026-12-23).
+fn below(real: &Path, dir: &Path) -> Option<PathBuf> {
+    let dir = dir.canonicalize().ok()?;
+    if let Ok(rest) = real.strip_prefix(&dir) {
+        return Some(rest.to_path_buf());
+    }
+    let above = real.ancestors().find(|a| same_place(a, &dir))?;
+    real.strip_prefix(above).ok().map(Path::to_path_buf)
 }
 
-/// A path with its links resolved, in the one spelling the refusals compare. On macOS
-/// every file of the data volume has a second path that is no link and that
-/// `canonicalize` leaves as asked: `/System/Volumes/Data/Users/x` is `/Users/x`. A
-/// session started in `/System/Volumes/Data` or below it had `~/.ssh`, `~/.claude` and
-/// the application data read by that path (the second review of 2026-12-23).
-fn one_place(real: &Path) -> PathBuf {
-    if cfg!(target_os = "macos") {
-        without_data_volume(real)
-    } else {
-        real.to_path_buf()
+/// The two paths are one file or folder (the same device and inode).
+#[cfg(unix)]
+fn same_place(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
     }
 }
 
-/// `real` without a leading `/System/Volumes/Data` (macOS's second path to the data
-/// volume); any other path as it is.
-fn without_data_volume(real: &Path) -> PathBuf {
-    match real.strip_prefix("/System/Volumes/Data") {
-        Ok(rest) => Path::new("/").join(rest),
-        Err(_) => real.to_path_buf(),
-    }
+#[cfg(not(unix))]
+fn same_place(_: &Path, _: &Path) -> bool {
+    false
 }
 
-/// True when `rest` (a file's path from the home folder on, [`below_home`]) is a hidden
+/// True when `rest` (a file's path from the home folder on, [`below`]) is a hidden
 /// file of the home folder or lies in one of its hidden folders: `~/.ssh`, `~/.aws`,
 /// `~/.config`, `~/.gnupg`, `~/.kube`, `~/.docker` hold keys and tokens, so do `~/.netrc`,
 /// `~/.git-credentials`, `~/.npmrc`, `~/.pgpass`, `~/.zsh_history` (issue 39, the owner's
@@ -238,7 +235,7 @@ const LIBRARY_DATA: [&str; 7] = [
     "Group Containers",
 ];
 
-/// True when `rest` (a file's path from the home folder on, [`below_home`]) lies in an
+/// True when `rest` (a file's path from the home folder on, [`below`]) lies in an
 /// application data folder of the home folder: one of [`LIBRARY_DATA`] under `~/Library`
 /// (macOS), or `~/AppData` (Windows) outside `AppData/Local/Temp`, the system's temp
 /// folder there (the temp folder is read on the other systems too, and scratch projects
@@ -441,33 +438,34 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn the_data_volumes_second_path_is_the_same_place() {
-        // the second review of 2026-12-23: the refusals compared paths as written
-        let same = |asked: &str, place: &str| {
-            assert_eq!(without_data_volume(Path::new(asked)), Path::new(place));
-        };
-        same(
-            "/System/Volumes/Data/Users/made-up/.ssh/id",
-            "/Users/made-up/.ssh/id",
+    fn a_file_never_previewed_is_not_read_under_another_name_of_it() {
+        // the refusals go by what a file is, not only by how its path is written: a
+        // second name of Claude Code's own file (a hard link, made-up) is that file
+        let (d, home) = home_with("othername", &[".claude.json", "code/notes.txt"]);
+        let home = home.canonicalize().unwrap();
+        std::fs::hard_link(home.join(".claude.json"), home.join("code/linked.json")).unwrap();
+        std::fs::write(home.join("code/copy.json"), "made-up secret").unwrap();
+        let never = never_previewed(&home.join(".claude"), &home.join("data"), Some(&home));
+        let read = |file: &str| preview(&home.join("code"), &home.join(file), &never, Some(&home));
+        assert_eq!(read("code/linked.json").content, None);
+        assert_eq!(
+            read("code/linked.json").note,
+            "Claude Code's or ccboard's own folder: not read"
         );
-        same("/System/Volumes/Data", "/");
-        same("/Users/made-up/.ssh/id", "/Users/made-up/.ssh/id");
-        // a name that only starts like it, and the same words further down
-        same("/System/Volumes/Database/x", "/System/Volumes/Database/x");
-        same(
-            "/Users/made-up/System/Volumes/Data/x",
-            "/Users/made-up/System/Volumes/Data/x",
+        // another file with the same text is another file
+        assert!(read("code/copy.json").content.is_some());
+        assert!(read("code/notes.txt").content.is_some());
+        // the path function alone: by the path as written, and nothing outside
+        assert_eq!(
+            below(&home.join("code/notes.txt"), &home),
+            Some(PathBuf::from("code/notes.txt"))
         );
-        // both spellings of a made-up home folder are one place below it
-        let home = Path::new("/Users/made-up");
-        for asked in [
-            "/Users/made-up/.ssh/id",
-            "/System/Volumes/Data/Users/made-up/.ssh/id",
-        ] {
-            let place = without_data_volume(Path::new(asked));
-            let rest = place.strip_prefix(without_data_volume(home)).unwrap();
-            assert!(home_hidden(rest), "{asked}");
-        }
+        assert_eq!(
+            below(&home.join("code/notes.txt"), &home.join("data")),
+            None
+        );
+        assert_eq!(below(&d, &home), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[cfg(target_os = "macos")]
