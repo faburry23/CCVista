@@ -2749,8 +2749,9 @@ fn of_two_processes_on_one_data_folder_the_one_that_records_counts_and_posts() {
     // issue 39 (sweep 4, finding 1): the desktop app and `ccboard serve` side by side,
     // each with a hub of its own on the same data folder (here two hubs in one process;
     // the archive's lock is per open file, so the second does not get it). Every hand
-    // approval was two rows and every notice went to the webhook twice. Each process
-    // still shows its own system notification. A third with Recording off posts nothing
+    // approval was two rows and every notice went to the webhook twice. The system
+    // notification is each process's shell's: the app shows its own, `ccboard serve`
+    // shows none (its shell's `notify` does nothing). A third with Recording off posts nothing
     // either while another records the session
     use ccboard_core::store::{db, db_path, settings};
     let s = setup();

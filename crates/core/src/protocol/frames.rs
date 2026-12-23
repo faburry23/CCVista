@@ -557,7 +557,9 @@ pub enum ServerFrame {
         /// Folders of recently active sessions.
         recent: Vec<String>,
     },
-    /// History, in chunks under 1 MB.
+    /// History, in chunks under 1 MB: for a new subscription the newest 2,000 events
+    /// (`FIRST_PAGE`; at most one turn more, so its oldest turn is whole), or the count
+    /// the subscription asked for. Older events come through `history`.
     Snapshot {
         /// The subscription.
         sub: String,

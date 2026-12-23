@@ -1,9 +1,14 @@
 # Testing ccboard
 
 Thank you for trying it. ccboard watches the Claude Code sessions on your Mac and shows
-them on a board. It only reads the logs Claude Code already writes; it never sends anything
-to Claude, never runs it, and never reads your credentials. `SECURITY.md` in this folder
-lists everything it reads and writes.
+them on a board. It only reads the logs Claude Code already writes; by itself it sends
+nothing, to Claude or to anyone else, never runs Claude, and never reads your credentials.
+Four things send something, and only when you turn them on: a webhook address in the
+settings gets a short post per notification, the Web page pane loads the address you type,
+a pane you install may fetch from the sites you accepted for it, and the to-do carry-over
+(`ccboard init --carry-over`) prints the previous session's open to-dos into Claude's
+context when a session starts. `SECURITY.md` in this folder lists everything it reads,
+writes and sends.
 
 This is an unsigned build, so macOS will object once. Four steps.
 
