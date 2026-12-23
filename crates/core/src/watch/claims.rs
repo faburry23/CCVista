@@ -9,7 +9,9 @@ use regex::Regex;
 
 use crate::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
 use crate::state::diff::bash_files;
-use crate::state::testruns::{background_ok, detect, launched, outcome, status_speaks};
+use crate::state::testruns::{
+    Kind, NO_RUN, Named, background_ok, detect, launched, outcome, plain, programs, status_speaks,
+};
 
 fn re(p: &str) -> Regex {
     Regex::new(p).expect("a valid pattern")
@@ -148,24 +150,90 @@ static LIMIT: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The commands that back a lint, build or type-check claim; tests are
-/// `testruns::detect`'s.
-static EVIDENCE: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
-    vec![
-        (
-            "lint",
-            re(
-                r"\b(?:ruff|eslint|flake8|clippy|golangci-lint|pylint|make[^|;&\n]*\blint|(?:npm|pnpm|yarn|bun) (?:run )?lint)\b",
-            ),
-        ),
-        (
-            "build",
-            re(
-                r"\b(?:make|cargo build|npm run build|pnpm build|yarn build|go build|tsc|uv build)\b",
-            ),
-        ),
-        ("typecheck", re(r"\b(?:mypy|pyright|tsc)\b")),
-    ]
-});
+/// `testruns::detect`'s. They are found the same way: by the program of each simple
+/// command, behind the same launchers, so a command that only names the tool
+/// (`grep eslint`, `echo "cargo clippy"`) backs nothing.
+const CHECKS: Kind<Checks> = Kind {
+    name: check,
+    join: |a, b| Checks {
+        lint: a.lint || b.lint,
+        build: a.build || b.build,
+        typecheck: a.typecheck || b.typecheck,
+    },
+};
+
+/// Which of the three one command runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Checks {
+    lint: bool,
+    build: bool,
+    typecheck: bool,
+}
+
+/// A script or target named `word`, or `word` with more after a `:` or `-` (`lint`,
+/// `lint:fix`, `build-all`).
+fn named_for(name: &str, word: &str) -> bool {
+    name.strip_prefix(word)
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+}
+
+/// What a program, a Python module or a package manager's script checks, if anything.
+fn check(named: Named, name: &str, args: &[String]) -> Option<Checks> {
+    let (lint, build, typecheck) = (
+        Checks {
+            lint: true,
+            ..Checks::default()
+        },
+        Checks {
+            build: true,
+            ..Checks::default()
+        },
+        Checks {
+            typecheck: true,
+            ..Checks::default()
+        },
+    );
+    // the first word that is no option, a `+toolchain` aside
+    let sub = || plain(args).find(|a| !a.starts_with('+'));
+    let found = match (named, name) {
+        (Named::Script, manager) => {
+            // `pnpm lint`, `npm run lint:fix`; `npm run build`, `pnpm build`, `yarn build`
+            let (first, rest) = args.split_first()?;
+            let run = first == "run";
+            let script = if run { plain(rest).next()? } else { first };
+            if named_for(script, "lint") {
+                lint
+            } else if named_for(script, "build") && run == (manager == "npm") && manager != "bun" {
+                build
+            } else {
+                return None;
+            }
+        }
+        (_, "ruff" | "flake8" | "pylint") => lint,
+        (_, "mypy" | "pyright") => typecheck,
+        (Named::Module, _) => return None,
+        (Named::Program, "eslint" | "golangci-lint" | "cargo-clippy") => lint,
+        (Named::Program, "tsc") => Checks {
+            typecheck: true,
+            ..build
+        },
+        (Named::Program, "cargo") => match sub() {
+            Some("clippy") => lint,
+            Some("build") => build,
+            _ => return None,
+        },
+        (Named::Program, "go" | "uv") if sub() == Some("build") => build,
+        // any target builds; one named for the lint lints too (`make -C app lint`)
+        (Named::Program, "make") => Checks {
+            lint: plain(args).any(|t| t.split(['-', '_', ':', '.']).any(|part| part == "lint")),
+            ..build
+        },
+        _ => return None,
+    };
+    // told only to explain or list, it checks nothing
+    (!args.iter().any(|a| NO_RUN.contains(&a.as_str()))).then_some(found)
+}
+
 static WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[\w']+"));
 const CHANGERS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
@@ -286,11 +354,15 @@ pub struct ClaimsWatch {
 impl ClaimsWatch {
     fn kinds(command: &str) -> (Vec<&'static str>, Option<&'static str>) {
         let framework = detect(command);
-        let mut kinds: Vec<&'static str> = EVIDENCE
-            .iter()
-            .filter(|(_, rx)| rx.is_match(command))
-            .map(|(k, _)| *k)
-            .collect();
+        let checks = programs(command, &CHECKS).unwrap_or_default();
+        let mut kinds: Vec<&'static str> = [
+            ("lint", checks.lint),
+            ("build", checks.build),
+            ("typecheck", checks.typecheck),
+        ]
+        .iter()
+        .filter_map(|(kind, runs)| runs.then_some(*kind))
+        .collect();
         if framework.is_some() && !kinds.contains(&"tests") {
             kinds.push("tests");
         }

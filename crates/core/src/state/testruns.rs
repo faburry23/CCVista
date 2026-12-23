@@ -189,7 +189,7 @@ fn shell_line(args: &[String]) -> Option<&String> {
 }
 
 /// Flags that make a runner run no test: it only builds, lists or explains.
-const NO_RUN: [&str; 10] = [
+pub(crate) const NO_RUN: [&str; 10] = [
     "--no-run",
     "--help",
     "-h",
@@ -213,13 +213,49 @@ const DEPTH: usize = 4;
 /// runner told only to build, list or explain (`--no-run`, `--list`, `--help`) runs no
 /// test either.
 pub fn detect(command: &str) -> Option<&'static str> {
-    detect_at(command, 0)
+    programs(command, &TESTS)
 }
 
-fn detect_at(command: &str, depth: usize) -> Option<&'static str> {
+/// How a word names what a simple command runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Named {
+    /// The command's program, or the one a launcher launches (`uv run pytest`).
+    Program,
+    /// A Python module run with `python -m`.
+    Module,
+    /// A package manager's script or subcommand: the name is the manager (`pnpm`), the
+    /// arguments start at the script (`run lint`, `test`).
+    Script,
+}
+
+/// What is looked for in a command: `name` says what a program, a module or a package
+/// script with its arguments is (`None`: nothing looked for), and `join` puts together
+/// what two commands of a shell's `-c` line are.
+pub(crate) struct Kind<T> {
+    /// What the name, with its arguments, runs.
+    pub name: fn(Named, &str, &[String]) -> Option<T>,
+    /// What two commands of one line run together.
+    pub join: fn(T, T) -> T,
+}
+
+/// Test runners: the framework's name; of several commands, the first one's.
+const TESTS: Kind<&'static str> = Kind {
+    name: test_runner,
+    join: |first, _| first,
+};
+
+/// What the command's simple commands run, each named by its program behind its
+/// launchers (`uv run`, `npx`, `pnpm exec`, `python -m`, `sh -c`), as test runs are
+/// found: a name in an argument or a quoted string is no run.
+pub(crate) fn programs<T>(command: &str, kind: &Kind<T>) -> Option<T> {
+    programs_at(command, 0, kind)
+}
+
+fn programs_at<T>(command: &str, depth: usize, kind: &Kind<T>) -> Option<T> {
     split(&without_heredocs(command))
         .iter()
-        .find_map(|simple| runner(&simple.words, depth))
+        .filter_map(|simple| behind(&simple.words, depth, kind))
+        .reduce(kind.join)
 }
 
 /// The command without the bodies of its here-documents: text written to a file or
@@ -245,96 +281,122 @@ fn without_heredocs(command: &str) -> String {
 }
 
 /// The words that are no option.
-fn plain(args: &[String]) -> impl Iterator<Item = &str> {
+pub(crate) fn plain(args: &[String]) -> impl Iterator<Item = &str> {
     args.iter()
         .map(String::as_str)
         .filter(|a| !a.starts_with('-'))
 }
 
 /// What a launcher (`uv run`, `npx`, `pnpm exec`) launches: the words from its first
-/// word that is no option; when that is no runner and an option came just before it,
-/// it may be the option's value (`uv run --with x pytest`), so the word after it is
-/// tried too.
-fn launched_by(args: &[String], depth: usize) -> Option<&'static str> {
+/// word that is no option; when that is nothing looked for and an option came just
+/// before it, it may be the option's value (`uv run --with x pytest`), so the word after
+/// it is tried too.
+fn launched_by<T>(args: &[String], depth: usize, kind: &Kind<T>) -> Option<T> {
     let at = args.iter().position(|a| !a.starts_with('-'))?;
-    runner(&args[at..], depth + 1).or_else(|| {
+    behind(&args[at..], depth + 1, kind).or_else(|| {
         let after = args.get(at + 1..).filter(|_| at > 0)?;
-        runner(after, depth + 1)
+        behind(after, depth + 1, kind)
     })
 }
 
 /// The framework one simple command runs: its program is a runner, or a launcher whose
 /// command is one.
 fn runner(words: &[String], depth: usize) -> Option<&'static str> {
+    behind(words, depth, &TESTS)
+}
+
+/// What one simple command runs: its program, or what its launcher launches.
+fn behind<T>(words: &[String], depth: usize, kind: &Kind<T>) -> Option<T> {
     let (program, args) = words.split_first()?;
     if depth > DEPTH {
         return None;
     }
     let program = program.rsplit('/').next().unwrap_or(program);
-    let found = match program {
-        "pytest" | "py.test" => Some("pytest"),
-        "jest" => Some("jest"),
-        "vitest" => (plain(args).next() != Some("list")).then_some("vitest"),
-        "cargo" => {
-            let mut sub = plain(args).filter(|a| !a.starts_with('+'));
-            match sub.next() {
-                Some("test" | "t") => Some("cargo"),
-                Some("nextest") => (sub.next() == Some("run")).then_some("cargo"),
-                _ => None,
+    match program {
+        "npm" | "pnpm" | "yarn" | "bun" => package_script(program, args, depth, kind),
+        "uv" | "poetry" | "pipenv" | "hatch" | "pdm" | "bundle" => {
+            let launches = args
+                .iter()
+                .position(|a| !a.starts_with('-'))
+                .filter(|&at| matches!(args[at].as_str(), "run" | "exec"));
+            match launches {
+                Some(at) => launched_by(&args[at + 1..], depth, kind),
+                // a subcommand of its own (`uv build`)
+                None => (kind.name)(Named::Program, program, args),
             }
         }
-        "go" => (plain(args).next() == Some("test")).then_some("go"),
-        // a target named for the tests (`make test`, `make -C app test-unit`); `-n`
-        // only prints what it would run
-        "make" | "gmake" | "just" => {
-            let dry = args.iter().any(|a| a == "-n" || a == "--just-print");
-            (!dry && plain(args).any(test_target)).then_some("make")
-        }
-        "mocha" => Some("mocha"),
-        "rspec" => Some("rspec"),
-        "phpunit" => Some("phpunit"),
-        "ctest" => Some("ctest"),
-        "tox" => Some("tox"),
-        "nox" => Some("nox"),
-        "dotnet" => (plain(args).next() == Some("test")).then_some("dotnet"),
-        "deno" => (plain(args).next() == Some("test")).then_some("deno"),
-        "swift" => (plain(args).next() == Some("test")).then_some("swift"),
-        "playwright" => (plain(args).next() == Some("test")).then_some("playwright"),
-        // a phase or task among others (`mvn clean test`, `./gradlew :app:test`)
-        "mvn" | "mvnw" => plain(args)
-            .any(|a| a == "test" || a == "verify")
-            .then_some("maven"),
-        "gradle" | "gradlew" => plain(args)
-            .any(|a| matches!(a.rsplit(':').next(), Some("test" | "check")))
-            .then_some("gradle"),
-        "npm" | "pnpm" | "yarn" | "bun" => return package_script(program, args, depth),
-        "uv" | "poetry" | "pipenv" | "hatch" | "pdm" | "bundle" => {
-            let at = args.iter().position(|a| !a.starts_with('-'))?;
-            return matches!(args[at].as_str(), "run" | "exec")
-                .then(|| launched_by(&args[at + 1..], depth))
-                .flatten();
-        }
-        "npx" | "bunx" | "pnpx" => return launched_by(args, depth),
+        "npx" | "bunx" | "pnpx" => launched_by(args, depth, kind),
         p if p.starts_with("python") => {
             // `-m` is python's own only before the script (`python run.py -m pytest`)
             let at = args.iter().position(|a| a == "-m")?;
             if args[..at].iter().any(|a| a.ends_with(".py")) {
                 return None;
             }
-            return match args.get(at + 1).map(String::as_str) {
-                Some("pytest") => runner(&args[at + 1..], depth + 1),
-                Some("unittest") => Some("unittest"),
-                Some("tox" | "nox") => runner(&args[at + 1..], depth + 1),
-                _ => None,
-            };
+            (kind.name)(Named::Module, args.get(at + 1)?, &args[at + 2..])
         }
         p if SHELLS.contains(&p) => {
             // `sh -c 'make test'`, `bash -lc "…"`: the string is a command line
-            return detect_at(shell_line(args)?, depth + 1);
+            programs_at(shell_line(args)?, depth + 1, kind)
         }
-        _ => None,
+        _ => (kind.name)(Named::Program, program, args),
+    }
+}
+
+/// The framework a name runs: a runner's program (`pytest`, `cargo test`), a module
+/// (`python -m unittest`), or a package manager's test script (`npm test`).
+fn test_runner(named: Named, name: &str, args: &[String]) -> Option<&'static str> {
+    let found = match named {
+        Named::Script => return test_script(name, args),
+        Named::Module => match name {
+            "pytest" => "pytest",
+            "tox" => "tox",
+            "nox" => "nox",
+            "unittest" => return Some("unittest"),
+            _ => return None,
+        },
+        Named::Program => match name {
+            "pytest" | "py.test" => "pytest",
+            "jest" => "jest",
+            "vitest" if plain(args).next() != Some("list") => "vitest",
+            "cargo" => {
+                let mut sub = plain(args).filter(|a| !a.starts_with('+'));
+                match sub.next() {
+                    Some("test" | "t") => "cargo",
+                    Some("nextest") if sub.next() == Some("run") => "cargo",
+                    _ => return None,
+                }
+            }
+            "go" if plain(args).next() == Some("test") => "go",
+            // a target named for the tests (`make test`, `make -C app test-unit`); `-n`
+            // only prints what it would run
+            "make" | "gmake" | "just" => {
+                let dry = args.iter().any(|a| a == "-n" || a == "--just-print");
+                if dry || !plain(args).any(test_target) {
+                    return None;
+                }
+                "make"
+            }
+            "mocha" => "mocha",
+            "rspec" => "rspec",
+            "phpunit" => "phpunit",
+            "ctest" => "ctest",
+            "tox" => "tox",
+            "nox" => "nox",
+            "dotnet" if plain(args).next() == Some("test") => "dotnet",
+            "deno" if plain(args).next() == Some("test") => "deno",
+            "swift" if plain(args).next() == Some("test") => "swift",
+            "playwright" if plain(args).next() == Some("test") => "playwright",
+            // a phase or task among others (`mvn clean test`, `./gradlew :app:test`)
+            "mvn" | "mvnw" if plain(args).any(|a| a == "test" || a == "verify") => "maven",
+            "gradle" | "gradlew"
+                if plain(args).any(|a| matches!(a.rsplit(':').next(), Some("test" | "check"))) =>
+            {
+                "gradle"
+            }
+            _ => return None,
+        },
     };
-    found.filter(|_| !args.iter().any(|a| NO_RUN.contains(&a.as_str())))
+    (!args.iter().any(|a| NO_RUN.contains(&a.as_str()))).then_some(found)
 }
 
 /// A make or just target named for the tests: `test`, `tests`, or a name with one of
@@ -346,25 +408,36 @@ fn test_target(target: &str) -> bool {
             .any(|part| part == "test" || part == "tests")
 }
 
-/// `npm test`, `pnpm run test:unit`, `pnpm exec vitest run`, `yarn jest`: the package
-/// manager's test script, or a runner it launches.
-fn package_script(program: &str, args: &[String], depth: usize) -> Option<&'static str> {
-    let at = args.iter().position(|a| !a.starts_with('-'))?;
+/// `npm test`, `pnpm run test:unit`, `yarn test:e2e`: the package manager's test script
+/// (`args` start at the script or subcommand).
+fn test_script(manager: &str, args: &[String]) -> Option<&'static str> {
     let is_test = |script: &str| script == "test" || script.starts_with("test:");
-    let rest = &args[at + 1..];
-    let found = match args[at].as_str() {
-        "test" | "t" => Some("npm"),
-        "run" | "run-script" => plain(rest).next().is_some_and(is_test).then_some("npm"),
-        "exec" | "dlx" | "x" => launched_by(rest, depth),
-        script if is_test(script) && program != "npm" => Some("npm"),
-        // pnpm, yarn and bun run a package's program by its name (`pnpm vitest run`)
-        _ if program != "npm" => runner(&args[at..], depth + 1),
-        _ => None,
+    let found = match args.first()?.as_str() {
+        "test" | "t" => true,
+        "run" | "run-script" => plain(&args[1..]).next().is_some_and(is_test),
+        script => is_test(script) && manager != "npm",
     };
+    found.then_some("npm")
+}
+
+/// What a package manager runs: a script or subcommand of its own (`npm test`,
+/// `pnpm run lint`), or a program it launches (`pnpm exec vitest run`, `yarn jest`).
+fn package_script<T>(program: &str, args: &[String], depth: usize, kind: &Kind<T>) -> Option<T> {
+    let at = args.iter().position(|a| !a.starts_with('-'))?;
+    let found = (kind.name)(Named::Script, program, &args[at..]).or_else(|| {
+        match args[at].as_str() {
+            "exec" | "dlx" | "x" => launched_by(&args[at + 1..], depth, kind),
+            // a script's name is no program
+            "test" | "t" | "run" | "run-script" => None,
+            // pnpm, yarn and bun run a package's program by its name (`pnpm vitest run`)
+            _ if program != "npm" => behind(&args[at..], depth + 1, kind),
+            _ => None,
+        }
+    });
     // an option's value before the script (`pnpm -C app test`)
     found.or_else(|| {
         let after = args.get(at + 1..).filter(|_| at > 0)?;
-        package_script(program, after, depth + 1)
+        package_script(program, after, depth + 1, kind)
     })
 }
 

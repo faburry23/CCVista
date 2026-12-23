@@ -1044,6 +1044,114 @@ fn tests_a_grep_for_a_runner_backs_no_claim() {
     assert_eq!(claim_findings(&events).len(), 1);
 }
 
+/// The claim findings of one turn: `command` ran and exited 0, then the answer `claim`.
+fn claims_after(command: &str, claim: &str) -> Vec<String> {
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), bash("a", command), "tool_use"),
+        result(2, "a", "made-up output", false),
+        asst(3, "m2", 0, M, usage(10, 5), text(claim), "end_turn"),
+    ]);
+    claim_findings(&events)
+}
+
+#[test]
+fn claims_a_command_that_only_names_a_linter_builder_or_type_checker_backs_nothing() {
+    // the tool's name in an argument, a quoted string or a file's name is no run of it
+    let lint = (
+        "Lint is clean.",
+        "claims lint is clean · no lint run this turn",
+    );
+    let build = (
+        "It builds cleanly.",
+        "claims it builds · no build run this turn",
+    );
+    let types = (
+        "Typecheck passes.",
+        "claims types check · no typecheck run this turn",
+    );
+    let cases = [
+        ("grep -rn eslint package.json", lint),
+        ("echo \"cargo clippy\"", lint),
+        ("echo cargo clippy", lint),
+        ("git commit -m 'make lint clean'", lint),
+        ("pip install ruff", lint),
+        ("cat docs/pnpm lint.md", lint),
+        ("grep -n 'cargo build' Makefile", build),
+        ("echo make", build),
+        ("ls node_modules/.bin/tsc", build),
+        ("git log --grep 'npm run build'", build),
+        ("grep -c tsc package.json", types),
+        ("pip install mypy", types),
+        ("which pyright", types),
+        ("cargo clippy --help", lint),
+    ];
+    let mut wrong = Vec::new();
+    for (command, (claim, finding)) in cases {
+        let got = claims_after(command, claim);
+        if got != [finding] {
+            wrong.push(format!("{command}: {got:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "backed by a name only:\n{}",
+        wrong.join("\n")
+    );
+}
+
+#[test]
+fn claims_a_linter_builder_or_type_checker_run_backs_its_claim_behind_launchers_too() {
+    let lint = "Lint is clean.";
+    let build = "It builds cleanly.";
+    let types = "Typecheck passes.";
+    let cases = [
+        ("cargo clippy -p core --all-targets -- -D warnings", lint),
+        ("cargo +nightly clippy", lint),
+        ("cd app && pnpm exec eslint src", lint),
+        ("pnpm -C app lint", lint),
+        ("npm run lint", lint),
+        ("yarn lint:fix", lint),
+        ("npx eslint .", lint),
+        ("uv run ruff check", lint),
+        ("python3 -m flake8 src", lint),
+        ("make -C app lint", lint),
+        ("golangci-lint run ./...", lint),
+        ("timeout 60 ./node_modules/.bin/eslint src", lint),
+        ("make", build),
+        ("make -j8 all", build),
+        ("cargo build --release 2>&1 | tail -3", build),
+        ("sh -c 'cargo build'", build),
+        ("npm run build", build),
+        ("cd app && pnpm build", build),
+        ("yarn build", build),
+        ("go build ./...", build),
+        ("uv build", build),
+        ("pnpm exec tsc -p .", build),
+        ("pnpm exec tsc --noEmit -p .", types),
+        ("npx tsc --noEmit", types),
+        ("uv run mypy src", types),
+        ("python -m mypy src", types),
+        ("pyright", types),
+        ("bash -lc \"cd app && pnpm lint && pnpm build\"", lint),
+        ("bash -lc \"cd app && pnpm lint && pnpm build\"", build),
+        ("make lint && cargo build", lint),
+        ("make lint && cargo build", build),
+    ];
+    let mut wrong = Vec::new();
+    for (command, claim) in cases {
+        let got = claims_after(command, claim);
+        if !got.is_empty() {
+            wrong.push(format!("{command}: {got:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "a run that backs nothing:\n{}",
+        wrong.join("\n")
+    );
+}
+
 #[test]
 fn tests_a_runner_without_counts_is_listed_by_its_exit_status() {
     let turn = |command: &str, content: &str, is_error: bool| {
