@@ -18,6 +18,14 @@ use crate::state::turns::normalize;
 use crate::state::{Op, State};
 use crate::watch::Watchers;
 
+/// The version of what this indexer derives, stored with every session's row
+/// (`sessions.indexer`). **Raise it by one in a commit that changes what a row holds for
+/// the same log** (what counts as a test run, what `tests_ok` means, a new column filled
+/// from the log): rows an older indexer wrote are then indexed again from their archive
+/// by [`ensure`], once. 1: the test-run fixes of 2026-12-22 and 23; rows from before have
+/// 0 (the column's default).
+pub const INDEXER: i64 = 1;
+
 /// Characters of a prompt kept in the turns table (the prompts table has it all).
 const PROMPT_CHARS: usize = 500;
 
@@ -254,9 +262,9 @@ impl Indexer {
         let cost = self.state.cost.saved.as_ref().map(|s| s.total_usd);
         tx.execute(
             "INSERT OR REPLACE INTO sessions(id, project, title, claude_version, git_branch, started, last_update, size, turns,
-             cost, archive) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+             cost, archive, indexer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![self.session_id, m.cwd, m.title, m.claude_version, m.git_branch, m.started, m.last, self.size as i64,
-                    m.turns, cost, self.archive],
+                    m.turns, cost, self.archive, INDEXER],
         )?;
         Ok(())
     }
@@ -296,7 +304,8 @@ pub fn parse_with_watchers(path: &Path) -> std::io::Result<(Vec<Event>, SessionM
     Ok((events, adapter.meta().clone()))
 }
 
-/// Index one archive (or log) from scratch, unless its rows are current (same size).
+/// Index one archive (or log) from scratch, unless its rows are current (same size, and
+/// written by this indexer or a newer one: [`INDEXER`]).
 /// True when it (re)indexed. A session whose lock a recorder holds is left to that
 /// recorder: its size differs from its row's between an append and the flush, and its
 /// rows would go in twice (sweep 4, finding 6). The file is fed a chunk of whole lines at
@@ -306,14 +315,16 @@ pub fn index_file(conn: &Connection, path: &Path, session_id: &str) -> rusqlite:
     let Ok(size) = std::fs::metadata(path).map(|m| m.len()) else {
         return Ok(false);
     };
-    let known: Option<i64> = conn
+    let known: Option<(i64, i64)> = conn
         .query_row(
-            "SELECT size FROM sessions WHERE id = ?1",
+            "SELECT size, indexer FROM sessions WHERE id = ?1",
             [session_id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .ok();
-    if known == Some(size as i64) {
+    // current: the whole file, by this indexer or a newer one (another build of the same
+    // schema on this folder: its rows are not undone at every start of this one)
+    if known.is_some_and(|(known, by)| known == size as i64 && by >= INDEXER) {
         return Ok(false);
     }
     if recorded(path, session_id) {
@@ -370,7 +381,8 @@ fn recorded(path: &Path, session_id: &str) -> bool {
         .is_some_and(|dir| super::archive::held(dir, session_id))
 }
 
-/// Index every archived session whose rows are missing or stale. Returns how many.
+/// Index every archived session whose rows are missing or stale (the archive grew, or an
+/// older indexer wrote them). Returns how many.
 pub fn ensure(conn: &Connection, archive_dir: &Path) -> rusqlite::Result<usize> {
     let mut n = 0;
     for path in super::archive::archived_logs(archive_dir) {

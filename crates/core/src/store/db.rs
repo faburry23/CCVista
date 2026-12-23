@@ -10,10 +10,11 @@ use std::time::Duration;
 pub use rusqlite::Connection;
 
 /// The schema version this code writes. Each step in [`MIGRATIONS`] raises it by one.
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 /// Migrations, in order; migration `i` takes the schema from version `i` to `i + 1`.
-pub const MIGRATIONS: [&str; 1] = [r#"
+pub const MIGRATIONS: [&str; 2] = [
+    r#"
 CREATE TABLE sessions(
     id TEXT PRIMARY KEY, project TEXT, title TEXT, claude_version TEXT, git_branch TEXT,
     started TEXT, last_update TEXT, size INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0,
@@ -55,7 +56,12 @@ CREATE VIRTUAL TABLE fts_answers USING fts5(text, session_id UNINDEXED, turn UNI
 CREATE VIRTUAL TABLE fts_commands USING fts5(text, session_id UNINDEXED, turn UNINDEXED, seq UNINDEXED);
 CREATE VIRTUAL TABLE fts_paths USING fts5(text, session_id UNINDEXED, turn UNINDEXED, seq UNINDEXED);
 CREATE VIRTUAL TABLE fts_notes USING fts5(text, session_id UNINDEXED, turn UNINDEXED, seq UNINDEXED);
-"#];
+"#,
+    // 2: which indexer wrote a session's rows (`index::INDEXER`). 0 for every row
+    // written before, and for one a ccboard of schema 1 writes with its own column list:
+    // older than any indexer, so indexed again
+    "ALTER TABLE sessions ADD COLUMN indexer INTEGER NOT NULL DEFAULT 0;",
+];
 
 /// Every table that holds one session's rows rebuilt from the archive, with its session
 /// column (notes and bookmarks, and their search rows, are the user's and stay).
@@ -263,6 +269,10 @@ pub const COMMENTS: &[(&str, &str)] = &[
         "Claude Code's last saved total cost in US dollars.",
     ),
     ("sessions.archive", "Path of the archived log."),
+    (
+        "sessions.indexer",
+        "The indexer version that wrote the session's rows (0: before rows said); an older one's are rebuilt.",
+    ),
     ("turns", "One row per turn."),
     ("turns.session_id", "The session."),
     ("turns.turn", "The turn number, from 1."),

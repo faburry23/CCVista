@@ -1,7 +1,7 @@
 # Database schema
 
 Generated from the code (`crates/core/src/store/db.rs`); a test fails when it is stale.
-Schema version 1. The file is `<app dir>/ccboard.sqlite`.
+Schema version 2. The file is `<app dir>/ccboard.sqlite`.
 `ccboard reindex` rebuilds these tables from the archive: `sessions`, `turns`, `prompts`, `answers`, `calls`, `files`, `file_versions`, `tests`, `findings`, `fts_prompts`, `fts_answers`, `fts_commands`, `fts_paths`. The others
 (notes, bookmarks, layouts, settings, approvals, `fts_notes`, built from the notes, and
 `schema_version`) are the user's and stay.
@@ -34,6 +34,7 @@ One row per archived session.
 | `turns` | INTEGER | Number of turns (prompts). |
 | `cost` | REAL | Claude Code's last saved total cost in US dollars. |
 | `archive` | TEXT | Path of the archived log. |
+| `indexer` | INTEGER | The indexer version that wrote the session's rows (0: before rows said); an older one's are rebuilt. |
 
 ## turns
 
