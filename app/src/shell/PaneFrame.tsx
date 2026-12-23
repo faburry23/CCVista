@@ -80,7 +80,7 @@ function ZoomPick() {
   const zoomed = useUi((s) => s.zoomed);
   // numbered in reading order, the order Alt+arrows step through while zoomed
   const order = readingOrder(tree);
-  const views = new Map(leaves(tree).map((l) => [l.path, l.leaf.view]));
+  const at = new Map(leaves(tree).map((l) => [l.path, l]));
   return (
     <select
       className="pane-zoom-pick"
@@ -91,12 +91,14 @@ function ZoomPick() {
         useUi.setState({ zoomed: e.target.value, focused: e.target.value })
       }
     >
-      {order.map((path, i) => (
-        <option key={path} value={path}>
-          {i + 1} ·{" "}
-          {PANES[views.get(path) ?? ""]?.manifest.title ?? views.get(path)}
-        </option>
-      ))}
+      {order.map((path, i) => {
+        const view = at.get(path)?.leaf.view ?? "";
+        return (
+          <option key={path} value={at.get(path)?.id}>
+            {i + 1} · {PANES[view]?.manifest.title ?? view}
+          </option>
+        );
+      })}
     </select>
   );
 }

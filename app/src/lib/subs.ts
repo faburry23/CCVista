@@ -1,6 +1,6 @@
 // The subscriptions a leaf can show besides the strip's (owner's note 17): a running
 // session, or a replay of an archived one, in a pane of its own.
-import { leaves, setLeafSub, type Path } from "../layout/tree";
+import { leaves, pathOf, setLeafSub, type LeafId } from "../layout/tree";
 import { emptySub, useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
 import { useUi } from "../store/ui";
@@ -15,18 +15,18 @@ export function nextSub(taken: Record<string, unknown>): string {
   for (let n = 2; ; n++) if (!(`s${n}` in taken)) return `s${n}`;
 }
 
-/** Show `target` in the leaf at `path`: a new subscription, its empty session made before
+/** Show `target` in the leaf `id`: a new subscription, its empty session made before
  * its first frame can come (a frame for an unknown subscription is dropped). */
 export function showHere(
-  path: Path,
+  id: LeafId,
   target: Target,
   send: Send,
   label = "",
 ): string {
   // a leaf already on another session gives that one up first (changes.md B2, 2026-12-11:
   // the previous subscription stayed followed with no leaf on it)
-  if (leaves(useUi.getState().tree).find((l) => l.path === path)?.leaf.sub)
-    backToMain(path, send);
+  if (leaves(useUi.getState().tree).find((l) => l.id === id)?.leaf.sub)
+    backToMain(id, send);
   // a name a leaf still carries (a layout saved with one, reopened) is not reused: that
   // leaf would show a session the user did not put there
   const named = leaves(useUi.getState().tree).flatMap((l) =>
@@ -50,17 +50,21 @@ export function showHere(
     });
   else startReplay(target.replay, target.speed, send, label, sub);
   // no leaf moves: the zoom, the focus and the filters stay as they are
-  useUi.setState((u) => ({ tree: setLeafSub(u.tree, path, sub) }));
+  useUi.setState((u) => {
+    const at = pathOf(u.tree, id);
+    return at == null ? {} : { tree: setLeafSub(u.tree, at, sub) };
+  });
   return sub;
 }
 
-/** The leaf at `path` back on the strip's session; its subscription ends when no other
+/** The leaf `id` back on the strip's session; its subscription ends when no other
  * leaf shows it. */
-export function backToMain(path: Path, send: Send): void {
+export function backToMain(id: LeafId, send: Send): void {
   const ui = useUi.getState();
-  const sub = leaves(ui.tree).find((l) => l.path === path)?.leaf.sub;
-  if (!sub) return;
-  const tree = setLeafSub(ui.tree, path, "main");
+  const here = leaves(ui.tree).find((l) => l.id === id);
+  const sub = here?.leaf.sub;
+  if (!here || !sub) return;
+  const tree = setLeafSub(ui.tree, here.path, "main");
   useUi.setState({ tree });
   if (leaves(tree).some((l) => l.leaf.sub === sub)) return;
   endSub(sub, send);

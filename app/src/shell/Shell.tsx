@@ -5,8 +5,10 @@ import { Board, splitMin } from "../layout/Board";
 import {
   PRESETS,
   focusFrom,
+  idAt,
   leaves,
   parse,
+  pathOf,
   readingOrder,
   resizeLeaf,
 } from "../layout/tree";
@@ -224,10 +226,11 @@ export function boardKey(
   };
   if (action && action in resize) {
     // additions.md 9.3; zoomed there is nothing to resize. `last` is saved like a drag.
-    if (ui.zoomed == null) {
+    const here = pathOf(ui.tree, ui.focused);
+    if (ui.zoomed == null && here != null) {
       const [axis, delta] = resize[action];
       useUi.setState({
-        tree: resizeLeaf(ui.tree, ui.focused, axis, delta, (at) =>
+        tree: resizeLeaf(ui.tree, here, axis, delta, (at) =>
           splitMin(at, axis),
         ),
       });
@@ -316,21 +319,25 @@ export function boardKey(
       return true;
     default:
       if (action && action in dirs) {
+        // the focus is kept by id; its neighbours are found by where it is
+        const here = pathOf(ui.tree, ui.focused) ?? "";
         if (ui.zoomed != null) {
           // zoomed there is no geometry on screen: the arrows step through the panes in
           // reading order, 1 to n and around (the owner, 2026-12-01); right and down go
           // forward, left and up back; the zoom moves with the focus
           const order = readingOrder(ui.tree);
-          const i = Math.max(0, order.indexOf(ui.focused));
+          const i = Math.max(0, order.indexOf(here));
           const step =
             dirs[action] === "right" || dirs[action] === "down" ? 1 : -1;
-          const next = order[(i + step + order.length) % order.length];
-          useUi.setState({ focused: next, zoomed: next });
+          const next = idAt(
+            ui.tree,
+            order[(i + step + order.length) % order.length],
+          );
+          if (next != null) useUi.setState({ focused: next, zoomed: next });
           return true;
         }
-        useUi.setState({
-          focused: focusFrom(ui.tree, ui.focused, dirs[action]),
-        });
+        const next = idAt(ui.tree, focusFrom(ui.tree, here, dirs[action]));
+        if (next != null) useUi.setState({ focused: next });
         return true;
       }
       return false;
@@ -379,12 +386,13 @@ export function runHashAction(
   }
 }
 
-/** Hand an action to the focused pane (or, for follow, to every pane). */
+/** Hand an action to the focused pane, named by its leaf's id (or, for follow, to every
+ * pane). */
 export function paneAction(action: string, focused: string): void {
   if (action === "filter") {
     // only a pane that filters gets the box: in the others it filtered nothing and the
     // pane said "paused · filter active" (timeline, cost, git, the games…)
-    const view = leaves(useUi.getState().tree).find((l) => l.path === focused)
+    const view = leaves(useUi.getState().tree).find((l) => l.id === focused)
       ?.leaf.view;
     const pane = view != null ? PANES[view] : undefined;
     if (pane?.manifest.filter === true) useUi.setState({ filterOpen: focused });
@@ -392,7 +400,7 @@ export function paneAction(action: string, focused: string): void {
     return;
   }
   const selector =
-    action === "catch_up" ? ".leaf" : `.leaf[data-path="${focused}"]`;
+    action === "catch_up" ? ".leaf" : `.leaf[data-leaf="${focused}"]`;
   document
     .querySelectorAll(selector)
     .forEach((leaf) => sendPaneKey(leaf, action));
@@ -479,8 +487,8 @@ export function Shell({
     windowVisible &&
     !home &&
     leaves(tree).some(
-      ({ path, leaf }) =>
-        (zoomed == null || zoomed === path) &&
+      ({ id, leaf }) =>
+        (zoomed == null || zoomed === id) &&
         (PANES[leaf.view]?.manifest.slices.includes("system") ?? false),
     );
   const systemOn = useRef(false); // what the server was told on this connection
@@ -500,12 +508,12 @@ export function Shell({
     // the board draws now: the saved layout, or the default when there is none
     if (saved)
       useUi.setState((ui) => {
-        // the pane the user was in keeps the focus while the layout still has a pane
-        // there (after a reconnect it jumped to the first); a zoom stays only on the
-        // focused pane, never on one that is gone or hidden behind another
-        const focused = leaves(saved).some((l) => l.path === ui.focused)
+        // the pane the user was in keeps the focus while the layout still has that
+        // pane, by its id (after a reconnect it jumped to the first); a zoom stays only
+        // on the focused pane, never on one that is gone or hidden behind another
+        const focused = leaves(saved).some((l) => l.id === ui.focused)
           ? ui.focused
-          : leaves(saved)[0].path;
+          : leaves(saved)[0].id;
         return {
           tree: saved,
           focused,
@@ -574,8 +582,7 @@ export function Shell({
       // h is the file's versions, and h did not leave Home there: issue 39)
       const view = ui.home
         ? null
-        : (leaves(ui.tree).find((l) => l.path === ui.focused)?.leaf.view ??
-          null);
+        : (leaves(ui.tree).find((l) => l.id === ui.focused)?.leaf.view ?? null);
       const name = keyName(e);
       // Enter and Space on a button or a link focused with the keyboard are its own
       // (a Home card, a strip tab, "Esc · close"): the board took them and the button
@@ -614,7 +621,7 @@ export function Shell({
         if (ui.screen != null || ui.home || ui.menu) return;
         // End (fixed): the focused pane catches up (f does every pane)
         document
-          .querySelectorAll(`.leaf[data-path="${ui.focused}"]`)
+          .querySelectorAll(`.leaf[data-leaf="${ui.focused}"]`)
           .forEach((leaf) => sendPaneKey(leaf, "catch_up"));
         e.preventDefault();
         return;

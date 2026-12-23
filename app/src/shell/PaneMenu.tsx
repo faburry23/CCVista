@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   PRESETS,
   changeView,
+  idAt,
   isPreset,
   leaves,
   neighbour,
@@ -244,26 +245,35 @@ export function PaneMenu() {
   const close = () => useUi.setState({ menu: false });
   const back = () =>
     step.kind === "actions" ? close() : setStep({ kind: "actions" });
-  const here = leaves(tree).find((l) => l.path === focused)?.leaf;
+  // the focused leaf: the menu's actions are on it, where it is now
+  const at = leaves(tree).find((l) => l.id === focused);
+  const here = at?.leaf;
   const current = here?.view;
   const views = Object.keys(PANES).sort();
 
   const add = (side: Side, view: string) => {
-    const next = splitLeaf(tree, focused, side, view);
-    setLayout(next.tree, undefined, next.path);
+    if (at) {
+      const next = splitLeaf(tree, at.path, side, view);
+      setLayout(next.tree, undefined, next.id);
+    }
     close();
   };
   const change = (view: string) => {
-    setLayout(changeView(tree, focused, view), undefined, focused);
+    if (at) {
+      // another view is another pane (a new id): the focus goes to it, in the same place
+      const next = changeView(tree, at.path, view);
+      setLayout(next, undefined, idAt(next, at.path) ?? undefined);
+    }
     close();
   };
   const move = (dir: Side) => {
-    const other = neighbour(tree, focused, dir);
-    if (other === focused) {
+    const other = at ? neighbour(tree, at.path, dir) : null;
+    if (!at || other == null || other === at.path) {
       notify(`no pane ${dir} of this one`);
       return;
     }
-    setLayout(swapLeaves(tree, focused, other), undefined, other);
+    // the pane goes there with its id: the focus stays on it
+    setLayout(swapLeaves(tree, at.path, other), undefined, focused);
     close();
   };
   const load = (name: string) => {

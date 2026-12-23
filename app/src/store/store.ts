@@ -28,7 +28,7 @@ export interface Selection {
   seq?: number | null;
   /** The pane it was made in ("commands", "turns"...). */
   src?: string | null;
-  /** Who made it: "here", a leaf ("leaf:<path>") or another client's id. */
+  /** Who made it: "here", a leaf ("leaf:<its id>") or another client's id. */
   origin: string;
   /** Set by a user's scroll, not a click (the board's place in time, owner's note 38): kept
    * on the board, never sent as a `select` frame. */

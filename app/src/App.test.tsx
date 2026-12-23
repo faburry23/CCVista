@@ -13,6 +13,7 @@ import frames from "../../tests/fixtures/frames/mixed.json";
 import {
   PRESETS,
   changeView,
+  idAt,
   leaves,
   readingOrder,
   type SplitNode,
@@ -144,7 +145,7 @@ test("zoom and back keep the tree", () => {
   expect(hidden.length).toBe(5);
   // the zoomed leaf fills the board, and no divider is left to drag
   const leaf = document.querySelector<HTMLElement>(
-    `.leaf[data-path="${zoomed}"]`,
+    `.leaf[data-leaf="${zoomed}"]`,
   )!;
   const box = (el: HTMLElement) =>
     [el.style.left, el.style.top, el.style.width, el.style.height].join(" ");
@@ -161,7 +162,7 @@ test("zoom and back keep the tree", () => {
 test("focus moves with Alt+arrows", () => {
   render(<Shell />);
   const tree = useUi.getState().tree;
-  const path = (v: string) => leaves(tree).find((l) => l.leaf.view === v)!.path;
+  const path = (v: string) => leaves(tree).find((l) => l.leaf.view === v)!.id;
   act(
     () => void fireEvent.keyDown(window, { key: "ArrowRight", altKey: true }),
   );
@@ -173,11 +174,11 @@ test("focus moves with Alt+arrows", () => {
 test("while zoomed, Alt+arrows move the zoom, and the title row's list picks a pane", () => {
   render(<Shell />);
   const tree = useUi.getState().tree;
-  const path = (v: string) => leaves(tree).find((l) => l.leaf.view === v)!.path;
+  const path = (v: string) => leaves(tree).find((l) => l.leaf.view === v)!.id;
   act(() => void fireEvent.keyDown(window, { key: "z" }));
   expect(useUi.getState().zoomed).toBe(path("commands"));
   // zoomed, the arrows step through the panes in reading order, 1 to n and around
-  const order = readingOrder(tree);
+  const order = readingOrder(tree).map((at) => idAt(tree, at));
   expect(order[0]).toBe(path("commands"));
   act(
     () => void fireEvent.keyDown(window, { key: "ArrowRight", altKey: true }),
@@ -249,18 +250,18 @@ test("keys typed in an editable element stay there (review B.14)", () => {
 });
 
 test("Ctrl+Alt+arrows resize the focused pane by 5 % (additions 9.3)", () => {
-  useUi.setState({ tree: PRESETS.two, focused: "f" });
+  useUi.setState({ tree: PRESETS.two, focused: "l1" });
   render(<Shell />);
   const right = { key: "ArrowRight", altKey: true, ctrlKey: true };
   act(() => void fireEvent.keyDown(window, right));
   expect((useUi.getState().tree as SplitNode).size).toBe(0.55);
   act(() => void fireEvent.keyDown(window, { ...right, key: "ArrowLeft" }));
   expect((useUi.getState().tree as SplitNode).size).toBe(0.5);
-  expect(useUi.getState().focused).toBe("f"); // not a focus move
+  expect(useUi.getState().focused).toBe("l1"); // not a focus move
 });
 
 test("Ctrl+Alt+arrows stop at the 120 px a divider keeps (review B.5)", () => {
-  useUi.setState({ tree: PRESETS.two, focused: "f" });
+  useUi.setState({ tree: PRESETS.two, focused: "l1" });
   render(<Shell />);
   // the root split is 400 px wide on screen: a pane keeps at least 120 px, a share of 0.3
   const split = document.querySelector('[data-split=""]') as HTMLElement;
@@ -414,7 +415,7 @@ test("the edge: accent for 5 s after live data, red on alert, unread dot", () =>
     act(() => setSub("main", { status: null }));
     expect(pane().className).toContain("edge-alert");
     // the pane is focused at the start, so nothing is unread; focus another one
-    act(() => useUi.setState({ focused: "sf" }));
+    act(() => useUi.setState({ focused: "l4" })); // messages
     // after the pane was last seen (NOW), at the clock's time
     act(() =>
       useBoard.setState((s) =>
@@ -431,9 +432,7 @@ test("the edge: accent for 5 s after live data, red on alert, unread dot", () =>
       ),
     );
     expect(pane().querySelector(".unread-dot")).toBeTruthy();
-    act(() =>
-      useUi.setState({ focused: leaves(useUi.getState().tree)[0].path }),
-    );
+    act(() => useUi.setState({ focused: leaves(useUi.getState().tree)[0].id }));
     expect(pane().querySelector(".unread-dot")).toBeNull();
   } finally {
     vi.useRealTimers();
@@ -696,7 +695,7 @@ test("the saved layout is asked for once connected, and never overwritten before
     };
     act(() => useBoard.setState({ layout: { name: "last", tree: saved } }));
     expect(frameViews()).toEqual(["commands", "cost"]);
-    act(() => useUi.setState({ focused: "s" }));
+    act(() => useUi.setState({ focused: "l2" }));
     act(() => void vi.advanceTimersByTime(600));
     // what is saved is what was read, each leaf now with its id
     expect(sent.filter((f) => f.type === "layout_put").pop()?.tree).toEqual({
@@ -706,7 +705,7 @@ test("the saved layout is asked for once connected, and never overwritten before
     });
     // the server's echo of a save does not move the focus back
     act(() => useBoard.setState({ layout: { name: "last", tree: saved } }));
-    expect(useUi.getState().focused).toBe("s");
+    expect(useUi.getState().focused).toBe("l2");
   } finally {
     vi.useRealTimers();
   }
@@ -728,11 +727,11 @@ test("a reconnect waits for the saved layout; the old one is not applied again (
   };
   act(() => useBoard.setState({ connection: "open" }));
   act(() => useBoard.setState({ layout: { name: "last", tree: saved } }));
-  act(() => useUi.setState({ focused: "s" }));
+  act(() => useUi.setState({ focused: "l2" }));
   // the connection drops and comes back: the focus stays until the answer
   act(() => useBoard.setState({ connection: "closed" }));
   act(() => useBoard.setState({ connection: "open" }));
-  expect(useUi.getState().focused).toBe("s");
+  expect(useUi.getState().focused).toBe("l2");
   expect(useBoard.getState().layout).toBeNull();
   // the answer, changed meanwhile in another window, is the one shown
   const changed = { ...saved, second: { view: "turns" } };
@@ -740,7 +739,8 @@ test("a reconnect waits for the saved layout; the old one is not applied again (
   expect(frameViews()).toEqual(["commands", "turns"]);
 });
 
-/** A board of two panes whose connection dropped and came back. Returns a function that
+/** A board of two panes (commands `l1`, cost `l2`: the ids a layout saved without them
+ * gets, the same each time it is read) whose connection dropped and came back. Returns a function that
  * gives the board the server's `last` for the new connection and says where the focus
  * and the zoom are then. */
 function reconnected(ui: { focused: string; zoomed: string | null }) {
@@ -769,17 +769,32 @@ function reconnected(ui: { focused: string; zoomed: string | null }) {
 }
 
 test("after a reconnect the focus stays on the pane the user was in, and its zoom with it", () => {
-  expect(reconnected({ focused: "s", zoomed: null })()).toEqual(["s", null]);
+  expect(reconnected({ focused: "l2", zoomed: null })()).toEqual(["l2", null]);
   cleanup();
   resetUi();
   resetBoard();
-  expect(reconnected({ focused: "s", zoomed: "s" })()).toEqual(["s", "s"]);
+  expect(reconnected({ focused: "l2", zoomed: "l2" })()).toEqual(["l2", "l2"]);
+  cleanup();
+  resetUi();
+  resetBoard();
+  // the layout came back changed in another window: the pane is elsewhere in it, and
+  // still the one with the focus and the zoom
+  const moved = {
+    split: "down",
+    size: 0.5,
+    first: { view: "cost", id: "l2" },
+    second: { view: "commands", id: "l1" },
+  };
+  expect(reconnected({ focused: "l2", zoomed: "l2" })(moved)).toEqual([
+    "l2",
+    "l2",
+  ]);
 });
 
 test("after a reconnect a pane that is gone gives the focus to the first, and no zoom stays on a pane without it", () => {
-  // the layout that came back (changed in another window) has no pane at `s`
-  const answer = reconnected({ focused: "s", zoomed: "s" });
-  expect(answer({ view: "turns" })).toEqual(["", null]);
+  // the layout that came back (changed in another window) has no pane `l2`
+  const answer = reconnected({ focused: "l2", zoomed: "l2" });
+  expect(answer({ view: "turns" })).toEqual(["l1", null]);
 });
 
 /** The board at startup as the app starts it: waiting for the saved layout. */
@@ -841,7 +856,7 @@ test("End makes the focused pane follow again", () => {
   leaf.addEventListener("ccboard-key", (e) =>
     got.push(String((e as CustomEvent).detail)),
   );
-  act(() => useUi.setState({ focused: "ff" }));
+  act(() => useUi.setState({ focused: "l1" }));
   act(() => void fireEvent.keyDown(window, { key: "End" }));
   expect(got).toEqual(["catch_up"]);
 });
@@ -900,7 +915,7 @@ test("a click on a tile never zooms; a double-click on its title row does", () =
         document.querySelector('[data-view="commands"] .pane-title')!,
       ),
   );
-  expect(useUi.getState().zoomed).toBe(leaves(useUi.getState().tree)[0].path);
+  expect(useUi.getState().zoomed).toBe(leaves(useUi.getState().tree)[0].id);
 });
 
 test("a second window reads and saves its own layout, last:w2 (note 10)", () => {
@@ -932,7 +947,7 @@ test("a second window reads and saves its own layout, last:w2 (note 10)", () => 
     expect(frameViews()).not.toEqual(["commands", "cost"]);
     act(() => useBoard.setState({ layout: { name: "last:w2", tree: saved } }));
     expect(frameViews()).toEqual(["commands", "cost"]);
-    act(() => useUi.setState({ focused: "s" }));
+    act(() => useUi.setState({ focused: "l2" }));
     act(() => void vi.advanceTimersByTime(600));
     expect(sent.filter((f) => f.type === "layout_put").pop()?.name).toBe(
       "last:w2",
