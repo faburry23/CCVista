@@ -122,7 +122,7 @@ enum Command {
     /// Show the hook registration for Claude Code's settings, and add it if you say so.
     #[command(after_help = "Examples:\n\
         \x20 ccboard init --print\n\
-        \x20 ccboard init --carry-over")]
+        \x20 ccboard init --carry-over --yes")]
     Init(init::Args),
     /// Everything ccboard reads, writes and listens on, with the real paths.
     #[command(after_help = "Examples:\n\

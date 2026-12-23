@@ -1046,6 +1046,57 @@ fn init_asks_then_adds_the_hooks_once() {
 }
 
 #[test]
+fn init_yes_adds_the_hooks_without_asking() {
+    // as `--yes` on `import-ccview`, `config import` and `panes install`: the answer to
+    // its one question, so a script need not pipe `y`
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    std::fs::write(&settings, json!({"model": "opus"}).to_string()).unwrap();
+    // nothing on stdin: it is not read
+    let (out, code) = stdout(env.cmd().args(["init", "--yes"]).write_stdin(""));
+    assert!(out.contains("Added to") && code == 0, "{out}");
+    assert!(!out.contains("[y/N]"), "no question: {out}");
+    let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert_eq!(v["model"], "opus", "other settings stay");
+    let hook = ccboard_core::hook_setup::registered(&v).unwrap();
+    assert!(hook.missing.is_empty() && !hook.carry_over, "{hook:?}");
+    let (out, code) = stdout(env.cmd().args(["init", "--yes"]).write_stdin(""));
+    assert!(out.contains("already registered") && code == 0, "{out}");
+    let (out, _) = stdout(env.cmd().args(["init", "--yes", "--carry-over"]));
+    assert!(out.contains("The hook is updated in"), "{out}");
+    let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert!(ccboard_core::hook_setup::registered(&v).unwrap().carry_over);
+}
+
+#[test]
+fn init_yes_refuses_what_init_refuses_and_print_never_writes() {
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    std::fs::write(&settings, "{not json").unwrap();
+    let out = env.cmd().args(["init", "--yes"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("is not valid JSON") && err.contains("nothing changed"),
+        "{err}"
+    );
+    assert_eq!(
+        std::fs::read(&settings).unwrap(),
+        b"{not json",
+        "left as it was"
+    );
+    // `--print` only prints: with `--yes` it is a usage error, and nothing is written
+    std::fs::remove_file(&settings).unwrap();
+    let out = env
+        .cmd()
+        .args(["init", "--print", "--yes"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!settings.exists());
+}
+
+#[test]
 fn init_offers_session_end_to_an_install_without_it() {
     // follow plan FLW-1: an install from before SessionEnd was registered
     let env = Env::new();

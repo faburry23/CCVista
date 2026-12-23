@@ -21,7 +21,8 @@
 - `ps`: the ccboard processes running on this machine; `ps --kill` stops them, or
   only the ids you name (it asks each to stop, waits, then kills only the ones it listed
   that still run).
-- `hook`: what Claude Code runs on its events; `init` registers it (and asks first).
+- `hook`: what Claude Code runs on its events; `init` registers it (and asks first;
+  `init --yes` adds it without asking, for a script).
 - `audit`: everything ccboard reads, writes and listens on, with the real paths.
 - `panes`: install, list and remove your own panes; `panes dev` while you write one.
 - `config`: `config export <file>` writes your settings and saved layouts to a file,
