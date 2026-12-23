@@ -30,7 +30,10 @@ static CARGO: LazyLock<Regex> = LazyLock::new(|| {
 });
 static CARGO_FAIL: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^---- (\S+) stdout ----"));
 static GO_FAIL: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^--- FAIL: (\S+)"));
-static GO_OK: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^ok\s"));
+static GO_PASS: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^--- PASS: \S"));
+static GO_SKIP: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^--- SKIP: \S"));
+/// A terminal's colour and style codes (`pytest --color=yes`, `FORCE_COLOR=1`).
+static ANSI: LazyLock<Regex> = LazyLock::new(|| re(r"\x1b\[[0-9;?]*[A-Za-z]"));
 static GO_FAIL_PKG: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^FAIL\s+\S"));
 static UNITTEST: LazyLock<Regex> =
     LazyLock::new(|| re(r"Ran (\d+) tests? in ([\d.]+)s\s+(OK|FAILED)(?: \((.*?)\))?"));
@@ -344,6 +347,7 @@ pub fn parse_output(framework: &str, output: &str) -> TestRun {
         framework: framework.to_string(),
         ..TestRun::default()
     };
+    let output = &*ANSI.replace_all(output, "");
     let parsed = match framework {
         "unittest" => unittest(&mut run, output) || pytest(&mut run, output),
         "pytest" => pytest(&mut run, output),
@@ -455,16 +459,19 @@ fn cargo(run: &mut TestRun, output: &str) -> bool {
     found
 }
 
+/// Go's counts are tests, never packages: `--- FAIL` and, with `-v`, `--- PASS` and
+/// `--- SKIP` lines of top-level tests. A package that failed with no test named (it did
+/// not build, it panicked) is an error. Without `-v` a run where nothing failed names no
+/// test, so there are no counts and no summary: the exit status says how it went.
 fn go(run: &mut TestRun, output: &str) -> bool {
     run.failing = names(&GO_FAIL, output);
-    let oks = GO_OK.find_iter(output).count() as u64;
-    let fails = GO_FAIL_PKG.find_iter(output).count() as u64;
-    if oks == 0 && fails == 0 && run.failing.is_empty() {
-        return false;
+    run.failed = run.failing.len() as u64;
+    run.passed = GO_PASS.find_iter(output).count() as u64;
+    run.skipped = GO_SKIP.find_iter(output).count() as u64;
+    if run.failed == 0 {
+        run.errors = GO_FAIL_PKG.find_iter(output).count() as u64;
     }
-    run.passed = oks;
-    run.failed = fails.max(run.failing.len() as u64);
-    true
+    run.failed + run.passed + run.errors > 0
 }
 
 #[cfg(test)]
@@ -564,10 +571,21 @@ mod tests {
             "go",
             "--- FAIL: TestThing (0.00s)\nFAIL\nFAIL\tpkg/x\t0.5s\nok  \tpkg/y\t0.1s",
         );
+        // tests, not packages: the one `ok` package is no passed test
         assert_eq!(
-            (r.passed, r.failed, r.failing),
-            (1, 1, vec!["TestThing".to_string()])
+            (r.passed, r.failed, r.errors, r.failing),
+            (0, 1, 0, vec!["TestThing".to_string()])
         );
+        let r = parse_output(
+            "go",
+            "=== RUN   TestA\n--- PASS: TestA (0.00s)\n=== RUN   TestB\n    --- PASS: TestB/sub (0.00s)\n--- PASS: TestB (0.00s)\n--- SKIP: TestC (0.00s)\nPASS\nok  \tpkg/y\t0.1s",
+        );
+        assert_eq!((r.passed, r.failed, r.skipped, r.ok()), (2, 0, 1, true));
+        // a package that did not build names no test: an error
+        let r = parse_output("go", "FAIL\tpkg/x [build failed]\nok  \tpkg/y\t0.1s");
+        assert_eq!((r.passed, r.failed, r.errors, r.ok()), (0, 0, 1, false));
+        // nothing failed and no test is named: no counts, no summary
+        assert!(!parse_output("go", "ok  \tpkg/y\t0.1s\nok  \tpkg/z\t0.2s").parsed);
         let r = parse_output(
             "unittest",
             "Ran 7 tests in 0.012s\n\nFAILED (failures=1, errors=1)",

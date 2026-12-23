@@ -112,3 +112,29 @@ fn tests_real_runners_are_seen() {
     println!("runners not seen: {missed:#?}");
     assert!(missed.is_empty());
 }
+
+#[test]
+fn tests_go_counts_one_thing() {
+    // three tests fail in one package, two packages pass
+    let out = "--- FAIL: TestA (0.00s)\n--- FAIL: TestB (0.00s)\n--- FAIL: TestC (0.00s)\nFAIL\nFAIL\tpkg/x\t0.5s\nok  \tpkg/y\t0.1s\nok  \tpkg/z\t0.1s\n";
+    let r = parse_output("go", out);
+    println!("go: passed {} failed {}", r.passed, r.failed);
+    // "2 passed" are packages, "3 failed" are tests
+    assert!(
+        !(r.passed == 2 && r.failed == 3),
+        "packages and tests mixed in one line"
+    );
+    // tests only: three failed, and without -v no passed test is named
+    assert_eq!((r.passed, r.failed, r.errors), (0, 3, 0));
+}
+
+#[test]
+fn tests_pytest_summary_with_colour_is_read() {
+    let out = "\u{1b}[31m==== \u{1b}[31m\u{1b}[1m2 failed\u{1b}[0m, \u{1b}[32m150 passed\u{1b}[0m\u{1b}[31m in 51.21s\u{1b}[0m\u{1b}[31m ====\u{1b}[0m";
+    let r = parse_output("pytest", out);
+    println!(
+        "pytest colour: parsed {} passed {} failed {}",
+        r.parsed, r.passed, r.failed
+    );
+    assert!(r.parsed && r.failed == 2 && r.passed == 150);
+}
