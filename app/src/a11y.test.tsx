@@ -20,14 +20,25 @@ afterEach(() => {
 const key = (k: string) =>
   act(() => void fireEvent.keyDown(window, { key: k }));
 
+// what the board says to a screen reader: the one live region, always on the page
+const said = () =>
+  screen
+    .getAllByRole("status")
+    .find((e) => e.classList.contains("visually-hidden"))?.textContent;
+
 const statuses = () =>
   screen.queryAllByRole("status").map((e) => e.textContent ?? "");
 
-test("a notice in the strip is a status region: its words are there for a polite announcement", () => {
+test("a notice is said in the live region that was there before it, once: the line in the strip is no region of its own", () => {
   showPane("commands", FULL);
-  expect(statuses()).not.toContain("copied 3 lines");
+  expect(said()).toBe("");
   act(() => notify("copied 3 lines"));
-  expect(statuses()).toContain("copied 3 lines");
+  expect(document.querySelector(".strip-notice")?.textContent).toBe(
+    "copied 3 lines",
+  );
+  expect(said()).toBe("copied 3 lines");
+  // one region holds it: two would say it twice
+  expect(statuses().filter((s) => s === "copied 3 lines")).toHaveLength(1);
 });
 
 test("the session's state in the strip is a status region, and nothing that ticks is inside one", () => {
@@ -293,12 +304,6 @@ test("the delete question takes the focus on Cancel, Escape closes it alone, and
   press("Escape");
   expect(screen.queryByRole("dialog")).toBeNull();
 });
-
-// what the board says to a screen reader: the one live region, always on the page
-const said = () =>
-  screen
-    .getAllByRole("status")
-    .find((e) => e.classList.contains("visually-hidden"))?.textContent;
 
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 

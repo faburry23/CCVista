@@ -2,10 +2,12 @@
 // now go to, and the entry now selected, each only when a key or a click of the person
 // at this board caused it. What arrives from the server (new entries, another window's
 // selection, a saved layout) is never said: a session that streams would not stop.
+// The strip's notices are said here too.
 import { useEffect } from "react";
 
 import { leaves } from "../layout/tree";
 import { ANNOUNCE_MS, SAID_MS, lineOf, say, useSaid } from "../lib/announce";
+import { useNotice } from "../lib/notice";
 import { PANES } from "../panes/registry";
 import { useBoard, type Selection } from "../store/store";
 import { useUi } from "../store/ui";
@@ -91,7 +93,13 @@ export function Announcer() {
         later();
       }
     });
+    // a notice (the strip's line, 3 s) is said as it is shown, whatever caused it: it is
+    // the board's answer to something, and it is one line
+    const offNotice = useNotice.subscribe((notice) => {
+      if (notice) say(notice.text);
+    });
     return () => {
+      offNotice();
       for (const a of acts) window.removeEventListener(a, act, true);
       clearTimeout(done);
       clearTimeout(timer);

@@ -1000,9 +1000,10 @@ export function Strip() {
         <ReturnCountdown />
         <NewSessionQuestion />
         {notice ? (
-          <span className="strip-notice" role="status">
-            {notice}
-          </span>
+          // said by the shell's live region (Announcer.tsx), which is on the page before
+          // the words are: a region that arrives with its words is often not read, and
+          // two regions would say it twice
+          <span className="strip-notice">{notice}</span>
         ) : null}
         <span className="strip-where">
           <PinButton />
