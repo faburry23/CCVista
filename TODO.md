@@ -68,8 +68,9 @@ them); what the owner still has to check is under "Owner checks".
   commits "Owner: …". Its trade-off is the owner's to confirm (the hand-over, section 7).
 - [x] **A request id on what saves** (the architecture review's change 5, the wire
   part): on `dev`, three commits "Protocol: …"; a failed notes or bookmark write says
-  "not saved:" and why. It was built without a recorded yes: the hand-over's section 7
-  says so.
+  "not saved:" and why. It was built under the owner's "full auth for tonight", after
+  being named to the owner as one of six things taken as allowed; the owner did not answer
+  that point by name, so it is theirs to confirm (the hand-over's section 7).
 - [ ] **The open decisions for the owner:** the list is the hand-over's section 7
   ([handover-2026-12-23.md](docs/plans/handover-2026-12-23.md#7-open-decisions-for-the-owner));
   nothing there is built until the owner says.
