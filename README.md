@@ -3,13 +3,107 @@
 A desktop monitor for Claude Code sessions. Many live panes at once, like a control
 room: commands, file changes, messages, to-dos, tests, cost, questions and findings,
 with a state strip that says from across the room whether Claude is working or
-waiting for you. It reads the session log Claude Code already writes and never sends
-anything back. Built with Rust and Tauri; the same board also opens in a browser tab.
+waiting for you. It reads the session log Claude Code already writes, and it does not
+control Claude Code: it never runs `claude` and never types into a session (the one
+exception, off unless you say yes, is under "What it does on your machine"). Built with
+Rust and Tauri; the same board also opens in a browser tab.
 
-Status: in development and open to testers, macOS first. There is no installer yet: you
-build the app from source, which takes a few commands (below).
+Status: a pre-release, 0.2.0-rc.1, for testers. The packages are on the
+[releases](https://github.com/faburry23/ccboard/releases) page. Only the macOS build for
+Apple silicon was tested by hand. The Linux and Windows packages are built by CI and
+untested. There is no package for Intel Macs: build from source. None of the packages is
+signed, so each system objects once: see
+[Opening a downloaded build](#opening-a-downloaded-build).
 
-## Getting started (macOS)
+<!-- A screenshot of the board goes here once there is one. -->
+
+## What it does on your machine
+
+- **It reads** Claude Code's session logs under `~/.claude/projects` and its live status
+  files under `~/.claude/sessions`. It reads your project folder for the git state and,
+  while a files pane is open, for the file you select.
+- **It keeps its own copy of every session it follows.** Recording is on by default. The
+  copies and a search index are in ccboard's data folder (`~/Library/Application
+  Support/ccboard` on macOS; Help → Open data folder shows it on any system). They hold
+  what the logs hold: prompts, answers, commands and their output. Copies are kept for 90
+  days or until they pass 2,000 MB together, whichever comes first; both limits are in
+  the settings. To turn recording off: the settings (`,`) → Recording, or Recording in the
+  menu bar icon's menu. What was already copied stays until you delete it in the sessions
+  screen (`s`).
+- **It listens** on `127.0.0.1` only, on a random port, behind a token that changes at
+  each start. Whoever has the token has ccboard's own data: reading sessions, deleting
+  archived ones, changing settings.
+- **It sends nothing by itself.** There are no accounts, no telemetry and no update
+  check. Four things reach the network, each only when you set it up:
+  - a webhook address you put in the settings gets the state ("needs approval"), never
+    the session's content;
+  - a pane of your own that you install can ask the network origins you accepted at
+    install;
+  - the Web page pane loads the address you type into it;
+  - `ccboard serve --tailscale` puts the board on your own tailnet.
+- **Outside its data folder it writes** only this: the window's position and the web
+  view's cache, in the system's own folders for the app; the files you ask for (an
+  export, the debug logs as a zip); the login item, while Launch at login is on (off
+  unless you turn it on); and Claude Code's `~/.claude/settings.json`, only when you say
+  yes to Help → Install hook… or Help → Turn on Claude Code's to-do tools…, after it
+  shows the change. It never writes to Claude Code's logs.
+- **The one thing it can put into a session** is the to-do carry-over. When you install
+  the hook, a second question asks whether to carry open to-dos into a new session. If
+  you say yes, then at a session's start or after `/clear` the hook prints the previous
+  session's open to-dos in that folder, with one line asking Claude to recreate them,
+  and Claude Code adds that text to Claude's context. Say no and ccboard hands Claude
+  nothing.
+
+[docs/SECURITY.md](docs/SECURITY.md) has the whole list, path by path; `ccboard audit`
+prints it with the real paths on your machine.
+
+## Getting started
+
+1. **Get the app.** Download the package for your system and open it
+   ([Opening a downloaded build](#opening-a-downloaded-build)), or
+   [build it from source](#building-from-source-macos).
+2. **Open it.** ccboard lives in the menu bar (the small icon at the top right); closing
+   its window keeps it running there, and the icon brings the window back. macOS may ask
+   once whether ccboard may read your Desktop, Documents or Downloads: it reads the
+   project folder Claude Code works in, to show its files and git state.
+3. **Optional: Help → Install hook…** With the hook, a new session shows on the board at
+   once, and the open to-dos of a session can be carried into the next one after `/clear`.
+   Without it, ccboard finds the newest session by itself a second or two later. It shows
+   the one change it makes to Claude Code's `~/.claude/settings.json` and asks first;
+   **Help → Remove hook…** takes it out again.
+4. **Start `claude` in a project.** The strip says whether Claude is working or waiting for
+   you, and the panes fill.
+
+On the board: `h` opens Home (every session at a glance), `Ctrl+p` the pane menu (add,
+change, move, close panes; layouts), `z` zooms the focused pane, `,` opens the settings
+(keys included), `s` the past sessions, `e` export, `?` the help.
+
+## Opening a downloaded build
+
+The packages on the [releases](https://github.com/faburry23/ccboard/releases) page are
+built from the tag by [the release workflow](.github/workflows/release.yml), on GitHub's
+machines. They are not signed: there is no paid developer certificate yet. No checksums
+are published either. If you would rather not run an unsigned build, build from source.
+
+- **macOS, Apple silicon** (`ccboard_0.2.0_aarch64.dmg`; macOS 10.15 or newer). Open the
+  `.dmg` and drag ccboard to Applications. Opening it then says:
+
+  > "ccboard.app" is damaged and can't be opened. You should move it to the Trash.
+
+  It is not damaged. macOS says this about a downloaded app that has no Apple developer
+  signature. Take the download mark off it in Terminal, once, then open it:
+  ```
+  xattr -dr com.apple.quarantine /Applications/ccboard.app
+  open /Applications/ccboard.app
+  ```
+- **Windows** (`ccboard_0.2.0_x64_en-US.msi`; untested). SmartScreen says the publisher is
+  unknown: **More info → Run anyway**. The installer fetches Microsoft's WebView2 when the
+  machine does not have it.
+- **Linux** (`ccboard_0.2.0_amd64.AppImage`, `ccboard_0.2.0_amd64.deb`; untested).
+  `chmod +x ccboard_*.AppImage` and run it, or `sudo apt install ./ccboard_*.deb`. It
+  needs WebKitGTK 4.1 and libayatana-appindicator.
+
+## Building from source (macOS)
 
 You need the Xcode command line tools, Rust, and Node 22 with pnpm 9. If you do not have
 them yet:
@@ -37,23 +131,8 @@ corepack enable && corepack prepare pnpm@9 --activate
    cp -R target/release/bundle/macos/ccboard.app /Applications/
    open /Applications/ccboard.app
    ```
-   ccboard lives in the menu bar (the small icon at the top right); closing its window
-   keeps it running there, and the icon brings the window back. macOS may ask once whether
-   ccboard may read your Desktop, Documents or Downloads: it reads the project folder
-   Claude Code works in, to show its files and git state.
-3. **Optional: Help → Install hook…** With the hook, a new session shows on the board at
-   once, and the open to-dos of a session can be carried into the next one after `/clear`.
-   Without it, ccboard finds the newest session by itself a second or two later. It shows
-   the one change it makes to Claude Code's `~/.claude/settings.json` and asks first;
-   **Help → Remove hook…** takes it out again.
-4. **Start `claude` in a project.** The strip says whether Claude is working or waiting for
-   you, and the panes fill.
 
-On the board: `h` opens Home (every session at a glance), `Ctrl+p` the pane menu (add,
-change, move, close panes; layouts), `z` zooms the focused pane, `,` opens the settings
-(keys included), `s` the past sessions, `e` export, `?` the help.
-
-### Updating
+### Updating a build from source
 
 Quit ccboard from its menu bar icon, then:
 
@@ -78,7 +157,10 @@ replaying a past session (`s`), the risk rules (`,` → Advanced), and the help 
 did, what you expected and what happened, and:
 
 - a screenshot, when it is something you can see;
-- the commit you built (`git rev-parse --short HEAD`) and your macOS version;
+- the version and your system. The version is in ccboard → About ccboard on macOS, or
+  from `/Applications/ccboard.app/Contents/MacOS/ccboard --version`. The pre-release calls
+  itself 0.2.0, so name the file you downloaded too. If you built from source, the commit
+  (`git rev-parse --short HEAD`);
 - the debug logs: turn them on with **Help → Debug log (from the next start)** and answer **Restart now**, make the
   problem happen again, then **Help → Save debug logs…** and attach the zip.
 
@@ -90,12 +172,15 @@ A freeze, a pane that stays empty while Claude works, a wrong state in the strip
 notification that did not arrive, a key that did nothing: all worth an issue. So is
 anything you expected to find and did not.
 
-**Known limits.** macOS is the only system tested by hand; the Linux and Windows builds
-are made by CI and untested. English only for now.
+**Known limits.** macOS on Apple silicon is the only system tested by hand. English only
+for now.
 
 **Removing ccboard.** Help → Remove hook… (if you installed it), quit from the menu bar
 icon, then delete `/Applications/ccboard.app` and the data folder
 `~/Library/Application Support/ccboard` (your archive of sessions, settings and notes).
+What the system kept for the app goes with two more folders:
+`~/Library/Application Support/com.felipeburry.ccboard` (the window's position) and
+`~/Library/WebKit/com.felipeburry.ccboard` (the web view's cache).
 
 ## Without the desktop app
 
@@ -112,22 +197,6 @@ ccboard serve    # in your project folder; open the address it prints
 `ccboard serve` follows that folder's session. Use one hook, the app's or the command's:
 the app offers **Update hook…** when the registered hook points to another copy.
 
-## Opening a downloaded build
-
-For when packages are published on the
-[releases](https://github.com/faburry23/ccboard/releases) page. They are not signed yet,
-so each system objects once:
-
-- **macOS** 10.15 or newer: drag `ccboard.app` to `/Applications`, right-click it,
-  **Open**, then **Open** in the dialog. If macOS only offers "Move to Trash": **System
-  Settings → Privacy & Security**, scroll down, **Open Anyway**, then open the app again. If the app later says
-  the command inside it "cannot be opened because the developer cannot be verified":
-  `xattr -dr com.apple.quarantine /Applications/ccboard.app`, once.
-- **Linux**: `chmod +x ccboard_*.AppImage` and run it, or `sudo apt install ./ccboard_*.deb`.
-  It needs WebKitGTK 4.1 and libayatana-appindicator, which the `.deb` pulls in.
-- **Windows**: SmartScreen says the publisher is unknown: **More info → Run anyway**. The
-  installer fetches WebView2 when the machine does not have it.
-
 ## More
 
 - `ccboard --help` lists every command: status, search (`grep`), statistics, export,
@@ -138,3 +207,8 @@ so each system objects once:
 - The debug log from a terminal: start ccboard with `CCBOARD_DEBUG=1` in the environment;
   the files are in `debug-logs` in its data folder (`~/Library/Application
   Support/ccboard` on macOS).
+- User panes and the Web page pane are experimental: they may change or go, and they are
+  the parts that reach outside ccboard. Install only a pane whose files you have read.
+- Licence: MIT, see [LICENSE](LICENSE).
+- A security problem: report it privately, through the repository's Security tab →
+  Report a vulnerability, not in a public issue.
