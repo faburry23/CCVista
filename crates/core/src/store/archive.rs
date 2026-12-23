@@ -757,8 +757,8 @@ pub fn archived(dir: &Path) -> Vec<Archived> {
     out
 }
 
-/// Remove archived sessions older than `days`, then the oldest until the archive is
-/// under `max_mb` (0 or less, like None, is no limit): never one a recorder holds, never one updated in the last 24 hours,
+/// Remove archived sessions older than `days`, then the oldest until the archive, the
+/// sessions kept not counted, is under `max_mb` (0 or less, like None, is no limit): never one a recorder holds, never one updated in the last 24 hours,
 /// never one the user keeps or whose folder is in `keep_projects` (owner's note 16),
 /// never its notes or bookmarks (its board "seen" lists go). Returns what was (or, on a
 /// dry run, would be) removed.
@@ -793,12 +793,19 @@ pub fn clean_archive_except(
     let days = days.filter(|d| *d > 0.0);
     let max_mb = max_mb.filter(|m| *m > 0.0);
     let sessions = archived(dir);
-    let mut total: u64 = sessions.iter().map(|a| a.size).sum();
     let project_kept = |a: &Archived| {
         a.project
             .as_ref()
             .is_some_and(|p| keep_projects.contains(p))
     };
+    // what the user keeps does not count toward the size limit: removing others never
+    // makes it smaller, and kept sessions larger than the limit (an import of old ones)
+    // had every other session older than 24 hours removed
+    let mut total: u64 = sessions
+        .iter()
+        .filter(|a| !a.kept && !project_kept(a))
+        .map(|a| a.size)
+        .sum();
     let removable: Vec<&Archived> = sessions
         .iter()
         .filter(|a| !a.held && !a.kept && !project_kept(a))

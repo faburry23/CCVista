@@ -1904,3 +1904,51 @@ fn import_ccview_skips_a_log_whose_name_is_not_a_sessions_id() {
     assert!(!archive.join("stray.txt").exists(), "a file of no session");
     assert!(!archive.join("..jsonl").exists());
 }
+
+#[test]
+fn an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_sessions() {
+    // the import marks its old sessions "keep". A kept session counted in the archive's
+    // size, and the size rule removes the oldest sessions that are not kept until the
+    // archive is under `archive_max_mb`: with kept sessions larger than the limit it
+    // never got under it, and the sweep removed every session of the user's own older
+    // than 24 hours, here one recorded two days ago. The import said nothing of the limit.
+    use ccboard_core::store::archive::{clean_archive, session_size};
+    let env = Env::new();
+    let archive = env.app().join("archive");
+    // the user's own recording: its last line two days before `now`
+    let now = 1_767_225_600.0 + 9.0 * 86_400.0; // 2026-01-10 00:00 UTC
+    ccview_session(&archive, "mine", Some("2026-01-08T00:00:00.000Z"));
+    // the old tool's archive: one session, years old
+    let old = env.claude().join("ccview/archive");
+    ccview_session(&old, MIXED, Some("2020-01-01T00:00:00.000Z"));
+    // a stored limit of 1 KB: under what the import weighs
+    {
+        use ccboard_core::store::{db, db_path, settings};
+        let conn = db::open(&db_path(&env.app())).unwrap();
+        settings::put(
+            &conn,
+            &[("archive_max_mb".to_string(), json!(0.001))].into(),
+        )
+        .unwrap();
+    }
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert!(out.contains("marked to keep") && code == 0, "{out}");
+    let said = "The sessions it brings in are larger than the archive's size limit of 0.001 MB: those marked to keep do not count toward it; of the others, the retention removes the oldest until the archive is under it.";
+    let (note, done) = (out.find(said), out.find("Imported 1 sessions"));
+    assert!(note.is_some() && note < done, "{out}");
+    assert!(archive.join(format!("{MIXED}.keep")).exists());
+    // the limit is under the archive's size and over what is not kept: the user's own
+    // session, as large here as the import (as 3 GB imported against 2,000 MB)
+    let imported = session_size(&archive, MIXED) as f64;
+    let max_mb = imported * 1.5 / (1024.0 * 1024.0);
+    let gone: Vec<String> =
+        clean_archive(&archive, None, Some(90.0), Some(max_mb), &[], false, now)
+            .into_iter()
+            .map(|a| a.session_id)
+            .collect();
+    assert_eq!(
+        gone, [""; 0],
+        "the retention removed the user's two-day-old session to make room for the kept import"
+    );
+    assert!(archive.join("mine.jsonl").exists());
+}
