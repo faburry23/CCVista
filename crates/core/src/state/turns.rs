@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 
-use super::cost::{TokenSums, since_saved};
+use super::cost::{Rates, TokenSums};
 use super::diff::{diffs_for, is_file_change};
 use super::status::{CallStatus, result_status};
 use super::testruns::{detect, launched, outcome};
 use super::{Delta, Slice, upsert};
 use crate::adapter::claude::time::duration_ms;
-use crate::model::{CostState, Event, EventBody, ToolCall};
+use crate::model::{Event, EventBody, ToolCall};
 
 /// Characters of a prompt the slice keeps: it goes out with every change of its turn,
 /// and the messages pane has the whole text (review STA-6).
@@ -31,6 +31,11 @@ fn cut(text: &str, max: usize) -> String {
         .map_or(text.len(), |(i, _)| i);
     format!("{}…", &text[..end])
 }
+
+/// How far a model's price per token moves before the turns are costed again: half a
+/// percent. Every `cost-state` line gives a slightly different price (a running average),
+/// and each one sent every turn again, prompt and all.
+pub const REPRICE_SHARE: f64 = 0.005;
 
 /// Tools counted as edits.
 pub const EDIT_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
@@ -85,8 +90,10 @@ pub struct TurnStats {
 #[derive(Debug, Default, Serialize)]
 pub struct Turns {
     turns: BTreeMap<u32, TurnStats>,
+    /// The prices the turns are costed at: those of the first saved total, replaced by
+    /// a later one's when one of them moved by [`REPRICE_SHARE`].
     #[serde(skip)]
-    state: Option<CostState>,
+    rates: Option<Rates>,
     #[serde(skip)]
     calls: HashMap<String, (ToolCall, u32)>,
 }
@@ -111,20 +118,25 @@ impl Turns {
         self.turns.keys().next_back().copied()
     }
 
-    /// The turns whose cost the new saved total changed.
-    fn reprice(&mut self) -> Vec<u32> {
-        let state = self.state.clone();
+    /// A new saved total: the turns whose cost it changed. None while every model's
+    /// price stays within [`REPRICE_SHARE`] of the one in use.
+    fn reprice(&mut self, newer: Rates) -> Vec<u32> {
+        if self
+            .rates
+            .as_ref()
+            .is_some_and(|r| !r.moved(&newer, REPRICE_SHARE))
+        {
+            return Vec::new();
+        }
         let mut out = Vec::new();
         for t in self.turns.values_mut() {
-            let cost = state
-                .as_ref()
-                .filter(|_| !t.usage.is_empty())
-                .map(|s| since_saved(s, &t.usage));
+            let cost = (!t.usage.is_empty()).then(|| newer.cost(&t.usage));
             if cost != t.cost_usd {
                 t.cost_usd = cost;
                 out.push(t.turn);
             }
         }
+        self.rates = Some(newer);
         out
     }
 
@@ -250,8 +262,7 @@ impl Turns {
                 return out;
             }
             EventBody::CostState(c) => {
-                self.state = Some(c.clone());
-                return self.reprice();
+                return self.reprice(Rates::of(c));
             }
             EventBody::ToolResult(r) => self.result(event, r),
             EventBody::Finding(f) if f.text == crate::model::AWAITING_APPROVAL => None,
@@ -266,11 +277,11 @@ impl Turns {
         let Some(turn) = changed else {
             return Vec::new();
         };
-        if matches!(event.body, EventBody::Usage(_)) && self.state.is_some() {
-            let state = self.state.clone().unwrap();
-            if let Some(t) = self.turns.get_mut(&turn) {
-                t.cost_usd = Some(since_saved(&state, &t.usage));
-            }
+        if matches!(event.body, EventBody::Usage(_))
+            && let Some(rates) = &self.rates
+            && let Some(t) = self.turns.get_mut(&turn)
+        {
+            t.cost_usd = Some(rates.cost(&t.usage));
         }
         vec![turn]
     }

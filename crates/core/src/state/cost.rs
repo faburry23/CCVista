@@ -45,30 +45,61 @@ impl TokenSums {
     }
 }
 
+/// Dollars per weighted token of each model a saved total has a price for: its saved
+/// cost over its saved tokens, weighted by [`WEIGHTS`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Rates(HashMap<String, f64>);
+
+impl Rates {
+    /// The prices a saved total gives. A model with no cost or no tokens has none.
+    pub fn of(state: &CostState) -> Self {
+        let mut rates = HashMap::new();
+        for (model, u) in &state.model_usage {
+            let cost = u.get("costUSD").and_then(Value::as_f64).unwrap_or(0.0);
+            let saved = [
+                "inputTokens",
+                "outputTokens",
+                "cacheReadInputTokens",
+                "cacheCreationInputTokens",
+            ]
+            .map(|k| u.get(k).and_then(Value::as_f64).unwrap_or(0.0));
+            let units: f64 = saved.iter().zip(WEIGHTS).map(|(n, w)| n * w).sum();
+            if cost > 0.0 && units > 0.0 {
+                rates.insert(model.clone(), cost / units);
+            }
+        }
+        Self(rates)
+    }
+
+    /// The cost of these tokens. Models without a price are skipped.
+    pub fn cost(&self, usage: &TokenSums) -> f64 {
+        let mut total = 0.0;
+        for (model, tokens) in &usage.0 {
+            if let Some(rate) = self.0.get(model) {
+                let weighted: f64 = tokens.iter().zip(WEIGHTS).map(|(n, w)| *n as f64 * w).sum();
+                total += rate * weighted;
+            }
+        }
+        total
+    }
+
+    /// True when `newer` prices a model these do not, no longer prices one they do, or
+    /// prices one at least `share` (0.005: half a percent) away from here.
+    pub fn moved(&self, newer: &Rates, share: f64) -> bool {
+        self.0.len() != newer.0.len()
+            || self.0.iter().any(|(model, old)| {
+                newer
+                    .0
+                    .get(model)
+                    .is_none_or(|new| (new - old).abs() >= share * old)
+            })
+    }
+}
+
 /// The cost of these tokens at each model's own price so far (its saved cost over its
 /// weighted tokens). Models not in the saved total are skipped.
 pub fn since_saved(state: &CostState, usage: &TokenSums) -> f64 {
-    let mut total = 0.0;
-    for (model, tokens) in &usage.0 {
-        let Some(u) = state.model_usage.get(model) else {
-            continue;
-        };
-        let cost = u.get("costUSD").and_then(Value::as_f64).unwrap_or(0.0);
-        let saved = [
-            "inputTokens",
-            "outputTokens",
-            "cacheReadInputTokens",
-            "cacheCreationInputTokens",
-        ]
-        .map(|k| u.get(k).and_then(Value::as_f64).unwrap_or(0.0));
-        let units: f64 = saved.iter().zip(WEIGHTS).map(|(n, w)| n * w).sum();
-        if cost <= 0.0 || units <= 0.0 {
-            continue;
-        }
-        let weighted: f64 = tokens.iter().zip(WEIGHTS).map(|(n, w)| *n as f64 * w).sum();
-        total += cost / units * weighted;
-    }
-    total
+    Rates::of(state).cost(usage)
 }
 
 /// Turns left before auto-compaction at the recent growth rate; `sizes` are the
