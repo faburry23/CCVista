@@ -12,21 +12,26 @@ pub fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// A browser's Origin must name the host the page was served from (the forwarded host,
-/// else Host). No Origin (not a browser) passes.
-pub fn origin_ok(headers: &HeaderMap) -> bool {
+/// A browser's Origin must name the host the page was served from: the request's
+/// `Host`, or the host a proxy says the visitor asked for (`X-Forwarded-Host`) when that
+/// is one of `names`, the names this server was started to answer under (the tailnet
+/// name behind `tailscale serve`, a host of `--allow-host`). Any client can send that
+/// header: taken from anyone, it made a foreign Origin the board's own (the second
+/// security review of 2026-12-23). No Origin (not a browser) passes.
+pub fn origin_ok(headers: &HeaderMap, names: &Names) -> bool {
     let Some(origin) = headers.get("origin").and_then(|v| v.to_str().ok()) else {
         return true;
     };
-    let host = ["x-forwarded-host", "host"]
-        .iter()
-        .find_map(|h| headers.get(*h).and_then(|v| v.to_str().ok()))
-        .unwrap_or("");
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     let netloc = origin
         .split_once("://")
         .map_or(origin, |(_, rest)| rest)
         .trim_end_matches('/');
-    netloc.eq_ignore_ascii_case(host)
+    let forwarded = header("x-forwarded-host").filter(|host| names.has(host));
+    [header("host"), forwarded]
+        .into_iter()
+        .flatten()
+        .any(|host| netloc.eq_ignore_ascii_case(host))
 }
 
 /// The names a request may give the server beyond this machine's own.
@@ -124,24 +129,45 @@ mod tests {
 
     #[test]
     fn origin_rules() {
+        let none = Names::default();
         assert!(
-            origin_ok(&headers(&[("host", "127.0.0.1:5000")])),
+            origin_ok(&headers(&[("host", "127.0.0.1:5000")]), &none),
             "no Origin: not a browser"
         );
-        assert!(origin_ok(&headers(&[
+        let own = [
             ("host", "127.0.0.1:5000"),
-            ("origin", "http://127.0.0.1:5000")
-        ])));
-        assert!(!origin_ok(&headers(&[
+            ("origin", "http://127.0.0.1:5000"),
+        ];
+        assert!(origin_ok(&headers(&own), &none));
+        let foreign = [
             ("host", "127.0.0.1:5000"),
-            ("origin", "https://evil.example")
-        ])));
+            ("origin", "https://evil.example"),
+        ];
+        assert!(!origin_ok(&headers(&foreign), &none));
+        // the forwarded host counts only when it is a name the server was started under
         let proxied = [
             ("host", "127.0.0.1:5000"),
             ("x-forwarded-host", "mac.tail.ts.net"),
             ("origin", "https://mac.tail.ts.net"),
         ];
-        assert!(origin_ok(&headers(&proxied)));
+        let behind = Names {
+            tailnet: Some("mac.tail.ts.net".into()),
+            allowed: Vec::new(),
+        };
+        let allowed = Names {
+            tailnet: None,
+            allowed: vec!["mac.tail.ts.net".into()],
+        };
+        assert!(origin_ok(&headers(&proxied), &behind));
+        assert!(origin_ok(&headers(&proxied), &allowed));
+        assert!(!origin_ok(&headers(&proxied), &none));
+        let other = Names {
+            tailnet: Some("other.tail.ts.net".into()),
+            allowed: Vec::new(),
+        };
+        assert!(!origin_ok(&headers(&proxied), &other));
+        // the page's own address still passes behind the proxy
+        assert!(origin_ok(&headers(&own), &behind));
     }
 
     #[test]

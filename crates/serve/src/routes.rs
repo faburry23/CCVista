@@ -323,7 +323,11 @@ fn export_body(
 }
 
 async fn ws(State(s): State<AppState>, headers: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
-    if !origin_ok(&headers) {
+    if !s
+        .hosts
+        .as_ref()
+        .is_some_and(|names| origin_ok(&headers, names))
+    {
         return (StatusCode::FORBIDDEN, "ccboard: reload the page\n").into_response();
     }
     upgrade.on_upgrade(move |socket| session(s, socket))

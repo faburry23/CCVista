@@ -298,6 +298,58 @@ const UPGRADE: [(&str, &str); 4] = [
 ];
 
 #[test]
+fn a_forwarded_host_makes_no_foreign_origin_the_boards() {
+    // the second security review of 2026-12-23: the Origin check took `X-Forwarded-Host`
+    // before `Host` from any client, so the upgrade with a foreign Origin and that
+    // header of the same name was accepted on a server with no proxy in front
+    let upgrade = |port: u16, host: &str, more: &[(&str, &str)]| {
+        let headers: Vec<(&str, &str)> = UPGRADE.iter().chain(more).copied().collect();
+        get_as(port, Some(host), "/ws", &headers).0
+    };
+    let foreign = [
+        ("Origin", "https://evil.example"),
+        ("X-Forwarded-Host", "evil.example"),
+    ];
+    let s = server(&[]);
+    let local = format!("127.0.0.1:{}", s.port());
+    assert_eq!(
+        upgrade(s.port(), &local, &foreign[..1]),
+        403,
+        "a foreign Origin"
+    );
+    assert_eq!(
+        upgrade(s.port(), &local, &foreign),
+        403,
+        "with its forwarded host"
+    );
+    let own = format!("http://{local}");
+    assert_eq!(upgrade(s.port(), &local, &[("Origin", &own)]), 101);
+    // behind `tailscale serve` the forwarded host counts when it is the tailnet name,
+    // whichever Host the proxy hands on; no other forwarded name does
+    let s = server_behind(&[], "mac.made-up.ts.net");
+    let local = format!("127.0.0.1:{}", s.port());
+    let me = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("Tailscale-User-Login", "me@example.com"),
+        ("Origin", "https://mac.made-up.ts.net"),
+        ("X-Forwarded-Host", "mac.made-up.ts.net"),
+    ];
+    assert_eq!(upgrade(s.port(), &local, &me), 101);
+    assert_eq!(upgrade(s.port(), "mac.made-up.ts.net", &me[..3]), 101);
+    let other = [me[0], me[1], foreign[0], foreign[1]];
+    assert_eq!(upgrade(s.port(), &local, &other), 403);
+    // and so a name of `--allow-host`
+    let s = server_also_named(&[], &["board.example"]);
+    let local = format!("127.0.0.1:{}", s.port());
+    let proxied = [
+        ("Origin", "https://board.example"),
+        ("X-Forwarded-Host", "board.example"),
+    ];
+    assert_eq!(upgrade(s.port(), &local, &proxied), 101);
+    assert_eq!(upgrade(s.port(), &local, &foreign), 403);
+}
+
+#[test]
 fn a_request_for_another_host_is_refused_on_every_route() {
     // security review, 2026-12-23: a page on a made-up name that resolves to 127.0.0.1
     // (DNS rebinding) reaches the server as its own origin; its requests name that host
