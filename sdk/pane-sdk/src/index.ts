@@ -158,6 +158,10 @@ export interface ConnectOptions {
   timeout?: number;
 }
 
+/** The number of the next request, for the whole page: two `connect()` calls hear the
+ * same replies, so they must not both send a request 1. */
+let nextReq = 1;
+
 /** Connect to the board: resolves when the board answered with `init`. Outside the board
  * (the page opened by itself, with no frame around it) it rejects at once. */
 export function connect(
@@ -187,12 +191,11 @@ export function connect(
         timer: ReturnType<typeof setTimeout>;
       }
     >();
-    let next = 1;
     const send = (m: Record<string, unknown>) =>
       channel.post({ ccboard: 1, ...m });
     const ask = <T>(m: Record<string, unknown>): Promise<T> =>
       new Promise<T>((ok, fail) => {
-        const req = next++;
+        const req = nextReq++;
         // a board that never answers (a message it could not read, a query sent
         // while it was disconnected) is a rejection, not a promise that hangs
         const timer = setTimeout(() => {

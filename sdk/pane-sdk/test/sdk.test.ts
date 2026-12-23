@@ -226,3 +226,25 @@ test("connect outside the board is rejected at once, with what to do (issue 39)"
   expect(windowChannel(framed as unknown as Window).outside).toBe(false);
   expect(windowChannel().outside).toBe(true);
 });
+
+test("two connects in one page do not share request numbers: a reply settles one call (issue 39)", async () => {
+  // the SDK review, B9: each `connect()` numbered its requests from 1 and both heard
+  // every reply, so the answer to one pane's first call settled the other's too
+  const board = fakeBoard();
+  const first = connect(board.channel);
+  const second = connect(board.channel);
+  board.init();
+  const [a, b] = await Promise.all([first, second]);
+  const said: string[] = [];
+  void a.history(1).then((events) => said.push(`a: ${events.length} events`));
+  const reqA = board.sent.at(-1)!.req;
+  void b.query("SELECT 1").then((rows) => said.push(`b: ${rows.columns.join()}`));
+  const reqB = board.sent.at(-1)!.req;
+  expect(reqB).not.toBe(reqA);
+  board.say({ type: "reply", req: reqA, value: [] });
+  await Promise.resolve();
+  expect(said).toEqual(["a: 0 events"]);
+  board.say({ type: "reply", req: reqB, value: { columns: ["1"], rows: [[1]] } });
+  await Promise.resolve();
+  expect(said).toEqual(["a: 0 events", "b: 1"]);
+});
