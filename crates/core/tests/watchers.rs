@@ -765,6 +765,48 @@ fn a_change_after_the_pass_makes_the_claim_stale() {
     assert_eq!(f.text, "claims tests pass · no tests run this turn");
 }
 
+/// The second review of 2026-12-23, 14: ticking `TODO.md` or writing the changelog after
+/// the tests passed made "all tests pass" a claim with "files changed after the last
+/// tests run". A Markdown file is not what the tests ran on; any other file is.
+#[test]
+fn a_markdown_file_changed_after_the_pass_leaves_the_claim_backed() {
+    let claims_after = |tool: &str, file: &str| {
+        let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+        let lines = [
+            json!({"type": "user", "message": {"content": "go"}}),
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "pytest -q"}}]}}),
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "4 passed in 0.1s"}]}, "toolUseResult": {"stdout": "4 passed in 0.1s"}}),
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "e", "name": tool, "input": {"file_path": file}}]}}),
+            json!({"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Done; all tests pass."}]}}),
+        ];
+        let events: Vec<Event> = lines
+            .into_iter()
+            .flat_map(|l| common::feed_json(&mut adapter, l))
+            .collect();
+        claim_findings(&ClaimsWatch::default().feed(&events))
+    };
+    let stale = ["claims tests pass · files changed after the last tests run"];
+    for (tool, file) in [
+        ("Edit", "/Users/me/proj/TODO.md"),
+        ("Write", "CHANGELOG.md"),
+        ("MultiEdit", "docs/Notes.MD"),
+    ] {
+        assert_eq!(
+            claims_after(tool, file),
+            Vec::<String>::new(),
+            "{tool} {file}"
+        );
+    }
+    for (tool, file) in [
+        ("Edit", "src/a.py"),
+        ("Write", "docs/md"),
+        ("Edit", "notes.md.py"),
+        ("NotebookEdit", "a.ipynb"),
+    ] {
+        assert_eq!(claims_after(tool, file), stale, "{tool} {file}");
+    }
+}
+
 // made-up log lines for the tests below: a time, a prompt, one assistant block, a result
 
 fn ts(secs: u64) -> String {

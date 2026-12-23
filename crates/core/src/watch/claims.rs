@@ -519,7 +519,13 @@ impl ClaimsWatch {
                 EventBody::ToolCall(c) if !e.sidechain => {
                     self.order += 1;
                     if CHANGERS.contains(&c.name.as_str()) {
-                        self.last_change = self.order;
+                        // a Markdown file (the to-do list, the changelog) is not what a
+                        // check ran on: a run before it still backs the claim
+                        let file = c.input.get("file_path").and_then(|v| v.as_str());
+                        let prose = file.is_some_and(|f| f.to_ascii_lowercase().ends_with(".md"));
+                        if !prose {
+                            self.last_change = self.order;
+                        }
                     } else if c.name == "Bash" {
                         let command = c
                             .input
