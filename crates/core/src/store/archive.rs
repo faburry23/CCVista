@@ -15,6 +15,8 @@ use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
@@ -61,6 +63,9 @@ pub struct Recorder {
     archive: PathBuf,
     /// This process holds the lock and records.
     pub owner: bool,
+    /// [`Recorder::owner`], for the hub to read while the recorder is out on a worker:
+    /// set as soon as the lock is held, before the archive is re-read.
+    holds: Arc<AtomicBool>,
     /// Why recording stopped, when it did.
     pub stopped: Option<String>,
     lock: Option<File>,
@@ -96,6 +101,7 @@ impl Recorder {
             dir: dir.to_path_buf(),
             archive,
             owner: false,
+            holds: Arc::default(),
             // the id is joined to the archive folder: one that names a file outside it
             // (`../../x`, from a live file or a pointer) is never recorded
             stopped: (!safe_id(session_id)).then(|| "not a session id".into()),
@@ -116,6 +122,12 @@ impl Recorder {
     /// Index rows waiting for a database (texts and findings).
     pub fn pending_rows(&self) -> usize {
         self.indexer.pending_rows()
+    }
+
+    /// Whether this recorder holds the lock, readable from another thread while this one
+    /// takes the archive over ([`Recorder::take_over`]).
+    pub fn holds(&self) -> Arc<AtomicBool> {
+        self.holds.clone()
     }
 
     /// The archive file.
@@ -212,6 +224,7 @@ impl Recorder {
         }
         self.lock = Some(file);
         self.owner = true;
+        self.holds.store(true, Ordering::Relaxed);
         self.resume(conn);
         true
     }
@@ -414,6 +427,7 @@ impl Recorder {
             let _ = lock.unlock();
         }
         self.owner = false;
+        self.holds.store(false, Ordering::Relaxed);
     }
 }
 

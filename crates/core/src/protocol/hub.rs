@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -209,8 +210,9 @@ struct Entry {
     git_at: Option<Instant>,
     /// A follower is being built for it on a worker (review PRO-6).
     building: bool,
-    /// The recorder, out on a worker taking the archive's lock over, for this log.
-    recorder_job: Option<(PathBuf, Receiver<Recorder>)>,
+    /// The recorder, out on a worker taking the archive's lock over, for this log; and
+    /// whether it holds the lock by now ([`Recorder::holds`]).
+    recorder_job: Option<(PathBuf, Receiver<Recorder>, Arc<AtomicBool>)>,
     /// Git being read on a worker for this log, off the hub's lock (review PRO-6 = STA-2).
     git_job: Option<(PathBuf, Receiver<GitRead>)>,
     /// The call a permission prompt asked about, until its result (phase 9.3b).
@@ -1939,7 +1941,7 @@ impl Inner {
         let Some(path) = entry.follower.as_ref().map(|f| f.session().path.clone()) else {
             return;
         };
-        if let Some((for_path, job)) = &entry.recorder_job {
+        if let Some((for_path, job, _)) = &entry.recorder_job {
             match job.try_recv() {
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => entry.recorder_job = None,
@@ -1960,7 +1962,7 @@ impl Inner {
             return;
         };
         let (tx, rx) = sync_channel(1);
-        entry.recorder_job = Some((path, rx));
+        entry.recorder_job = Some((path, rx, r.holds()));
         let spawned = std::thread::Builder::new()
             .name("ccboard-record".into())
             .spawn(move || {
@@ -2314,10 +2316,14 @@ impl Inner {
     }
 
     /// A recorder of this hub holds the archive lock: of the session whose log is at
-    /// `path`, or of any session.
+    /// `path`, or of any session. One out on a worker counts once the worker holds the
+    /// lock (it then re-reads the archive, for seconds), and not while it only tries: the
+    /// lock may be another process's, which is the one that speaks.
     fn records(&self, path: Option<&Path>) -> bool {
         self.entries.values().any(|e| {
-            e.recorder.as_ref().is_some_and(|r| r.owner)
+            let job = e.recorder_job.as_ref();
+            (e.recorder.as_ref().is_some_and(|r| r.owner)
+                || job.is_some_and(|(_, _, holds)| holds.load(Ordering::Relaxed)))
                 && path.is_none_or(|p| e.follower.as_ref().is_some_and(|f| f.session().path == p))
         })
     }

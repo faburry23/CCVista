@@ -4992,3 +4992,129 @@ fn a_status_word_this_build_does_not_know_is_read_from_the_log_in_the_running_li
     let row = row(&frames).unwrap();
     assert_eq!(row["state"], "working", "{row}");
 }
+
+#[test]
+fn a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted() {
+    // `speaks_for` is `records(path) || !held(lock)`. While a recorder takes the archive
+    // over it is out of the entry, on a worker that holds the lock while it re-reads and
+    // re-indexes the archive. For that time `records` was false (no recorder in the
+    // entry) and `held` true (this very process's worker), so the only hub there is
+    // posted nothing; the notifier has said the prompt once and never says it again.
+    // Here: one hub, alone on its data folder; Recording is turned on (the tray), and
+    // the worker's re-index waits behind another writer of the database.
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    let log = s.logs().join("s1.jsonl");
+    let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a1", "name": "Bash", "input": {"command": "npm test -- --watch=false"}}]}});
+    std::fs::write(&log, format!("{prompt}\n{call}\n")).unwrap();
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let url = json!("https://hooks.example.com/x");
+    settings::put(&conn, &[("webhook_url".to_string(), url)].into()).unwrap();
+    let touches = std::cell::Cell::new(0.0);
+    live_since(&s, &touches, "busy", false, 1_764_000_000_000);
+    let (hub, notes) = noting_hub(&s, false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut working = false;
+    wait_until(
+        || {
+            hub.tick();
+            working |= drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "status" && f["state"] == "working");
+            working
+        },
+        Duration::from_secs(10),
+        "working",
+    );
+    hub.set_recording(true);
+    // another writer (the other process, an import, a vacuum): the worker's re-index
+    // waits behind it, holding the session's lock
+    conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let lock = s.dirs.app.join("archive/s1.lock");
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx);
+            lock.exists()
+        },
+        Duration::from_secs(5),
+        "the worker opened the lock",
+    );
+    live_since(&s, &touches, "waiting", true, 1_764_000_010_000);
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx);
+            !notes.0.lock().unwrap().is_empty()
+        },
+        Duration::from_secs(4),
+        "the prompt's notification",
+    );
+    conn.execute_batch("COMMIT").unwrap();
+    // the recorder comes back and owns the session
+    let mut on = false;
+    wait_until(
+        || {
+            hub.tick();
+            on |= drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "recorder" && f["on"] == true);
+            on
+        },
+        Duration::from_secs(10),
+        "the recorder owns the session",
+    );
+    assert_eq!(bodies_shown(&notes), ["Needs approval (questions pane)"]);
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(
+        alerts_posted(&notes),
+        [approval],
+        "the only process there is never posted the approval to the webhook"
+    );
+}
+
+#[test]
+fn a_process_trying_for_a_lock_another_holds_posts_nothing() {
+    // the other side of the test above: a hub whose recorder is out on a worker trying
+    // for a lock another process holds (every two seconds) does not record the session,
+    // and posts nothing beside the one that does
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    let log = s.logs().join("s1.jsonl");
+    let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a1", "name": "Bash", "input": {"command": "npm test -- --watch=false"}}]}});
+    std::fs::write(&log, format!("{prompt}\n{call}\n")).unwrap();
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let url = json!("https://hooks.example.com/x");
+    settings::put(&conn, &[("webhook_url".to_string(), url)].into()).unwrap();
+    let touches = std::cell::Cell::new(0.0);
+    live_since(&s, &touches, "busy", false, 1_764_000_000_000);
+    let (app, _app_notes) = noting_hub(&s, true);
+    let (serve, serve_notes) = noting_hub(&s, true);
+    let (_a, _rxa) = follow_recording(&app, true);
+    let (_b, rxb) = follow_recording(&serve, false);
+    // a new recorder in `serve`: its next tick sends it to a worker to try for the lock
+    serve.set_recording(false);
+    serve.set_recording(true);
+    live_since(&s, &touches, "waiting", true, 1_764_000_010_000);
+    wait_until(
+        || {
+            serve.tick();
+            drain(&rxb);
+            !serve_notes.0.lock().unwrap().is_empty()
+        },
+        Duration::from_secs(10),
+        "the prompt's notification",
+    );
+    assert_eq!(
+        bodies_shown(&serve_notes),
+        ["Needs approval (questions pane)"]
+    );
+    assert_eq!(
+        alerts_posted(&serve_notes),
+        [],
+        "posted beside the recorder"
+    );
+}
