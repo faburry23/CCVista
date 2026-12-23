@@ -1650,15 +1650,16 @@ export function ReplayBar() {
   const total = replaying.turns_total;
   const send = api.send;
   // owner's note 15: a replay only goes forward; ⏮ starts it again
-  const seek = () => {
+  const seek = (): boolean => {
     const n = Number.parseInt(goTo, 10);
-    if (!Number.isFinite(n)) return;
+    if (!Number.isFinite(n)) return false;
     if (n <= turn) {
       notify("replay only goes forward · ⏮ restarts");
-      return;
+      return false;
     }
     send({ type: "replay_seek", sub: "main", to: { turn: n } });
     setGoTo("");
+    return true;
   };
   return (
     <div className="replay-bar">
@@ -1742,7 +1743,9 @@ export function ReplayBar() {
           value={goTo}
           onChange={(e) => setGoTo(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") seek();
+            // gone there, the keyboard is the board's again: the field kept it, and
+            // space typed a blank in place of pausing
+            if (e.key === "Enter" && seek()) e.currentTarget.blur();
           }}
         />
       </span>{" "}

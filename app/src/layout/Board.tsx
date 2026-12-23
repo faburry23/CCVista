@@ -251,6 +251,9 @@ function Leaf({
                   onChange={(e) => setFilter(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") {
+                      // the box's own Escape, and only that: the board's would go on
+                      // to leave the zoom
+                      e.stopPropagation();
                       setFilter("");
                       useUi.setState({ filterOpen: null });
                     } else if (e.key === "Enter") {

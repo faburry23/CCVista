@@ -10,7 +10,7 @@ import {
   readingOrder,
   resizeLeaf,
 } from "../layout/tree";
-import { actionFor, hint, keyName } from "../lib/keys";
+import { actionFor, defOf, hint, keyName, type Changes } from "../lib/keys";
 import { notify, whenCopied, type Copied } from "../lib/notice";
 import { boardText } from "../lib/summary";
 import { scoped } from "../lib/window";
@@ -150,6 +150,22 @@ function covered(
   if (ui.menu) return action !== "back" && action !== "pane_menu";
   if (OVER_A_SCREEN.has(action)) return false;
   return ui.screen != null || (ui.home && action !== "home");
+}
+
+/** What a text field keeps even when a board action is on it. */
+const EDITING = new Set(["Ctrl+a", "Ctrl+c", "Ctrl+v", "Ctrl+x", "Ctrl+z"]);
+
+/** Whether a key pressed in a text field is the board's all the same: a chord with Ctrl
+ * or Alt (Alt+arrow, Ctrl+p, Ctrl+w; not Cmd, not the field's own editing chords) that
+ * is a board action. A letter types, and so does a character typed with Option
+ * (`keyName` gives the character); a pane's own chord stays the field's (the notes
+ * editor reads its new-entry key itself). */
+function actsFromField(e: KeyboardEvent, keys: Changes): boolean {
+  if (e.metaKey || !(e.ctrlKey || e.altKey)) return false;
+  const name = keyName(e);
+  if (!/^(Ctrl|Alt)\+/.test(name) || EDITING.has(name)) return false;
+  const action = actionFor(name, keys, null);
+  return action != null && defOf(action)?.scope === "board";
 }
 
 /** Whether `el` is a button or a link that has the keyboard's focus ring. */
@@ -498,9 +514,16 @@ export function Shell({
           target.closest?.(
             '[contenteditable]:not([contenteditable="false"])',
           ) != null);
-      const over = useUi.getState().screen || useUi.getState().menu;
-      if (typing && !(e.key === "Escape" && over)) return;
       const ui = useUi.getState();
+      if (typing) {
+        // Escape always leaves: the field lets the keyboard go, then the usual order
+        // (the notes editor zoomed, Home's search box, the replay bar's field kept
+        // every key, Escape included). Under a screen or the pane menu the field goes
+        // with it, unblurred, as before: its edit is dropped
+        if (e.key === "Escape") {
+          if (ui.screen == null && !ui.menu) target.blur?.();
+        } else if (!actsFromField(e, ui.keys)) return;
+      }
       // Home covers the panes: the focused one's own keys are not read (in a files pane
       // h is the file's versions, and h did not leave Home there: issue 39)
       const view = ui.home

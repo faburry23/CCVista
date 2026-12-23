@@ -319,7 +319,6 @@ function Full(props: PaneProps) {
             setDraft(e.target.value);
             setWrong(false);
           }}
-          onKeyDown={(e) => e.stopPropagation()} // typing is not board keys
         />
         <button
           type="button"

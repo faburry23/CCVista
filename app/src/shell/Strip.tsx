@@ -871,7 +871,9 @@ function PinPopup() {
             } else e.target.value = String(seconds);
           }}
           onKeyDown={(e) => {
-            e.stopPropagation(); // typing is not board keys
+            // typing is not board keys (the shell leaves a field its keys); Escape
+            // is: the field is left, which takes what was typed as a click outside
+            // does, and the pop-up closes
             if (e.key === "Enter") e.currentTarget.blur();
           }}
         />{" "}

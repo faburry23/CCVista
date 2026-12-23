@@ -237,17 +237,18 @@ test("in the app, Cmd+ and Cmd- scale the board and save it; Cmd+0 resets", () =
 
 test("keys typed in an editable element stay there (review B.14)", () => {
   render(<Shell />);
-  const before = useUi.getState().focused;
   const box = document.createElement("div");
   box.setAttribute("contenteditable", "true");
   const inner = document.createElement("span");
   box.appendChild(inner);
   document.body.appendChild(box);
-  act(() => void fireEvent.keyDown(inner, { key: "ArrowRight", altKey: true }));
-  expect(useUi.getState().focused).toBe(before);
+  // a letter: Alt+arrow, the key this test pressed before, is one of the chords that
+  // now act from a field (shell/keys-fields.test.tsx)
+  act(() => void fireEvent.keyDown(inner, { key: "z" }));
+  expect(useUi.getState().zoomed).toBeNull();
   box.setAttribute("contenteditable", "false");
-  act(() => void fireEvent.keyDown(inner, { key: "ArrowRight", altKey: true }));
-  expect(useUi.getState().focused).not.toBe(before);
+  act(() => void fireEvent.keyDown(inner, { key: "z" }));
+  expect(useUi.getState().zoomed).not.toBeNull();
   box.remove();
 });
 
