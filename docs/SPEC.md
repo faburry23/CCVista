@@ -338,11 +338,18 @@ fixes the review of 2026-11-26 asked for):
   goes out only when it adds "a dangerous command" (the prompt was seen before its
   dangerous call's line), and none after one that said it. Without that time the rule
   is once per call. The webhook gets what the notifier gives.
-  Two processes on one data folder (the desktop app and `ccboard serve`; issue 39): the
-  one whose recorder holds a session's archive lock counts that session's hand
-  approvals and posts its notices to the webhook; when nobody holds the lock each
-  posts, and an approval is counted only with recording on. The budget alert is posted
-  by a process that holds some session's lock, or by each while no lock is held. The
+  Of the long-running ccboards on one data folder (the app, `ccboard serve`, `ccboard
+  panes dev`; issue 39), the first holds `<app dir>/owner.lock` for as long as it runs
+  and is the owner. Only the owner records, applies the retention, deletes sessions,
+  counts hand approvals and posts to the webhook; for a session, the per-session rule
+  still decides among the owner's recorders (the one whose recorder holds the session's
+  archive lock counts and posts; when nobody holds it the owner does, and an approval is
+  counted only with recording on). Any other is a guest: it follows and shows sessions,
+  shows its own notifications, and writes notes, bookmarks, settings and layouts. A
+  guest tries for the lock every 2 s and becomes the owner when the owner ends.
+  `ccboard serve --no-record` never owns the folder; alone on it, it deletes and posts
+  as before. A hub records only the sessions its own boards follow, so a session only a
+  guest's board follows is not recorded (nor posted) while an owner runs. The
   desktop app still shows its own system notifications; `ccboard serve` shows none (its
   shell is `NoopShell`, 7.7).
   Clicking a notification brings the board to the front (the window focused last; the
@@ -580,7 +587,13 @@ began as the reference's (`ref:src/ccview/watch/risk.py`, `secrets.py`, `claims.
 have grown since: `watch/risk.rs` and `watch/risk/families.rs` are the list,
 `crates/core/tests/risk.rs` the cases. The secrets watcher reads with the export's
 redaction rules (`export/redact.rs` `find`). A claim is backed only by a passing run
-that started after the last file change. A secret finding never contains the secret.
+that started after the last file change; a change to a `.md` file after the run does
+not unback it. A test run is passed when its summary says so or, with no summary, when
+the command's exit status is the runner's own (`state/testruns.rs` `status_speaks`); a
+summary that counts no test is "result not known". Of one Bash command the risk reader
+takes the first 10,000 simple commands (`SEGMENTS`) and looks 64 commands back along a
+pipe (`FEEDERS`); past that nothing is flagged and the debug log says so. A secret
+finding never contains the secret.
 
 ### 7.5 Store
 One SQLite file, WAL mode. The database records its schema version. A ccboard that finds
@@ -678,6 +691,13 @@ JSON frames over one WebSocket (Appendix B has every frame). The flow:
    client on that session.
 6. Client sends `ping` every 20 s; server closes a connection silent for 60 s. Client
    reconnects with backoff (1, 2, 4, 8, 15 s) and shows "last update N s ago".
+
+A request that saves (`notes_set`, `marks_set`, `layout_put`, `layout_delete`,
+`settings_put`) may carry a `req`; the server then answers it exactly once, with its
+usual answer or with an `error`, both carrying the `req`. The board sends one with notes
+and bookmarks and says "not saved:" with the server's message as soon as the error
+arrives; with no answer in 5 s on an open connection it says "not saved: no answer"
+(docs/PROTOCOL.md, "Request ids").
 
 Rules: unknown frame types and unknown fields are ignored by both sides. Every frame
 carries `sub` when it belongs to a subscription. Events on the wire are Appendix A
@@ -1075,10 +1095,10 @@ List panes have no tile (Appendix E.9.1): they show the full view at any size.
 
 | pane | tile (3–8 lines, no scrolling) | full view |
 |---|---|---|
-| commands | none (full view at any size) | every command: first 3 lines, last 5 of output, status, duration, risk mark; expand; failures only (progress notes are in messages only; owner, 2026-11-30) |
+| commands | none (full view at any size) | every command: first 3 lines, last 5 of output, status, duration, risk mark; expand (an output over 1,000 lines opens on its last 1,000, Enter again shows all, once more closes); failures only (progress notes are in messages only; owner, 2026-11-30) |
 | questions | the first open question and its option count, or "Nothing waiting" | every question with options; the permission prompt and its detail; past answers |
 | messages | none (full view at any size) | prompts and answers as Markdown; progress notes toggle |
-| diffs | none (full view at any size) | unified diffs per file, colour by line, running state, `userModified` mark |
+| diffs | none (full view at any size) | unified diffs per file, colour by line, running state, `userModified` mark; an opened file of more than 1,000 lines shows its first 1,000, Enter again shows all, once more closes |
 | turns | none (full view at any size) | one line per turn; bookmarks starred; click selects |
 | todos | none (full view at any size) | the checklist; finished toggle; sort |
 | recap | none (full view at any size) | one card per turn |

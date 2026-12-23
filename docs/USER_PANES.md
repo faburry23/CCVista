@@ -686,7 +686,7 @@ slice; the lists below were read from them.
 | `duration?` | seconds, as the runner said |
 | `failing` | names of failing tests |
 | `parsed` | a summary line was found |
-| `ok`, `is_error` | it passed: `true` when the command did not end in an error and its summary, when one was found, shows nothing failed; `false` when it failed; `null` when nobody knows (no summary, and a pipe or `\|\| true` hid the runner's exit status). The command itself failed |
+| `ok`, `is_error` | it passed: `true` when the command did not end in an error and its summary, when one was found, shows nothing failed; `false` when it failed; `null` when nobody knows (no summary, and the command's exit status is not the runner's own: a pipe, `;`, `\|\|` or `&` after it, or `if` or `!` around it; or a summary that counts no test). The command itself failed |
 | `exit_code?` | the command's exit status, when the log gives one |
 | `duration_ms?` | how long the command took |
 

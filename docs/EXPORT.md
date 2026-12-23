@@ -13,6 +13,22 @@ says secret. What stays: a password written in a sentence, a flag's bare value t
 no digit in it, and a secret with no label at all. The secrets watcher reads with the
 same rules.
 
+Redaction also replaces: GitLab (`glpat-`), Slack app (`xapp-`) and DigitalOcean
+(`dop_v1_`) tokens; a `Cookie:` header's whole value and a `Set-Cookie:`'s first value;
+`.netrc` and `.npmrc` credentials; `name=value` inside a line when the name ends in
+password, passwd, secret, token or api_key and the value looks like a secret; a
+Kubernetes or compose `name:`/`value:` pair; `curl --proxy-user`/`-U`; `--passphrase`,
+`--secret-access-key`; `mongosh -p`; `DB_PASS=`, `MYSQL_PWD=`. A value under a name
+about a secret (`…_FILE`, `…_ENV`, `…_VERSION`) is replaced only when it looks like a
+secret itself; a count under `…_TOKENS` is not. The home folder and the user name are
+also taken out of a Windows path, however it is spelled (`C:/Users/…`, `C:\Users\…`,
+and JSON's doubled backslashes); that was not run on Windows.
+
+The review says "· tests: failed" when the output shows the build broke and the status
+does not, "· tests: result not known (no test ran)" when the summary counts no test,
+and "· tests: result not known (exit status hidden)" when no summary was read and the
+exit status is not the runner's.
+
 ## Options (`ccboard export [SESSION]`)
 
 | Option | What |
