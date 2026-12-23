@@ -13,6 +13,7 @@ import type { BoardEvent, ServerFrame } from "../store/types";
 import { useUi } from "../store/ui";
 import { attach } from "../transport/connect";
 import { FakeTransport } from "../transport/fake";
+import { OPEN_LINES as OUTPUT_LINES } from "./commands/Full";
 import { OPEN_LINES } from "./diffs";
 
 // counted: the Markdown renderer
@@ -220,4 +221,90 @@ test("diffs: Enter on an open long change shows all, then closes; a match past t
   expect(
     block().querySelector("mark.match.current")?.closest(".dl")?.textContent,
   ).toContain("line 1250");
+});
+
+/** One Bash call whose output is `n` lines, all of them in the board's events. */
+const bigOutput = (n: number): ServerFrame[] => [
+  state("calls", {
+    snapshot: {
+      calls: [
+        {
+          id: "big",
+          turn: 1,
+          seq: 3000,
+          ts: null,
+          name: "Bash",
+          summary: "$ make all",
+          command: "make all",
+          status: "ok",
+          duration_ms: 10,
+          exit_code: 0,
+          note: null,
+          output_head: lines(3),
+          output_tail: lines(n).slice(-5),
+          output_lines: n,
+          output_bytes: 10 * n,
+          spilled_path: null,
+          sidechain: false,
+          risk: null,
+          result_seq: 3001,
+        },
+      ],
+      dropped: 0,
+    },
+  }),
+  events([
+    event(3001, {
+      kind: "ToolResult",
+      tool_use_id: "big",
+      content: lines(n).join("\n"),
+      is_error: false,
+    }),
+  ]),
+];
+
+test("commands: an opened 20,000-line output draws its last 1,000 lines until Enter shows all", () => {
+  const copied = showCopying("commands", bigOutput(20000));
+  const entry = () => document.querySelector('[data-call="big"]')!;
+  const drawn = () =>
+    entry().querySelector(".call-output")!.textContent!.split("\n");
+  expect(drawn()).toEqual([
+    "… 19995 lines above · Enter to expand",
+    ...lines(20000).slice(-5),
+  ]);
+  fireEvent.click(entry());
+  act(() => paneAction("expand", ""));
+  // was all 20,000 lines (208,893 characters in one text node)
+  expect(drawn()).toEqual([
+    "… 19000 lines above · Enter to show all",
+    ...lines(20000).slice(-OUTPUT_LINES),
+  ]);
+  // the output copied is the whole one
+  act(() => paneAction("copy_more", ""));
+  expect(copied[0].split("\n").length).toBe(20000);
+  // a filter with no match in the lines left out: marks in the ones shown, still 1,000
+  filterFor("line 19999");
+  expect(entry().querySelectorAll("mark.match").length).toBe(1);
+  expect(drawn().length).toBe(OUTPUT_LINES + 1);
+  // a match in the lines left out (line 2000; line 20000 is among the last): the whole
+  // output, so no match is out of sight and the first mark is the first match counted
+  filterFor("line 2000");
+  expect(drawn().length).toBe(20000);
+  expect(entry().querySelectorAll("mark.match").length).toBe(2);
+  expect(document.querySelector('[aria-label="matches"]')?.textContent).toBe(
+    "2 matches",
+  );
+  act(() => paneAction("find_next", ""));
+  expect(
+    entry().querySelector("mark.match.current")?.nextSibling?.textContent,
+  ).toMatch(/^\nline 2001\n/);
+  filterFor("");
+  expect(drawn().length).toBe(OUTPUT_LINES + 1);
+  // Enter again: all of it; once more: closed; open again: the last 1,000
+  act(() => paneAction("expand", ""));
+  expect(drawn()).toEqual(lines(20000));
+  act(() => paneAction("expand", ""));
+  expect(drawn().length).toBe(6);
+  act(() => paneAction("expand", ""));
+  expect(drawn().length).toBe(OUTPUT_LINES + 1);
 });
