@@ -30,17 +30,88 @@ pub fn app_dir() -> PathBuf {
 /// named for the user in the system's temp folder: never Claude Code's folder, which
 /// ccboard does not write (review FOL-10).
 fn app_dir_or_fallback(platform: Option<PathBuf>) -> PathBuf {
+    platform.unwrap_or_else(|| {
+        let dir = app_fallback();
+        let why = not_this_users(&dir, None);
+        usable_fallback(dir, why)
+    })
+}
+
+/// The data folder without a home folder: `ccboard-<user>` in the system's temp folder.
+fn app_fallback() -> PathBuf {
     let user = ["USER", "LOGNAME", "USERNAME"]
         .iter()
         .find_map(|name| std::env::var(name).ok());
-    platform.unwrap_or_else(|| std::env::temp_dir().join(fallback_name(user.as_deref())))
+    std::env::temp_dir().join(fallback_name(user.as_deref()))
+}
+
+/// The fallback folder, or, when it is somebody else's (`why`), a place where nothing
+/// can be made: most writers into the data folder do not look at [`make_app_dir`]'s
+/// answer, so the folder itself must not be one another user reads. Said once on stderr.
+fn usable_fallback(dir: PathBuf, why: Option<String>) -> PathBuf {
+    let Some(why) = why else {
+        return dir;
+    };
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| {
+        eprintln!(
+            "ccboard: {} {why}: it is not used as the data folder, and nothing is saved (set CCBOARD_DIR or HOME)",
+            dir.display()
+        );
+    });
+    // below a file: no folder can be made there
+    PathBuf::from("/dev/null/ccboard")
+}
+
+/// Why `dir`, the data folder's fallback in a temp folder other users can write in
+/// (Linux's /tmp), is not this user's to use: it is there already and is a link, or
+/// belongs to another user (who made the name first, and would read all that is written
+/// there; the second security review of 2026-12-23). `None` when it is not there yet or
+/// is this user's own. `me`: this user's id (`None`: found out here). Unix only.
+#[cfg(unix)]
+fn not_this_users(dir: &Path, me: Option<u32>) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(meta) = std::fs::symlink_metadata(dir) else {
+        return None;
+    };
+    if meta.file_type().is_symlink() {
+        return Some("is a link".into());
+    }
+    match me.or_else(|| this_user(dir.parent()?)) {
+        Some(me) if meta.uid() == me => None,
+        Some(_) => Some("belongs to another user".into()),
+        None => Some("may belong to another user (this user's id could not be read)".into()),
+    }
+}
+
+#[cfg(not(unix))]
+fn not_this_users(_: &Path, _: Option<u32>) -> Option<String> {
+    None
+}
+
+/// This user's id: the owner of a file made here, in `dir` (the standard library has no
+/// call for it, and the core takes no dependency for one).
+#[cfg(unix)]
+fn this_user(dir: &Path) -> Option<u32> {
+    use std::os::unix::fs::MetadataExt;
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let probe = dir.join(format!(".ccboard-owner-{}-{n}", std::process::id()));
+    let made = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .ok()?;
+    let uid = made.metadata().ok().map(|m| m.uid());
+    let _ = std::fs::remove_file(&probe);
+    uid
 }
 
 /// The data folder's name in the temp folder: `ccboard-<user>`, so two users of a
 /// machine whose temp folder is shared (Linux's /tmp) do not meet in one folder; plain
 /// `ccboard` when the environment names no user. The name does not stop another user
-/// from making that folder first: [`make_app_dir`] leaves a folder already there as it
-/// is, and who owns it is not checked.
+/// from making that folder first: one that is a link or another user's is not used
+/// ([`not_this_users`]).
 fn fallback_name(user: Option<&str>) -> String {
     let user: String = user
         .unwrap_or_default()
@@ -63,6 +134,16 @@ fn fallback_name(user: Option<&str>) -> String {
 /// that may be the first to write in the data folder calls this before it makes a file or
 /// a folder there (security review, 2026-12-23: the folder was made 0755).
 pub fn make_app_dir(app: &Path) -> std::io::Result<()> {
+    // the fallback in the temp folder, asked for by its own path (`CCBOARD_DIR`)
+    if app == app_fallback()
+        && let Some(why) = not_this_users(app, None)
+    {
+        let text = format!("{} {why}: not used as the data folder", app.display());
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            text,
+        ));
+    }
     if app.is_dir() {
         return Ok(());
     }
@@ -299,6 +380,55 @@ mod tests {
         assert_eq!(fallback_name(Some("../a b/c")), "ccboard-.._a_b_c");
         assert_eq!(fallback_name(Some("")), "ccboard");
         assert_eq!(fallback_name(None), "ccboard");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fallback_folder_that_is_a_link_or_another_users_is_not_used() {
+        // the second security review of 2026-12-23: in a temp folder all users write
+        // in, another user makes `ccboard-<name>` first, or makes it a link to a folder
+        // of theirs, and reads everything ccboard then writes there
+        use std::os::unix::fs::MetadataExt;
+        let tmp = std::env::temp_dir().join(format!("ccboard-fallback-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("theirs")).unwrap();
+        std::fs::create_dir_all(tmp.join("mine")).unwrap();
+        std::os::unix::fs::symlink(tmp.join("theirs"), tmp.join("linked")).unwrap();
+        let me = this_user(&tmp).unwrap();
+        assert_eq!(me, std::fs::metadata(&tmp).unwrap().uid());
+        assert!(
+            std::fs::read_dir(&tmp).unwrap().count() == 3,
+            "the probe file is gone"
+        );
+        let got = [
+            // not there yet, this user's own (asked with the id found here, and given)
+            not_this_users(&tmp.join("new"), None),
+            not_this_users(&tmp.join("mine"), None),
+            not_this_users(&tmp.join("mine"), Some(me)),
+            // a link, also to a folder of this user's; another user's folder
+            not_this_users(&tmp.join("linked"), Some(me)),
+            not_this_users(&tmp.join("mine"), Some(me + 1)),
+        ];
+        let said = |s: &str| Some(s.to_string());
+        assert_eq!(
+            got,
+            [
+                None,
+                None,
+                None,
+                said("is a link"),
+                said("belongs to another user")
+            ]
+        );
+        // one that is not used gives a place where nothing can be made
+        let mine = tmp.join("mine");
+        assert_eq!(usable_fallback(mine.clone(), None), mine);
+        let nowhere = usable_fallback(tmp.join("linked"), said("is a link"));
+        assert!(!nowhere.starts_with(&tmp), "{}", nowhere.display());
+        assert!(make_app_dir(&nowhere).is_err());
+        assert!(std::fs::create_dir_all(nowhere.join("archive")).is_err());
+        assert!(std::fs::write(nowhere.join("server.json"), "x").is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[cfg(unix)]
