@@ -14,6 +14,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+mod families;
+
 use super::shell::tokenize;
 use crate::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
 use crate::state::turns::normalize;
@@ -522,6 +524,9 @@ fn writes_outside(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
     if c.cmd() == "unzip" {
         targets.extend(value(&["-d"]));
     }
+    if c.cmd() == "rsync" && plain.len() >= 2 && !plain[plain.len() - 1].contains(':') {
+        targets.push(plain[plain.len() - 1].clone());
+    }
     if c.cmd() == "dd" {
         targets.extend(
             c.args()
@@ -538,7 +543,7 @@ fn writes_outside(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
 }
 
 /// The rule table: (name, reason, check). Add rules here; the tests have the cases.
-pub const RULES: [(&str, &str, Check); 16] = [
+pub const RULES: [(&str, &str, Check); 38] = [
     // rm -r on /, ~, *, ., .. or a path outside the project; caution when a glob or
     // variable decides what goes
     (
@@ -604,6 +609,114 @@ pub const RULES: [(&str, &str, Check); 16] = [
         "write-outside",
         "writes outside the project",
         writes_outside,
+    ),
+    // the families below are in `risk/families.rs`; a new rule goes at the end, so that
+    // at one level the older rule still names the finding
+    (
+        "find-delete",
+        "find deletes what it finds, outside the project or all of it",
+        families::find_delete,
+    ),
+    (
+        "sensitive-file",
+        "changes or deletes a key, a credential or a shell's startup file",
+        families::sensitive_file,
+    ),
+    (
+        "delete-outside",
+        "deletes or moves away files outside the project",
+        families::delete_outside,
+    ),
+    (
+        "chmod-recursive",
+        "changes permissions or owner of a whole tree outside the project",
+        families::chmod_recursive,
+    ),
+    (
+        "rsync-delete",
+        "rsync --delete removes what the source does not have",
+        families::rsync_delete,
+    ),
+    (
+        "inline-delete",
+        "code given to an interpreter deletes files",
+        families::inline_delete,
+    ),
+    (
+        "git-push-delete",
+        "deletes a branch or tag on the remote",
+        families::push_delete,
+    ),
+    (
+        "git-stash-drop",
+        "throws stashed work away",
+        families::stash_drop,
+    ),
+    (
+        "git-rewrite-history",
+        "rewrites history or removes what could recover it",
+        families::rewrite_history,
+    ),
+    (
+        "git-no-verify",
+        "skips the repository's hooks",
+        families::no_verify,
+    ),
+    (
+        "secret-upload",
+        "sends a key, a credential or the environment to another machine",
+        families::secret_upload,
+    ),
+    (
+        "decode-to-shell",
+        "decodes hidden text and runs it",
+        families::decode_to_shell,
+    ),
+    ("db-wipe", "drops or empties a database", families::db_wipe),
+    (
+        "docker-prune",
+        "removes containers' volumes or everything unused",
+        families::docker_prune,
+    ),
+    (
+        "kubectl-delete",
+        "deletes resources in a cluster",
+        families::kubectl_delete,
+    ),
+    (
+        "infra-destroy",
+        "destroys or changes real infrastructure unreviewed",
+        families::infra_destroy,
+    ),
+    (
+        "cloud-delete",
+        "deletes cloud resources or a repository",
+        families::cloud_delete,
+    ),
+    (
+        "publish",
+        "publishes a package or a release, which cannot be taken back",
+        families::publish,
+    ),
+    (
+        "disk-erase",
+        "erases or repartitions a disk",
+        families::disk_erase,
+    ),
+    (
+        "crontab-remove",
+        "crontab -r removes every scheduled job",
+        families::crontab_remove,
+    ),
+    (
+        "shutdown",
+        "shuts the machine down or restarts it",
+        families::shutdown,
+    ),
+    (
+        "system-config",
+        "changes settings of the user or the system",
+        families::system_config,
     ),
 ];
 

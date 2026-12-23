@@ -1310,19 +1310,21 @@ fn user_rules_flag_what_the_built_in_rules_do_not() {
     let rules = parse(
         r#"
         [[rule]]
-        name = "terraform-destroy"
-        pattern = 'terraform\s+destroy'
+        name = "deploy-prod"
+        pattern = 'fly\s+deploy'
         reason = "changes real infrastructure"
 
         [[rule]]
-        name = "npm-publish"
+        name = "make-release"
         level = "caution"
-        command = "npm"
-        flags = ["publish"]
+        command = "make"
+        flags = ["release"]
         "#,
     );
     assert_eq!(rules.error, None);
-    let tf = "cd infra && terraform destroy -auto-approve";
+    // (`terraform destroy` and `npm publish` stood here until the built-in rules
+    // `infra-destroy` and `publish` came to know them)
+    let tf = "cd infra && fly deploy --app prod";
     assert_eq!(
         classify(tf, Some(PROJECT)),
         None,
@@ -1333,18 +1335,18 @@ fn user_rules_flag_what_the_built_in_rules_do_not() {
         (risk.level, risk.rule.as_str(), risk.reason.as_str()),
         (
             FindingLevel::Danger,
-            "terraform-destroy",
+            "deploy-prod",
             "changes real infrastructure"
         )
     );
-    let npm = classify_with("npm publish --access public", None, &rules.rules, &o).unwrap();
+    let npm = classify_with("make release VERSION=2", None, &rules.rules, &o).unwrap();
     assert_eq!(
         (npm.level, npm.rule.as_str()),
-        (FindingLevel::Caution, "npm-publish")
+        (FindingLevel::Caution, "make-release")
     );
-    assert_eq!(classify_with("npm install", None, &rules.rules, &o), None);
-    // a built-in danger still wins over a user caution
-    let both = classify_with("sudo npm publish", None, &rules.rules, &o).unwrap();
+    assert_eq!(classify_with("make test", None, &rules.rules, &o), None);
+    // at one level a built-in rule names the finding
+    let both = classify_with("sudo make release", None, &rules.rules, &o).unwrap();
     assert_eq!(both.rule, "sudo");
 }
 
