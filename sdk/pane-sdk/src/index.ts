@@ -352,26 +352,32 @@ export interface Views {
  * answer to `query`, a timer). */
 export type Rendering = (() => void) & { redraw(): void };
 
-/** Draw the pane with plain DOM: the tile or the full view by the board's `mode`, again on
- * every change. */
+/** Draw the pane with plain DOM: the tile or the full view by the board's `mode`, at once,
+ * and again after a change: once for a burst of messages, in a task of its own after
+ * them (`setTimeout(…, 0)`), so the board's ten messages in a row are one draw. Calling
+ * what it returns stops it, a draw that was waiting included. */
 export function render(pane: Pane, views: Views, root: HTMLElement): Rendering {
   let mode: Props["mode"] | null = null;
-  let queued = false;
+  let queued: ReturnType<typeof setTimeout> | null = null;
   const draw = () => {
-    queued = false;
+    queued = null;
     if (pane.props.mode !== mode) {
       root.replaceChildren();
       mode = pane.props.mode;
     }
     (mode === "tile" ? views.tile : views.full)(root, pane);
   };
-  // many messages in a row (a burst of events) draw once
+  // many messages in a row (a burst of events) draw once. A task, not a microtask: each
+  // message of the board is a task of its own, and microtasks run after every one
   const later = () => {
-    if (queued) return;
-    queued = true;
-    queueMicrotask(draw);
+    if (queued === null) queued = setTimeout(draw, 0);
   };
   draw();
-  const stop = pane.onChange(later);
-  return Object.assign(() => stop(), { redraw: later });
+  const off = pane.onChange(later);
+  const stop = () => {
+    off();
+    if (queued !== null) clearTimeout(queued);
+    queued = null;
+  };
+  return Object.assign(stop, { redraw: later });
 }

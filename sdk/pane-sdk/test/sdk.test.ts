@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import { ASK_MS, EVENTS_MAX, connect, render, windowChannel } from "../src/index";
-import { fakeBoard, tick } from "./fake";
+import { fakeBoard } from "./fake";
 
 test("connect says hello, resolves on init, answers pings", async () => {
   const board = fakeBoard();
@@ -79,32 +79,56 @@ test("calls: select and copy are sent; history, query and settings wait for the 
 });
 
 test("render draws the view for the mode, again after a change, once per burst", async () => {
-  const board = fakeBoard();
-  const waiting = connect(board.channel);
-  board.init();
-  const pane = await waiting;
-  const root = document.createElement("div");
-  let draws = 0;
-  const stop = render(
-    pane,
-    {
-      tile: (el) => void (el.textContent = `tile ${++draws}`),
-      full: (el) => void (el.textContent = `full ${++draws}`),
-    },
-    root,
-  );
-  expect(root.textContent).toBe("full 1");
-  for (let i = 0; i < 5; i++)
-    board.say({ type: "events", events: [{ kind: "x", turn: 1, seq: i }] });
-  await tick();
-  expect(root.textContent).toBe("full 2");
-  board.say({ type: "props", props: { ...pane.props, mode: "tile" } });
-  await tick();
-  expect(root.textContent).toBe("tile 3");
-  stop();
-  board.say({ type: "events", events: [] });
-  await tick();
-  expect(draws).toBe(3);
+  // issue 39 (the SDK review, C6): the redraw was queued as a microtask. In a browser
+  // each message is its own task and microtasks run between tasks, so every message
+  // of a burst drew; this test passed because the fake sent all five within one task
+  vi.useFakeTimers();
+  try {
+    const board = fakeBoard();
+    const waiting = connect(board.channel);
+    board.init();
+    const pane = await waiting;
+    const root = document.createElement("div");
+    let draws = 0;
+    const stop = render(
+      pane,
+      {
+        tile: (el) => void (el.textContent = `tile ${++draws}`),
+        full: (el) => void (el.textContent = `full ${++draws}`),
+      },
+      root,
+    );
+    expect(root.textContent).toBe("full 1");
+    // one message per task, as the browser delivers them: the microtasks run after each
+    const message = async (m: Record<string, unknown>) => {
+      board.say(m);
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    for (let i = 0; i < 5; i++)
+      await message({ type: "events", events: [{ kind: "x", turn: 1, seq: i }] });
+    expect(draws).toBe(1); // none yet: the draw waits for the burst to end
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.textContent).toBe("full 2");
+    await message({ type: "props", props: { ...pane.props, mode: "tile" } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.textContent).toBe("tile 3");
+    // redraw() is drawn with the burst too
+    stop.redraw();
+    stop.redraw();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(draws).toBe(4);
+    // stop() with a draw queued: it is not drawn, and no timer is left
+    await message({ type: "events", events: [] });
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(0);
+    await message({ type: "events", events: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(draws).toBe(4);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a pane keeps the newest EVENTS_MAX events, as the board does (PAN-16)", async () => {
