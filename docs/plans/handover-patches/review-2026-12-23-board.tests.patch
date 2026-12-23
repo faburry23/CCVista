@@ -1,0 +1,652 @@
+diff --git a/app/src/shell/hostile1.test.tsx b/app/src/shell/hostile1.test.tsx
+new file mode 100644
+index 0000000..2e81478
+--- /dev/null
++++ b/app/src/shell/hostile1.test.tsx
+@@ -0,0 +1,234 @@
++// Hostile review, 2026-12-23 (uncommitted): keys and focus against what the help says.
++import { act, fireEvent, render, waitFor } from "@testing-library/react";
++import { afterEach, expect, test } from "vitest";
++
++import frames from "../../../tests/fixtures/frames/mixed.json";
++import { startReplay } from "../lib/replay";
++import { useBoard } from "../store/store";
++import type { ClientFrame, ServerFrame } from "../store/types";
++import { useUi } from "../store/ui";
++import { reset } from "../test/board";
++import { attach } from "../transport/connect";
++import { FakeTransport } from "../transport/fake";
++import { BoardContext } from "./context";
++import { Shell, runHashAction } from "./Shell";
++import "../panes";
++
++afterEach(reset);
++
++const SIZE = { w: 600, h: 500 };
++
++function board(first = "commands", second = "turns") {
++  const t = new FakeTransport(frames as ServerFrame[]);
++  attach(t);
++  t.connect();
++  useUi.setState({
++    tree: {
++      split: "right",
++      size: 0.5,
++      first: { view: first },
++      second: { view: second },
++    },
++    focused: "f",
++  });
++  render(
++    <BoardContext.Provider
++      value={{
++        send: (f: ClientFrame) => t.send(f),
++        copy: () => {},
++        history: async () => [],
++      }}
++    >
++      <Shell sizes={{ "": SIZE, f: SIZE, s: SIZE }} />
++    </BoardContext.Provider>,
++  );
++  return t;
++}
++const press = (
++  key: string,
++  more: { ctrlKey?: boolean } = {},
++  on: Element | Window = window,
++) => act(() => void fireEvent.keyDown(on, { key, ...more }));
++
++test("with the pane menu open, z and Ctrl+w do nothing to the panes behind it", () => {
++  board();
++  press("p", { ctrlKey: true });
++  expect(useUi.getState().menu).toBe(true);
++  const tree = useUi.getState().tree;
++  // the focus left the menu's box (a click on the menu's own padding): the key comes
++  // from the page, not from the input
++  press("z", {}, document.body);
++  press("w", { ctrlKey: true }, document.body);
++  expect(useUi.getState().menu).toBe(true);
++  expect([useUi.getState().zoomed, useUi.getState().tree]).toEqual([
++    null,
++    tree,
++  ]);
++});
++
++test("with the pane menu open, the menu bar's Zoom pane does nothing (as z typed in the menu does nothing)", () => {
++  const t = board();
++  act(() => runHashAction({ kind: "key", id: "pane_menu" }, (f) => t.send(f)));
++  expect(useUi.getState().menu).toBe(true);
++  act(() => runHashAction({ kind: "key", id: "zoom" }, (f) => t.send(f)));
++  expect(useUi.getState().zoomed).toBeNull();
++});
++
++test("timeline has no filter (help 20): / opens no filter box there", () => {
++  board("timeline");
++  press("/");
++  expect(document.querySelector(".filter-box")).toBeNull();
++});
++
++test("a state pane with no filter (cost) shows no 'paused · filter active' marker", () => {
++  board("cost");
++  press("/");
++  const box = document.querySelector(".filter-box");
++  if (box) act(() => void fireEvent.change(box, { target: { value: "zzz" } }));
++  expect(document.querySelector(".paused-marker")).toBeNull();
++});
++
++test("Escape leaves Home with the keyboard in Home's search box", () => {
++  board();
++  press("h");
++  expect(useUi.getState().home).toBe(true);
++  const box = document.querySelector<HTMLInputElement>(
++    '[aria-label="search older sessions"]',
++  )!;
++  act(() => box.focus());
++  press("Escape", {}, box);
++  expect(useUi.getState().home).toBe(false);
++});
++
++test("Escape leaves the zoom with the keyboard in the notes editor", () => {
++  board("notes");
++  press("z");
++  expect(useUi.getState().zoomed).toBe("f");
++  const area = document.querySelector<HTMLTextAreaElement>(
++    '[aria-label="notes"]',
++  )!;
++  act(() => area.focus());
++  press("Escape", {}, area);
++  expect(useUi.getState().zoomed).toBeNull();
++});
++
++test("the notes editor's new-entry key is the one set in Settings, not always Ctrl+n", () => {
++  const t = board("notes");
++  act(() => t.push({ type: "notes", sub: "main", text: "" } as ServerFrame));
++  act(() => useUi.setState({ keys: { new_entry: "Ctrl+e" } }));
++  const area = document.querySelector<HTMLTextAreaElement>(
++    '[aria-label="notes"]',
++  )!;
++  expect(document.querySelector(".notes-head")?.textContent).toContain(
++    "Ctrl+e new entry",
++  );
++  act(() => area.focus());
++  press("n", { ctrlKey: true }, area);
++  expect(area.value).toBe(""); // Ctrl+n is no longer the key
++  press("e", { ctrlKey: true }, area);
++  expect(area.value).not.toBe("");
++});
++
++test("the notes pane does not say 'saved' before the server answered", async () => {
++  const t = board("notes");
++  act(() => t.push({ type: "notes", sub: "main", text: "" } as ServerFrame));
++  const area = document.querySelector<HTMLTextAreaElement>(
++    '[aria-label="notes"]',
++  )!;
++  act(() => void fireEvent.change(area, { target: { value: "remember" } }));
++  await waitFor(
++    () =>
++      expect(
++        t.sent.some((f: ClientFrame) => f.type === "notes_set"),
++      ).toBe(true),
++    { timeout: 3000 },
++  );
++  // no `notes` frame came back (a data folder that cannot be written answers nothing)
++  expect(document.querySelector(".notes-head")?.textContent).not.toMatch(
++    /· saved$/,
++  );
++});
++
++test("space pauses a replay after a turn was typed in the bar's go-to field", () => {
++  const t = board();
++  act(() => startReplay("mixed", 1, (f) => t.send(f), "demo"));
++  act(() =>
++    t.push({
++      type: "replay_state",
++      sub: "main",
++      speed: 1,
++      paused: false,
++      done: false,
++      turn: 1,
++      turns_total: 3,
++    } as ServerFrame),
++  );
++  expect(useBoard.getState().subs.main.replaying?.paused).toBe(false);
++  // control: with the keyboard on the page, space pauses
++  press(" ", {}, document.body);
++  expect(t.sent.filter((f) => f.type === "replay_pause")).toHaveLength(1);
++  const field = document.querySelector<HTMLInputElement>(
++    '[aria-label="go to turn"]',
++  )!;
++  act(() => field.focus());
++  act(() => void fireEvent.change(field, { target: { value: "2" } }));
++  press("Enter", {}, field);
++  expect(t.sent.some((f) => f.type === "replay_seek")).toBe(true);
++  // the field keeps the keyboard after Enter: space is typed into it
++  expect(document.activeElement).toBe(field);
++  press(" ", {}, field);
++  expect(t.sent.filter((f) => f.type === "replay_pause")).toHaveLength(2);
++});
++
++test("Escape closes the pin's pop-up with the keyboard in its seconds field", () => {
++  const t = board();
++  const row = (id: string, cwd: string) => ({
++    id,
++    cwd,
++    pid: id.length,
++    state: "working",
++    since: 1,
++    started: 1,
++    log: true,
++  });
++  act(() =>
++    t.push({
++      type: "live",
++      sessions: [row("mixed", "/Users/dev/demo"), row("other", "/Users/dev/x")],
++    } as unknown as ServerFrame),
++  );
++  act(() =>
++    useBoard.setState({ pinned: "other" }),
++  );
++  act(() => useUi.setState({ pinPop: true }));
++  const seconds = document.querySelector<HTMLInputElement>(
++    '.pin-pop [aria-label="seconds"]',
++  );
++  expect(seconds).not.toBeNull();
++  act(() => seconds!.focus());
++  press("Escape", {}, seconds!);
++  expect(useUi.getState().pinPop).toBe(false);
++});
++
++test("during a replay of the session that has a tab, a click on that tab leaves the replay", () => {
++  const t = board();
++  act(() =>
++    t.push({
++      type: "live",
++      sessions: [
++        { id: "mixed", cwd: "/Users/dev/demo", state: "working", started: 1 },
++      ],
++    } as unknown as ServerFrame),
++  );
++  const tab = () =>
++    document.querySelector<HTMLButtonElement>(
++      '.strip-row[data-session="mixed"]',
++    );
++  expect(tab()).not.toBeNull();
++  act(() => startReplay("mixed", 1, (f) => t.send(f), "demo"));
++  expect(useBoard.getState().subs.main.replaying?.session).toBe("mixed");
++  const before = t.sent.filter((f) => f.type === "subscribe").length;
++  act(() => void fireEvent.click(tab()!));
++  expect(useBoard.getState().subs.main.replaying).toBeNull();
++  expect(t.sent.filter((f) => f.type === "subscribe").length).toBe(before + 1);
++});
+diff --git a/app/src/shell/hostile2.test.tsx b/app/src/shell/hostile2.test.tsx
+new file mode 100644
+index 0000000..78a25ba
+--- /dev/null
++++ b/app/src/shell/hostile2.test.tsx
+@@ -0,0 +1,233 @@
++// Hostile review, 2026-12-23 (uncommitted): the connection, panes on another session,
++// the strip's time, panes drawn again on a layout change, the keys editor, no database.
++import { act, fireEvent, render } from "@testing-library/react";
++import { afterEach, expect, test } from "vitest";
++
++import frames from "../../../tests/fixtures/frames/mixed.json";
++import { splitLeaf } from "../layout/tree";
++import { actionFor, clash, keyName } from "../lib/keys";
++import { showHere } from "../lib/subs";
++import { useBoard } from "../store/store";
++import type { ClientFrame, ServerFrame } from "../store/types";
++import { setLayout, useUi } from "../store/ui";
++import { reset } from "../test/board";
++import { attach } from "../transport/connect";
++import { FakeTransport } from "../transport/fake";
++import { BoardContext } from "./context";
++import { Shell } from "./Shell";
++import "../panes";
++
++afterEach(() => {
++  reset();
++  window.history.replaceState(null, "", "/");
++});
++
++const SIZE = { w: 600, h: 500 };
++const TWO = {
++  split: "right" as const,
++  size: 0.5,
++  first: { view: "commands" },
++  second: { view: "turns" },
++};
++
++function board(
++  tree: unknown = TWO,
++  recorded: ServerFrame[] = frames as ServerFrame[],
++) {
++  const t = new FakeTransport(recorded);
++  attach(t);
++  t.connect();
++  useUi.setState({ tree: tree as never, focused: "f" });
++  render(
++    <BoardContext.Provider
++      value={{
++        send: (f: ClientFrame) => t.send(f),
++        copy: () => {},
++        history: async () => [],
++      }}
++    >
++      <Shell
++        sizes={{ "": SIZE, f: SIZE, s: SIZE, sf: SIZE, ss: SIZE, ff: SIZE }}
++      />
++    </BoardContext.Provider>,
++  );
++  return t;
++}
++const press = (
++  key: string,
++  more: { ctrlKey?: boolean; altKey?: boolean } = {},
++  on: Element | Window = window,
++) => act(() => void fireEvent.keyDown(on, { key, ...more }));
++
++test("after a reconnect the focused pane is the one on screen, not one hidden behind the zoom", () => {
++  const t = board();
++  press("ArrowRight", { altKey: true });
++  press("z");
++  expect([useUi.getState().focused, useUi.getState().zoomed]).toEqual([
++    "s",
++    "s",
++  ]);
++  act(() => t.close());
++  act(() => t.connect());
++  // the server's answer to this connection's `layout_get`
++  act(() => t.push({ type: "layout", name: "last", tree: TWO } as ServerFrame));
++  const ui = useUi.getState();
++  expect(ui.zoomed == null || ui.zoomed === ui.focused).toBe(true);
++});
++
++test("after a reconnect the focus stays on the pane the user was in", () => {
++  const t = board();
++  press("ArrowRight", { altKey: true });
++  expect(useUi.getState().focused).toBe("s");
++  act(() => t.close());
++  act(() => t.connect());
++  act(() => t.push({ type: "layout", name: "last", tree: TWO } as ServerFrame));
++  expect(useUi.getState().focused).toBe("s");
++});
++
++test("[ in a pane that shows another session moves that session's selection", () => {
++  const t = board();
++  let sub = "";
++  act(() => void (sub = showHere("s", { session: "other" }, (f) => t.send(f))));
++  // the other session's frames: the recorded ones, on its subscription
++  act(() => {
++    for (const f of frames as ServerFrame[])
++      if ("sub" in f) t.push({ ...f, sub } as ServerFrame);
++  });
++  expect(useBoard.getState().subs[sub]?.session?.id).toBe("mixed");
++  press("ArrowRight", { altKey: true });
++  expect(useUi.getState().focused).toBe("s");
++  press("[");
++  const s = useBoard.getState().subs;
++  expect([s[sub].selection?.turn ?? null, s.main.selection?.turn ?? null]).toEqual(
++    [3, null],
++  );
++});
++
++test("the strip says how long it has been YOUR TURN (help 10: 'with how long it has been so')", () => {
++  const t = board();
++  act(() =>
++    t.push({
++      type: "status",
++      sub: "main",
++      state: "your_turn",
++      detail: null,
++      since: Date.now() - 65_000,
++      doing: null,
++    } as unknown as ServerFrame),
++  );
++  const strip = document.querySelector('[data-testid="strip"]')!;
++  expect(strip.textContent).toContain("YOUR TURN");
++  expect(strip.querySelector(".strip-time")).not.toBeNull();
++});
++
++const allButton = () =>
++  document.querySelector<HTMLButtonElement>(
++    '.pane[data-view="commands"] .pane-tools button',
++  );
++
++test("a pane keeps what the user opened in it when a pane is added beside it", () => {
++  board();
++  act(() => void fireEvent.click(allButton()!));
++  expect(allButton()?.textContent).toBe("collapse all"); // every entry is open
++  act(() => {
++    const next = splitLeaf(useUi.getState().tree, "f", "down", "cost");
++    setLayout(next.tree, undefined, next.path);
++  });
++  expect(document.querySelector('.pane[data-view="cost"]')).not.toBeNull();
++  expect(allButton()?.textContent).toBe("collapse all");
++});
++
++test("a pane keeps what the user opened in it when another pane is closed", () => {
++  board({
++    split: "right",
++    size: 0.5,
++    first: { view: "cost" },
++    second: {
++      split: "down",
++      size: 0.5,
++      first: { view: "commands" },
++      second: { view: "turns" },
++    },
++  });
++  act(() => void fireEvent.click(allButton()!));
++  expect(allButton()?.textContent).toBe("collapse all");
++  press("w", { ctrlKey: true }); // the focused pane is `f`, cost
++  expect(document.querySelector('.pane[data-view="cost"]')).toBeNull();
++  expect(allButton()?.textContent).toBe("collapse all");
++});
++
++test("Settings → Keys never leaves two board actions on one key ('default' button)", () => {
++  board();
++  // z was free while zoom was on q, so export took it; both steps pass the clash check
++  expect(clash("zoom", "q", {})).toBeNull();
++  expect(clash("export", "z", { zoom: "q" })).toBeNull();
++  act(() => useUi.setState({ keys: { zoom: "q", export: "z" }, screen: "settings" }));
++  const back = document.querySelector<HTMLButtonElement>(
++    'tr[data-key="zoom"] .key-default',
++  );
++  expect(back).not.toBeNull();
++  act(() => void fireEvent.click(back!));
++  const keys = useUi.getState().keys;
++  const onZ = ["zoom", "export"].filter(
++    (id) => (keys[id] ?? (id === "zoom" ? "z" : "e")) === "z",
++  );
++  expect(onZ).toHaveLength(1);
++  expect(actionFor("z", keys, null)).toBe("zoom");
++});
++
++test("a suggestion, not a promise: Cmd+c, Cmd+v and Cmd+a cannot be given to a board action", () => {
++  expect(
++    ["Cmd+c", "Cmd+v", "Cmd+a", "Cmd+x", "Cmd+z"].map((k) =>
++      clash("zoom", k, {}),
++    ),
++  ).not.toContain(null);
++});
++
++test("with CapsLock on, f still catches up (it does not follow the newest session and unpin)", () => {
++  // what the browser sends for the f key with CapsLock on: key "F", no shift
++  const name = keyName({ key: "F", shiftKey: false });
++  expect(actionFor(name, {}, null)).toBe("catch_up");
++});
++
++const APP_START: ServerFrame[] = [
++  { type: "welcome" } as unknown as ServerFrame,
++  {
++    type: "live",
++    sessions: [
++      {
++        id: "mixed",
++        cwd: "/Users/dev/demo",
++        state: "working",
++        started: 1,
++        since: 1,
++      },
++    ],
++  } as unknown as ServerFrame,
++];
++
++test("control: the app's window subscribes to the running session once the settings came", () => {
++  window.history.replaceState(null, "", "/?follow=any&app=1");
++  const t = board({ view: "commands" }, APP_START);
++  expect(t.sent.filter((f) => f.type === "subscribe")).toEqual([]);
++  act(() => t.push({ type: "settings", values: {} } as ServerFrame));
++  expect(
++    t.sent.filter((f) => f.type === "subscribe").map((f) => f.session),
++  ).toEqual(["mixed"]);
++});
++
++test("the app's window shows the running session when the database cannot be opened", () => {
++  window.history.replaceState(null, "", "/?follow=any&app=1");
++  const t = board({ view: "commands" }, APP_START);
++  // what the hub answers to settings_get and layout_get with no database
++  // (crates/core/src/protocol/requests.rs, `request`)
++  act(() =>
++    t.push({
++      type: "error",
++      code: "no_store",
++      message: "the database could not be opened (see the debug log)",
++    } as ServerFrame),
++  );
++  expect(t.sent.some((f) => f.type === "settings_get")).toBe(true);
++  expect(t.sent.filter((f) => f.type === "subscribe")).not.toEqual([]);
++});
+diff --git a/app/src/shell/hostile3.test.tsx b/app/src/shell/hostile3.test.tsx
+new file mode 100644
+index 0000000..1056bce
+--- /dev/null
++++ b/app/src/shell/hostile3.test.tsx
+@@ -0,0 +1,107 @@
++// Hostile review, 2026-12-23 (uncommitted): the search screen's copy key, and the pause's
++// countdown while the user reads downward.
++import { act, fireEvent, render } from "@testing-library/react";
++import { afterEach, expect, test, vi } from "vitest";
++
++import frames from "../../../tests/fixtures/frames/mixed.json";
++import type { ClientFrame, ServerFrame } from "../store/types";
++import { useUi } from "../store/ui";
++import { reset } from "../test/board";
++import { attach } from "../transport/connect";
++import { FakeTransport } from "../transport/fake";
++import { BoardContext } from "./context";
++import { Shell } from "./Shell";
++import "../panes";
++
++afterEach(() => {
++  vi.useRealTimers();
++  reset();
++});
++
++const SIZE = { w: 600, h: 500 };
++
++function board(tree: unknown) {
++  const t = new FakeTransport(frames as ServerFrame[]);
++  const copied: string[] = [];
++  attach(t);
++  t.connect();
++  useUi.setState({ tree: tree as never, focused: "f" });
++  render(
++    <BoardContext.Provider
++      value={{
++        send: (f: ClientFrame) => t.send(f),
++        copy: (text: string) => void copied.push(text),
++        history: async () => [],
++      }}
++    >
++      <Shell sizes={{ "": SIZE, f: SIZE, s: SIZE }} />
++    </BoardContext.Provider>,
++  );
++  return { t, copied };
++}
++const TWO = {
++  split: "right",
++  size: 0.5,
++  first: { view: "messages" },
++  second: { view: "turns" },
++};
++
++test("search: y copies the hit the arrows marked (help 40: 'y on a hit copies its line')", () => {
++  const { t, copied } = board(TWO);
++  act(() => void fireEvent.keyDown(window, { key: "S" }));
++  expect(useUi.getState().screen).toBe("search");
++  const hit = (line: string) => ({
++    session_id: "11111111-aaaa",
++    project: "/Users/dev/demo",
++    started: "2026-11-24T10:00:01.000Z",
++    turn: 1,
++    kind: "prompt",
++    line,
++  });
++  const first = document.querySelector<HTMLInputElement>(
++    '[aria-label="search words"]',
++  )!;
++  act(() => void fireEvent.change(first, { target: { value: "the" } }));
++  act(() =>
++    t.push({
++      type: "search",
++      hits: [hit("fix the greeting"), hit("run the tests")],
++    } as unknown as ServerFrame),
++  );
++  const box = document.querySelector<HTMLInputElement>(
++    '[aria-label="search words"]',
++  )!;
++  expect(document.activeElement).toBe(box); // where the keyboard is when Search opens
++  act(() => void fireEvent.keyDown(box, { key: "ArrowDown" }));
++  expect(
++    document.querySelector(".search tr.selected")?.textContent,
++  ).toContain("run the tests");
++  act(() => void fireEvent.keyDown(box, { key: "y" }));
++  expect(copied).toEqual(["run the tests"]);
++});
++
++test("a paused board does not catch up while the user scrolls down through what they read", () => {
++  vi.useFakeTimers();
++  board(TWO);
++  const list = document.querySelector<HTMLElement>(
++    '.leaf[data-path="f"] .vlist',
++  )!;
++  Object.defineProperty(list, "scrollHeight", { value: 5000 });
++  Object.defineProperty(list, "clientHeight", { value: 400 });
++  const scrollTo = (top: number) =>
++    act(() => {
++      fireEvent.wheel(list);
++      list.scrollTop = top;
++      fireEvent.scroll(list);
++    });
++  scrollTo(3000);
++  scrollTo(1000); // up: the board pauses, 20 s to go
++  expect(useUi.getState().follow.main?.paused).toBe(true);
++  // reading on, downward, a wheel every 5 s, never reaching the bottom
++  for (const top of [1100, 1200, 1300, 1400, 1500]) {
++    act(() => void vi.advanceTimersByTime(5000));
++    scrollTo(top);
++  }
++  // 25 s after the scroll up, 0 s after the last scroll
++  expect(useUi.getState().follow.main?.paused).toBe(true);
++});
+diff --git a/app/src/transport/hostile4.test.ts b/app/src/transport/hostile4.test.ts
+new file mode 100644
+index 0000000..138feba
+--- /dev/null
++++ b/app/src/transport/hostile4.test.ts
+@@ -0,0 +1,54 @@
++// Hostile review, 2026-12-23 (uncommitted): what the board sends while there is no
++// connection. The notes pane says "saved" and `b` says "bookmarked" as soon as they
++// call `send`; these frames must reach the server once it is back.
++import { expect, test } from "vitest";
++
++import { WsTransport } from "./ws";
++
++class FakeSocket {
++  static made: FakeSocket[] = [];
++  readyState = 0;
++  sent: string[] = [];
++  onopen: (() => void) | null = null;
++  onmessage: ((m: { data: string }) => void) | null = null;
++  onclose: ((e: { code: number }) => void) | null = null;
++  onerror: (() => void) | null = null;
++  constructor(public url: string) {
++    FakeSocket.made.push(this);
++  }
++  open() {
++    this.readyState = 1;
++    this.onopen?.();
++  }
++  send(text: string) {
++    this.sent.push(text);
++  }
++  close(code = 1006) {
++    this.readyState = 3;
++    this.onclose?.({ code });
++  }
++}
++
++test("notes and bookmarks saved while disconnected are sent when the connection is back", () => {
++  FakeSocket.made = [];
++  const timers: (() => void)[] = [];
++  const t = new WsTransport({
++    url: "ws://127.0.0.1:1/ws",
++    token: "tok",
++    subscribe: null,
++    socket: FakeSocket as unknown as typeof WebSocket,
++    setTimer: (fn) => timers.push(fn),
++    clearTimer: () => {},
++  });
++  t.connect();
++  FakeSocket.made[0].open();
++  FakeSocket.made[0].close(); // the network dropped
++  t.send({ type: "notes_set", sub: "main", session: "s1", text: "remember" });
++  t.send({ type: "marks_set", sub: "main", session: "s1", turns: [3] });
++  t.send({ type: "layout_put", name: "last", tree: { view: "cost" } }); // control
++  timers.at(-1)!(); // the retry
++  FakeSocket.made[1].open();
++  const types = FakeSocket.made[1].sent.map((x) => JSON.parse(x).type);
++  expect(types).toContain("layout_put"); // control: a layout is kept
++  expect(types).toEqual(expect.arrayContaining(["notes_set", "marks_set"]));
++});
