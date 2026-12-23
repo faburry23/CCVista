@@ -91,8 +91,10 @@ bench:
 	cargo test --release -p ccboard-core --test store search_over_a_hundred_sessions_is_fast -- --ignored --nocapture
 	cargo test --release -p ccboard --test cli the_hook_answers_in_under_50_ms -- --ignored --nocapture
 
-# The example panes need the SDK in their folders (examples/panes/README.md).
+# The example panes need the SDK in their folders (examples/panes/README.md). The install
+# first: on a fresh clone the SDK has no `tsc` to build with.
 examples:
+	pnpm -C sdk/pane-sdk install --frozen-lockfile
 	pnpm -C sdk/pane-sdk build
 	for d in examples/panes/*/; do cp sdk/pane-sdk/dist/index.js "$$d/pane-sdk.js"; done
 
