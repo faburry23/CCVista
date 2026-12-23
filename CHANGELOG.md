@@ -467,6 +467,32 @@
 - A tester kit (`make tester`): the app with a guide, for someone trying it on their Mac.
 
 ### Your own panes
+- Install and `ccboard panes dev` refuse a manifest with a slice name that is not one
+  (the refusal lists them; `session` and `system` are refused too), a `tileThreshold`
+  that is not `{w, h}` numbers, a built-in pane's id (`id "cost" is a built-in pane's
+  id: choose another`) and a path with a `\`. **A pane already installed with an
+  unknown slice or a bad threshold is no longer listed by `panes list` or shown by the
+  board, and `panes remove` answers "no installed pane named": install a corrected
+  folder under the same id, which replaces it.** A misspelt slice was `null` for ever,
+  and a pane with a built-in's id installed and never showed.
+- `ccboard panes remove <id>` also deletes the pane's settings and prints `removed <id>
+  and its settings`; a pane installed later under the same id found the old ones.
+- `ccboard panes install` asks for the database in full: "`<id>` asks to read ccboard's
+  database: every recorded session, your notes, bookmarks, approvals and ccboard's
+  settings (read-only SQL). Allow?". With `--yes` it first prints what it accepts. Its
+  last line says to reload the board if it is open. `panes dev` prints `allowed without
+  asking: …`. An origin's refusal says the port is optional.
+- Under `ccboard panes dev` a changed `manifest.json` takes effect at the reload,
+  without reloading the browser tab (new slices, page, title, a database permission
+  just added). Installing or removing a pane still needs an open board reloaded.
+- `@ccboard/pane-sdk` 0.3.0: `render` draws once for a burst of messages, not once per
+  message, and stopping it cancels a draw that was waiting; `connect()` in a page
+  opened by itself rejects at once and says to use `ccboard panes dev`; two `connect()`
+  calls in one page no longer settle each other's calls; the types say what arrives
+  (`onSlice`'s handler gets `T | null`, `select` takes `Selected`, a `query` parameter
+  may be a number, bound as text). Not run in a browser or the desktop app.
+- The `letter-count-sql` example asks for 1,000 rows (it showed the first 50 turns);
+  `make examples` installs the SDK's packages first.
 - A pane's frame is limited in what it asks at once: four open `history` requests, four
   open queries, ten `settings.set` a second; a further one is refused with an error
   that says so. A pane with no permissions could flood the board and the server.

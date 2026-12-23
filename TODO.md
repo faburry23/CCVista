@@ -213,6 +213,11 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Owner checks (built and tested; only you can check these, in the built app)
 
+- [ ] **Issue 39, a pane's manifest** with the app open, `ccboard panes dev` on an
+  example (`examples/panes/clock`), change its manifest's `title`, save: the pane shows
+  the new title without reloading the page. And `ccboard panes install` of a folder
+  whose manifest's id is `cost` is refused ("id "cost" is a built-in pane's id: choose
+  another").
 - [ ] **6.3, notification titles** with the board's window not in front: a notification
   for a session in the folder `demo` reads "Claude finished · demo" (and so for an
   approval, a question, a finding); never the path.

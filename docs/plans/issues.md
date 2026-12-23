@@ -1289,25 +1289,78 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       A4 (`copy`: the board's notice now says "not copied"; no size limit and no
       user-action rule were added), A5 and D4 (the policy's `sandbox allow-scripts`;
       the navigation half is issue 22).
-    - *The review, now said in the documents, the code as it was:* A1 (`slices` is a
-      list of what the pane is sent, not a permission), A3 (`panes dev` grants what the
-      manifest asks), A6 (`'self'` is the whole server), B1 (`connect()` outside the
-      board never resolves: the 30 s is for calls, not for `connect()`), C1 to C6, D1,
-      D2, D5.
-    - *The review, still only reported:* A9 (a backslash and the hidden-file rule on
-      Windows), B6 (`settings.set` resolves before the server answers), B7, B9
-      (`connect()` called twice), C7 (`letter-count-sql` shows the first 50 turns), C9.
-      **Left by the owner's word (2026-12-22), after v1:** A2, the fourth sweep's 14
-      above (now said in USER_PANES).
+    - *The review, fixed in code later the same day* (the thirteen commits e04cf2c to
+      711b243; each test named failed before its fix unless said):
+      - D2: a manifest with a slice name that is not one (`session` and `system` too),
+        or a `tileThreshold` that is not `{w, h}` numbers, is refused by name
+        (`crates/core/tests/panes.rs`
+        `an_unknown_slice_and_a_bad_tile_threshold_are_refused_by_name`); an origin's
+        port is optional and the refusal says so
+        (`an_origin_may_leave_the_port_out_and_the_refusal_says_so`). The check is made
+        on installed panes too: one installed earlier with an unknown slice or a bad
+        threshold is no longer listed or shown, `panes remove` answers "no installed
+        pane named", and a corrected install under the same id replaces it (by reading
+        `get`; no test). Left of D2: `version` is free text, a linked `manifest.json`.
+      - D1: a built-in pane's id is refused at install and by `panes dev`
+        (`a_built_in_panes_id_is_refused_at_install`; `app/src/panes/builtin.test.ts`,
+        "the core's list of built-in pane ids is the registry's").
+      - A9: a path with a `\` is refused (`a_path_with_a_backslash_is_refused`). Not
+        run on Windows.
+      - A7's two weak spots: `panes remove` deletes `pane:<id>`, and `--yes` prints what
+        it accepts before the copy (`crates/cli/tests/cli.rs`
+        `panes_remove_deletes_the_panes_settings_and_yes_says_what_it_accepts`;
+        `panes_remove_makes_no_database_where_there_is_none`, of which the commit does
+        not say that it failed). Nothing shows what changed since the last install.
+      - A2 (the fourth sweep's 14 above), the words: the install question says what the
+        database holds (`crates/cli/src/panes.rs`
+        `the_database_question_says_what_the_database_holds`). What is allowed is the
+        whole database, as before. Whether a pane's query should reach the
+        `settings` table at all is left until after v1 (the owner, 2026-12-22).
+      - A3, the words: `panes dev` prints "allowed without asking: …"
+        (`panes_dev_says_what_it_allowed_without_asking`, Unix only). It still allows
+        everything unasked.
+      - C2, the `panes dev` half: the board asks `panes` again at each `pane_reload`
+        (`app/src/userPanes/manifest39.test.tsx`, "a pane_reload asks for the panes
+        again, and a changed manifest takes effect at once": new slices, entry, title
+        and the database permission). The install half is words: install's last line
+        says to reload an open board
+        (`panes_install_ends_by_saying_to_reload_an_open_board`).
+      - C6: `render` draws once per burst, and `stop()` cancels a waiting draw
+        (`sdk/pane-sdk/test/sdk.test.ts`, "render draws the view for the mode, again
+        after a change, once per burst", with fake timers).
+      - B1: `connect()` outside the board rejects at once ("connect outside the board
+        is rejected at once, with what to do (issue 39)").
+      - B9: one request counter for the page ("two connects in one page do not share
+        request numbers: a reply settles one call (issue 39)").
+      - C7: `letter-count-sql` asks for 1,000 rows (`test/examples.test.ts`,
+        "letter-count-sql asks the database for this session and draws the rows").
+      - Table E, three rows of seven: `onSlice`'s handler gets `T | null`, `select`
+        takes `Selected`, a `query` parameter may be a number
+        (`sdk/pane-sdk/test/types.ts`, checked by the lint, not a test that runs).
+      - The report's section 3, item 3: `make examples` installs the SDK's packages
+        first (no test; run once). Section 2's two SECURITY rows: only the command
+        installs and removes a pane (`crates/core/tests/footprint.rs`
+        `only_the_command_installs_and_removes_a_pane`).
+      - Not run anywhere: a real browser or the Mac app for the SDK's changes (jsdom
+        and fake timers only); Windows for the backslash.
+    - *The review, said in the documents, the code as it was:* A1 (`slices` is a list
+      of what the pane is sent, not a limit on what it reads), A6 (`'self'` is the whole
+      server), C1 (`pane.status` and `pane.session` are as they were at `init`), C3 (an
+      active pane is destroyed, not told `visible: false`), C4, C5, D5.
+    - *The review, still only reported:* B6 (`settings.set` resolves before the server
+      answers), B7, C9, the other four rows of table E. Left of the fixes above:
+      `good_origin` still takes text such as `https://a:b`; a pane removed from the
+      command line stays registered on an open board until it is reloaded; nothing
+      tells an open board of an install or a remove.
     - *The trial's 22 gaps:* answered in USER_PANES or the README: 1, 3 to 17, 19 to
-      21. In part: 2 (the events' kinds and one example; the fields are still a link to
-      SPEC Appendix A), 18 (`params` are bound as text; the type is still `string[]`).
-      Still only reported: 22 (no command checks a pane's folder).
-    - *The trial's 10 suspected defects:* none fixed in code but 6 in part (a message
+      21; 18 is now in the type too (`params` is `(string | number)[]`, bound as text).
+      In part: 2 (the events' kinds and one example; the fields are still a link to
+      SPEC Appendix A). Still only reported: 22 (no command checks a pane's folder).
+    - *The trial's 10 suspected defects:* fixed in code: 2 (an unknown slice name is
+      refused) and 3 (a built-in's id is refused), above. In part: 6 (a message
       of an unknown type still gets no reply from the bridge; the SDK's own calls now
       reject after 30 s). Said in the documents, the code as it was: 1 (the board's keys
-      stop after a click inside a pane), 2 (an unknown slice name installs), 3 (a
-      built-in's id installs and is never shown), 4 (install without a terminal exits 0
+      stop after a click inside a pane), 4 (install without a terminal exits 0
       with the database refused), 5 (`panes dev` records), 7 (a session change remakes
       the frame), 10 (which log `panes dev` follows). Still only reported: 8 (the
       examples' local SDK copies are stale; not checked), 9 (a pane's files are served
