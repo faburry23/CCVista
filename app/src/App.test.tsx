@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import App from "./App";
 import { useNotice } from "./lib/notice";
+import { ANSWER_WAIT_MS } from "./lib/req";
 import frames from "../../tests/fixtures/frames/mixed.json";
 import {
   PRESETS,
@@ -607,6 +608,72 @@ test("b bookmarks the selected entry with a label, B lands on the next one", () 
   });
   act(() => void fireEvent.keyDown(window, { key: "b" }));
   expect(useBoard.getState().subs.main.marks).toEqual([1]);
+});
+
+test("b with no answer from the server says not saved after the wait; two quick b presses each get their notice", () => {
+  // the server answers nothing when its write fails: b was silent, the star drawn all
+  // the same; and a second b ended the first one's wait, whose notice was never said
+  vi.useFakeTimers();
+  try {
+    const t = new FakeTransport(frames as ServerFrame[]);
+    attach(t);
+    t.connect();
+    const sent: { type: string }[] = [];
+    render(
+      <BoardContext.Provider
+        value={{
+          send: (f) => void sent.push(f as { type: string }),
+          copy: () => {},
+          history: async () => [],
+        }}
+      >
+        <Shell />
+      </BoardContext.Provider>,
+    );
+    act(() => t.push({ type: "marks", sub: "main", turns: [], marks: [] }));
+    const said: string[] = [];
+    const off = useNotice.subscribe((n) => void (n && said.push(n.text)));
+    const b = (turn: number) => {
+      act(() => setSub("main", { selection: { turn, origin: "here" } }));
+      act(() => void fireEvent.keyDown(window, { key: "b" }));
+    };
+    const mark = (turn: number) => ({ turn, line: null, label: "" });
+    const answer = (...turns: number[]) =>
+      act(() =>
+        t.push({ type: "marks", sub: "main", turns, marks: turns.map(mark) }),
+      );
+    b(3);
+    act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS - 1));
+    expect(said).toEqual([]);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(said).toEqual(["bookmarked: turn 3 · not saved: no answer"]);
+    // a late answer is not said twice, and nothing more comes of the wait
+    answer(3);
+    act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS));
+    expect(said.length).toBe(1);
+    // two presses before either answer: each has its own wait and its own notice
+    said.length = 0;
+    b(1);
+    b(2);
+    expect(said).toEqual([]);
+    answer(1, 3);
+    expect(said).toEqual(["bookmarked: turn 1"]);
+    answer(1, 2, 3);
+    expect(said).toEqual(["bookmarked: turn 1", "bookmarked: turn 2"]);
+    // one answered, one not
+    said.length = 0;
+    b(1);
+    b(2);
+    answer(2, 3);
+    act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS));
+    expect(said).toEqual([
+      "bookmark removed: turn 1",
+      "bookmark removed: turn 2 · not saved: no answer",
+    ]);
+    off();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("after a session switch, b waits for that session's bookmarks (review PAN-27)", () => {

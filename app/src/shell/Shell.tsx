@@ -21,6 +21,7 @@ import {
   type Changes,
 } from "../lib/keys";
 import { notify, whenCopied, type Copied } from "../lib/notice";
+import { ANSWER_WAIT_MS } from "../lib/req";
 import { boardText } from "../lib/summary";
 import { scoped } from "../lib/window";
 import { sendPaneKey } from "../lib/paneKeys";
@@ -95,6 +96,7 @@ function toggleMark(send: (f: ClientFrame) => void): void {
         { turn, line: seq ?? null, label: labelOf(seq) },
       ].sort((a, b) => a.turn - b.turn);
   const marks = [...new Set(markList.map((m) => m.turn))];
+  madeHere.add(markList);
   setSub("main", { marks, markList });
   send({
     type: "marks_set",
@@ -110,29 +112,38 @@ function toggleMark(send: (f: ClientFrame) => void): void {
   const said = `${had ? "bookmark removed" : "bookmarked"}: turn ${turn}`;
   // said when the server has answered with these bookmarks, not as the frame is sent;
   // with no connection the transport holds the frame, and the notice says so
-  answered?.();
-  answered = null;
   if (s.connection !== "open") {
     notify(
       `${said} · not saved${s.connection === "refused" ? ": refused" : " yet: disconnected"}`,
     );
     return;
   }
+  // each press waits for its own answer (a second `b` ended the first one's wait, and
+  // its notice was never said), and for no longer than the wait: the server answers
+  // nothing when its write fails, and `b` was silent
+  const end = () => {
+    off();
+    clearTimeout(timer);
+  };
+  const timer = setTimeout(() => {
+    off();
+    notify(`${said} · not saved: no answer`);
+  }, ANSWER_WAIT_MS);
   const off = useBoard.subscribe((now) => {
     const main = now.subs.main;
-    // the list is another array once a `marks` frame came (or the session changed)
-    if (main.markList === markList) return;
-    if (main.session?.id !== session) off();
+    // a list made here (this press's, a later one's) is no answer: a `marks` frame's
+    // is another array, and so is a new session's
+    if (madeHere.has(main.markList)) return;
+    if (main.session?.id !== session) end();
     else if (main.marksLoaded && String(main.marks) === String(marks)) {
-      off();
+      end();
       notify(said);
     }
   });
-  answered = off;
 }
 
-/** Ends the wait for the server's answer to the last `b`: the next `b` waits for its own. */
-let answered: (() => void) | null = null;
+/** The bookmark lists `b` put in the store, not yet the server's. */
+const madeHere = new WeakSet<object>();
 
 /** `B`: the first bookmark after the selected turn, wrapping; the panes land on its entry. */
 function nextMark(send: (f: ClientFrame) => void): void {
