@@ -543,6 +543,48 @@ test("the SDK and the board's pane host know the same messages", () => {
   expect(b.docFromBoard).toEqual(b.hostPosts);
 });
 
+test("the SDK reads the fields the board's pane host sends", () => {
+  const sdk = read(SDK);
+  const host = read(HOST);
+  const between = (text: string, from: string, to: string) => {
+    const start = text.indexOf(from);
+    expect(start, from).toBeGreaterThanOrEqual(0);
+    const end = text.indexOf(to, start + from.length);
+    expect(end, to).toBeGreaterThan(start);
+    return text.slice(start, end);
+  };
+  const words = (text: string, re: RegExp) =>
+    sorted(new Set([...text.matchAll(re)].map((m) => m[1])));
+  // the props: what `propsData` hands over is what the SDK's `Props` declares
+  const given = words(
+    between(host, "function propsData(", "\n}\n"),
+    /^\s+(\w+): p\./gm,
+  );
+  const declared = words(
+    between(sdk, "export interface Props {", "\n}\n"),
+    /^ {2}(\w+)\??:/gm,
+  );
+  expect(given.length).toBeGreaterThan(5);
+  expect(declared).toEqual(given);
+  // `init`: each field the host posts is one the SDK reads off the message
+  const posted = words(
+    between(host, 'postRef.current({\n      type: "init",', "});"),
+    /^\s+(\w+):/gm,
+  ).filter((field) => field !== "type");
+  const readOff = words(
+    between(sdk, 'case "init":', 'case "props":'),
+    /\bm\.(\w+)/g,
+  );
+  expect(posted.length).toBeGreaterThan(4);
+  expect(readOff).toEqual(posted);
+  // `reply`: req, value, error, and the limit an error is of
+  const reply = /postRef\.current\(\{ type: "reply", ([^}]*) \}\)/.exec(host);
+  expect(reply, "the host's reply to a request").not.toBeNull();
+  expect(
+    words(between(sdk, 'case "reply":', "default:"), /\bm\.(\w+)/g),
+  ).toEqual(sorted(reply![1].split(", ")));
+});
+
 test("the SDK repeats the board's limits", () => {
   const sdk = read(SDK);
   const num = (name: string) =>
