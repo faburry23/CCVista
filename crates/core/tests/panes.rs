@@ -187,3 +187,60 @@ fn a_built_in_panes_id_is_refused_at_install() {
     assert!(panes::BUILT_IN.iter().all(|id| panes::good_id(id)));
     assert!(panes::BUILT_IN.contains(&"plot") && !panes::BUILT_IN.contains(&"letter-count"));
 }
+
+#[test]
+fn a_path_with_a_backslash_is_refused() {
+    // issue 39 (the SDK review, A9): the hidden-file rule split on `/` only, so on
+    // Windows `sub\.env` was one part that does not start with a dot, and the file
+    // system then read `\` as a separator
+    for path in [
+        "sub\\.env",
+        "lib\\app.js",
+        "\\index.html",
+        "..\\x",
+        "a/b\\c",
+    ] {
+        assert!(!panes::good_path(path), "{path}");
+    }
+    assert!(panes::good_path("lib/app.js"));
+    let tmp = TempDir::new();
+    let folder = pane_folder(&tmp, manifest());
+    // a file that really has the character in its name (possible outside Windows)
+    if std::fs::write(folder.join("lib\\app.js"), "x").is_ok() {
+        assert!(panes::file_in(&folder, "lib\\app.js").is_none());
+    }
+    let mut m = manifest();
+    m["entry"] = json!("lib\\app.js");
+    let err = panes::read_manifest(&pane_folder(&tmp, m)).unwrap_err();
+    assert!(err.to_string().contains("entry"), "{err}");
+}
+
+#[test]
+fn an_origin_may_leave_the_port_out_and_the_refusal_says_so() {
+    // issue 39 (the SDK review, D2): `http://host` passed while the doc comment said
+    // `http://host:port` and the refusal said only "write https://host". The port is
+    // optional (docs/USER_PANES.md, permissions.network): code and words agree now
+    for ok in [
+        "https://api.example.com",
+        "https://api.example.com:8443",
+        "http://localhost",
+        "http://localhost:8080",
+    ] {
+        assert!(panes::good_origin(ok), "{ok}");
+    }
+    for bad in [
+        "ftp://x",
+        "https://",
+        "https://a/b",
+        "http://[::1]:80",
+        "a.com",
+    ] {
+        assert!(!panes::good_origin(bad), "{bad}");
+    }
+    let err = refusal(json!({"permissions": {"network": ["https://a.com/path"]}})).unwrap();
+    assert_eq!(
+        err,
+        "manifest.json: network origin \"https://a.com/path\": write https://host or \
+         http://host, with :port when it needs one, and no path"
+    );
+}

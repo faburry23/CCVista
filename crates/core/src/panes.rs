@@ -166,7 +166,8 @@ pub fn good_id(id: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// An origin a pane may name: `https://host` or `http://host:port`, nothing more.
+/// An origin a pane may name: `https://host` or `http://host`, each with `:port` when it
+/// needs one, nothing more (no path, no address in brackets).
 pub fn good_origin(origin: &str) -> bool {
     let Some(rest) = origin
         .strip_prefix("https://")
@@ -191,10 +192,12 @@ pub fn slice_names() -> Vec<&'static str> {
         .collect()
 }
 
-/// A path inside a pane's folder: relative, no `..`, no hidden parts.
+/// A path inside a pane's folder: relative, no `..`, no hidden parts, and no `\`, which
+/// Windows reads as a separator (`sub\.env` would pass the hidden-part rule as one part).
 pub fn good_path(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
+        && !path.contains('\\')
         && path
             .split('/')
             .all(|p| !p.is_empty() && !p.starts_with('.') && p != "..")
@@ -243,7 +246,8 @@ pub fn read_manifest(folder: &Path) -> Result<Manifest, PaneError> {
     }
     if let Some(bad) = m.permissions.network.iter().find(|o| !good_origin(o)) {
         return Err(PaneError::Manifest(format!(
-            "network origin {bad:?}: write https://host"
+            "network origin {bad:?}: write https://host or http://host, with :port when it \
+             needs one, and no path"
         )));
     }
     Ok(m)
