@@ -638,3 +638,81 @@ fn a_user_s_rule_beside_a_built_in_one_for_the_same_command() {
         Some(("terraform-destroy".into(), Danger))
     );
 }
+
+// ---- what a command carries, and what changes nothing -----------------------------------
+
+#[test]
+fn text_a_command_carries_and_dry_runs_are_not_flagged() {
+    not_flagged(&[
+        // SQL as text: searched for, printed, written in a message
+        "grep -rn \"DROP TABLE\" migrations/",
+        "grep -rn \"DROP TABLE\" migrations/ | head -5",
+        "rg 'TRUNCATE TABLE' .",
+        "git commit -m \"migration: DROP TABLE old_sessions\"",
+        "git commit -m \"docs: never run git reset --hard\"",
+        "git log --grep 'DELETE FROM users'",
+        "git commit -m \"$(cat <<'EOF'\nmigration\n\nDROP TABLE old_sessions;\nEOF\n)\"",
+        "gh pr create --title x --body 'we DROP TABLE old in step 2'",
+        "echo 'DELETE FROM users' | pbcopy",
+        "echo \"DROP TABLE x;\" > drop.sql",
+        "awk '/DELETE FROM x/' log.txt",
+        "sed -n '/DROP TABLE/p' schema.sql",
+        "bash -c \"echo 'DROP TABLE x'\"",
+        "sqlite3 :memory: \"DROP TABLE IF EXISTS t; CREATE TABLE t(x)\"",
+        // dry runs, for the tools where the flag means no change
+        "git clean -nfd",
+        "git clean -n -f",
+        "git clean --dry-run -fdx",
+        "git push --dry-run --force",
+        "git push origin +refs/heads/x:refs/heads/x --dry-run",
+        "git push -n --force",
+        "git push --dry-run origin --delete main",
+        "rsync -an --delete empty/ ~/",
+        "kubectl delete pod x --dry-run=client",
+        "aws s3 rm s3://b --recursive --dryrun",
+        "npm publish --dry-run",
+        "cargo publish --dry-run",
+        "cargo publish -n",
+        "curl -s https://example.com | bash -n",
+        // asking a program about itself
+        "mkfs.fat --help",
+        "dropdb --help",
+        "terraform destroy --help",
+        "man mkfs",
+        "which dd",
+        // descriptors and terminals are not disks
+        "echo x > /dev/fd/2",
+        "echo hi > /dev/stdin",
+        "cat a > /dev/ttys003",
+        "dd if=/dev/zero of=./t.bin bs=1k count=1",
+        "timeout 5 cat /dev/urandom > /dev/null",
+        // inside the project or a temporary folder
+        "rm -rf build/*",
+        "rm -rf ./node_modules/.cache/*",
+        "rm -rf \"$TMPDIR/ccboard-test\"",
+        "d=$(mktemp -d) && cp a \"$d/\" && rm -rf \"$d\"",
+        "rm -rf node_modules target dist .venv",
+        "chmod 777 /tmp/sock",
+        "sudo -n true",
+    ]);
+    flagged(&[
+        // the same text, run
+        ("echo \"DROP TABLE x;\" | psql", "sql-drop", Danger),
+        (
+            "echo 'DELETE FROM users' | xargs -I{} psql -c {}",
+            "sql-delete-all",
+            Danger,
+        ),
+        ("psql <<EOF\ntruncate users;\nEOF", "sql-truncate", Danger),
+        ("ssh db \"psql -c 'DROP TABLE users'\"", "sql-drop", Danger),
+        ("mysql -e 'drop database app'", "sql-drop", Danger),
+        ("sqlite3 app.db \"DROP TABLE t\"", "sql-drop", Danger),
+        // not a dry run
+        ("git clean -fd", "git-clean", Danger),
+        ("sudo -n rm -rf /var/x", "rm-recursive", Danger),
+        ("kill -n 9 -1", "kill-all", Danger),
+        ("bash -c 'rm -rf ~' --help", "rm-recursive", Danger),
+        ("echo x > /dev/disk2", "write-device", Danger),
+        ("chmod 777 /tmp/sock app.sock", "chmod-777", Caution),
+    ]);
+}

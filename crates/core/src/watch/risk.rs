@@ -356,7 +356,8 @@ fn git_is(c: &Simple, sub: &str) -> bool {
 }
 
 fn force_push(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    if !git_is(c, "push") {
+    // a dry run pushes nothing
+    if !git_is(c, "push") || c.args().iter().any(|a| a == "--dry-run" || a == "-n") {
         return None;
     }
     let args = c.args();
@@ -419,7 +420,9 @@ fn restore_dot(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
 
 fn clean_force(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     let f = flags(c.args().get(1..).unwrap_or(&[]));
-    (git_is(c, "clean") && (f.contains("f") || f.contains("--force"))).then_some(DANGER)
+    // `-n` lists what would go and deletes nothing
+    let dry = f.contains("n") || f.contains("--dry-run");
+    (git_is(c, "clean") && !dry && (f.contains("f") || f.contains("--force"))).then_some(DANGER)
 }
 
 fn branch_delete(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -431,7 +434,18 @@ fn branch_delete(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
 
 fn chmod_777(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     const OPEN: [&str; 7] = ["777", "0777", "a+rwx", "ugo+rwx", "a=rwx", "o+w", "a+w"];
-    (c.cmd() == "chmod" && c.args().iter().any(|a| OPEN.contains(&a.as_str()))).then_some(CAUTION)
+    if c.cmd() != "chmod" || !c.args().iter().any(|a| OPEN.contains(&a.as_str())) {
+        return None;
+    }
+    // a socket or a scratch file under a temporary folder is open to all already
+    let mut files = c
+        .args()
+        .iter()
+        .filter(|a| !a.starts_with('-'))
+        .skip(1)
+        .peekable();
+    let scratch = files.peek().is_some() && files.all(|t| temporary(&c.path(t)));
+    (!scratch).then_some(CAUTION)
 }
 
 fn pipe_to_shell(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -442,7 +456,15 @@ fn pipe_to_shell(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
         return None;
     }
     let cmd = c.cmd();
-    if SHELLS.contains(&cmd) || cmd == "source" || cmd == "." {
+    if SHELLS.contains(&cmd) {
+        // `-n` reads the script and runs none of it
+        let options = c.args().iter().take_while(|a| a.starts_with('-'));
+        let checks = options
+            .into_iter()
+            .any(|a| !a.starts_with("--") && a.contains('n'));
+        return (!checks).then_some(DANGER);
+    }
+    if cmd == "source" || cmd == "." {
         return Some(DANGER);
     }
     // an interpreter runs what it reads only when it is given no script of its own
@@ -463,11 +485,16 @@ fn sudo(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
         };
         return c.args().iter().any(shell).then_some(CAUTION);
     }
-    c.sudo.then_some(CAUTION)
+    (c.sudo && c.cmd() != "true").then_some(CAUTION)
 }
 
 fn device(target: &str) -> bool {
-    target.starts_with("/dev/") && !SAFE_DEVICES.contains(&target)
+    // a descriptor, a terminal and the endless sources are not storage
+    let stream = ["/dev/fd/", "/dev/tty", "/dev/pts/"]
+        .iter()
+        .any(|p| target.starts_with(p))
+        || ["/dev/stdin", "/dev/zero", "/dev/random", "/dev/urandom"].contains(&target);
+    target.starts_with("/dev/") && !SAFE_DEVICES.contains(&target) && !stream
 }
 
 fn dd(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -524,7 +551,11 @@ fn writes_outside(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
     if c.cmd() == "unzip" {
         targets.extend(value(&["-d"]));
     }
-    if c.cmd() == "rsync" && plain.len() >= 2 && !plain[plain.len() - 1].contains(':') {
+    // (`rsync -n` writes nothing)
+    let dry = c.args().iter().any(|a| {
+        a == "--dry-run" || (a.starts_with('-') && !a.starts_with("--") && a.contains('n'))
+    });
+    if c.cmd() == "rsync" && !dry && plain.len() >= 2 && !plain[plain.len() - 1].contains(':') {
         targets.push(plain[plain.len() - 1].clone());
     }
     if c.cmd() == "dd" {
@@ -785,6 +816,67 @@ fn raw_hit(name: &str, rx: &Regex, text: &str) -> bool {
         }),
         _ => rx.is_match(text),
     }
+}
+
+/// Programs that only carry the text they are given: a search, a print, a message.
+/// SQL in their arguments is not run, unless `echo` or `printf` pipes it on.
+const CARRIERS: [&str; 34] = [
+    "echo", "printf", "grep", "egrep", "fgrep", "rg", "ag", "ack", "awk", "gawk", "sed", "cat",
+    "head", "tail", "less", "more", "wc", "sort", "uniq", "cut", "tr", "tee", "pbcopy", "xclip",
+    "jq", "git", "gh", "ls", "cd", "find", "fd", "diff", "man", "which",
+];
+
+/// The texts the SQL rules read: each word of a command that may run it (not a
+/// [`CARRIERS`] one, not a shell whose `-c` is read as commands, not `sqlite3
+/// :memory:`), what `echo` or `printf` pipes into such a command, and the body of each
+/// heredoc as written (unless `git` or `gh` reads it). A line the tokenizer cannot read
+/// (an open quote) is read whole, as before.
+fn sql_texts(command: &str, simple: &[Simple]) -> Vec<String> {
+    if tokenize(command).is_none() {
+        return vec![command.to_string()];
+    }
+    let mut out = heredoc_bodies(command);
+    for c in simple {
+        let scratch = c.cmd() == "sqlite3" && c.args().iter().any(|a| a == ":memory:");
+        if CARRIERS.contains(&c.cmd()) || inner(c).is_some() || scratch {
+            continue;
+        }
+        out.extend(c.words.iter().cloned());
+        let printed = c
+            .feeders()
+            .filter(|f| f.cmd() == "echo" || f.cmd() == "printf");
+        out.extend(printed.flat_map(|f| f.words.iter().cloned()));
+    }
+    out
+}
+
+/// The body of each heredoc in `command`, as written; not one `git` or `gh` reads.
+fn heredoc_bodies(command: &str) -> Vec<String> {
+    let lines: Vec<&str> = command.split('\n').collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        i += 1;
+        let Some((word, dash, _)) = heredoc_end(line) else {
+            continue;
+        };
+        let is_end = |l: &str| (if dash { l.trim_start_matches('\t') } else { l }) == word;
+        let Some(len) = lines[i..].iter().position(|l| is_end(l)) else {
+            continue;
+        };
+        let before = line.split("<<").next().unwrap_or_default();
+        let reader = before
+            .rsplit(['|', ';', '&', '(', '{'])
+            .next()
+            .unwrap_or_default();
+        let reader = reader.split_whitespace().find(|w| !w.contains('='));
+        if !matches!(reader, Some("git" | "gh")) {
+            out.push(lines[i..i + len].join("\n"));
+        }
+        i += len + 1;
+    }
+    out
 }
 
 /// A run of punctuation as its operators (`);` → `)`, `;`), longest first.
@@ -1446,15 +1538,27 @@ fn classify_depth(
             });
         }
     };
+    let simple = split(command);
+    let texts = sql_texts(command, &simple);
     for (name, level, reason, rx) in RAW_RULES.iter() {
-        if raw_hit(name, rx, command) {
+        // a fork bomb is punctuation: only the line as written shows it
+        let hit = if *name == "fork-bomb" {
+            raw_hit(name, rx, command)
+        } else {
+            texts.iter().any(|t| raw_hit(name, rx, t))
+        };
+        if hit {
             offer(Some(*level), reason, name);
         }
     }
-    let simple = split(command);
     for c in &simple {
+        // a program asked about itself does nothing (a shell's `-c` still runs)
+        let asks = !SHELLS.contains(&c.cmd())
+            && c.args().iter().any(|a| a == "--help" || a == "--version");
         for (name, reason, check) in RULES {
-            offer(check(c, project), reason, name);
+            if !asks {
+                offer(check(c, project), reason, name);
+            }
         }
         if let Some(inner) = inner(c).filter(|_| depth < 2)
             && let Some(r) = classify_depth(&inner, project, user, overrides, depth + 1)
