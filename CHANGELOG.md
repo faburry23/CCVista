@@ -2,6 +2,142 @@
 
 ## Unreleased
 
+### Security
+- A repository's own git config can no longer make ccboard run a program. The content
+  filters it defines, its signature checker, external diff, text converters, pager,
+  file-system monitor and hooks are turned off for ccboard's read-only git commands; a
+  partial clone's missing objects are not fetched; and a submodule's uncommitted changes
+  are no longer looked for, so the git pane does not list them.
+- The server answers only requests that name it: `127.0.0.1`, `localhost` or `[::1]`
+  with its port, and with `--tailscale` this machine's tailnet name. A web page on
+  another name that resolves to this machine (DNS rebinding) gets nothing.
+- The webhook's post follows no redirect. Send a test reports a redirect by its
+  status ("sent (302)"); it ended in a timeout before.
+- ccboard makes its data folder for your user only (mode 0700 on macOS and Linux), and
+  `server.json` too (0600). A data folder that is already there keeps the mode it has:
+  on Linux, `chmod 700` it once.
+- The files pane never previews a hidden file or folder of your home folder (`~/.ssh`,
+  `~/.aws`, `~/.config`, `~/.netrc`), also when the session runs inside that folder,
+  nor an application data folder of it (macOS: `~/Library/Application Support`,
+  `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers`, `Group Containers`; Windows:
+  `~/AppData`, except its temp folder). The names are listed; the text is not read.
+- A pane's install record (`ccboard-install.json`) is not served under another spelling
+  of its name (capitals, on a disk that ignores case).
+- A pane's query, and `ccboard query`, build no value over 16 MiB ("string or blob too
+  big"); the 8 MiB an answer may hold are counted as the JSON it is sent as; and eight
+  pane queries run at once: one more is answered "busy: too many queries are running,
+  ask again in a moment".
+- A redacted export no longer keeps: a password given to curl however `-u` is written;
+  a secret given to a flag (`--db-password`, `--auth-token`, `mysql -p…`, `redis-cli
+  -a`, `sshpass -p`, `docker login -p`); a value with blanks under a secret's name in
+  JSON; a number or a list under such a name; a key in an `Authorization: Token`,
+  `api-key` or `PRIVATE-TOKEN` header; a `password: value` settings line; a secret in an
+  address's parameter; a Slack webhook address, an npm token, an Azure storage key. The
+  secrets watcher uses the same rules. `MAX_TOKENS=4096` and `token_type` are no longer
+  replaced: a name that counts tokens is no secret's name.
+- A session id that names a file outside the archive is never recorded.
+
+### Fixed
+- Tests pane: a test command that ended in an error, a test file that failed to load,
+  and a run sent to the background are no longer shown as passed; a command that only
+  names a test runner (`cat pytest.ini`, `cargo build`) is no longer a run. A run
+  reads "stopped: exit 101 · 5 passed before it stopped", "passed (no counts read)",
+  "failed (exit 1)", or, when a pipe or `|| true` hides the runner's exit status and no
+  summary was read (`cargo test | tail -5`), "ran; result not known (exit status
+  hidden)". The review export says the same.
+- `go test` counts tests, not packages, and a pytest summary printed in colour is read.
+- A claim ("all tests pass") is backed only by a passing run that started after the
+  last file change; a claim after a later edit, or after a run whose result is not
+  known, is flagged. "All checks pass", "All green" and "Everything passes" are read
+  as claims.
+- `ccboard import-ccview` no longer makes the retention remove your own recent
+  sessions: kept sessions and kept folders do not count toward the archive's size
+  limit. The import says so before it asks, when what it brings in is larger than
+  the limit.
+- A file named `..jsonl` in the archive no longer empties it at the next retention;
+  `import-ccview` skips a log whose name is not a session's id and says how many.
+- With the app and `ccboard serve` side by side, a webhook post and a hand approval's
+  count are no longer lost while Recording is turned on for a large archive.
+- Deleting a session in the Sessions screen cannot remove one that resumed at that
+  moment.
+- Notes and bookmarks made while the board was disconnected were lost although it said
+  "saved" and "bookmarked". They are kept, also when you leave the editor, and sent
+  when the board is connected to that session again; "saved" and "bookmarked" are said
+  only once the server has answered, "not saved yet: disconnected" until then.
+- A fault inside the server's update loop no longer freezes the board for good: the
+  loop carries on, notes, settings and other saved data keep working, and if the fault
+  repeats the board says "disconnected" instead of showing stale data as live.
+- A long session opens much faster, and each of Claude's messages sends the board its
+  own turn's tokens and the totals, not every turn again (about 0.5 KB in place of
+  150 KB at 2,000 turns).
+- The timeline no longer counts tool calls that ran side by side twice, and a turn's
+  length is not shortened by a line with an earlier time.
+- After a switch to a model Claude Code has not priced yet, the cost pane shows "+ ?"
+  after the total and the turn has no cost, not $0.00.
+- Keys: `Escape` always leaves a text field (the zoomed notes editor, Home's search
+  box, the pin's seconds field); from a one-line field Alt+arrows and the board's Ctrl
+  chords act; after Enter in the replay bar's turn field, space pauses again.
+- With the pane menu open, keys no longer act on the panes behind it.
+- A paused board no longer catches up under you while you read on downward.
+- The filter key opens no dead box in a pane without a filter: the strip says the
+  pane has none.
+- Settings → Keys: "default" next to a key is refused, with the reason, when another
+  action has taken that key since. The notes editor's new-entry key is the one set
+  there (it was always Ctrl+n).
+- During a replay of a session that has its own tab, a click on that tab leaves the
+  replay.
+- After a reconnect the focus stays on the pane you were in, and no zoom is left on
+  another pane.
+- With CapsLock on, a letter key does what it does without it (`f` catches up).
+- With no database, the app's window still shows the session.
+- The strip no longer clips its buttons: "what Claude is doing" shrinks and ends in
+  "…".
+- Look: keyboard focus is a 2 px ring on every control in both themes; a field's
+  edge, coloured text on a selected row and an empty field's hint are easier to see;
+  a disabled control looks disabled; the small buttons take clicks on at least 24 by
+  24 px; columns of figures no longer shift as they tick; a line cut with "…" shows
+  the whole of it on hover; the delete confirmation has the danger colour's edge.
+- Risk rules: text a command only carries (a commit message, an `echo`), a dry run
+  and a question are no longer flagged.
+
+### Added
+- The tests pane sees `make test` (and `just`), mocha, rspec, dotnet, maven, gradle,
+  phpunit, deno, swift, ctest, tox, nox and playwright, also behind a launcher (`npx`,
+  `uv run`, `bundle exec`, `sh -c`). A runner whose summary is not read is listed by
+  its exit status.
+- 22 more built-in risk rules, each with its switch in Settings → Advanced: deletes by
+  `find` and `rsync`, changes outside the project, git history rewrites and remote
+  branch deletes, `--no-verify`, a secret uploaded, a download decoded into a shell,
+  database wipes, docker and kubectl deletes, infrastructure destroys, cloud deletes,
+  disk erases, shutdowns, system configuration. Publishing (`npm publish`, `cargo
+  publish`) is a caution: marked, never notified. The older rules catch the variants
+  they missed.
+- `ccboard init --yes` adds the hook without asking, for a script.
+- Every command's `--help` ends with examples.
+- Each release from now on carries `SHA256SUMS.txt`, the SHA-256 of every file in it
+  (the README says how to check a download).
+- Troubleshooting: what to do when the board says "disconnected" again and again.
+
+### Changed
+- `ccboard --help` no longer lists `hook` and `measure`; both work as before.
+- Every `[y/N]` question takes `y`, `Y` or `yes`.
+- An unknown value for `stats --format`, `grep --in` or `export --only` is an error
+  that names the known ones.
+- In the notes editor only `Escape` is the board's: every other key is the editor's
+  (Option+arrows move by a word), and its new-entry key still adds an entry.
+- Your own panes: `copy` is taken three times a second, 1,048,576 characters at most,
+  and only from the focused pane; in the SDK `pane.copy()` now returns a promise.
+  `settings.get` is answered twenty times a second, `select` and `found` are taken
+  fifty times a second each, and a refusal for a limit is a `LimitError` that names it.
+- Your own panes: a test run's `ok` (and a turn's `tests_ok`) is `null` when the
+  result is not known, and a run has `exit_code`; the cost slice has `unpriced_tokens`.
+  An archived session keeps its old test results until `ccboard reindex`.
+- A release tag must match the version in the app (a suffix such as `-rc.1` aside); a
+  tag with a suffix is a pre-release; the release build fails if `Cargo.lock` or
+  `pnpm-lock.yaml` would change.
+
+## 0.2.0-rc.1 (2026-12-23)
+
 ### Core and command line
 - One approval prompt gives one "Claude needs your approval" notification. A second
   comes for the same prompt only to say the command is dangerous, when ccboard saw the
