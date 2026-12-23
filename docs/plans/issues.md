@@ -1628,9 +1628,9 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     `tests.test.tsx`, `summary.test.ts`. *The recorder making the data folder open to
     others when it is first*: `5f72084`; a test in `store/archive.rs`. Three comments
     (`ce7e420`).
-  - **Open: in flight on 2026-12-23** (the hand-over says how to finish it; nothing is
-    claimed about its result): one owner per data folder (the architecture review's
-    change 4).
+  - **Landed since** (it was in flight when this list was written): one owner per data
+    folder (the architecture review's change 4): see "The second reviews of 2026-12-23
+    and what was fixed from them" below.
   - **Open: findings not fixed, by review:**
     - *The archive:* `archive_bytes` and `index::ensure` still take `..jsonl` for a
       session (in no batch of the night); `todo.rs` and `locator.rs` still drop a line
@@ -1689,6 +1689,219 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     - *The command line:* exit codes and flags that differ between commands (the
       follow-ups' section 2; left by the owner's word until a version boundary).
     - *The visual audit:* its part 2's "left as they are" and nine proposals.
+
+  **The second reviews of 2026-12-23 and what was fixed from them.** After the batches
+  above were merged, five more reads of `dev` were made, each kept whole:
+  the Rust side ([handover-review2-core.md](handover-review2-core.md)), the defences
+  ([handover-review2-security.md](handover-review2-security.md)), the board and the SDK
+  ([handover-review2-board.md](handover-review2-board.md)), accessibility
+  ([handover-a11y-review.md](handover-a11y-review.md)) and a read-through for Windows
+  and Linux ([handover-platform-readthrough.md](handover-platform-readthrough.md)).
+  Each fix below ran its own tests in its own worktree; the full `make lint && make
+  test` on the merged branch is the hand-over's first step. Nothing was seen in a
+  window, heard in a screen reader, or run on Windows or Linux. The rules are in
+  DECISIONS (2026-12-23), the code and tests per feature in FEATURES. This part also
+  closes items the list above still calls open: one owner per data folder (landed), a
+  request id for a failed notes write (landed for the requests that save), the opened
+  diff that drew every line and Markdown per frame (board 19), a contract between Rust
+  and TypeScript, the dead code but `Options.tail` and `turns.tests_failed`, `cargo
+  test && true` read as masked.
+  - **Landed before the second reviews, from the architecture review and the owner's
+    yes:**
+    - *Dead code and SDK 0.4.0:* "the board's tailSeq is gone", "index::parse_with_watchers
+      is gone", "state::calls::COMMAND_LINES is gone", "SDK: 0.4.0: copy() returns a
+      promise that can reject". Kept, the owner's call: `follow::Options.tail`,
+      `turns.tests_failed`.
+    - *Change 6, the contract:* "Contract: the wire names, settings, limits and pane
+      messages of both sides are pinned to each other" and three after it;
+      `app/src/contract.test.ts`, `crates/core/tests/contract.rs`,
+      `tests/fixtures/contract.json`. Left: the fields of each frame and of slice
+      entries other than a test run; settings bounds; CI's path filter skips a change
+      to `docs/USER_PANES.md` alone; one generated source for both sides.
+    - *Rendering at scale* (the board review's 19): "a message's Markdown runs once per
+      text", "an opened diff draws at most 1,000 lines of each file", "an opened command
+      draws the last 1,000 lines of its output", "an open diff that leaves lines out
+      says how many matches the filter has"; `app/src/panes/scale.test.tsx`; numbers in
+      [handover-render-measure.md](handover-render-measure.md). The on-screen change is
+      the owner's to confirm. Left: every list row redraws on any pane render; the
+      history pane, slash-command output, long prompts and other panes' opened outputs
+      are not capped.
+    - *Change 4, one owner per data folder:* six "Owner:" commits ("the first
+      long-running ccboard on a data folder holds owner.lock and says so" to "a session
+      found while a guest is recorded once the hub owns the folder");
+      `crates/core/tests/owner.rs` (thirteen tests), `cli.rs::
+      clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder`,
+      `::serve_says_when_another_ccboard_owns_the_data_folder`. The trade-off, for the
+      owner to confirm: a session only a guest's board follows is not recorded while an
+      owner runs. Left: the owner's sweep or delete can remove a session a guest is
+      replaying; a guest overwrites `server.json`; the owner's re-index at start is not
+      built (`index_file` holds no lock), so a user of the app alone still never
+      re-indexes; an older ccboard does not know `owner.lock`;
+      `hub.rs::a_process_trying_for_a_lock_another_holds_posts_nothing` no longer
+      exercises what its name says.
+    - *Change 5, request ids, for the requests that save:* three "Protocol:" commits ("a
+      request that saves and carries a req is answered once, with its answer or an error
+      carrying that req"; "the board's notes and bookmarks carry a req");
+      `crates/core/tests/requests_ack.rs` (seven tests), `notes.test.tsx`,
+      `App.test.tsx`, `ws.test.ts`. Left: after a failed bookmark the star stays drawn;
+      the `read_failed` paths have no test; read requests carry no `req`.
+  - **Fixed from the second board review** (its numbers):
+    - *1, chords from a one-line field act on the board:* not changed: it is the owner's
+      decision of 2026-12-23; "a test holds the web page pane's address bar to the
+      one-line field rule". Open with it: after Option+arrow from the filter box the box
+      stays open on the pane that was left (R1b).
+    - *2, notes left unanswered pin the editor to stale text, "saving…" for ever:* "the
+      answer to the notes sent ends their wait whether the editor is shown or not",
+      "notes sent and not answered within 5 s on an open connection say not saved: no
+      answer"; three tests of `notes.test.tsx`; then the request ids above.
+    - *3, Escape that cancels an input-method composition leaves the editor and the
+      zoom:* "a key pressed while an input method composes is the input method's, Escape
+      and Enter included"; three tests of `keys-fields.test.tsx`. No real input method
+      was tried.
+    - *4, the head still says "8 passed" in green after a failed run with no counts:*
+      fixed by the last leftovers (`e9689c7`); then "a test run whose summary counts no
+      test reads 'ran no test; result not known'"; `panes/tests/data.test.ts`.
+    - *5, CapsLock with Shift on Windows and Linux:* "a letter with Shift is its capital
+      whichever case the platform sends with CapsLock on"; `keys.test.ts` › "Shift held
+      makes a letter its capital…". Stated from how those platforms type, not checked on
+      one.
+    - *6, the strip's "doing" text cut with no title:* "what Claude is doing in the
+      strip, cut with an ellipsis, has its whole text as the title"; `Strip.test.tsx`.
+    - *7, `b` says nothing when the hub does not answer:* "b with no answer from the
+      server within 5 s says not saved: no answer, and each of two quick b presses gets
+      its own notice"; `App.test.tsx`.
+    - *8, smaller:* "a game's focus ring is 2 px as every other; the click area of a
+      button above a list stops at the row's margin; the comment on the dim text says
+      where it reaches 4.5:1" (`theme.css.test.ts`, two tests); "saved or imported keys
+      that clash are not used and Settings says which action lost its key; a key's
+      default button takes the action on that key back to its default too" and "a key
+      changed in Settings replaces saved keys that clashed" (`keys.test.ts`,
+      `Screens.test.tsx`); the SDK's version is 0.4.0. Not changed: a cost upsert on a
+      slice with no snapshot (no user path found).
+  - **Fixed from the second core review** (its numbers):
+    - *1, a run that did not pass still shown as passed (`cargo test; echo done`):* "a
+      test run is passed only when its summary or the runner's own exit status says so";
+      `watchers.rs::tests_a_run_that_did_not_compile_or_ran_no_test_is_not_passed`, the
+      table of `testruns.rs::tests::the_exit_status_speaks_for_a_runner_that_ends_its_pipeline`.
+    - *2, 3, 10 (redaction) and the security review's 8:* "a curl or mysql password
+      after an argument with \" in it is redacted", "a secret under a name in the plural
+      or about a secret is redacted; a count, a path, a version are not", "the nearest
+      way of writing a secret a rule already knew is redacted too", "GitLab, Slack app
+      and DigitalOcean tokens, cookies, .netrc, .npmrc, name=value inside a line and
+      YAML name/value pairs are redacted", "the .netrc and .npmrc rules leave sentences
+      and code alone"; four tests of `crates/core/tests/redact.rs` (FEATURES F-25 names them).
+      Kept on purpose: a `Cookie:` header replaced whole, `LINT_PASS=skipped`-style
+      names replaced, `;token=…` in an address taken. Still in an export: a password in
+      a sentence, a flag's bare value with no digit, an unlabelled secret; a JSON value
+      with an escaped quote inside it and one cut short were not re-checked here.
+    - *4, a run captured or behind a wrapper is no test run:* "a test run that is
+      captured or started through a wrapper is a test run again";
+      `watchers.rs::claims_a_passing_run_in_a_container_or_captured_backs_the_claim`.
+    - *5 and 11, one long pipeline ends the process; two watchers slower by orders of
+      magnitude:* "a Bash command that is one pipeline of thousands of commands no
+      longer ends the process", "a command of many heredocs is read in time that grows
+      with its length, not its square", "a line that sets thousands of mktemp folders is
+      read in linear time", "finding and redacting secrets takes time in proportion to
+      the text"; `risk.rs::a_pipeline_of_any_length_is_read_on_a_small_stack`,
+      `::what_a_long_command_costs_is_bounded`,
+      `redact.rs::many_hits_are_found_once_each_in_order_and_reported_on_their_lines`,
+      `::a_private_key_is_found_between_its_nearest_markers`; two measurements kept as
+      ignored tests. Left: past 10,000 simple commands nothing is judged and no finding
+      says so.
+    - *6, a project inside a hidden folder of home is never previewed:* not changed: it
+      is the rule of the preview batch; an open decision for the owner (keep,
+      allow-list, or deny-list only).
+    - *7 and the security review's 7, "never previewed" by the path's spelling:* "on
+      macOS a file never previewed is not read by /System/Volumes/Data either", "the
+      preview's refusals go by what a folder is (device and inode), not only by its
+      path"; three tests in `project.rs`. Unix only.
+    - *8 and the security review's 2, the `Host` check cuts off a forwarded port:* "this
+      machine's own names are the server at any port, and ccboard serve --allow-host
+      adds a name", "X-Forwarded-Host makes an Origin the board's only when it is a name
+      the server was started under"; `server.rs::a_local_name_is_this_server_at_any_port`,
+      `::a_name_given_with_allow_host_is_this_server_too`,
+      `::a_forwarded_host_makes_no_foreign_origin_the_boards`. Not run behind a real
+      proxy, tunnel or `tailscale serve`.
+    - *9 and 10 (risk):* "a word after -- or between single quotes clears no command and
+      runs none", "the risk rules cover the variants the second review found, and four
+      of its false alarms end"; `risk.rs::the_variants_the_second_review_found`, cases
+      in `::text_a_command_carries_and_dry_runs_are_not_flagged`,
+      `watch/shell.rs::tests::a_word_says_what_it_substitutes`. Each of the review's
+      rows was not re-run one by one for this record: its probe files are the list.
+    - *12, a tick that panics skips the followers after it:* "a panic in one follower's
+      turn of a tick leaves the other followers their tick";
+      `hub_tick_panic.rs::a_panic_in_one_followers_turn_leaves_the_others_their_tick`.
+      Left: a panic inside `Follower::poll` loses the rest of that chunk; five failed
+      ticks in a row still drop every client of every session.
+    - *13, fixes no test notices:* "each of git's overrides is written out in the test
+      that holds it" (`git.rs::tests::every_command_is_built_with_the_overrides_and_its_own_flags`),
+      "a hard link to a pane's install record is not served"
+      (`panes.rs::a_second_name_of_the_install_record_is_not_served`). Left: the six
+      lines a second guard stands in for.
+    - *14, smaller:* old git: "the git pane says when git is too old for it"
+      (`git.rs::tests::a_git_too_old_to_read_the_config_is_named_in_the_pane`);
+      `safe_id`: "a session id that ends in a blank or a dot is refused"; a `.md` edit
+      after the run: "a Markdown file changed after a passing run leaves the claim
+      backed" (`watchers.rs::a_markdown_file_changed_after_the_pass_leaves_the_claim_backed`;
+      the agent's choice, the owner may drop it). Left: local LFS filters are overridden
+      (a changed LFS file may show as modified); a stored value over 16 MiB fails a
+      pane's query.
+  - **From the second security review:** git (1) holds, with the gap that git 2.26 to
+    2.30 ignore the config override, so a repository's filters would run there (open:
+    the owner decides on a minimum of 2.31, which loses Debian 11's git pane); the nine
+    marker scenarios (12 s) are not in the suite. The webhook (3), the install record
+    (4) and archive ids (9) hold. The data folder (6): "a data folder in the temp folder
+    that is a link or another user's is not used"
+    (`paths.rs::tests::a_fallback_folder_that_is_a_link_or_another_users_is_not_used`);
+    left: files written into an old 0755 folder keep their own modes. Pane queries (5,
+    "does not hold"): being fixed in a batch that was not merged when this was written;
+    nothing is recorded about it here.
+  - **Fixed from the accessibility review:** five commits of attributes ("a notice in
+    the strip is a status region" to "the focused pane and the tab on the board say so,
+    and a divider says which way it lies") and eleven for the blockers B2 and B3 and
+    part of B1 ("a screen and the pane menu take the focus as they open, keep Tab
+    inside, and give the focus back as they close"; "the delete question takes the focus
+    on Cancel, Escape closes it alone"; "the pane the keys go to and the entry selected
+    are said in one live region"; "a lost connection is said once"; "a webhook address
+    that is not saved says so"; Settings controls, key buttons, the tests trend and the
+    plot named); `app/src/a11y.test.tsx` (19 tests), `plot.test.tsx` (FEATURES F-82).
+    Open: B4 (whether the keyboard comes back from a framed page) is to verify by hand;
+    a pane's entries are still not a list a screen reader can walk (B1's rest); whether
+    `aria-modal` hides the live region while a screen is open; the review's report-only
+    options (Tab order by id, the day view as a grid, Enter in history, menus,
+    forced-colors, contrast pairs, the strip at 200 %, key relay out of frames). The
+    keyboard-only and the VoiceOver walk-throughs in the review are the owner's.
+  - **Fixed from the platform read-through** (its ids; all from macOS, none run on
+    Windows or Linux):
+    - *W4, AltGr:* "a character typed with AltGr is that character, also where AltGr is
+      reported as Ctrl+Alt"; `keys.test.ts`.
+    - *W2, a console window at each git command:* "the core starts every program through
+      one helper, which opens no console window on Windows"; no test (compiled for macOS
+      only: CI is the first Windows compile).
+    - *W31, a delete that reports success with files left:* "deleting a session whose
+      files cannot be removed says so, and its index rows stay", "a refused delete stops
+      at the first file that stays"; two tests of `crates/core/tests/store.rs`.
+    - *L1, the hook from an AppImage:* "Install hook… from an AppImage is refused, as
+      from a translocated app, and says to use the .deb";
+      `hook_menu.rs::install_is_refused_from_an_appimage_whose_folder_goes_when_it_quits`.
+      The owner may prefer `$APPIMAGE`.
+    - *W5 and W6 in part, drive-letter paths:* "the risk rules read C:/…, C:\… and Git
+      Bash's /c/… as one folder when comparing with the project";
+      `risk.rs::a_folder_is_the_same_folder_spelled_with_a_drive_letter_or_as_git_bash_spells_it`.
+      A Windows temp folder is not "temporary" for the rules.
+    - *W7, the user's name in an anonymized export:* "an anonymized export takes a
+      Windows home and user out however the path is spelled";
+      `redact.rs::a_windows_home_is_taken_out_however_its_path_is_spelled`.
+    - *Skipped:* W3, the hook command's quoting on Windows (no form is certain in bash,
+      PowerShell and cmd: which shell Claude Code runs hooks through is a question for
+      the owner); L3, a guard for a desktop with no tray (a missing library panics
+      inside `libappindicator-sys`; a tray with no host cannot be detected).
+    - *Open, every other row of the read-through* (W1, W8 to W20, L2, L4 to L10, L21,
+      L22, B13, B17, B23, the installers' rows W24 to B30), and its section C, the
+      guarantees whose only tests are Unix-only. Its two walk-throughs (Windows about 50
+      minutes, Linux about 45) are the first run on either system; the steps with
+      something new to confirm are Windows 3, 4, 6, 8, 10 and the W31 delete check, and
+      Linux 2 and 6.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 
