@@ -45,6 +45,9 @@
   at 1 MiB), a statement of 8 KiB and 680 steps of SQLite's program, 64 columns, and ten `LIKE` or `GLOB` with patterns
   of 100 bytes at most. The 5 seconds a query may run are checked at every loop of the
   statement; they were checked every 10,000 steps, and long steps ran far past them.
+- In a pane's query `instr`, `replace`, `trim`, `ltrim` and `rtrim` are ccboard's own:
+  the same answers, without the minutes SQLite's take over long texts. They take no
+  real number and no text that is not UTF-8.
 - One pane runs four of the eight pane queries at most: a pane whose queries all run
   long no longer has every other pane answered "busy".
 - A redacted export no longer keeps: a password given to curl however `-u` is written;

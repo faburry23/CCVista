@@ -6,9 +6,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use rusqlite::functions::FunctionFlags;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
-use rusqlite::types::ValueRef;
+use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{Connection, OpenFlags, params_from_iter};
 use serde::Serialize;
 use serde_json::Value;
@@ -39,9 +40,8 @@ pub const MAX_VALUE_BYTES: usize = 1024 * 1024;
 /// one function call is one step and the calls of one row have no question between
 /// them, so these bound how long a step is and how many a row has. Measured in a release
 /// build on a loaded machine: over 1 MiB, a `LIKE` with a 100-byte pattern took 0.2 s
-/// (with SQLite's 50,000 bytes, 78 s) and `hex`, `upper` or `json_quote` 1 ms. Not
-/// bounded here: `instr`, `replace` and `trim` with a set compare every place of one
-/// argument with all of the other (`instr` over 1 MiB: 21 s).
+/// (with SQLite's 50,000 bytes, 78 s) and `hex`, `upper` or `json_quote` 1 ms. The
+/// functions that take longer than in proportion are replaced ([`pane_functions`]).
 ///
 /// The longest text or blob a pane's statement may build or READ: a stored value longer
 /// than this fails the statement that reads it ("string or blob too big"), `substr` or
@@ -214,8 +214,10 @@ pub fn query_readonly(
 }
 
 /// [`query_readonly`] for a user pane's statement, held to the `PANE_MAX_…` limits too,
-/// with no database attached beside the one opened. The limits stay on the connection:
-/// it is a pane's from here on.
+/// with no database attached beside the one opened, and with `instr`, `replace`, `trim`,
+/// `ltrim` and `rtrim` that take time in proportion to their arguments
+/// ([`pane_functions`]). The limits and the functions stay on the connection: it is a
+/// pane's from here on.
 pub fn query_pane(
     conn: &mut Connection,
     sql: &str,
@@ -238,6 +240,7 @@ pub fn query_pane(
     ] {
         conn.set_limit(limit, most).map_err(QueryError::Sql)?;
     }
+    pane_functions(conn).map_err(QueryError::Sql)?;
     match query_limited(conn, sql, params, limit, true) {
         // how SQLite says that a program would pass `SQLITE_LIMIT_VDBE_OP`
         Err(QueryError::Sql(e))
@@ -247,6 +250,186 @@ pub fn query_pane(
         }
         other => other,
     }
+}
+
+/// A function's argument as SQLite reads it for text: its bytes, and whether it is a
+/// blob. `None` for NULL.
+fn text_of<'a>(
+    v: ValueRef<'a>,
+    name: &str,
+) -> rusqlite::Result<Option<(std::borrow::Cow<'a, [u8]>, bool)>> {
+    Ok(match v {
+        ValueRef::Null => None,
+        ValueRef::Integer(i) => Some((i.to_string().into_bytes().into(), false)),
+        // SQLite writes a real number its own way (`%!.15g`); none is written here
+        ValueRef::Real(_) => {
+            return Err(refused(
+                name,
+                "takes no real number in a pane's query: CAST it AS TEXT",
+            ));
+        }
+        ValueRef::Text(t) => Some((t.into(), false)),
+        ValueRef::Blob(b) => Some((b.into(), true)),
+    })
+}
+
+fn refused(name: &str, why: &str) -> rusqlite::Error {
+    rusqlite::Error::UserFunctionError(format!("{name} {why}").into())
+}
+
+/// The text of an argument, which must be UTF-8.
+fn utf8<'a>(bytes: &'a [u8], name: &str) -> rusqlite::Result<&'a str> {
+    std::str::from_utf8(bytes).map_err(|_| refused(name, "takes only UTF-8 text in a pane's query"))
+}
+
+/// The most byte comparisons `instr` makes over two blobs that are not UTF-8, where it
+/// looks at every place: a few milliseconds.
+const PANE_MAX_COMPARISONS: usize = 16 * 1024 * 1024;
+
+/// SQLite's `instr(X, Y)`: where `Y` first is in `X`, counted from 1 in characters, or
+/// in bytes when both are blobs; 0 when it is not there.
+fn instr(x: ValueRef<'_>, y: ValueRef<'_>) -> rusqlite::Result<SqlValue> {
+    let (Some((x, x_blob)), Some((y, y_blob))) = (text_of(x, "instr")?, text_of(y, "instr")?)
+    else {
+        return Ok(SqlValue::Null);
+    };
+    let at = match (std::str::from_utf8(&x), std::str::from_utf8(&y)) {
+        // the standard library's search: time in proportion to the two lengths
+        (Ok(x), Ok(y)) => x.find(y),
+        // SQLite looks only where a character of `X` starts unless both are blobs, and
+        // what a character is in bytes that are not UTF-8 is its own business
+        _ if !(x_blob && y_blob) => {
+            return Err(refused(
+                "instr",
+                "takes only UTF-8 text in a pane's query, or two blobs",
+            ));
+        }
+        _ if y.is_empty() => Some(0),
+        _ if y.len() > x.len() => None,
+        _ if (x.len() - y.len() + 1).saturating_mul(y.len()) > PANE_MAX_COMPARISONS => {
+            return Err(refused(
+                "instr",
+                "takes only blobs that are UTF-8 when they are this long, in a pane's query",
+            ));
+        }
+        _ => x.windows(y.len()).position(|w| w == y),
+    };
+    let Some(at) = at else {
+        return Ok(SqlValue::Integer(0));
+    };
+    let before = if x_blob && y_blob {
+        at
+    } else {
+        // characters: every byte that does not continue one
+        x[..at].iter().filter(|b| *b & 0xC0 != 0x80).count()
+    };
+    Ok(SqlValue::Integer(before as i64 + 1))
+}
+
+/// SQLite's `replace(X, Y, Z)`: `X` with every `Y` replaced by `Z`; `X` itself when `Y`
+/// is empty. The answer's length is known before it is built, and one past
+/// [`PANE_MAX_BUILT_BYTES`] is refused as SQLite refuses it.
+fn replace(x: ValueRef<'_>, y: ValueRef<'_>, z: ValueRef<'_>) -> rusqlite::Result<SqlValue> {
+    let (Some((x, _)), Some((y, _))) = (text_of(x, "replace")?, text_of(y, "replace")?) else {
+        return Ok(SqlValue::Null);
+    };
+    let (x, y) = (utf8(&x, "replace")?, utf8(&y, "replace")?);
+    // as SQLite: an empty `Y` answers `X` before `Z` is looked at, and to SQLite a `Y`
+    // is empty when its first byte is zero
+    if y.is_empty() || y.starts_with('\0') {
+        return Ok(SqlValue::Text(x.to_string()));
+    }
+    let Some((z, _)) = text_of(z, "replace")? else {
+        return Ok(SqlValue::Null);
+    };
+    let z = utf8(&z, "replace")?;
+    let found = x.matches(y).count();
+    let bytes = x.len() - found * y.len() + found.saturating_mul(z.len());
+    if bytes > PANE_MAX_BUILT_BYTES as usize {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_TOOBIG),
+            Some("string or blob too big".into()),
+        ));
+    }
+    // built at its length: one allocation, not one at every doubling on the way
+    let mut made = String::with_capacity(bytes);
+    let mut parts = x.split(y);
+    made.push_str(parts.next().unwrap_or_default());
+    for part in parts {
+        made.push_str(z);
+        made.push_str(part);
+    }
+    Ok(SqlValue::Text(made))
+}
+
+/// SQLite's `trim`, `ltrim` and `rtrim`: `X` without the characters of `Y` (a space when
+/// there is no `Y`) at its `left` end, its `right` end, or both.
+fn trim(
+    name: &str,
+    x: ValueRef<'_>,
+    y: Option<ValueRef<'_>>,
+    left: bool,
+    right: bool,
+) -> rusqlite::Result<SqlValue> {
+    let Some((x, _)) = text_of(x, name)? else {
+        return Ok(SqlValue::Null);
+    };
+    // with a `Y`, one bit for every character there is (136 KiB): a character of `X` is
+    // looked up, not compared with every one of `Y`, and a long `Y` is not sorted at
+    // every call. Without one the set is a space, and nothing is made for it
+    let mut set = Vec::new();
+    if let Some(y) = y {
+        let Some((y, _)) = text_of(y, name)? else {
+            return Ok(SqlValue::Null);
+        };
+        set = vec![0u64; 0x11_0000 / 64];
+        // as SQLite, which reads the set up to its first zero byte
+        for c in utf8(&y, name)?.chars().take_while(|c| *c != '\0') {
+            set[c as usize / 64] |= 1 << (c as usize % 64);
+        }
+    }
+    let within = |c: char| match set.get(c as usize / 64) {
+        Some(bits) => bits & (1 << (c as usize % 64)) != 0,
+        None => c == ' ',
+    };
+    let mut text = utf8(&x, name)?;
+    if left {
+        text = text.trim_start_matches(within);
+    }
+    if right {
+        text = text.trim_end_matches(within);
+    }
+    Ok(SqlValue::Text(text.to_string()))
+}
+
+/// On a pane's connection, SQLite's `instr`, `replace`, `trim`, `ltrim` and `rtrim` are
+/// replaced by the ones above, which answer the same and take time in proportion to
+/// their arguments. SQLite's own compare every place of one argument with all of the
+/// other, inside one call that nothing interrupts (second security review, 5a; a
+/// release build: `instr` over 1 MiB 21 s, `replace` 13 s, `trim` with a set over 128 KiB
+/// 22 s). What these refuse and SQLite's take: a real number as an argument, and text
+/// that is not UTF-8 (`instr` takes two blobs that are not, when they are short).
+fn pane_functions(conn: &Connection) -> rusqlite::Result<()> {
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    conn.create_scalar_function("instr", 2, flags, |ctx| {
+        instr(ctx.get_raw(0), ctx.get_raw(1))
+    })?;
+    conn.create_scalar_function("replace", 3, flags, |ctx| {
+        replace(ctx.get_raw(0), ctx.get_raw(1), ctx.get_raw(2))
+    })?;
+    for (name, left, right) in [
+        ("trim", true, true),
+        ("ltrim", true, false),
+        ("rtrim", false, true),
+    ] {
+        conn.create_scalar_function(name, 1, flags, move |ctx| {
+            trim(name, ctx.get_raw(0), None, left, right)
+        })?;
+        conn.create_scalar_function(name, 2, flags, move |ctx| {
+            trim(name, ctx.get_raw(0), Some(ctx.get_raw(1)), left, right)
+        })?;
+    }
+    Ok(())
 }
 
 fn query_limited(

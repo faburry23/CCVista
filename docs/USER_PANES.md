@@ -578,7 +578,12 @@ What each part gives, as the code sends it today:
     column is 160 steps), expressions nested 100 deep, 64 columns ("too many columns
     in result set"), a `LIKE` or `GLOB` pattern of 100 bytes ("LIKE or GLOB pattern too
     complex") and ten `LIKE` and `GLOB` in all ("a pane's statement may hold 10 LIKE
-    and GLOB at most"); no `ATTACH`. `ccboard query`, the user's own, has none of these
+    and GLOB at most"); no `ATTACH`. `instr`, `replace`, `trim`, `ltrim` and `rtrim` are
+    ccboard's own in a pane's query: they answer as SQLite's, in time that grows with
+    the length of their arguments and not with its square. They take no real number
+    ("instr takes no real number in a pane's query: CAST it AS TEXT") and no text that
+    is not UTF-8 ("replace takes only UTF-8 text in a pane's query"; `instr` takes two
+    blobs). `ccboard query`, the user's own, has none of these
     and builds values up to 16 MiB.
   - Open at once: four per frame (above). The server runs eight pane queries at once,
     over every pane and window, and four of one pane (its id) at most: two leaves or

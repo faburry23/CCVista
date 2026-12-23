@@ -118,7 +118,9 @@ learn its own user id for that check it makes and removes one empty file,
   at most, and eight pane queries run at once, four of one pane at most (one more is answered
   "busy"), so a pane that keeps its queries running leaves the other panes theirs. The 5 s a
   query may take are asked between the steps of SQLite's program, not inside one
-  function call: these limits bound a call, they do not stop one.
+  function call: these limits bound a call, they do not stop one. `instr`, `replace`
+  and the trims, which SQLite runs in time that grows with the square of their
+  arguments' length, are replaced on a pane's connection by ones that do not.
   A pane installed with `network: none` can fetch nothing; that does not stop a pane in
   a browser tab from navigating its own frame to another page (the board then stops
   talking to it; docs/USER_PANES.md, "What the page may do").

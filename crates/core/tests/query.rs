@@ -497,6 +497,159 @@ fn a_pane_reads_every_table_and_a_stored_text_up_to_one_mebibyte() {
     assert_eq!(cut.rows[0][0].as_str().unwrap().len(), most);
 }
 
+// ---- a pane's instr, replace and trim (the `functions` feature) --------------------------
+
+#[test]
+fn a_panes_instr_replace_and_trim_answer_as_sqlites_own() {
+    let (_tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    let mut own = open_readonly(&path).unwrap();
+    let texts = [
+        "NULL",
+        "''",
+        "' '",
+        "'a'",
+        "'aaa'",
+        "'abcabc'",
+        "'  padded  '",
+        "'xxhixx'",
+        "'héllo wörld'",
+        "'日本語のテキスト'",
+        "'é'",
+        "'語'",
+        "'%_'",
+        "42",
+        "-7",
+        "x'6162'",
+        "x'00ff00'",
+        "x'a9'",
+        "x'80'",
+        "x'61a9'",
+        "x'c3'",
+        "x'c3a9'",
+        "x''",
+        "zeroblob(3)",
+    ];
+    let mut asked = 0;
+    let mut same = |sql: String| {
+        let sql = format!("SELECT typeof({sql}), {sql}, hex({sql})");
+        let theirs = query_readonly(&mut own, &sql, &[], None)
+            .map(|r| r.rows)
+            .map_err(|e| e.to_string());
+        assert!(theirs.is_ok(), "{sql}: {theirs:?}");
+        assert_eq!(pane(&mut conn, &sql), theirs, "{sql}");
+        asked += 1;
+    };
+    // bytes that are not UTF-8: a pane's `instr` takes them in two blobs, and refuses
+    // them otherwise, as its `replace` and trims do (the next test)
+    let utf8 = |text: &str| !["x'00ff00'", "x'a9'", "x'80'", "x'61a9'", "x'c3'"].contains(&text);
+    let blob = |text: &str| text.starts_with("x'") || text.starts_with("zeroblob");
+    for x in texts {
+        for f in ["trim", "ltrim", "rtrim"] {
+            if utf8(x) {
+                same(format!("{f}({x})"));
+            }
+        }
+        for y in texts {
+            if (utf8(x) && utf8(y)) || (blob(x) && blob(y)) {
+                same(format!("instr({x}, {y})"));
+            }
+            if utf8(x) && utf8(y) {
+                for f in ["trim", "ltrim", "rtrim"] {
+                    same(format!("{f}({x}, {y})"));
+                }
+                for z in ["NULL", "''", "'Z'", "'日本'", "9", "'aa'"] {
+                    same(format!("replace({x}, {y}, {z})"));
+                }
+            }
+        }
+    }
+    assert!(asked > 2000, "{asked}");
+    // the shipped example's count of a letter, and a table's column
+    let sql = "SELECT sum(length(text) - length(replace(lower(text), 'a', ''))), \
+               sum(instr(text, 'e')), group_concat(trim(substr(text, 1, 5), 'D '), '|') FROM answers";
+    let theirs = query_readonly(&mut own, sql, &[], None).unwrap().rows;
+    assert_eq!(pane(&mut conn, sql), Ok(theirs));
+}
+
+#[test]
+fn a_panes_instr_replace_and_trim_say_what_they_do_not_take() {
+    let (_tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    for (sql, said) in [
+        (
+            "SELECT instr(1.5, '5')",
+            "instr takes no real number in a pane's query: CAST it AS TEXT",
+        ),
+        (
+            "SELECT trim(1.5)",
+            "trim takes no real number in a pane's query: CAST it AS TEXT",
+        ),
+        (
+            "SELECT replace(x'ff', 'a', 'b')",
+            "replace takes only UTF-8 text in a pane's query",
+        ),
+        (
+            "SELECT rtrim('a', x'ff')",
+            "rtrim takes only UTF-8 text in a pane's query",
+        ),
+        // SQLite's answers 0 here: the byte is the second of the character
+        (
+            "SELECT instr('é', x'a9')",
+            "instr takes only UTF-8 text in a pane's query, or two blobs",
+        ),
+        // 600,000 bytes that are not UTF-8, searched for 300,000 of them
+        (
+            "SELECT instr(CAST(x'ff' || zeroblob(600000) AS BLOB), CAST(x'ff' || zeroblob(300000) AS BLOB))",
+            "instr takes only blobs that are UTF-8 when they are this long, in a pane's query",
+        ),
+        // an answer that would be 500,000 times 100 bytes is refused before it is built
+        (
+            "SELECT length(replace(hex(zeroblob(250000)), '0', hex(zeroblob(50))))",
+            TOO_BIG,
+        ),
+    ] {
+        assert_eq!(pane(&mut conn, sql), Err(said.into()), "{sql}");
+    }
+    assert_eq!(
+        pane(&mut conn, "SELECT instr(CAST(1.5 AS TEXT), '5')"),
+        Ok(vec![vec![serde_json::json!(3)]])
+    );
+}
+
+#[test]
+fn a_panes_long_instr_replace_and_trim_end_inside_the_time_limit() {
+    // second security review, 5a: one `instr` over 800,000 bytes compared 160,000 million
+    // and ran 19.6 s (a release build), with nothing to stop it. Here each statement makes
+    // three such calls: SQLite's own are stopped at the first loop past 5 s, these answer
+    use serde_json::json;
+    let (_tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    let looped = |call: &str| {
+        format!(
+            "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3) \
+             SELECT sum({call}) FROM c"
+        )
+    };
+    // the review's call: 400,000 zeros and a one are not in 800,000 zeros
+    let instr = "instr(hex(zeroblob(400000)), hex(zeroblob(200000)) || (x > 0))";
+    assert_eq!(pane(&mut conn, &looped(instr)), Ok(vec![vec![json!(0)]]));
+    // nothing to replace, after 800,000 near matches
+    let replace = "length(replace(hex(zeroblob(400000)), hex(zeroblob(200000)) || (x > 0), ''))";
+    assert_eq!(
+        pane(&mut conn, &looped(replace)),
+        Ok(vec![vec![json!(3 * 800_000)]])
+    );
+    // a set of 50,000 different characters, the one that is there last
+    let set = "(SELECT group_concat(char(n + 1000), '') FROM \
+               (WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 50000) SELECT n FROM s))";
+    // one call: SQLite's own compares each of 400,000 characters with each of the set
+    let trim = format!(
+        "SELECT length(trim(hex(zeroblob(200000)) || 'x' || hex(zeroblob(200000)), {set} || '0'))"
+    );
+    assert_eq!(pane(&mut conn, &trim), Ok(vec![vec![json!(1)]]));
+}
+
 #[test]
 fn a_panes_statement_is_a_program_of_680_steps_at_most() {
     // each call in a row is time nothing interrupts and a value held until the row is
