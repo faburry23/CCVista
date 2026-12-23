@@ -4,15 +4,18 @@ mod common;
 
 use std::path::PathBuf;
 
+use ccboard_core::adapter::Adapter;
+use ccboard_core::adapter::claude::ClaudeAdapter;
 use ccboard_core::follow::{Follower, Options, Session, Source};
 use ccboard_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
 use ccboard_core::paths::Dirs;
-use ccboard_core::state::Slice;
+use ccboard_core::state::{Slice, State};
+use ccboard_core::watch::Watchers;
 use ccboard_core::watch::claims::{ClaimsWatch, claims};
 use ccboard_core::watch::risk::classify;
 use ccboard_core::watch::secrets::SecretsWatch;
 use common::{TempDir, fixtures};
-use serde_json::json;
+use serde_json::{Value, json};
 
 const PROJECT: &str = "/Users/me/proj";
 
@@ -738,6 +741,118 @@ fn a_change_after_the_pass_makes_the_claim_stale() {
         unreachable!()
     };
     assert_eq!(f.text, "claims tests pass · no tests run this turn");
+}
+
+// made-up log lines for the tests below: a time, a prompt, one assistant block, a result
+
+fn ts(secs: u64) -> String {
+    format!(
+        "2026-12-01T{:02}:{:02}:{:02}.000Z",
+        10 + secs / 3600,
+        (secs / 60) % 60,
+        secs % 60
+    )
+}
+
+fn prompt(at: u64, text: &str) -> Value {
+    json!({"type": "user", "timestamp": ts(at), "uuid": format!("u{at}"),
+           "message": {"role": "user", "content": text}})
+}
+
+fn usage(input: u64, output: u64) -> Value {
+    json!({"input_tokens": input, "output_tokens": output,
+           "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0})
+}
+
+fn asst(at: u64, msg: &str, index: u64, model: &str, u: Value, block: Value, stop: &str) -> Value {
+    json!({"type": "assistant", "timestamp": ts(at), "uuid": format!("a{at}-{msg}-{index}"),
+           "apiBlockIndex": index,
+           "message": {"id": msg, "model": model, "role": "assistant", "stop_reason": stop,
+                       "usage": u, "content": [block]}})
+}
+
+fn bash(id: &str, command: &str) -> Value {
+    json!({"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}})
+}
+
+fn text(t: &str) -> Value {
+    json!({"type": "text", "text": t})
+}
+
+fn result(at: u64, id: &str, content: &str, is_error: bool) -> Value {
+    json!({"type": "user", "timestamp": ts(at), "uuid": format!("r{at}-{id}"),
+           "message": {"role": "user", "content": [
+               {"type": "tool_result", "tool_use_id": id, "content": content, "is_error": is_error}]},
+           "toolUseResult": {"stdout": content, "stderr": "", "interrupted": false}})
+}
+
+fn run(lines: &[Value]) -> (State, Vec<Event>, ClaudeAdapter) {
+    let mut adapter = ClaudeAdapter::new();
+    let mut watchers = Watchers::default();
+    let mut state = State::default();
+    let mut all = Vec::new();
+    for line in lines {
+        let mut events = adapter.feed(format!("{line}\n").as_bytes());
+        let findings = watchers.feed(&events, Some(PROJECT));
+        events.extend(findings);
+        state.apply_all(&events);
+        all.extend(events);
+    }
+    (state, all, adapter)
+}
+
+fn claim_findings(events: &[Event]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::Finding(f) if f.kind == FindingKind::Claim => Some(f.text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+const M: &str = "claude-opus-5-5";
+
+#[test]
+fn tests_a_cargo_run_that_stopped_is_not_passed() {
+    // the first binary passes, the second aborts (a stack overflow, `process::exit`, a
+    // timeout's kill): no `test result` line for it; exit 101, is_error
+    let out = "running 5 tests\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s\n\n     Running tests/it.rs (target/debug/deps/it-0123)\n\nrunning 40 tests\n\nthread 'deep' has overflowed its stack\nfatal runtime error: stack overflow\nerror: test failed, to rerun pass `--test it`\n\nCaused by:\n  process didn't exit successfully: `target/debug/deps/it-0123` (signal: 6, SIGABRT: process abort signal)";
+    let (state, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(9, "a", &format!("Exit code 101\n{out}"), true),
+        asst(
+            10,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    let turn = state.turns.get(1).unwrap();
+    let run_ = &state.tests.all()[0];
+    println!(
+        "turn tests {:?} ok {:?}; run ok {} is_error {}; claims {:?}",
+        turn.tests,
+        turn.tests_ok,
+        run_.ok,
+        run_.is_error,
+        claim_findings(&events)
+    );
+    assert_eq!(turn.tests_ok, Some(false), "shown as {:?}", turn.tests);
+    assert!(!run_.ok);
+    assert_eq!(claim_findings(&events).len(), 1, "the claim is not backed");
 }
 
 // ---- loops (phase 9.2e) -------------------------------------------------------------------

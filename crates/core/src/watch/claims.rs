@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
-use crate::state::testruns::{detect, parse_output};
+use crate::state::testruns::{detect, outcome};
 
 fn re(p: &str) -> Regex {
     Regex::new(p).expect("a valid pattern")
@@ -153,14 +153,14 @@ impl ClaimsWatch {
         for kind in kinds {
             let (mut ok, mut detail) = (passed, String::new());
             if let (true, Some(fw)) = (kind == "tests", framework) {
-                let run = parse_output(fw, &r.content);
-                if run.parsed {
-                    ok = run.ok();
-                    detail = if ok {
-                        format!("{} passed", run.passed)
-                    } else {
-                        format!("{} failed", run.failed + run.errors)
-                    };
+                // a run that ended in an error did not pass, whatever its counts say
+                let outcome = outcome(fw, r);
+                let bad = outcome.run.failed + outcome.run.errors;
+                if outcome.run.parsed && (outcome.ok || bad > 0) {
+                    ok = outcome.ok;
+                    detail = outcome.label();
+                } else if outcome.run.parsed {
+                    ok = false;
                 }
             }
             if !ok && detail.is_empty() {

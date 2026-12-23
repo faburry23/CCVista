@@ -9,7 +9,7 @@ use serde::Serialize;
 use super::cost::{TokenSums, since_saved};
 use super::diff::{diffs_for, is_file_change};
 use super::status::{CallStatus, result_status};
-use super::testruns::{detect, parse_output};
+use super::testruns::{detect, outcome};
 use super::{Delta, Slice, upsert};
 use crate::adapter::claude::time::duration_ms;
 use crate::model::{CostState, Event, EventBody, ToolCall};
@@ -156,20 +156,8 @@ impl Turns {
             .and_then(|c| c.as_str())
             .unwrap_or("");
         if let Some(framework) = detect(command).filter(|_| call.name == "Bash") {
-            let run = parse_output(framework, &r.content);
-            (t.tests_ok, t.tests) = if run.parsed {
-                let label = if run.ok() {
-                    format!("{} passed", run.passed)
-                } else {
-                    format!("{} failed", run.failed + run.errors)
-                };
-                (Some(run.ok()), Some(label))
-            } else {
-                (
-                    Some(!r.is_error),
-                    Some(if r.is_error { "failed" } else { "ran" }.to_string()),
-                )
-            };
+            let outcome = outcome(framework, r);
+            (t.tests_ok, t.tests) = (Some(outcome.ok), Some(outcome.label()));
         }
         extend_end(t, event);
         Some(turn)

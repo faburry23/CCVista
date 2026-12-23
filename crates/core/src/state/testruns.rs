@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::model::ToolResult;
+
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a valid pattern")
 }
@@ -74,6 +76,50 @@ impl TestRun {
     /// A summary was found and nothing failed.
     pub fn ok(&self) -> bool {
         self.parsed && self.failed == 0 && self.errors == 0
+    }
+}
+
+/// The command ended in an error: an error result, a non-zero exit, an interruption.
+pub fn errored(result: &ToolResult) -> bool {
+    result.is_error || result.interrupted || result.exit_code.is_some_and(|c| c != 0)
+}
+
+/// What a finished test command showed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outcome {
+    /// The counts read from the output.
+    pub run: TestRun,
+    /// It passed: the command did not end in an error, and its summary, when one was
+    /// found, shows nothing failed. A run that stopped half-way (a test binary that
+    /// aborted after another one printed "ok. 5 passed") has not passed, whatever the
+    /// counts of the part that ran say.
+    pub ok: bool,
+    /// The command ended in an error.
+    pub errored: bool,
+}
+
+impl Outcome {
+    /// The turn's word for it: "5 passed", "3 failed", or "failed" / "ran" when no count
+    /// says it (no summary, or an error the counts do not show).
+    pub fn label(&self) -> String {
+        let bad = self.run.failed + self.run.errors;
+        match (self.run.parsed, self.ok) {
+            (true, true) => format!("{} passed", self.run.passed),
+            (true, false) if bad > 0 => format!("{bad} failed"),
+            (false, true) => "ran".to_string(),
+            _ => "failed".to_string(),
+        }
+    }
+}
+
+/// The outcome of a test command of `framework`, from its result.
+pub fn outcome(framework: &str, result: &ToolResult) -> Outcome {
+    let run = parse_output(framework, &result.content);
+    let errored = errored(result);
+    Outcome {
+        ok: !errored && (run.ok() || !run.parsed),
+        run,
+        errored,
     }
 }
 

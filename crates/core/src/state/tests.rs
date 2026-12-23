@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use super::testruns::{TestRun, detect, parse_output};
+use super::testruns::{TestRun, detect, outcome};
 use super::{Delta, Slice, upsert};
 use crate::model::{Event, EventBody};
 
@@ -23,7 +23,7 @@ pub struct RunEntry {
     /// The summary read from the output.
     #[serde(flatten)]
     pub run: TestRun,
-    /// A summary was found and nothing failed.
+    /// A summary was found, nothing failed and the command did not end in an error.
     pub ok: bool,
     /// The command failed (when no summary was found, this is all there is).
     pub is_error: bool,
@@ -67,13 +67,15 @@ impl Slice for Tests {
                 let Some((command, framework)) = self.pending.remove(&r.tool_use_id) else {
                     return Vec::new();
                 };
-                let run = parse_output(framework, &r.content);
+                let outcome = outcome(framework, r);
+                let run = outcome.run;
                 let entry = RunEntry {
                     call_id: r.tool_use_id.clone(),
                     turn: event.turn,
                     seq: event.seq,
                     command,
-                    ok: run.ok(),
+                    // without a summary the pane says "finished" or "error", not passed
+                    ok: outcome.ok && run.parsed,
                     run,
                     is_error: r.is_error,
                     duration_ms: r.duration_ms,
