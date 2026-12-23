@@ -99,9 +99,10 @@ impl LoopsWatch {
         }
         // the same test command, never passing this turn
         if let Some(fw) = framework {
-            let outcome = outcome(fw, r);
+            // with no summary the exit status says it, as for any command
+            let outcome = outcome(fw, r, true);
             if outcome.run.parsed {
-                failed = !outcome.ok;
+                failed = outcome.ok != Some(true);
             }
             let entry = self.tests.entry(command.clone()).or_default();
             entry.0 += 1;

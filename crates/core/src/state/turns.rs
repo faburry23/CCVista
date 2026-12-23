@@ -9,7 +9,7 @@ use serde::Serialize;
 use super::cost::{Rates, TokenSums};
 use super::diff::{diffs_for, is_file_change};
 use super::status::{CallStatus, result_status};
-use super::testruns::{detect, launched, outcome};
+use super::testruns::{detect, launched, outcome, status_speaks};
 use super::{Delta, Slice, upsert};
 use crate::adapter::claude::time::{duration_ms, parse_ms};
 use crate::model::{Event, EventBody, ToolCall};
@@ -69,9 +69,11 @@ pub struct TurnStats {
     pub running: u32,
     /// Lines added and removed per file.
     pub files: BTreeMap<String, [u64; 2]>,
-    /// The last test run: "12 passed", "3 failed" or "ran".
+    /// The last test run: "12 passed", "3 failed", "ran" or "failed" (no counts), or
+    /// "result not known".
     pub tests: Option<String>,
-    /// The last test run passed.
+    /// The last test run passed. `None` with `tests` set: it ran and nobody knows (no
+    /// summary, and a pipe or `|| true` hid the runner's exit status).
     pub tests_ok: Option<bool>,
     /// AskUserQuestion calls.
     pub questions: u32,
@@ -164,8 +166,8 @@ impl Turns {
         // a run sent to the background has no result yet: it says nothing about the tests
         let ran = call.name == "Bash" && launched(r).is_none();
         if let Some(framework) = detect(command).filter(|_| ran) {
-            let outcome = outcome(framework, r);
-            (t.tests_ok, t.tests) = (Some(outcome.ok), Some(outcome.label()));
+            let outcome = outcome(framework, r, status_speaks(command));
+            (t.tests_ok, t.tests) = (outcome.ok, Some(outcome.label()));
         }
         extend_end(t, event);
         Some(turn)

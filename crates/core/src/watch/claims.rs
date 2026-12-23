@@ -9,7 +9,7 @@ use regex::Regex;
 
 use crate::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
 use crate::state::diff::bash_files;
-use crate::state::testruns::{background_ok, detect, launched, outcome};
+use crate::state::testruns::{background_ok, detect, launched, outcome, status_speaks};
 
 fn re(p: &str) -> Regex {
     Regex::new(p).expect("a valid pattern")
@@ -252,13 +252,16 @@ pub fn claims(text: &str) -> BTreeSet<&'static str> {
 
 #[derive(Debug, Clone)]
 struct Evidence {
-    ok: bool,
+    /// It passed; `None` when nobody knows (a test run whose exit status a pipe hid).
+    ok: Option<bool>,
     detail: String,
     /// The number of the call that ran it, among the session's calls.
     order: u64,
 }
 
-type Pending = (u32, Vec<&'static str>, Option<&'static str>, u64);
+/// (turn, kinds, the test framework and whether the exit status speaks for it, the
+/// call's number).
+type Pending = (u32, Vec<&'static str>, Option<(&'static str, bool)>, u64);
 
 /// Collects each turn's evidence and checks the final answer's claims against it.
 #[derive(Debug, Default)]
@@ -274,8 +277,9 @@ pub struct ClaimsWatch {
     /// Every Bash call is here, since any of them may turn out to have changed files.
     pending: HashMap<String, Pending>,
     /// Commands sent to the background, by task id: (turn launched, kinds, the call's
-    /// number). They back nothing until their end is known.
-    background: HashMap<String, (u32, Vec<&'static str>, u64)>,
+    /// number, the exit status speaks for the test runner). They back nothing until
+    /// their end is known.
+    background: HashMap<String, (u32, Vec<&'static str>, u64, bool)>,
     reported: HashSet<(u32, &'static str)>,
 }
 
@@ -304,26 +308,29 @@ impl ClaimsWatch {
         }
         if let Some(task) = launched(r) {
             if !kinds.is_empty() {
-                self.background.insert(task, (turn, kinds, order));
+                let speaks = framework.is_none_or(|(_, speaks)| speaks);
+                self.background.insert(task, (turn, kinds, order, speaks));
             }
             return;
         }
         let passed =
             !r.is_error && (matches!(r.exit_code, None | Some(0)) || r.benign_nonzero.is_some());
         for kind in kinds {
-            let (mut ok, mut detail) = (passed, String::new());
-            if let (true, Some(fw)) = (kind == "tests", framework) {
+            let (mut ok, mut detail) = (Some(passed), String::new());
+            if let (true, Some((fw, speaks))) = (kind == "tests", framework) {
                 // a run that ended in an error did not pass, whatever its counts say
-                let outcome = outcome(fw, r);
+                let outcome = outcome(fw, r, speaks);
                 let bad = outcome.run.failed + outcome.run.errors;
-                if outcome.run.parsed && (outcome.ok || bad > 0) {
+                if outcome.run.parsed && (outcome.ok == Some(true) || bad > 0) {
                     ok = outcome.ok;
                     detail = outcome.label();
                 } else if outcome.run.parsed {
-                    ok = false;
+                    ok = Some(false);
+                } else if outcome.ok.is_none() {
+                    ok = None; // no summary, and the exit status is not the runner's
                 }
             }
-            if !ok && detail.is_empty() {
+            if ok == Some(false) && detail.is_empty() {
                 detail = r.exit_code.map_or("error".into(), |c| format!("exit {c}"));
             }
             self.evidence
@@ -340,7 +347,7 @@ impl ClaimsWatch {
         let Some(ok) = background_ok(end) else {
             return;
         };
-        let Some((_, kinds, order)) = self.background.remove(&end.task_id) else {
+        let Some((_, kinds, order, speaks)) = self.background.remove(&end.task_id) else {
             return;
         };
         let detail = match (ok, end.exit_code) {
@@ -350,7 +357,8 @@ impl ClaimsWatch {
         };
         for kind in kinds {
             let evidence = Evidence {
-                ok,
+                // an exit 0 that is not the test runner's says nothing
+                ok: (!ok || speaks || kind != "tests").then_some(ok),
                 detail: detail.clone(),
                 order,
             };
@@ -372,8 +380,10 @@ impl ClaimsWatch {
             .and_then(|e| e.get(kind))
             .and_then(|r| r.last())
         {
-            if !last.ok {
-                return Some(("last run failed", last.detail.clone()));
+            match last.ok {
+                Some(false) => return Some(("last run failed", last.detail.clone())),
+                None => return Some(("result not known", String::new())),
+                Some(true) => {}
             }
             return (last.order < self.last_change)
                 .then(|| ("changed after the run", String::new()));
@@ -383,7 +393,7 @@ impl ClaimsWatch {
             .and_then(|t| self.evidence.get(&t))
             .and_then(|e| e.get(kind))
             .and_then(|r| r.last());
-        if prev.is_some_and(|p| p.ok && p.order >= self.last_change) {
+        if prev.is_some_and(|p| p.ok == Some(true) && p.order >= self.last_change) {
             return None; // nothing changed since a passing run in the previous turn
         }
         Some(("no run", String::new()))
@@ -402,6 +412,7 @@ impl ClaimsWatch {
             let what = match verdict {
                 "no run" => format!("no {kind} run this turn"),
                 "changed after the run" => format!("files changed after the last {kind} run"),
+                "result not known" => format!("the last {kind} run's result is not known"),
                 _ => format!("last run failed: {detail}"),
             };
             let finding = Finding {
@@ -434,12 +445,13 @@ impl ClaimsWatch {
                     if CHANGERS.contains(&c.name.as_str()) {
                         self.last_change = self.order;
                     } else if c.name == "Bash" {
-                        let (kinds, fw) = Self::kinds(
-                            c.input
-                                .get("command")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or(""),
-                        );
+                        let command = c
+                            .input
+                            .get("command")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let (kinds, fw) = Self::kinds(command);
+                        let fw = fw.map(|fw| (fw, status_speaks(command)));
                         self.pending
                             .insert(c.id.clone(), (e.turn, kinds, fw, self.order));
                     }
@@ -457,7 +469,7 @@ impl ClaimsWatch {
         // a call whose result never came (killed, a cut log) was kept for good; its
         // evidence would go with its turn anyway (review FOL-20)
         self.pending.retain(|_, (t, _, _, _)| *t >= keep);
-        self.background.retain(|_, (t, _, _)| *t >= keep);
+        self.background.retain(|_, (t, _, _, _)| *t >= keep);
         self.reported.retain(|(t, _)| *t >= keep);
         out
     }

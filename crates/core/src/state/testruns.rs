@@ -91,43 +91,101 @@ pub fn background_ok(end: &BackgroundEvent) -> Option<bool> {
     Some(status == "completed" && matches!(end.exit_code, None | Some(0)))
 }
 
+/// The word for a run nobody knows the result of.
+pub const UNKNOWN: &str = "result not known";
+
 /// What a finished test command showed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Outcome {
     /// The counts read from the output.
     pub run: TestRun,
     /// It passed: the command did not end in an error, and its summary, when one was
-    /// found, shows nothing failed. With no summary the exit status is all there is. A run that stopped half-way (a test binary that
-    /// aborted after another one printed "ok. 5 passed") has not passed, whatever the
-    /// counts of the part that ran say.
-    pub ok: bool,
+    /// found, shows nothing failed. With no summary the exit status is all there is,
+    /// and when it cannot speak for the runner ([`status_speaks`]) nobody knows: `None`.
+    /// A run that stopped half-way (a test binary that aborted after another one printed
+    /// "ok. 5 passed") has not passed, whatever the counts of the part that ran say.
+    pub ok: Option<bool>,
     /// The command ended in an error.
     pub errored: bool,
 }
 
 impl Outcome {
     /// The turn's word for it: "5 passed", "3 failed", or "failed" / "ran" when no count
-    /// says it (no summary, or an error the counts do not show).
+    /// says it (no summary, or an error the counts do not show), or "result not known".
     pub fn label(&self) -> String {
         let bad = self.run.failed + self.run.errors;
         match (self.run.parsed, self.ok) {
-            (true, true) => format!("{} passed", self.run.passed),
-            (true, false) if bad > 0 => format!("{bad} failed"),
-            (false, true) => "ran".to_string(),
+            (_, None) => UNKNOWN.to_string(),
+            (true, Some(true)) => format!("{} passed", self.run.passed),
+            (true, Some(false)) if bad > 0 => format!("{bad} failed"),
+            (false, Some(true)) => "ran".to_string(),
             _ => "failed".to_string(),
         }
     }
 }
 
-/// The outcome of a test command of `framework`, from its result.
-pub fn outcome(framework: &str, result: &ToolResult) -> Outcome {
+/// The outcome of a test command of `framework`, from its result. `speaks`: the
+/// command's exit status is the runner's ([`status_speaks`]); it is asked only when the
+/// command did not end in an error and no summary was read.
+pub fn outcome(framework: &str, result: &ToolResult, speaks: bool) -> Outcome {
     let run = parse_output(framework, &result.content);
     let errored = errored(result);
-    Outcome {
-        ok: !errored && (run.ok() || !run.parsed),
-        run,
-        errored,
-    }
+    let ok = match (errored, run.parsed) {
+        (true, _) => Some(false),
+        (false, true) => Some(run.ok()),
+        (false, false) => speaks.then_some(true),
+    };
+    Outcome { run, ok, errored }
+}
+
+/// The command's exit status is its runners': each runner is the last command of its
+/// pipeline (`cargo test | tail -5` exits as `tail` does), unless the command starts
+/// with `set -o pipefail` (`set -euo pipefail`), and the command after the pipeline is
+/// not `true` or `:` (`cargo test || true`, `cargo test; true`). A shell's `-c` string
+/// is read the same way.
+pub fn status_speaks(command: &str) -> bool {
+    speaks_at(command, 0)
+}
+
+fn speaks_at(command: &str, depth: usize) -> bool {
+    let simples = split(&without_heredocs(command));
+    let pipefail = simples.first().is_some_and(|s| {
+        let o = |w: &[String]| w[0].starts_with('-') && w[0].ends_with('o') && w[1] == "pipefail";
+        s.cmd() == "set" && s.args().windows(2).any(o)
+    });
+    let fed_by = |at: usize| {
+        let next = simples.get(at + 1)?;
+        let from = next.piped_from.as_ref()?;
+        (from.words == simples[at].words).then_some(at + 1)
+    };
+    simples.iter().enumerate().all(|(at, simple)| {
+        if runner(&simple.words, depth).is_none() {
+            return true;
+        }
+        let inner = simple.words.split_first().and_then(|(p, args)| {
+            let program = p.rsplit('/').next().unwrap_or(p);
+            SHELLS.contains(&program).then(|| shell_line(args))?
+        });
+        if inner.is_some_and(|line| !speaks_at(line, depth + 1)) {
+            return false;
+        }
+        let mut end = at;
+        while let Some(next) = fed_by(end) {
+            end = next;
+        }
+        let masked = simples
+            .get(end + 1)
+            .is_some_and(|next| matches!(next.cmd(), "true" | ":"));
+        (end == at || pipefail) && !masked
+    })
+}
+
+/// The command line a shell is given with `-c` (`sh -c 'make test'`, `bash -lc "…"`).
+fn shell_line(args: &[String]) -> Option<&String> {
+    let at = args
+        .iter()
+        .position(|a| a.starts_with('-') && !a.starts_with("--") && a.ends_with('c'))?;
+    args.get(at + 1)
 }
 
 /// Flags that make a runner run no test: it only builds, lists or explains.
@@ -272,10 +330,7 @@ fn runner(words: &[String], depth: usize) -> Option<&'static str> {
         }
         p if SHELLS.contains(&p) => {
             // `sh -c 'make test'`, `bash -lc "…"`: the string is a command line
-            let at = args
-                .iter()
-                .position(|a| a.starts_with('-') && !a.starts_with("--") && a.ends_with('c'))?;
-            return detect_at(args.get(at + 1)?, depth + 1);
+            return detect_at(shell_line(args)?, depth + 1);
         }
         _ => None,
     };
@@ -529,6 +584,44 @@ mod tests {
         ];
         for command in none {
             assert_eq!(detect(command), None, "{command}");
+        }
+    }
+
+    #[test]
+    fn the_exit_status_speaks_for_a_runner_that_ends_its_pipeline() {
+        let speaks = [
+            "cargo test",
+            "cd app && pnpm test",
+            "cargo test 2>&1",
+            "cargo test > log.txt 2>&1",
+            "timeout 600 cargo test && echo done",
+            "cat names | xargs cargo test",
+            "set -o pipefail; cargo test | tail -5",
+            "set -eo pipefail && cargo test 2>&1 | tee log",
+            "bash -c 'set -o pipefail; cargo test | tail'",
+            "sh -c 'go test ./...'",
+            "ls | wc -l; cargo test",
+        ];
+        for command in speaks {
+            assert!(status_speaks(command), "{command}");
+        }
+        let hidden = [
+            "cargo test 2>&1 | tail -5",
+            "cargo test |& tail -5",
+            "cargo test | tee log | grep -c ok",
+            "(cargo test) | tail -5",
+            "sh -c 'go test ./... | tail'",
+            "cargo test || true",
+            "cargo test; true",
+            "cargo test\ntrue",
+            "cargo test || :",
+            "cargo test | tail -5 || true",
+            "set -o pipefail; cargo test | tail -5 || true",
+            "set -e; cargo test | tail -5",
+            "cargo test | tail -5 && pnpm test",
+        ];
+        for command in hidden {
+            assert!(!status_speaks(command), "{command}");
         }
     }
 

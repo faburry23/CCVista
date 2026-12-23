@@ -14,7 +14,7 @@ fn test_runs_from_commands() {
             runs[0].run.passed,
             runs[0].ok
         ),
-        ("pytest", 1, true)
+        ("pytest", 1, Some(true))
     );
     let (claims, _, _) = state_of("claims.jsonl");
     assert!(
@@ -22,7 +22,7 @@ fn test_runs_from_commands() {
             .tests
             .all()
             .iter()
-            .any(|r| r.run.failed == 3 && !r.ok)
+            .any(|r| r.run.failed == 3 && r.ok == Some(false))
     );
 }
 

@@ -37,6 +37,39 @@ test("full: a card per turn with counts, files, tests and flags; click selects",
   expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
 
+test("a test run nobody knows the result of is neither green nor red", () => {
+  showPane("recap", FULL, [
+    {
+      type: "state",
+      sub: "main",
+      slice: "turns",
+      delta: {
+        op: "upsert",
+        key: "9",
+        value: {
+          turn: 9,
+          prompt: "run them",
+          preview: "run them",
+          commands: 1,
+          failed: 0,
+          errors: 0,
+          running: 0,
+          files: {},
+          // `cargo test | tail -5`: exit 0 is `tail`'s, and no summary was read
+          tests: "result not known",
+          tests_ok: null,
+          questions: 0,
+          output_tokens: 0,
+        },
+      },
+    } as ServerFrame,
+  ]);
+  const tests = Array.from(
+    document.querySelectorAll('.recap-card[data-turn="9"] span'),
+  ).find((s) => s.textContent === "tests: result not known")!;
+  expect(tests.className).toBe("dim");
+});
+
 test("the counter counts the marks: the preview and the files listed (PAN-6)", () => {
   const files = Object.fromEntries(
     Array.from({ length: 6 }, (_, i) => [

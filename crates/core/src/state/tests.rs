@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use super::testruns::{TestRun, background_ok, detect, launched, outcome};
+use super::testruns::{TestRun, background_ok, detect, launched, outcome, status_speaks};
 use super::{Delta, Slice, upsert};
 use crate::adapter::claude::time::duration_ms;
 use crate::model::{Event, EventBody};
@@ -26,8 +26,9 @@ pub struct RunEntry {
     pub run: TestRun,
     /// It passed: the command did not end in an error and its summary, when one was
     /// found (`parsed`), shows nothing failed. Without a summary there are no counts and
-    /// the exit status alone says it.
-    pub ok: bool,
+    /// the exit status alone says it; when a pipe or a `|| true` hides the runner's
+    /// status too, nobody knows: `None` (`null`).
+    pub ok: Option<bool>,
     /// The command failed (when no summary was found, this is all there is).
     pub is_error: bool,
     /// Milliseconds the command took.
@@ -38,8 +39,10 @@ pub struct RunEntry {
 #[derive(Debug, Default, Serialize)]
 pub struct Tests {
     runs: Vec<RunEntry>,
+    /// Test calls waiting for their result: (the command's first line, framework, the
+    /// exit status speaks for the runner).
     #[serde(skip)]
-    pending: HashMap<String, (String, &'static str)>,
+    pending: HashMap<String, (String, &'static str, bool)>,
     /// Runs sent to the background, by task id: listed when their end is known.
     #[serde(skip)]
     background: HashMap<String, Waiting>,
@@ -51,6 +54,8 @@ struct Waiting {
     call_id: String,
     command: String,
     framework: &'static str,
+    /// The exit status speaks for the runner.
+    speaks: bool,
     started: Option<String>,
 }
 
@@ -73,13 +78,17 @@ impl Slice for Tests {
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
                 if let Some(framework) = detect(command) {
-                    self.pending
-                        .insert(c.id.clone(), (super::first_line(command), framework));
+                    let waiting = (
+                        super::first_line(command),
+                        framework,
+                        status_speaks(command),
+                    );
+                    self.pending.insert(c.id.clone(), waiting);
                 }
                 Vec::new()
             }
             EventBody::ToolResult(r) => {
-                let Some((command, framework)) = self.pending.remove(&r.tool_use_id) else {
+                let Some((command, framework, speaks)) = self.pending.remove(&r.tool_use_id) else {
                     return Vec::new();
                 };
                 if let Some(task) = launched(r) {
@@ -88,12 +97,13 @@ impl Slice for Tests {
                         call_id: r.tool_use_id.clone(),
                         command,
                         framework,
+                        speaks,
                         started: event.ts.clone(),
                     };
                     self.background.insert(task, waiting);
                     return Vec::new();
                 }
-                let outcome = outcome(framework, r);
+                let outcome = outcome(framework, r, speaks);
                 let run = outcome.run;
                 let entry = RunEntry {
                     call_id: r.tool_use_id.clone(),
@@ -125,7 +135,8 @@ impl Slice for Tests {
                         framework: w.framework.to_string(),
                         ..TestRun::default()
                     },
-                    ok,
+                    // an exit 0 that is not the runner's says nothing
+                    ok: (!ok || w.speaks).then_some(ok),
                     is_error: !ok,
                     duration_ms: duration_ms(w.started.as_deref(), event.ts.as_deref()),
                 };

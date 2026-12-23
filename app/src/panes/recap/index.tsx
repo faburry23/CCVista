@@ -125,7 +125,13 @@ function Card({
     );
   if (t.tests)
     bits.push(
-      <span key="t" className={t.tests_ok ? "diff-plus" : "status-error"}>
+      // null: it ran and nobody knows how it went (a pipe hid the exit status)
+      <span
+        key="t"
+        className={
+          t.tests_ok == null ? "dim" : t.tests_ok ? "diff-plus" : "status-error"
+        }
+      >
         tests: {t.tests}
       </span>,
     );

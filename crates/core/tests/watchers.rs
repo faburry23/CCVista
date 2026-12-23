@@ -865,7 +865,7 @@ fn tests_a_cargo_run_that_stopped_is_not_passed() {
     let turn = state.turns.get(1).unwrap();
     let run_ = &state.tests.all()[0];
     println!(
-        "turn tests {:?} ok {:?}; run ok {} is_error {}; claims {:?}",
+        "turn tests {:?} ok {:?}; run ok {:?} is_error {}; claims {:?}",
         turn.tests,
         turn.tests_ok,
         run_.ok,
@@ -873,7 +873,7 @@ fn tests_a_cargo_run_that_stopped_is_not_passed() {
         claim_findings(&events)
     );
     assert_eq!(turn.tests_ok, Some(false), "shown as {:?}", turn.tests);
-    assert!(!run_.ok);
+    assert_eq!(run_.ok, Some(false));
     assert_eq!(claim_findings(&events).len(), 1, "the claim is not backed");
 }
 
@@ -953,7 +953,7 @@ fn tests_a_background_run_counts_once_its_end_is_known() {
             runs[0].run.parsed,
             runs[0].run.passed
         ),
-        (true, false, false, 0)
+        (Some(true), false, false, 0)
     );
     assert_eq!(runs[0].duration_ms, Some(28_000));
     assert_eq!(claim_findings(&events), Vec::<String>::new());
@@ -967,10 +967,39 @@ fn tests_a_background_run_counts_once_its_end_is_known() {
     lines.push(claim);
     let (state, events, _) = run(&lines);
     let runs = state.tests.all();
-    assert_eq!((runs.len(), runs[0].ok, runs[0].is_error), (1, false, true));
+    assert_eq!(
+        (runs.len(), runs[0].ok, runs[0].is_error),
+        (1, Some(false), true)
+    );
     assert_eq!(
         claim_findings(&events),
         ["claims tests pass · last run failed: exit 101"]
+    );
+    // piped, it completed with exit 0: that is the pipe's last command, nobody knows
+    let piped = json!({"type": "tool_use", "id": "a", "name": "Bash",
+        "input": {"command": "cargo test 2>&1 | tail -5", "run_in_background": true}});
+    let mut lines = start.to_vec();
+    lines[1] = asst(1, "m1", 0, M, usage(10, 5), piped, "tool_use");
+    lines.push(ended(
+        30,
+        "completed",
+        "Background command \"cargo test 2>&1 | tail -5\" completed (exit code 0)",
+    ));
+    lines.push(asst(
+        40,
+        "m2",
+        0,
+        M,
+        usage(10, 5),
+        text("All tests pass."),
+        "end_turn",
+    ));
+    let (state, events, _) = run(&lines);
+    let runs = state.tests.all();
+    assert_eq!((runs.len(), runs[0].ok, runs[0].is_error), (1, None, false));
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · the last tests run's result is not known"]
     );
 }
 
@@ -1036,7 +1065,7 @@ fn tests_a_runner_without_counts_is_listed_by_its_exit_status() {
     let r = &runs[0];
     assert_eq!(
         (r.run.framework.as_str(), r.ok, r.is_error, r.run.parsed),
-        ("make", true, false, false)
+        ("make", Some(true), false, false)
     );
     assert_eq!((r.run.passed, r.run.failed, r.run.errors), (0, 0, 0));
     let t = state.turns.get(1).unwrap();
@@ -1047,7 +1076,7 @@ fn tests_a_runner_without_counts_is_listed_by_its_exit_status() {
     let r = &state.tests.all()[0];
     assert_eq!(
         (r.run.framework.as_str(), r.ok, r.is_error, r.run.parsed),
-        ("dotnet", false, true, false)
+        ("dotnet", Some(false), true, false)
     );
     let t = state.turns.get(1).unwrap();
     assert_eq!(
@@ -1062,7 +1091,140 @@ fn tests_a_runner_without_counts_is_listed_by_its_exit_status() {
     let out = "test result: ok. 7 passed; 0 failed; 0 ignored; finished in 0.10s";
     let (state, _, _) = turn("make test", out, false);
     let r = &state.tests.all()[0];
-    assert_eq!((r.run.parsed, r.run.passed, r.ok), (true, 7, true));
+    assert_eq!((r.run.parsed, r.run.passed, r.ok), (true, 7, Some(true)));
+}
+
+#[test]
+fn tests_a_pipe_or_a_mask_hides_the_exit_status() {
+    let turn = |command: &str, content: &str, is_error: bool| {
+        run(&[
+            prompt(0, "go"),
+            asst(1, "m1", 0, M, usage(10, 5), bash("a", command), "tool_use"),
+            result(9, "a", content, is_error),
+            asst(
+                10,
+                "m2",
+                0,
+                M,
+                usage(10, 5),
+                text("All tests pass."),
+                "end_turn",
+            ),
+        ])
+    };
+    // what the run's entry and its turn say, and the claim findings
+    let seen = |command: &str, content: &str, is_error: bool| {
+        let (state, events, _) = turn(command, content, is_error);
+        let runs = state.tests.all();
+        assert_eq!(runs.len(), 1, "{command}");
+        let ok = serde_json::to_value(&runs[0]).unwrap()["ok"].clone();
+        let t = state.turns.get(1).unwrap();
+        (ok, t.tests.clone(), t.tests_ok, claim_findings(&events))
+    };
+    let unknown = (
+        Value::Null,
+        Some("result not known".to_string()),
+        None,
+        vec!["claims tests pass · the last tests run's result is not known".to_string()],
+    );
+    // the build failed, `tail` exited 0, no summary was printed: nobody knows
+    let compile = "error: could not compile `core` (lib test) due to 1 previous error";
+    for command in [
+        "cargo test 2>&1 | tail -5",
+        "cargo test |& tee log | tail -5",
+        "cd core && cargo test | tail -5",
+        "bash -lc 'cargo test 2>&1 | tail -5'",
+        "go test ./... || true",
+        "go test ./... ; true",
+        "go test ./...\n:",
+        "go test ./... | tail -3 || true",
+    ] {
+        assert_eq!(seen(command, compile, false), unknown, "{command}");
+    }
+    // the status speaks: the runner is the last of its pipeline, or `pipefail` is set
+    let passed = (json!(true), Some("ran".to_string()), Some(true), vec![]);
+    for command in [
+        "go test ./...",
+        "cd core && go test ./... 2>&1",
+        "go test ./... && go vet ./...",
+        "set -o pipefail; go test ./... | tail -5",
+        "set -euo pipefail\ngo test ./... 2>&1 | tail -5",
+        "cat list.txt | xargs go test",
+    ] {
+        assert_eq!(
+            seen(command, "ok  \tpkg/a\t0.1s", false),
+            passed,
+            "{command}"
+        );
+    }
+    // a summary read through the pipe decides, as without one
+    let summary = "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s";
+    assert_eq!(
+        seen("cargo test 2>&1 | tee log", summary, false),
+        (
+            json!(true),
+            Some("5 passed".to_string()),
+            Some(true),
+            vec![]
+        )
+    );
+    let summary = "test result: FAILED. 4 passed; 1 failed; 0 ignored; finished in 0.1s";
+    let (ok, label, tests_ok, _) = seen("cargo test 2>&1 | tail -5", summary, false);
+    assert_eq!(
+        (ok, label.as_deref(), tests_ok),
+        (json!(false), Some("1 failed"), Some(false))
+    );
+    // an error is an error, piped or not
+    let (ok, label, tests_ok, _) = seen("cargo test 2>&1 | tail -5", "Exit code 101", true);
+    assert_eq!(
+        (ok, label.as_deref(), tests_ok),
+        (json!(false), Some("failed"), Some(false))
+    );
+}
+
+#[test]
+fn claims_a_run_of_unknown_result_after_a_pass_backs_nothing() {
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(
+            5,
+            "a",
+            "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s",
+            false,
+        ),
+        asst(
+            6,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            bash("b", "cargo test 2>&1 | tail -5"),
+            "tool_use",
+        ),
+        result(7, "b", "error: could not compile `core`", false),
+        asst(
+            8,
+            "m3",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · the last tests run's result is not known"]
+    );
 }
 
 #[test]
