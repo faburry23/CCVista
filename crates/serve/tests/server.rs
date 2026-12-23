@@ -498,6 +498,43 @@ fn user_pane_files_are_served_under_their_csp() {
 }
 
 #[test]
+fn a_panes_install_record_is_not_served_under_another_spelling() {
+    // security review, 2026-12-23: on a file system that ignores case (macOS, Windows)
+    // `CCBOARD-INSTALL.JSON` is the install record too, and was served (200). `ſ`
+    // (U+017F) folds to `s` on APFS; `%2E` is a dot.
+    let s = server(&[]);
+    let folder = s.root.join("pane-case");
+    std::fs::create_dir_all(folder.join("sub")).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>letters</p>").unwrap();
+    std::fs::write(folder.join("sub/Notes.txt"), "notes").unwrap();
+    std::fs::write(
+        folder.join("manifest.json"),
+        r#"{"id": "letters", "title": "Letters"}"#,
+    )
+    .unwrap();
+    let app = s.root.join("app");
+    ccboard_core::panes::install(&app, &folder, &ccboard_core::panes::Accepted::default()).unwrap();
+    // a hidden file in the installed folder (the install copies none)
+    std::fs::write(app.join("panes/letters/.Secret"), "hidden").unwrap();
+    assert_eq!(get(s.port(), "/panes/letters/index.html", &[]).0, 200);
+    assert_eq!(get(s.port(), "/panes/letters/sub/Notes.txt", &[]).0, 200);
+    for refused in [
+        "/panes/letters/ccboard-install.json",
+        "/panes/letters/CCBOARD-INSTALL.JSON",
+        "/panes/letters/Ccboard-Install.Json",
+        "/panes/letters/ccboard-in%C5%BFtall.json",
+        "/panes/letters/sub/../ccboard-INSTALL.json",
+        "/panes/letters/sub/%2E%2E/CCBOARD-install.json",
+        "/panes/letters/.Secret",
+        "/panes/letters/.SECRET",
+        "/panes/letters/%2ESecret",
+    ] {
+        let (status, text) = get(s.port(), refused, &[]);
+        assert_eq!(status, 404, "{refused}: {text}");
+    }
+}
+
+#[test]
 fn a_user_panes_files_are_served_as_what_they_are() {
     // issue 39 (sweep 3, finding 8): with `nosniff`, a page named `index.htm` or a
     // `.wasm` module served as `application/octet-stream` is not drawn or not loaded
