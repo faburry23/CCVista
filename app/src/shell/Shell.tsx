@@ -40,6 +40,7 @@ import {
 } from "../store/ui";
 import { devPane, inApp } from "../transport/live";
 import { registerUserPanes } from "../userPanes";
+import { Announcer } from "./Announcer";
 import { useBoardApi } from "./context";
 import { type HashAction, parseHash } from "./hash";
 import { PaneMenu } from "./PaneMenu";
@@ -739,6 +740,7 @@ export function Shell({
       )}
       <Screens />
       <PaneMenu />
+      <Announcer />
     </div>
   );
 }

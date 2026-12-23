@@ -2,8 +2,9 @@
 // or a colour says nothing to it, and neither does a `title` or an `aria-label` on an
 // element that has no role.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
+import { ANNOUNCE_MS, SAID_MS } from "./lib/announce";
 import { notify } from "./lib/notice";
 import { PaneFrame } from "./shell/PaneFrame";
 import { useBoard } from "./store/store";
@@ -11,7 +12,10 @@ import type { ServerFrame } from "./store/types";
 import { useUi } from "./store/ui";
 import { FULL, reset, showPane } from "./test/board";
 
-afterEach(reset);
+afterEach(() => {
+  vi.useRealTimers();
+  reset();
+});
 
 const key = (k: string) =>
   act(() => void fireEvent.keyDown(window, { key: k }));
@@ -288,4 +292,74 @@ test("the delete question takes the focus on Cancel, Escape closes it alone, and
   // and Escape closes the screen again
   press("Escape");
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+// what the board says to a screen reader: the one live region, always on the page
+const said = () =>
+  screen
+    .getAllByRole("status")
+    .find((e) => e.classList.contains("visually-hidden"))?.textContent;
+
+const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+test("the focused pane and the selected entry are said in one live region, after a key or a click only", () => {
+  vi.useFakeTimers();
+  const t = showPane("commands", FULL);
+  act(() =>
+    useUi.setState({
+      tree: {
+        split: "right",
+        size: 0.5,
+        first: { view: "commands" },
+        second: { view: "turns" },
+      } as never,
+      focused: "f",
+    }),
+  );
+  // there before anything is said, empty: a region that comes with its words is missed
+  expect(said()).toBe("");
+  // Alt+→: the pane the keys now go to
+  press("ArrowRight", { altKey: true });
+  expect(said()).toBe(""); // not yet: a held key says its last stop only
+  wait(ANNOUNCE_MS);
+  expect(said()).toBe("Turns pane");
+  press("ArrowLeft", { altKey: true });
+  press("ArrowRight", { altKey: true });
+  press("ArrowLeft", { altKey: true });
+  wait(ANNOUNCE_MS);
+  expect(said()).toBe("Commands pane");
+  // ↓: the entry now selected, in the words its line shows, cut to 120 characters
+  press("ArrowDown");
+  wait(ANNOUNCE_MS);
+  const line = document.querySelector('.leaf[data-leaf="f"] .selected')!;
+  const words = line.textContent!.replace(/\s+/g, " ").trim();
+  expect(words.length).toBeGreaterThan(0);
+  expect(said()).toBe(words.slice(0, 120));
+  expect(said()!.length).toBeLessThanOrEqual(120);
+  // a click on a line of the other pane: the pane, then the line
+  const turn = document.querySelector<HTMLElement>(
+    '.leaf[data-leaf="s"] .turn-line',
+  )!;
+  fireEvent.mouseDown(turn);
+  fireEvent.click(turn);
+  wait(ANNOUNCE_MS);
+  expect(said()).toBe(
+    `Turns pane: ${turn.textContent!.replace(/\s+/g, " ").trim().slice(0, 120)}`,
+  );
+  // what is said goes after a while, so the same words can be said again
+  wait(SAID_MS);
+  expect(said()).toBe("");
+  // a selection another window made, and a layout that arrives, say nothing
+  act(() =>
+    t.push({
+      type: "select",
+      sub: "main",
+      turn: 1,
+      src: "turns",
+      origin: "c2",
+    } as ServerFrame),
+  );
+  act(() => useUi.setState({ focused: "f" }));
+  wait(ANNOUNCE_MS);
+  expect(said()).toBe("");
 });
