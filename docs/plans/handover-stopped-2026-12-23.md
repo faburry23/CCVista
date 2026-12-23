@@ -126,3 +126,8 @@ Stale: README near 133 and FEATURES near 3671 ("lists every command"); SECURITY.
 - DECISIONS: notes_set/marks_set with no connection are held by the transport, one per kind, subscription and session (newest), sent when the server's `session` frame says the subscription follows that session; last writer wins; dropped on a refused token. | saved/bookmarked mean the server's notes/marks answer came back with what was sent; no frame added; a failed write answers nothing so the editor stays on "saving…".
 - PROTOCOL notes/marks rows: "sent to the asking client only; no answer when the subscription follows no session or the write failed."
 - Left: failed write or wrong_session leaves "saving…" for good (needs req + error: protocol change). Help.test.tsx "? opens the help screen" timed out twice under load 111, passed alone.
+
+# Notes-editor keys and confirm edge batch (2 commits), docs owed
+- help 30 (REPLACES the board batch's help-30 sentence about fields): "In a one-line field letters type; Escape always leaves the field; Alt+arrows and the board's Ctrl chords act from a one-line field too, except Ctrl+a, c, v, x and z. In the notes editor only Escape leaves; every other key is the editor's, and its new-entry key (set in Settings) still adds an entry."
+- CHANGELOG: do NOT list "Alt+arrows and Ctrl chords work from a field" for the notes editor; one-line fields only. Delete confirmation has the danger colour edge.
+- DECISIONS (owner 2026-12-23): multi-line editor only Escape passes; chords from input/select only. | .sessions-confirm takes var(--find-danger); theme.css.test.ts fails on any var(--name) neither theme defines.
