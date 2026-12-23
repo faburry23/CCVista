@@ -136,6 +136,40 @@ fn help_lists_no_internal_command_and_each_still_answers() {
     assert!(code == 0 && out.contains("--seconds"), "{out}");
 }
 
+#[test]
+fn a_spelled_out_yes_is_yes_wherever_a_command_asks() {
+    // `panes install` took `y`, `Y` and `yes`; `init`, `config import` and
+    // `import-ccview` only `y` and `Y`, so `yes` there meant no. One set now.
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    let (out, code) = stdout(env.cmd().arg("init").write_stdin("Yes\n"));
+    assert!(out.contains("Nothing changed.") && code == 0, "{out}");
+    assert!(!settings.exists(), "only y, Y and yes");
+    let (out, code) = stdout(env.cmd().arg("init").write_stdin("yes\n"));
+    assert!(out.contains("Added to") && code == 0, "{out}");
+    assert!(settings.exists());
+
+    let file = env.work().join("ccboard-settings.json");
+    let config = json!({"ccboard": 1, "settings": {"theme": "dark"}, "layouts": {}});
+    std::fs::write(&file, config.to_string()).unwrap();
+    let (out, code) = stdout(
+        env.cmd()
+            .args(["config", "import", file.to_str().unwrap()])
+            .write_stdin("yes\n"),
+    );
+    assert!(out.contains("Imported 1 settings") && code == 0, "{out}");
+
+    let old = env.claude().join("ccview");
+    std::fs::create_dir_all(old.join("archive")).unwrap();
+    std::fs::copy(
+        fixtures().join("mixed.jsonl"),
+        old.join(format!("archive/{MIXED}.jsonl")),
+    )
+    .unwrap();
+    let (out, code) = stdout(env.cmd().arg("import-ccview").write_stdin("yes\n"));
+    assert!(out.contains("Imported 1 sessions") && code == 0, "{out}");
+}
+
 // ---- status ---------------------------------------------------------------------------
 
 #[test]

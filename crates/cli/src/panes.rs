@@ -171,7 +171,7 @@ fn ask(question: &str) -> bool {
     let _ = std::io::stdout().flush();
     let mut line = String::new();
     let _ = std::io::stdin().lock().read_line(&mut line);
-    matches!(line.trim(), "y" | "Y" | "yes")
+    crate::answer::is_yes(&line)
 }
 
 pub fn run(cmd: &Panes) -> anyhow::Result<u8> {

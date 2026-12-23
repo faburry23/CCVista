@@ -62,7 +62,7 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         std::io::stdout().flush()?;
         let mut answer = String::new();
         std::io::stdin().lock().read_line(&mut answer)?;
-        if !answer.trim().eq_ignore_ascii_case("y") {
+        if !crate::answer::is_yes(&answer) {
             println!("Nothing changed.");
             return Ok(0);
         }

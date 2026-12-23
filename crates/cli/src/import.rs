@@ -45,7 +45,7 @@ fn ask(question: &str) -> anyhow::Result<bool> {
     std::io::stdout().flush()?;
     let mut answer = String::new();
     std::io::stdin().lock().read_line(&mut answer)?;
-    Ok(answer.trim().eq_ignore_ascii_case("y"))
+    Ok(crate::answer::is_yes(&answer))
 }
 
 pub fn run(args: &Args) -> anyhow::Result<u8> {

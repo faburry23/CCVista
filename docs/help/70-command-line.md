@@ -38,6 +38,9 @@ older than the days the archive is kept ("2 of them are older than 90 days: they
 marked to keep, so the retention leaves them."): those get the same mark as Keep in the
 Sessions screen (🔒), so the retention does not remove them; Unkeep there takes it off.
 
+Where a command asks `[y/N]` (`init`, `import-ccview`, `config import`, `panes install`),
+`y`, `Y` or `yes` says yes and anything else says no; `--yes` on each skips the question.
+
 ## With only the desktop app
 
 The command is inside the app. In Terminal, on macOS:
