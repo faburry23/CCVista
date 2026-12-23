@@ -117,3 +117,59 @@ fn a_password_given_to_curl_is_gone_however_u_is_written() {
     ];
     assert_eq!(touched(&lines), [0usize; 0]);
 }
+
+#[test]
+fn a_secret_given_to_a_command_s_flag_is_gone() {
+    let cases = [
+        // between single quotes the shell leaves a `$`
+        (
+            "mysql --password='$PLANTED1x9' -u root",
+            "ok",
+            "$PLANTED1x9",
+        ),
+        // any flag that ends in password, passwd, secret, token or api-key
+        (
+            "deploy --db-password=PLANTED2x9 --port 1",
+            "ok",
+            "PLANTED2x9",
+        ),
+        (
+            "deploy --auth-token PLANTED3x9 --port 1",
+            "ok",
+            "PLANTED3x9",
+        ),
+        ("deploy --client_secret=PLANTED4x9", "ok", "PLANTED4x9"),
+        ("deploy --api-key PLANTED5x9", "ok", "PLANTED5x9"),
+        // the short flags of the programs that take a password that way
+        ("mysql -u root -pPLANTED6x9 shop", "ok", "PLANTED6x9"),
+        ("sshpass -p 'PLANTED7x9' ssh host", "ok", "PLANTED7x9"),
+        (
+            "docker login -u me -p PLANTED8x9 registry.example",
+            "ok",
+            "PLANTED8x9",
+        ),
+        ("redis-cli -a PLANTED9x9 ping", "ok", "PLANTED9x9"),
+        ("sshpass -pPLANTEDaaxb ssh host", "ok", "PLANTEDaaxb"),
+    ];
+    let kept = kept(&cases);
+    assert!(kept.is_empty(), "still in the redacted export: {kept:#?}");
+    // flags that only begin like one, and the same letters on other programs
+    let lines = [
+        "tool --max-tokens 4096 run",
+        "tool --token-file x1y2z3 run",
+        "aws secretsmanager get-secret-value --secret-id prod/db1x",
+        "tool --secret-name prod/db1 run",
+        "docker login --password-stdin registry.example",
+        "docker build --secret id=npm1,src=.npmrc .",
+        "mkdir -p a1b2",
+        "ssh -p 2222 host",
+        "docker run -p 8080:80 image",
+        "cp -a src1 dst",
+        "mysql -h db.example -P 3306",
+        "mysql -u root -p shopdb1",
+        "sshpass -p \"$SSH_PASS\" ssh host",
+        "sshpass -p password ssh host",
+        "docker login -u me && docker run -p 8080:80 image",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+}

@@ -84,13 +84,27 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             r"\baws_secret_access_key[ \t]*[=:][ \t]*['\x22]?([A-Za-z0-9/+]{12,}[0-9][A-Za-z0-9/+]*={0,2}|[A-Za-z0-9/+]*[0-9][A-Za-z0-9/+]{12,}={0,2})",
             1,
         ),
-        // `--password=value` and `--password value`: between quotes the whole value; with
-        // none, four characters or more with a digit among them, up to a blank, a quote
-        // or one of the shell's `< > | & ;` (`--password string`, `--password=PASS` are
-        // a help text's, `--password 2>/dev/null` a redirection)
+        // `--password=value` and `--password value`, and any flag whose name ends in
+        // password, passwd, secret, token or api-key (`--db-password`, `--auth-token`):
+        // between quotes the whole value (a `$` only between single quotes, where the
+        // shell leaves it); with none, four characters or more with a digit among them,
+        // up to a blank, a quote or one of the shell's `< > | & ;` (`--password string`,
+        // `--password=PASS` are a help text's, `--password 2>/dev/null` a redirection)
         rule(
             "password-flag",
-            r"(?m)(?:^|[\s'\x22])--password(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n$][^'\n]{3,})'|([0-9][^\s'\x22<>|&;]{3,}|[^\s'\x22<>|&;0-9$\[\-](?:[0-9][^\s'\x22<>|&;]{2,}|[^\s'\x22<>|&;0-9](?:[0-9][^\s'\x22<>|&;]+|[^\s'\x22<>|&;0-9]+[0-9][^\s'\x22<>|&;]*))))",
+            r"(?m)(?:^|[\s'\x22])--(?i:(?:[a-z0-9]+[\-_])*(?:password|passwd|secret|token|(?:api|secret)[\-_]?key))(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n]{4,})'|([0-9][^\s'\x22<>|&;]{3,}|[^\s'\x22<>|&;0-9$\[\-](?:[0-9][^\s'\x22<>|&;]{2,}|[^\s'\x22<>|&;0-9](?:[0-9][^\s'\x22<>|&;]+|[^\s'\x22<>|&;0-9]+[0-9][^\s'\x22<>|&;]*))))",
+            1,
+        ),
+        // The short flags of the programs that take a password that way, each on its own
+        // command: `mysql -pVALUE` (joined only: after `-p` and a blank mysql asks, and
+        // the next word is the database), `sshpass -p VALUE`, `docker login -p VALUE`,
+        // `redis-cli -a VALUE`. Any value but a `$VARIABLE` and a word that stands for
+        // one ([`stands_for_a_value`])
+        rule(
+            "password-option",
+            &format!(
+                r"\b(?:(?:mysql[a-z]*|mariadb[a-z\-]*){GAP}[ \t]-p|sshpass{GAP}[ \t]-p[ \t]*|docker[ \t]+login\b{GAP}[ \t]-p[ \t]+|redis-cli{GAP}[ \t](?:-a|--pass)[ \t]+)(?:\x22([^\x22\n$][^\x22\n]*)\x22|'([^'\n]+)'|([^\s'\x22$<>|&;\-][^\s'\x22<>|&;]*))"
+            ),
             1,
         ),
         // `curl -u user:password` on curl's own command, as curl takes it: `--user`,
@@ -153,6 +167,10 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
         ("basic-auth", Regex::new(r"(?i)authorization").unwrap()),
         ("api-key-header", Regex::new(r"(?i)x-api-key").unwrap()),
         ("curl-user", Regex::new(r"curl").unwrap()),
+        (
+            "password-option",
+            Regex::new(r"mysql|mariadb|sshpass|login|redis-cli").unwrap(),
+        ),
         // the rule's bounded span is a large pattern: only where a key is named
         ("private-key", Regex::new(r"PRIVATE KEY-----").unwrap()),
         (
@@ -164,12 +182,56 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
 });
 
 /// What a rule's match replaces: its group, or the first after it that took part (the
-/// assignment rule has one per way of writing a value).
-fn secret_of<'t>(found: &regex::Captures<'t>, group: usize) -> Option<regex::Match<'t>> {
-    if group == 0 {
-        return found.get(0);
+/// assignment rule has one per way of writing a value). `None` where the pattern
+/// matched what is no secret after all ([`is_secret`]): [`find`] and
+/// [`redact_secrets`] both ask here, so the watcher and an export agree.
+fn secret_of<'t>(
+    rule: &str,
+    found: &regex::Captures<'t>,
+    group: usize,
+) -> Option<regex::Match<'t>> {
+    let secret = if group == 0 {
+        found.get(0)
+    } else {
+        (group..found.len()).find_map(|i| found.get(i))
+    }?;
+    is_secret(rule, secret.as_str()).then_some(secret)
+}
+
+/// What a pattern cannot say (the regex crate has no look-ahead): whether the `value`
+/// a rule matched is one to replace.
+fn is_secret(rule: &str, value: &str) -> bool {
+    match rule {
+        // `docker build --secret id=npm,src=.npmrc` names a mount
+        "password-flag" => !value.starts_with("id="),
+        "password-option" => !stands_for_a_value(value),
+        _ => true,
     }
-    (group..found.len()).find_map(|i| found.get(i))
+}
+
+/// A word a manual writes where a value goes: `sshpass -p password`, `-p <password>`,
+/// `-p ****`.
+fn stands_for_a_value(value: &str) -> bool {
+    const WORDS: [&str; 12] = [
+        "password",
+        "passwd",
+        "pass",
+        "pwd",
+        "pw",
+        "secret",
+        "token",
+        "key",
+        "string",
+        "value",
+        "yourpassword",
+        "changeme",
+    ];
+    let lower = value.to_ascii_lowercase();
+    let first = value.chars().next();
+    WORDS.contains(&lower.as_str())
+        || first.is_some_and(|c| matches!(c, '<' | '[' | '{' | '$'))
+        || first.is_some_and(|c| !c.is_ascii_alphanumeric() && value.chars().all(|x| x == c))
+        || (value.len() >= 3 && lower.chars().all(|c| c == 'x'))
 }
 
 /// Whether `rule` can match `text` at all.
@@ -270,7 +332,7 @@ pub fn find(text: &str, random_tokens: bool) -> Vec<SecretSpan> {
             continue;
         }
         for m in pattern.captures_iter(text) {
-            if let Some(g) = secret_of(&m, *group) {
+            if let Some(g) = secret_of(name, &m, *group) {
                 out.push(SecretSpan {
                     rule: name,
                     start: g.start(),
@@ -708,8 +770,12 @@ mod tests {
             .map(|s| &diff[s.start..s.end])
             .collect();
         assert_eq!(found, ["s3cretpass7", "hunter22"]);
-        // a flag is not a diff line
-        assert!(find("--api_key=s3cretpass7\n", false).is_empty());
+        // a flag is not a diff line: it is the flag rule's
+        let flag: Vec<_> = find("--api_key=s3cretpass7\n", false)
+            .iter()
+            .map(|s| s.rule)
+            .collect();
+        assert_eq!(flag, ["password-flag"]);
     }
 }
 
@@ -966,7 +1032,7 @@ pub fn redact_secrets(text: &str, report: &mut Report) -> String {
             .replace_all(&source, |c: &regex::Captures| {
                 let whole = c.get(0).unwrap();
                 let Some(secret) =
-                    secret_of(c, *group).filter(|s| !s.as_str().starts_with("[REDACTED"))
+                    secret_of(name, c, *group).filter(|s| !s.as_str().starts_with("[REDACTED"))
                 else {
                     return whole.as_str().to_string();
                 };
