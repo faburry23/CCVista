@@ -444,6 +444,17 @@ const modifiers = (e: {
   shiftKey: e.shiftKey,
 });
 
+/** Whether a key press is part of an input method's composition (Japanese, Chinese,
+ * Korean): that key is the input method's, Escape and Enter included (they drop or take
+ * the candidates), and never a board key. WebKit ends the composition before some
+ * keydowns and marks them with keyCode 229 only. */
+export function composing(e: {
+  isComposing?: boolean;
+  keyCode?: number;
+}): boolean {
+  return e.isComposing === true || e.keyCode === 229;
+}
+
 /** A keyboard event as a key name: "z", "Y", "Ctrl+n", "Alt+ArrowLeft", "Enter". On
  * keyboards where a character needs Option (a Spanish Mac types `[` as Option+`), the
  * Option is part of typing it, not a chord: a printable key with Alt alone is that

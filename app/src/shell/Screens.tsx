@@ -16,6 +16,7 @@ import {
   DEFAULT_KEYS,
   changesToStore,
   clash,
+  composing,
   current,
   hint,
   keyName,
@@ -338,7 +339,8 @@ function TextField({
         if (v !== value) onSave(v);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Enter" && !composing(e.nativeEvent))
+          e.currentTarget.blur();
       }}
     />
   );

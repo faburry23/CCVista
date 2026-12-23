@@ -12,7 +12,14 @@ import {
   readingOrder,
   resizeLeaf,
 } from "../layout/tree";
-import { actionFor, defOf, hint, keyName, type Changes } from "../lib/keys";
+import {
+  actionFor,
+  composing,
+  defOf,
+  hint,
+  keyName,
+  type Changes,
+} from "../lib/keys";
 import { notify, whenCopied, type Copied } from "../lib/notice";
 import { boardText } from "../lib/summary";
 import { scoped } from "../lib/window";
@@ -557,6 +564,7 @@ export function Shell({
   }, [tree, api, layoutRead]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (composing(e)) return; // the input method's key, Escape included
       const target = e.target as HTMLElement | null;
       // text fields and any editable element keep their keys (review B.14)
       // a multi-line editor (a textarea, an editable element: the notes editor) keeps

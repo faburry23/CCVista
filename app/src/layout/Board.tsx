@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useEdge } from "../lib/edge";
 import { foundText, Needle, type Found } from "../lib/find";
 import { driveSub, drivesSub, followSub, pauseSub } from "../lib/follow";
+import { composing } from "../lib/keys";
 import { copied, notify, whenCopied } from "../lib/notice";
 import { LeafArgs, LeafContext, PANE_KEY, sendPaneKey } from "../lib/paneKeys";
 import { dropUnshown } from "../lib/subs";
@@ -267,6 +268,7 @@ function Leaf({
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                   onKeyDown={(e) => {
+                    if (composing(e.nativeEvent)) return;
                     if (e.key === "Escape") {
                       // the box's own Escape, and only that: the board's would go on
                       // to leave the zoom

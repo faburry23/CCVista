@@ -14,7 +14,7 @@ import {
   swapLeaves,
   type Side,
 } from "../layout/tree";
-import { hint } from "../lib/keys";
+import { composing, hint } from "../lib/keys";
 import { notify } from "../lib/notice";
 import { PANES } from "../panes/registry";
 import { useBoard } from "../store/store";
@@ -130,6 +130,7 @@ function List({
           setIndex(0);
         }}
         onKeyDown={(e) => {
+          if (composing(e.nativeEvent)) return;
           if (e.key === "ArrowDown")
             setIndex(Math.min(at + 1, shown.length - 1));
           else if (e.key === "ArrowUp") setIndex(Math.max(at - 1, 0));
@@ -189,6 +190,7 @@ function NamePrompt({
           setConfirmed(false);
         }}
         onKeyDown={(e) => {
+          if (composing(e.nativeEvent)) return;
           if (e.key === "Enter") {
             if (taken && !confirmed) setConfirmed(true);
             else onDone(value);

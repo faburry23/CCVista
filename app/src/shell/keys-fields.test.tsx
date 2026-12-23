@@ -248,3 +248,60 @@ test("Escape closes the pin's pop-up with the keyboard in its seconds field", ()
   press("Escape", {}, seconds!);
   expect(useUi.getState().pinPop).toBe(false);
 });
+
+// a key pressed while an input method composes (Japanese, Chinese, Korean): the event
+// says so with `isComposing`, or with keyCode 229 where it does not
+const COMPOSING = [{ isComposing: true }, { keyCode: 229 }];
+
+test("Escape that cancels an input method's composition in the notes editor leaves neither the editor nor the zoom", () => {
+  board("notes");
+  press("z");
+  const area = notesArea();
+  act(() => area.focus());
+  for (const how of COMPOSING) {
+    act(() => void fireEvent.keyDown(area, { key: "Escape", ...how }));
+    expect(document.activeElement).toBe(area);
+    expect(useUi.getState().zoomed).toBe("f");
+  }
+  // the next Escape, with nothing composing, is the board's again
+  press("Escape", {}, area);
+  expect(useUi.getState().zoomed).toBeNull();
+});
+
+test("Escape and Enter of a composition in the filter box are the input method's: the filter stays, the box stays open", () => {
+  board();
+  press("/");
+  const box = document.querySelector<HTMLInputElement>(".filter-box")!;
+  act(() => box.focus());
+  fireEvent.change(box, { target: { value: "にほ" } });
+  for (const how of COMPOSING)
+    for (const key of ["Escape", "Enter"]) {
+      let passed = false;
+      act(() => void (passed = fireEvent.keyDown(box, { key, ...how })));
+      expect(passed, key).toBe(true);
+      expect(useUi.getState().filterOpen).toBe("f");
+      expect(box.value).toBe("にほ");
+      expect(document.activeElement).toBe(box);
+    }
+  press("Escape", {}, box);
+  expect(useUi.getState().filterOpen).toBeNull();
+});
+
+test("in the pane menu's filter, Enter and Escape of a composition pick nothing and close nothing", () => {
+  board();
+  press("p", { ctrlKey: true });
+  const box = document.querySelector<HTMLInputElement>(".menu-filter")!;
+  act(() => box.focus());
+  const before = useUi.getState().tree;
+  for (const how of COMPOSING)
+    for (const key of ["Enter", "Escape", "ArrowDown"]) {
+      let passed = false;
+      act(() => void (passed = fireEvent.keyDown(box, { key, ...how })));
+      expect(passed, key).toBe(true);
+      expect(useUi.getState().menu).toBe(true);
+      expect(useUi.getState().tree).toBe(before);
+    }
+  expect(document.querySelector(".menu-items li.selected")).toBe(
+    document.querySelector(".menu-items li"),
+  );
+});
