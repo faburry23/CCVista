@@ -328,7 +328,11 @@ fixes the review of 2026-11-26 asked for):
   background task ended; Claude waited longer than `notify.idle_minutes`; context nearly
   full (9.11); budget passed (9.10). None while a board window is in front. Unverified
   claims do not notify (Appendix E.9.5): they stay in the errors pane and colour its edge.
-  The text is the state and the pane name, **never the content** of the session.
+  The text is the state and the pane name, **never the content** of the session. The
+  title ends with the name of the folder the session works in when the log has said it
+  ("Claude needs your approval · demo"; step 6.3): the folder's name, never its path;
+  nothing is added for the budget's notification or while the folder is not known. One
+  setting, `notify.sound`, says whether they sound (section 12).
   Clicking a notification brings the board to the front (the window focused last; the
   session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
 
@@ -579,7 +583,7 @@ before each change, then the commands that mattered and the open to-dos
 ### 7.7 Shell trait
 ```rust
 pub trait Shell: Send + Sync {
-    fn notify(&self, title: &str, body: &str, session: &str, turn: u32);
+    fn notify(&self, title: &str, body: &str, session: &str, turn: u32, sound: bool); // sound: `notify.sound` (6.3)
     fn open_url(&self, url: &str);
     fn set_tray(&self, info: &TrayInfo); // state, since, folder, turn, what it waits for (9.2c)
     fn save_file(&self, suggested_name: &str, content: &[u8]) -> io::Result<Option<PathBuf>>;
@@ -740,7 +744,7 @@ What `app/src-tauri` does, and nothing more:
 2. Open the main window on `http://127.0.0.1:<port>/?token=<token>`. The page moves
    the token to `sessionStorage` and strips it from the URL. More windows (owner's note
    10): File → New Window (⌘N) and the `shell` frame's `new_window` open `w2`, `w3`… (the
-   lowest free label) on the same address with `&window=<label>` and, when given,
+   lowest free label; `main` again when no window has that label, issue 39) on the same address with `&window=<label>` and, when given,
    `&session=<id>`; the menu bar and the tray act on the window focused last; closing the
    last window on screen hides it to the tray, closing another closes it. New Window with
    no session shows a hidden window again (`main` first, then the lowest `wN`) before it
@@ -806,6 +810,7 @@ in one must change in the other (changes.md B16, 2026-12-11).
 | `archive.keep_projects` | `[]` | the folders whose archived sessions the retention never removes (owner's note 16); a single session is kept by its `<id>.keep` file |
 | `keys` | section 3.4 | only changed keys are stored |
 | `webhook_url` | empty | phase 6, state only |
+| `notify.sound` | `"default"` | step 6.3: `"default"` for the system's notification sound, `"none"` for silent notifications; one switch for every kind (owner, 2026-12-22); unset or any other value is the default. The desktop app names the sound (macOS and Windows); the webhook is untouched |
 | `notify.idle_minutes` | 0 (off) | phase 9: "Claude is waiting for you" after N minutes, once per wait; like every notification, not while a board window is in front |
 | `notify.task` | on | phase 9: a background task finished or failed |
 | `budget.day_usd`, `budget.week_usd` | 0, 0 (off) | phase 9.10: a limit in US dollars on the local day's and week's (from Monday) spend, summed from the index's turns; one "Budget passed" notification per limit per day or week; needs recording on |

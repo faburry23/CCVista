@@ -86,7 +86,17 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   serves the files of the folder being written.
   What a pane gets through the board: every pane, whatever its manifest lists, can read
   the session shown in its place on the board; a pane you allowed the database at
-  install can read all of it, with read-only SQL (docs/USER_PANES.md).
+  install can read all of it, with read-only SQL (docs/USER_PANES.md): the settings
+  table too, the webhook address with it (issues.md 39, open). One answer holds at most
+  8 MiB of values, and one text is cut at 1 MiB.
+  A pane's files are served with `sandbox allow-scripts` in their policy, as the board's
+  frame has it: a pane's page opened by itself, in a tab, does not run in the server's
+  own origin either. In the desktop app the board's page is served with
+  `Content-Security-Policy: frame-src 'self'`, so a pane's frame loads only the server's
+  own pages there; that the app's webview holds a frame's own navigation to it was not
+  run (issues.md 22). The board in a browser tab (`ccboard serve`, `ccboard panes dev`,
+  Help → Open the board in your browser) has no such rule: its web page pane frames
+  other sites.
   The token is never shown in the address bar. Settings → "Copy the board's address with
   its token" puts the address with the token on your clipboard when you ask for it: anyone
   who has it, on this Mac, can read your sessions until ccboard next starts.
@@ -113,8 +123,11 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 
 - ccboard never sends input to Claude Code, never runs `claude`, and never controls it.
 - The files pane previews files of a session's folder only, and never one under Claude
-  Code's folder or ccboard's data folder, also when the session was started in your home
-  folder.
+  Code's folder or ccboard's data folder, nor Claude Code's `~/.claude.json`, also when
+  the session was started in your home folder or in a folder above it; then it never
+  previews a file in a hidden folder of your home folder either (`~/.ssh`, `~/.aws`,
+  `~/.config`). A hidden file directly in the home folder (`~/.netrc`, `~/.npmrc`) can
+  still be previewed in such a session (the owner's choice, DECISIONS).
 - It never reads `~/.claude/.credentials*`, any keychain, or any environment variable
   ending in `_API_KEY`.
 - The core library contains no network code. CI fails if it ever depends on an HTTP or
@@ -124,5 +137,6 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   `core.hooksPath` turned off, so a repository's own config never makes ccboard run a
   program it names.
 - Notifications and webhooks carry the state (for example "needs approval") and the pane
-  name, never the content of the session.
+  name, never the content of the session. A system notification's title also names the
+  folder the session works in (its name, never its path); the webhook's post does not.
 - Exports from the board and the HTTP API redact secrets by default; `ccboard export`, which writes a file on this machine, redacts with `--redact` (docs/EXPORT.md).
