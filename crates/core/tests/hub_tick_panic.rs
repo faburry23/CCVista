@@ -103,6 +103,61 @@ fn the_tick_after_one_that_panicked_delivers_events() {
     assert_eq!((s.hub.clients(), s.hub.followers()), (1, 1));
 }
 
+/// The ids of the events in the frames.
+fn event_ids(frames: &[Value]) -> Vec<String> {
+    let events = frames.iter().filter(|f| f["type"] == "events");
+    events
+        .flat_map(|f| f["events"].as_array().cloned().unwrap_or_default())
+        .filter_map(|e| e["id"].as_str().map(String::from))
+        .collect()
+}
+
+#[test]
+fn a_panic_in_one_followers_turn_leaves_the_others_their_tick() {
+    // the second review of 2026-12-23, 12: a panic left the tick at that follower, and
+    // the ones after it got nothing in that tick (for ever, with a line that panics
+    // each time). Here the turn of the first of two followers panics after its read
+    let s = setup();
+    let other = s.log.with_file_name("s2.jsonl");
+    std::fs::write(
+        &other,
+        std::fs::read(fixtures().join("mixed.jsonl")).unwrap(),
+    )
+    .unwrap();
+    // each client names its session: with none named a client follows the newest
+    let (one, one_rx) = s.hub.connect();
+    let (two, two_rx) = s.hub.connect();
+    for (id, log) in [(one, &s.log), (two, &other)] {
+        let subscribe =
+            json!({"type": "subscribe", "sub": "main", "session": log, "history": "all"});
+        s.hub.receive(id, &subscribe.to_string());
+    }
+    s.hub.tick();
+    assert_eq!(s.hub.followers(), 2);
+    drain(&one_rx);
+    drain(&two_rx);
+    one_more_line(&s.log, "one-during");
+    one_more_line(&other, "two-during");
+    s.hub.panic_reads_for_test(1);
+    s.hub.tick();
+    // whichever came first lost what it had read (its follower's state has it, no frame
+    // carried it); the other one got its events in the same tick
+    let mut got = event_ids(&drain(&one_rx));
+    got.extend(event_ids(&drain(&two_rx)));
+    assert_eq!(got.len(), 1, "{got:?}");
+    one_more_line(&s.log, "one-after");
+    one_more_line(&other, "two-after");
+    s.hub.tick();
+    assert_eq!(event_ids(&drain(&one_rx)), ["one-after"]);
+    assert_eq!(event_ids(&drain(&two_rx)), ["two-after"]);
+    // the tick still counts as failed: ticks that keep failing drop every client
+    s.hub.panic_reads_for_test(2 * TICK_FAILURES_MAX); // both followers, each tick
+    for _ in 0..TICK_FAILURES_MAX {
+        s.hub.tick();
+    }
+    assert_eq!(s.hub.clients(), 0);
+}
+
 #[test]
 fn a_store_request_is_answered_after_a_tick_panicked() {
     // the database was taken out of the hub around the poll: a panic there left the hub

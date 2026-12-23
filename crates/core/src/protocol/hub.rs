@@ -315,6 +315,9 @@ pub(super) struct Inner {
     /// How many of the next followers' polls panic (`Hub::panic_polls_for_test`); 0 in
     /// the product.
     panic_polls: u32,
+    /// How many of the next followers' turns panic after their read
+    /// (`Hub::panic_reads_for_test`); 0 in the product.
+    panic_reads: u32,
     /// How many ticks in a row ended in a panic; 0 after one that did not.
     tick_failures: u32,
 }
@@ -444,6 +447,7 @@ impl Hub {
             query_rx,
             query_running: Arc::default(),
             panic_polls: 0,
+            panic_reads: 0,
             tick_failures: 0,
         };
         Arc::new(Self {
@@ -471,6 +475,14 @@ impl Hub {
     #[doc(hidden)]
     pub fn panic_polls_for_test(&self, polls: u32) {
         self.lock().panic_polls = polls;
+    }
+
+    /// For tests only: the next `reads` turns of a follower in a tick panic after the
+    /// follower has read its log, as a fault in what is done with the events would
+    /// (the second review of 2026-12-23, 12). Nothing in the product calls it.
+    #[doc(hidden)]
+    pub fn panic_reads_for_test(&self, reads: u32) {
+        self.lock().panic_reads = reads;
     }
 
     /// For tests only: the local minute of the day (0..1440) the quiet hours are judged
@@ -1899,8 +1911,15 @@ impl Inner {
             }
         }
         let keys: Vec<String> = self.entries.keys().cloned().collect();
+        // a panic in one follower's turn ends that turn only: the followers after it and
+        // the rest of the tick still run, and the tick then ends as failed with the first
+        // panic (the second review of 2026-12-23, 12)
+        let mut panicked = None;
         for key in keys {
-            self.tick_entry(&key, now);
+            let turn = std::panic::AssertUnwindSafe(|| self.tick_entry(&key, now));
+            if let Err(panic) = std::panic::catch_unwind(turn) {
+                panicked.get_or_insert(panic);
+            }
         }
         self.release_held(now);
         self.system_sample(now);
@@ -1914,6 +1933,9 @@ impl Inner {
                 self.clean(now_secs());
             }
             Some(_) => {}
+        }
+        if let Some(panic) = panicked {
+            std::panic::resume_unwind(panic);
         }
     }
 
@@ -2103,6 +2125,10 @@ impl Inner {
             panic!("a follower's poll, made to panic by a test");
         }
         let batch = f.poll();
+        if self.panic_reads > 0 {
+            self.panic_reads -= 1;
+            panic!("a follower's turn after its read, made to panic by a test");
+        }
         // the database stays in the hub while the recorder writes (another field than the
         // entries): it was taken out and put back, and a panic in between left the hub
         // without it, every store request answered `no_store`
