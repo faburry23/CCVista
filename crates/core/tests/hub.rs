@@ -2142,6 +2142,167 @@ fn a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval() {
     assert_eq!(dangers, 1, "once in all: {got:?}");
 }
 
+/// Claude Code's state file for session `s1`, with when the state began (`since`, ms), and
+/// the follower woken at a time that is set (one per touch), never the clock's.
+fn live_since(s: &Setup, touches: &std::cell::Cell<f64>, status: &str, prompt: bool, since: i64) {
+    let mut v = json!({"pid": std::process::id(), "sessionId": "s1", "status": status,
+                       "statusUpdatedAt": since});
+    if prompt {
+        v["waitingFor"] = json!("permission prompt");
+    }
+    std::fs::write(s.dirs.claude.join("sessions/1.json"), v.to_string()).unwrap();
+    let wake = s.dirs.app.join("wake");
+    std::fs::write(&wake, b"").unwrap();
+    touches.set(touches.get() + 1.0);
+    common::set_mtime(&wake, 1_800_000_000.0 + touches.get());
+}
+
+/// A hub on `mixed.jsonl` as session `s1`, working, followed by one client, with a
+/// webhook set; what the log held before is read and drained.
+fn prompt_hub(s: &Setup, notes: &Arc<Notes>, touches: &std::cell::Cell<f64>) -> Arc<Hub> {
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"webhook_url": "https://hooks.example.com/x"}})
+            .to_string(),
+    );
+    live_since(s, touches, "busy", false, 1_764_000_000_000);
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    assert!(notes.0.lock().unwrap().is_empty(), "nothing for the past");
+    hub
+}
+
+/// The bodies of the notifications shown, in order.
+fn bodies_shown(notes: &Notes) -> Vec<String> {
+    let got = notes.0.lock().unwrap();
+    got.iter().map(|(_, body, _)| body.clone()).collect()
+}
+
+/// What the webhook got, in order: the event, the state, the finding's kind.
+fn alerts_posted(notes: &Notes) -> Vec<(&'static str, String, Option<&'static str>)> {
+    let got = notes.2.lock().unwrap();
+    got.iter()
+        .map(|a| (a.event, a.state.clone(), a.kind))
+        .collect()
+}
+
+const PLAIN: &str = "Needs approval (questions pane)";
+const DANGEROUS: &str = "Needs approval · a dangerous command (commands pane)";
+
+#[test]
+fn a_prompt_seen_before_its_calls_line_is_one_notice_unless_the_call_is_dangerous() {
+    // step 6.3 (owner, 2026-12-22): one approval notice for one open prompt (one wait, by
+    // its `statusUpdatedAt`). The prompt is seen before its call's line: the notice goes
+    // out without a call id, and the call's line then brought a second plain one
+    let s = setup();
+    let log = s.log("mixed.jsonl", "s1");
+    let notes = Arc::new(Notes::default());
+    let touches = std::cell::Cell::new(0.0);
+    let hub = prompt_hub(&s, &notes, &touches);
+    let t1 = 1_764_000_010_000;
+    live_since(&s, &touches, "waiting", true, t1);
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [PLAIN]);
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "late0", "name": "Read", "input": {"file_path": "/Users/dev/demo/a.txt"}}]}});
+    append(&log, format!("{call}\n").as_bytes());
+    hub.tick();
+    hub.tick();
+    assert_eq!(
+        bodies_shown(&notes),
+        [PLAIN],
+        "the same prompt, nothing new"
+    );
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "late0", "content": "ok"}]}});
+    append(&log, format!("{result}\n").as_bytes());
+    live_since(&s, &touches, "busy", false, t1 + 5_000);
+    hub.tick();
+    // a new prompt, again before its call's line, and this call is dangerous: the plain
+    // notice, then the one that adds the danger (said before approving, owner's note 6)
+    let t2 = t1 + 20_000;
+    live_since(&s, &touches, "waiting", true, t2);
+    hub.tick();
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "late1", "name": "Bash", "input": {"command": "rm -rf ~/secret-project"}}]}});
+    append(&log, format!("{call}\n").as_bytes());
+    hub.tick();
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [PLAIN, PLAIN, DANGEROUS]);
+    // approved, it runs: nothing more about it
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "late1", "content": "done"}]}});
+    append(&log, format!("{result}\n").as_bytes());
+    live_since(&s, &touches, "busy", false, t2 + 5_000);
+    hub.tick();
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [PLAIN, PLAIN, DANGEROUS]);
+    assert!(
+        notes
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .all(
+                |(title, _, session)| title == "Claude needs your approval · demo"
+                    && session == "s1"
+            )
+    );
+    // the webhook: each notice shown, nothing else
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(
+        alerts_posted(&notes),
+        [approval.clone(), approval.clone(), approval]
+    );
+}
+
+#[test]
+fn another_calls_line_while_a_prompt_is_open_brings_no_second_notice() {
+    // step 6.3 (owner, 2026-12-22): the prompt for a dangerous command is open and a
+    // second call's line is logged (the newest call without a result is then the other
+    // one): a plain "Needs approval" followed the dangerous one, for the same prompt
+    let s = setup();
+    let log = s.log("mixed.jsonl", "s1");
+    let notes = Arc::new(Notes::default());
+    let touches = std::cell::Cell::new(0.0);
+    let hub = prompt_hub(&s, &notes, &touches);
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "live1", "name": "Bash", "input": {"command": "rm -rf ~/secret-project"}}]}});
+    append(&log, format!("{call}\n").as_bytes());
+    hub.tick();
+    let t1 = 1_764_000_010_000;
+    live_since(&s, &touches, "waiting", true, t1);
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [DANGEROUS]);
+    let other = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "live2", "name": "Read", "input": {"file_path": "/Users/dev/demo/a.txt"}}]}});
+    append(&log, format!("{other}\n").as_bytes());
+    hub.tick();
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [DANGEROUS], "one prompt, one notice");
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(
+        alerts_posted(&notes),
+        std::slice::from_ref(&approval),
+        "the webhook too"
+    );
+    // the first is approved and runs; then a prompt for the second call: a new prompt
+    // (a new `statusUpdatedAt`), so its own notice
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "live1", "content": "done"}]}});
+    append(&log, format!("{result}\n").as_bytes());
+    live_since(&s, &touches, "busy", false, t1 + 5_000);
+    hub.tick();
+    live_since(&s, &touches, "waiting", true, t1 + 9_000);
+    hub.tick();
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [DANGEROUS, PLAIN]);
+    assert_eq!(alerts_posted(&notes), [approval.clone(), approval]);
+}
+
 #[test]
 fn notifications_once_per_event_with_no_session_content() {
     let s = setup();
