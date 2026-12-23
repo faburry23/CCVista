@@ -54,8 +54,22 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})",
             0,
         ),
+        rule("npm-token", r"\bnpm_[A-Za-z0-9]{36}\b", 0),
         rule("aws-access-key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", 0),
         rule("slack-token", r"\bxox[abposr]-[A-Za-z0-9\-]{10,}", 0),
+        // an incoming webhook's address is its own credential: the three parts after
+        // `/services/`
+        rule(
+            "slack-webhook",
+            r"\bhooks\.slack\.com/services/(T[A-Za-z0-9]{6,}/B[A-Za-z0-9]{6,}/[A-Za-z0-9]{16,})",
+            1,
+        ),
+        // an Azure connection string's key (`…;AccountKey=…;…`)
+        rule(
+            "azure-key",
+            r"\b(?:AccountKey|SharedAccessKey)=([A-Za-z0-9+/]{20,}={0,2})",
+            1,
+        ),
         rule("google-api-key", r"\bAIza[0-9A-Za-z_\-]{35}", 0),
         rule(
             "stripe-key",
@@ -75,6 +89,15 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         rule(
             "url-password",
             r"\b[a-z][a-z0-9+.\-]*://[^\s/:@'\x22<>]+:([^\s/@'\x22<>]+)@",
+            1,
+        ),
+        // A parameter of an address whose name is, or ends in, key, token, secret, sig,
+        // signature or password (`?api_key=…`, `&access_token=…`, `&sig=…`; `&amp;` as
+        // HTML writes `&`): eight characters or more, up to the next `&`, `#`, blank or
+        // quote; a `$VARIABLE` and a `{placeholder}` are none
+        rule(
+            "url-parameter",
+            r"(?i)(?:[?&]|&amp;)(?:[a-z0-9_.\-]*[_.\-])?(?:[a-z0-9]*token|[a-z0-9]*password|[a-z0-9]*secret|api_?key|key|sig|signature|passwd)=([^\s&#'\x22<>${]{8,})",
             1,
         ),
         // Credentials given to a command or sent in a header (issue 39). Each is narrow:
@@ -658,7 +681,6 @@ mod tests {
             "the API_KEY: see the vault\n",
             "if MAX_TOKENS == limit {\n",
             "let x = SECRET_LEN = 4096;\n",
-            "curl https://x.example/?MY_TOKEN=abcd1234\n",
         ] {
             assert!(
                 find(line, false).is_empty(),
@@ -666,6 +688,13 @@ mod tests {
                 find(line, false)
             );
         }
+    }
+
+    #[test]
+    fn a_name_inside_an_address_is_no_assignment_but_a_parameter() {
+        let line = "curl https://x.example/?MY_TOKEN=abcd1234\n";
+        let rules: Vec<_> = find(line, false).iter().map(|h| h.rule).collect();
+        assert_eq!(rules, ["url-parameter"]);
     }
 
     #[test]

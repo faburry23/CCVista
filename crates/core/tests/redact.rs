@@ -416,3 +416,89 @@ fn the_fixtures_without_secrets_export_with_nothing_replaced() {
     }
     assert!(hits.is_empty(), "{}", hits.join("\n"));
 }
+
+#[test]
+fn a_secret_in_an_address_or_of_a_known_shape_is_gone() {
+    let hook = format!("T{}/B{}/{}", "0MADEUP00", "0MADEUP11", "mAdEuP".repeat(4));
+    let npm = format!("npm_{}", "mAdEuP".repeat(6));
+    let azure = format!("{}==", "mAdEuP0+/".repeat(9));
+    let commands = [
+        format!("curl -X POST https://hooks.slack.com/services/{hook} -d '{{}}'"),
+        format!("echo //registry.npmjs.org/:_authToken={npm} >> .npmrc"),
+        format!(
+            "az storage blob list --connection-string \"DefaultEndpointsProtocol=https;AccountName=made;AccountKey={azure};EndpointSuffix=core.windows.net\""
+        ),
+    ];
+    let cases = [
+        // a parameter of an address whose name says key, token, secret, sig or password
+        (
+            "curl \"https://example.com/v1/items?api_key=PLANTED1x9&page=2\"",
+            "ok",
+            "PLANTED1x9",
+        ),
+        (
+            "curl https://example.com/v1/items?page=2&access_token=PLANTED2x9",
+            "ok",
+            "PLANTED2x9",
+        ),
+        (
+            "wget \"https://example.com/file.zip?expires=1700000000&sig=PLANTED3x9%3D\"",
+            "ok",
+            "PLANTED3x9",
+        ),
+        (
+            "curl 'https://example.com/hook?signature=PLANTED4x9&key=PLANTED5x9'",
+            "ok",
+            "PLANTED4x9",
+        ),
+        (
+            "curl 'https://example.com/hook?signature=PLANTEDaax9&key=PLANTED5x9'",
+            "ok",
+            "PLANTED5x9",
+        ),
+        (
+            "open",
+            "see https://example.com/login?user=me&password=PLANTED6x9#top",
+            "PLANTED6x9",
+        ),
+        (
+            "open",
+            "<a href=\"https://example.com/x?a=1&amp;secret=PLANTED7x9\">x</a>",
+            "PLANTED7x9",
+        ),
+        // known shapes
+        (commands[0].as_str(), "ok", hook.as_str()),
+        (commands[1].as_str(), "ok", npm.as_str()),
+        (commands[2].as_str(), "ok", azure.as_str()),
+        // sshpass with no quotes
+        ("sshpass -p PLANTED8x9 ssh host", "ok", "PLANTED8x9"),
+    ];
+    let kept = kept(&cases);
+    assert!(kept.is_empty(), "still in the redacted export: {kept:#?}");
+    // each is found once
+    for (i, text) in [
+        "https://example.com/v1?api_key=PLANTED1x9&page=2".to_string(),
+        format!("https://hooks.slack.com/services/{hook}"),
+        format!("//registry.npmjs.org/:_authToken={npm}"),
+        format!("AccountName=made;AccountKey={azure};"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(find(text, false).len(), 1, "text {i}");
+    }
+    // a parameter that tells about one, a variable, a short word, a shell's `&`
+    let lines = [
+        "https://example.com/v1?token_type=bearer2legacy&page=2",
+        "https://example.com/v1?max_tokens=40960000",
+        "https://example.com/v1?api_key=$API_KEY_12345",
+        "https://example.com/v1?key=${KEY12345}&x=1",
+        "https://example.com/search?sort=name&key=id",
+        "https://example.com/v1?keyboard=qwerty12345",
+        "make build &token=1",
+        "https://hooks.slack.com/services/T000/B000/XXXX",
+        "npm_config_registry=https://registry.example.com/long/path/here/0123456789",
+        "AccountKey=<your key>",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+}
