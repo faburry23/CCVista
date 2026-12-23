@@ -1,0 +1,164 @@
+# Protocol
+
+The board and the core talk through JSON frames over one WebSocket to the local server.
+This is true in the desktop app and in a browser tab. Events inside frames are described
+in [the event model](SPEC.md#appendix-a--events).
+
+## Connecting
+
+1. The client connects to `ws://127.0.0.1:<port>/ws` and sends
+   `{"type":"hello","v":1,"token":"<token>","client":"board"}`.
+2. The server answers
+   `{"type":"welcome","v":1,"server":{"version":"0.1.0","pid":4242,"started":"2026-12-03T10:00:00.000Z"}}`, or closes
+   the connection with code 4403 when the token is wrong, or 4408 when no `hello` came
+   within 10 s (the board then reconnects as after any other drop).
+3. The client sends `{"type":"subscribe","sub":"main","project":null,"history":"all"}`.
+   `project: null` means the session the locator picks for the server's folder; a path
+   means that project; `"any": true` means the newest live session anywhere.
+4. The server sends `session` (which session), then `snapshot` frames (history in chunks
+   of about 1 MB of events, `more: true` until the last; an event larger than that goes
+   alone in a larger chunk), then every slice, the drift counts (`skipped`) and the
+   recorder's state, then live `events`, `state` and `status` frames as things happen.
+5. The client sends `select` when the user clicks; the server broadcasts it to every other
+   client on that session.
+6. The client sends `ping` every 20 s; the server closes a connection that is silent for
+   60 s, after an `error` with code `silent`. The client reconnects with backoff (1, 2, 4,
+   8, 15 s) and shows "last update N s ago".
+
+## Rules
+
+- Unknown frame types and unknown fields are ignored by both sides.
+- Every frame carries `sub` when it belongs to a subscription.
+- Events on the wire carry a `kind` field equal to the event's variant name. A variant's
+  own kind is written `<variant>_kind`: `notice_kind`, `context_kind`, `background_kind`,
+  `finding_kind` (PLAN Appendix A lists their values).
+- A `state` frame carries `snapshot` (the whole slice), `delta` (one change) or
+  `deltas` (a slice's changes of one tick, in order: one frame per slice per tick, so a
+  burst never floods a client's queue). A change is
+  `{"op": "upsert", "key": "<entry key>", "value": {...}}`, `{"op": "remove", "key": "..."}`
+  or `{"op": "set", "value": {...}}` (the whole slice replaced). The key is a call id
+  (`calls`, `diffs`, `tests`, `web`), a path (`files`), a turn number (`turns`,
+  `timing`), a background task's `task_id` (`background`; a background agent's is its call id), or (`findings`, `errors`) the
+  entry's number in the session, depending on the slice.
+- `git` lists at most 1,000 uncommitted files in `dirty` (past that, those Claude changed
+  first) and counts them all in `dirty_count`.
+- The capped list slices (`calls`, `diffs`, `findings`, `errors`) keep the newest 5,000
+  entries. `errors` is `{"entries": [{"id", "kind", "turn", "seq", "title", "detail",
+  "call_id"}], "dropped", "drift", "rules"}`: a new entry is an `upsert` keyed by its `id`;
+  a change of `drift` or `rules` is a `set` of the whole slice. It has no counts: the board
+  counts the entries it holds. Their snapshot
+  carries `dropped`, the number of entries dropped since the session started, and a
+  `remove` delta from them carries the new total: `{"op": "remove", "key": "...",
+  "dropped": 3}`. The board shows "N older entries not shown" when it is above 0.
+- In the tables below a field written `name?` may be left out. A client's frame then
+  takes the default its row gives in brackets (none, false or empty when it gives none);
+  any other field of a client's frame is required, and a frame without it is not read
+  (no reply). The server leaves a `name?` field out when it has no value; a server field
+  without `?` is always sent, `null` when the row says it can be.
+- The frame types are defined in `crates/core/src/protocol/frames.rs`; a test checks
+  that the tables below name every one of them.
+
+## Client to server
+
+| type | fields | meaning |
+|---|---|---|
+| `hello` | `v: 1`, `token`, `client: "board"\|"cli"\|"test"` | first frame; wrong token closes with 4403 (only `token` is checked: a frame without `v` or `client` is taken as well) |
+| `subscribe` | `sub`, `project?: string\|null`, `session?: string`, `any?: bool`, `history?: "all"\|"tail"\|number` ("all") | follow a session |
+| `unsubscribe` | `sub` | |
+| `select` | `sub`, `turn`, `call?`, `file?`, `seq?` (the clicked entry's log line), `src?` (the pane) | the user selected something |
+| `history` | `sub`, `turn` | events of one turn no longer in the client's window. An answer read for a session the subscription has left by the time it is ready is not sent (the answer names no session) |
+| `state_get` | `sub`, `slice` | full snapshot of one slice |
+| `notes_get` | `sub` | |
+| `notes_set` | `sub`, `session`, `text?` | `session` is the one the notes were typed for: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
+| `marks_get` / `marks_set` | `sub`; `marks_set` also `session`, `turns?: number[]` (none), `marks?: [{turn, line?, label?}]` (replaces every bookmark when given) | bookmarks; `session` is the one the bookmarks were made in: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
+| `layouts_list` / `layout_get` / `layout_put` / `layout_delete` | `layouts_list` none; the other three `name`; `layout_put` also `tree?` | `layout_put` without `tree` saves none (`null`) |
+| `settings_get` / `settings_put` | `values?` | includes changed keys; a `rules.<name>.…` key whose name is no built-in rule is refused with `error` `unknown_rule` (owner's note 7) |
+| `sessions` | `query?`, `day?`, `req?` | archived sessions |
+| `spend` | | the local day's and week's (from Monday) spend in US dollars, summed from the index's turns (phase 9.10c); the answer is `spend` |
+| `sessions_delete` | `ids: string[]`, `notes?: bool` (false), `query?`, `day?`, `req?` | delete archived sessions (owner's note 16): each one's log, meta, lock, keep marker, folder, diffs and index rows, and with `notes` its notes and bookmarks; an `error` per id refused (`bad_frame` not a session id, `session_running` followed by a board, running or being recorded, `delete_failed` its index rows could not be removed), then `sessions` for `query` and `day` |
+| `sessions_keep` | `ids: string[]`, `keep: bool`, `query?`, `day?`, `req?` | keep archived sessions from the retention (the `<id>.keep` marker), or no longer; the answer is `sessions` for `query` and `day` |
+| `sessions_keep_project` | `project`, `keep: bool`, `query?`, `day?`, `req?` | keep a folder's archived sessions from the retention (the setting `archive.keep_projects`), or no longer; the answer is `sessions` for `query` and `day` |
+| `search` | `query?` (""), `kind?`, `limit?` (50; 500 at most) | full-text search; `kind`: `prompts`, `commands`, `files`, `answers` or `notes`; an empty `query` with a `kind` lists that kind's newest entries |
+| `days` | `since?` (366) | the day view: per local day, sessions, turns, cost, working and waiting time, test turns (phase 9.3c) |
+| `approvals` | `sub`, `days?` (30) | the commands approved by hand and their allow rules (phase 9.3b) |
+| `project_files` | `sub` | the files of the session's project folder (files pane) |
+| `file_read` | `sub`, `path` | one project file's text, inside the project folder only (files pane) |
+| `file_change` | `sub`, `session`, `call_id`, `path` | one change from an archived session (a history row's diff) |
+| `file_diff` | `sub`, `path`, `scope`, `turn?`, `req?` | the file's diff in the subscription's session over one turn (`scope: "turn"` with `turn`) or the whole session (`"session"`: before the first change to after the last), written to `<app dir>/diffs/<session>-<path with / as _>-turn<N>.diff` or `…-session.diff` (owner's note 11; one file per scope, changes.md B17); the answer is `file_diff`, or `error` `no_such_file` when that turn or session did not change the file, `bad_frame` for another scope |
+| `file_history` | `sub`, `path`, `limit?` (50; 500 at most) | other sessions that changed a file (history pane) |
+| `stats` | `since?`, `project?` | |
+| `panes` | | the installed user panes (step 8.1) |
+| `query` | `pane`, `req?` (0), `sql`, `params?`, `limit?` (50; 1,000 at most) | read-only SQL for a user pane installed with the database accepted; `req` is the board's own number for the question (one counter per board), not the number the pane's frame chose |
+| `export` | `session`, `format`, `redact?: bool` (true), `full?: bool` (false), `turn?` (one turn only), `req?` | `format`: `md`, `html`, `json` or `review`; the answer is `export`; `req` is a request id that comes back on the answer and on an `error` for it |
+| `replay` | `sub?` ("main"), `session`, `speed?: number` (0 = at once, the default), `paused?: bool`, `req?` | point the subscription at an archived session, played back at that speed; with `paused: true` it starts paused at its first turn's prompt (issue 2), the rest to come on a resume, a step or a seek |
+| `replay_pause` | `sub`, `paused?: bool` (false: resume) | pause or resume a replay (the space key) |
+| `replay_speed` | `sub`, `speed` | a replay's speed from now on, from where it is (owner's note 15) |
+| `replay_seek` | `sub`, `to` | move a replay forward at once: `to` is `"end"` or `{"turn": N}` (to that turn's prompt); a turn already reached changes nothing; a paused replay stays paused; the answer is `replay_state` |
+| `replay_step` | `sub` | move a replay to the next turn's prompt (`replay_seek` to the turn after the current one) |
+| `task_output` | `sub`, `task_id` | the last 40 lines of a background task's output (from the last 256 KB of the file its log line named, or the archive's copy) |
+| `system_on` / `system_off` | `sub` | system samples, once a second; they go to every subscription of that client, whichever `sub` asked |
+| `shell` | `action: "open_url"\|"save"\|"page"\|"new_window"\|"open_path"`, `args?` | native actions through the Shell trait (`page`: a web page pane's webview, step 4.3, its `id` `<window>/<page>` (`main/p1`, `w2/p1`; owner's note 10); `new_window {session?}`: the app opens another window on the board, on that session when given, owner's note 10; other hosts do nothing; `open_path {path}`: `rules.toml` of ccboard's own folder in the system's app for it, owner's note 7, refused for any other path, issue 25); `pong` when done, `error` `bad_shell` when refused |
+| `ping` | | every 20 s |
+| `log` | `what`, `data?` (ids, counts, yes/no) | a line for the debug log from the board (why it followed, asked, let go; owner's note 20); kept short and plain by the hub, no reply |
+| `webhook_test` | `url` | Settings → Send a test (owner's note 31): the server posts `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to `url` (5 s at most) and answers `webhook_test`; a host without network code answers that it has none |
+| `rules` | | the risk rules for Settings → Advanced (owner's note 7); the answer is `rules` |
+| `rules_init` | `req?` | create `<app dir>/rules.toml` from a template (every built-in rule named, as comments; two examples, commented out) when there is none, never over one; the answer is `rules` |
+
+## Server to client
+
+| type | fields | meaning |
+|---|---|---|
+| `welcome` | `v: 1`, `server{version, pid, started}` | |
+| `session` | `sub`, `session{id, path, cwd, project, title, started}`, `meta`, `switched: bool` | after `switched: true` the board resets its panes; `project` is the session's working folder, as `cwd` |
+| `none` | `sub`, `project` (null when none was asked for), `recent: string[]` | no session yet |
+| `snapshot` | `sub`, `events[]`, `more: bool`, `tail_seq`, `before?` | history in chunks: with `history: "all"` the newest 2,000 events (`FIRST_PAGE`, 9.7b); the last chunk's `before` counts the older events left out (0 when none), which `history` brings back turn by turn |
+| `events` | `sub`, `events[]`, `replay: bool`, `history: bool`, `more?: bool`, `turn?` | a `history` answer comes in chunks of about 1 MB of events (an event larger than that alone); every chunk but the last says `more: true`; every chunk, an empty answer included, names the `turn` it answers |
+| `state` | `sub`, `slice`, `snapshot?`, `delta?`, `deltas?` | derived state |
+| `status` | `sub`, `state`, `detail` (null when none), `since` (null when unknown), `doing` | on change and every 5 s |
+| `select` | `sub`, `turn`, `call`, `file`, `seq`, `src` (each null when the selection has none), `origin` | from another client |
+| `recorder` | `sub`, `on: bool`, `stopped?: string` | |
+| `system` | `sub`, `sample{cpu_per_core[], mem, swap, load, claude{cpu, rss}}` | |
+| `skipped` | `sub`, `counts`, `shapes: {kind: [shape]}` (keys and JSON types, never values; up to three per kind) | drift counters, on change |
+| `notes` | `sub`, `text` | reply to `notes_get` and `notes_set` |
+| `marks` | `sub`, `turns: number[]`, `marks: [{turn, line, label}]` | reply to `marks_get` and `marks_set` |
+| `layouts` | `names: string[]` | reply to `layouts_list` |
+| `layout` | `name`, `tree` (null when none) | reply to `layout_get` and `layout_put` |
+| `settings` | `values` | reply to `settings_get` and `settings_put` |
+| `spend` | `day`, `week` | reply to `spend`: today's and this week's spend (an estimate: Claude Code's saved costs per turn) |
+| `sessions` | `rows[]`, `total`, `req?` | reply to `sessions` and the three requests that change sessions: each row's `kept` (its keep marker) and `project_kept` (its folder kept); `total` is `{archive_bytes, db_bytes}` |
+| `search` | `hits[]` | reply to `search` |
+| `days` | `rows: [{day, sessions, turns, cost_usd, working_s, waiting_s, tests_passed, tests_failed}]` | reply to `days`, oldest day first; `day` is the local `YYYY-MM-DD` |
+| `approvals` | `sub`, `rows: [{rule, example, count, last}]` | reply to `approvals`, most often first; `last` in seconds since 1970 |
+| `replay_state` | `sub`, `speed`, `paused`, `done`, `turn`, `turns_total` | a replay started, paused, resumed, moved to another turn, changed speed or reached its end; `turn` the turns read so far, `turns_total` the session's (from the archive's meta.json; null when unknown) |
+| `task_output` | `sub`, `task_id`, `lines[]`, `note` | reply to `task_output` |
+| `project_files` | `sub`, `root`, `paths[]`, `truncated` | reply to `project_files` (git's list, else a walk; 20,000 at most) |
+| `file` | `sub`, `path`, `content` (null when not shown), `note` | reply to `file_read` (512 KB at most, no binaries) |
+| `file_change` | `sub`, `session`, `call_id`, `path`, `files[]`, `note` | reply to `file_change` |
+| `file_diff` | `sub`, `path`, `file`, `note`, `req?` | reply to `file_diff`: `file` the `.diff` written (its headers `a/<path>` and `b/<path>`, the path relative to the session's folder), or null and `note` says why (the file could not be rebuilt from the log and the log has no hunk for any change of the scope, no difference, or it could not be written). A file whose text could not be rebuilt gets the changes as the log has them: a first line starting `# `, then per change `# turn N · kind`, its own `---`/`+++` headers and hunks, or `# turn N · kind: the log has no hunks for this change` (issue 12) |
+| `file_history` | `sub`, `path`, `rows[]` | reply to `file_history`, newest session first |
+| `stats` | `rows[]` | reply to `stats` |
+| `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |
+| `pane_reload` | `id` | a file of the pane `ccboard pane dev` serves changed: reload it; the board also asks `panes` again, since the file may be `manifest.json` |
+| `query` | `pane`, `req`, `result` (`{columns, rows}` or null), `error?` | reply to `query`; refused unless the pane's install accepted the database |
+| `export` | `session`, `format`, `name`, `content`, `req?` | reply to `export`; `req` is the request's id, when the request gave one |
+| `error` | `code`, `message`, `sub?`, `req?` | non-fatal; `req` when the request that caused it gave one ("Request ids" below) |
+| `pong` | | |
+| `live` | `sessions[{id, cwd, state, since, started, pid, has_log, turns?, cost_usd?, title?}]` (`since`, `started`, `pid` null when unknown) | every Claude Code session running now, newest first (3.2): a live process and no ended mark from the hook newer than its start; `pid` is the process (a `/clear` keeps it, with a new `id`); `cost_usd` only once the log has a `cost-state` line (issue 4: before it the total is unknown, not 0); `has_log`: its log exists (none until a first prompt; never for `claude --resume`'s picker, note 34); on change, and always right after `welcome` (an empty list when none runs, so the board can tell none from not yet; computed on the spot when the hub has not looked yet; note 30); `turns?`, `cost_usd?`, `title?` for a session the hub follows (Home's cards, note 35); the strip shows a tab per session that has a log |
+| `webhook_test` | `ok`, `message` | the answer to `webhook_test`, to that client only: `ok` when the address answered 2xx; `message` "sent (STATUS)", or the error with only the address's scheme and host |
+| `rules` | `builtin: [{name, reason, level}]`, `user: [{name, level, notify}]`, `error?`, `path`, `req?` | reply to `rules` and `rules_init`: a built-in rule's `level` is null when its check decides it per command; `user` is the rules file's (`notify` false: marked, never notified); `error` what is wrong with the file; `path` the file's |
+
+## HTTP
+
+- `GET /` and static files, with `Cache-Control: no-store`.
+- `GET /api/health`, without a token.
+- `GET /api/export/<id>?format=&redact=&full=&turn=` (`turn`: that turn only), with the
+  token in `Authorization: Bearer`.
+
+## Request ids
+
+`replay`, `rules_init`, `file_diff`, `sessions`, `sessions_keep`, `sessions_keep_project`
+and `sessions_delete` may carry `req` (any short string
+the client chooses). It comes back unchanged on the answer (`rules`, `file_diff`,
+`sessions`) and on every `error` the request causes, so a client with several screens
+asking can tell whose answer arrived; the server itself does nothing with it. `error`
+frames for requests that gave no `req` have none (changes.md B5, 2026-12-11).

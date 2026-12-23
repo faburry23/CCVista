@@ -1,0 +1,252 @@
+use ccboard_core::state::Slice;
+use serde_json::json;
+
+use super::{events_of, state_of_events};
+
+fn lines() -> Vec<serde_json::Value> {
+    let msg = |turn_text: &str, cache_read: u64| {
+        vec![
+            json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z", "message": {"content": turn_text}}),
+            json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z", "apiBlockIndex": 0,
+                   "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn",
+                               "usage": {"input_tokens": 10, "output_tokens": 200, "cache_read_input_tokens": cache_read,
+                                         "cache_creation_input_tokens": 1000},
+                               "content": [{"type": "text", "text": "hi"}]}}),
+        ]
+    };
+    let mut out = msg("one", 50_000);
+    out.push(json!({"type": "cost-state", "totalCostUSD": 1.2345, "totalAPIDuration": 65000, "totalDuration": 125000,
+        "totalLinesAdded": 40, "totalLinesRemoved": 3,
+        "modelUsage": {"claude-opus-5-5": {"inputTokens": 10, "outputTokens": 200, "cacheReadInputTokens": 50000,
+                                           "cacheCreationInputTokens": 1000, "costUSD": 1.2345}}}));
+    out.extend(msg("two", 60_000));
+    out.extend(msg("three", 70_000));
+    out
+}
+
+#[test]
+fn totals_estimate_context_and_forecast() {
+    let (state, _, _) = state_of_events(events_of(lines()));
+    let c = &state.cost;
+    assert_eq!(c.saved.as_ref().unwrap().total_usd, 1.2345);
+    assert!(c.since_saved > 0.0 && (c.total_usd - 1.2345 - c.since_saved).abs() < 1e-9);
+    assert_eq!((c.context, c.window), (71_010, 200_000));
+    assert_eq!(c.per_turn.len(), 3);
+    assert_eq!(c.turns_to_compact, Some(11)); // (184,000 - 71,010) / 10,000
+    let turn_cost = state.turns.get(2).unwrap().cost_usd.unwrap();
+    assert!(turn_cost > 0.0);
+}
+
+#[test]
+fn compaction_resets_the_gauge() {
+    let mut lines = lines();
+    lines.push(json!({"type": "system", "subtype": "compact_boundary", "compactMetadata": {"trigger": "auto", "preTokens": 70000, "postTokens": 9000}}));
+    let (state, _, _) = state_of_events(events_of(lines));
+    assert_eq!((state.cost.context, state.cost.turns_to_compact), (0, None));
+}
+
+#[test]
+fn snapshot() {
+    let (state, _, _) = state_of_events(events_of(lines()));
+    insta::assert_json_snapshot!("cost", state.cost.snapshot());
+}
+
+#[test]
+fn a_context_past_the_largest_window_is_measured_against_it() {
+    // review STA-17: past 1M tokens the window stays the largest one, the share goes
+    // above 1, and the forecast says compaction is due now
+    use ccboard_core::model::{Event, EventBody, Usage, UserPrompt};
+    use ccboard_core::state::Slice;
+    use ccboard_core::state::cost::{CONTEXT_WINDOWS, Cost};
+    let mut cost = Cost::default();
+    for (turn, context) in [(1u32, 900_000u64), (2, 1_050_000)] {
+        let at = |seq: u64, body: EventBody| Event {
+            turn,
+            seq,
+            ts: None,
+            sidechain: false,
+            uuid: None,
+            body,
+        };
+        cost.apply(&at(
+            u64::from(turn) * 2,
+            EventBody::UserPrompt(UserPrompt::default()),
+        ));
+        cost.apply(&at(
+            u64::from(turn) * 2 + 1,
+            EventBody::Usage(Usage {
+                input: context,
+                model: "m".into(),
+                ..Default::default()
+            }),
+        ));
+    }
+    assert_eq!(cost.window, CONTEXT_WINDOWS[1]);
+    assert!(cost.context_share > 1.0, "{}", cost.context_share);
+    assert_eq!(cost.turns_to_compact, Some(0));
+}
+
+/// A made-up `model` attachment (the shape of LOG_FORMAT's `attachment` `model` row).
+fn model(id: &str) -> serde_json::Value {
+    json!({"type": "attachment", "timestamp": "2026-11-24T10:00:00.500Z",
+           "attachment": {"type": "model", "identity": {"modelId": id, "marketingName": "A model"}}})
+}
+
+/// A prompt and an answer whose context is `context` tokens.
+fn turn(context: u64) -> Vec<serde_json::Value> {
+    vec![
+        json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z", "message": {"content": "go"}}),
+        json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z", "apiBlockIndex": 0,
+               "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn",
+                           "usage": {"input_tokens": 0, "output_tokens": 20,
+                                     "cache_read_input_tokens": context, "cache_creation_input_tokens": 0},
+                           "content": [{"type": "text", "text": "ok"}]}}),
+    ]
+}
+
+fn cost_of(lines: Vec<serde_json::Value>) -> (u64, Option<u64>, f64) {
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    (c.window, c.known_window, c.context_share)
+}
+
+#[test]
+fn the_model_attachment_says_the_window() {
+    // issue 3: 176k on a `[1m]` model is 17.6 % of 1M, not 88 % of a guessed 200k
+    let mut lines = vec![model("claude-opus-5-5[1m]")];
+    lines.extend(turn(176_000));
+    let (window, known, share) = cost_of(lines);
+    assert_eq!((window, known), (1_000_000, Some(1_000_000)));
+    assert!((share - 0.176).abs() < 1e-9, "{share}");
+    // the same context on a model without the suffix: 200k, and known
+    let mut lines = vec![model("claude-opus-5-5")];
+    lines.extend(turn(176_000));
+    let (window, known, share) = cost_of(lines);
+    assert_eq!((window, known), (200_000, Some(200_000)));
+    assert!((share - 0.88).abs() < 1e-9, "{share}");
+    // no attachment (an older Claude Code): the guess from the context's size, as before
+    let (window, known, share) = cost_of(turn(176_000));
+    assert_eq!((window, known), (200_000, None));
+    assert!((share - 0.88).abs() < 1e-9, "{share}");
+}
+
+#[test]
+fn a_model_attachment_after_the_usage_recomputes_and_a_second_one_replaces_it() {
+    let mut lines = turn(176_000);
+    lines.push(model("claude-opus-5-5[1m]"));
+    let (window, _, share) = cost_of(lines.clone());
+    assert_eq!(window, 1_000_000);
+    assert!((share - 0.176).abs() < 1e-9, "{share}");
+    // `/model` to a 200k model in the middle of the session: its window from then on
+    lines.push(model("claude-sonnet-5-6"));
+    let (window, known, share) = cost_of(lines);
+    assert_eq!((window, known), (200_000, Some(200_000)));
+    assert!((share - 0.88).abs() < 1e-9, "{share}");
+}
+
+#[test]
+fn the_forecast_uses_the_known_window_and_a_delta_follows_the_attachment() {
+    use ccboard_core::state::cost::Cost;
+    let mut lines = turn(150_000);
+    lines.extend(turn(176_000));
+    let events = events_of(lines.clone());
+    let (state, _, _) = state_of_events(events);
+    assert_eq!(
+        state.cost.turns_to_compact,
+        Some(0),
+        "184,000 - 176,000 < 26,000"
+    );
+    lines.push(model("claude-opus-5-5[1m]"));
+    let events = events_of(lines);
+    let mut cost = Cost::default();
+    let mut last = Vec::new();
+    for e in &events {
+        last = cost.apply(e);
+    }
+    assert_eq!(last.len(), 1, "the attachment changes the slice: one delta");
+    assert_eq!(
+        cost.turns_to_compact,
+        Some(28),
+        "(920,000 - 176,000) / 26,000"
+    );
+}
+
+#[test]
+fn a_context_larger_than_the_window_the_model_id_suggests_is_read_as_the_larger_one() {
+    // an id without `[1m]` whose context passes 200k cannot be on a 200k window: the
+    // size wins over the name (DECISIONS, issue 3), or the gauge would say 150 %
+    let mut lines = vec![model("claude-opus-5-5")];
+    lines.extend(turn(300_000));
+    let (window, known, share) = cost_of(lines);
+    assert_eq!((window, known), (1_000_000, Some(200_000)));
+    assert!((share - 0.3).abs() < 1e-9, "{share}");
+}
+
+/// A made-up answer whose four token counts are all `n`.
+fn answer_with(n: u64) -> serde_json::Value {
+    json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z", "apiBlockIndex": 0,
+           "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn",
+                       "usage": {"input_tokens": n, "output_tokens": n,
+                                 "cache_read_input_tokens": n, "cache_creation_input_tokens": n},
+                       "content": [{"type": "text", "text": "ok"}]}})
+}
+
+#[test]
+fn token_counts_near_the_largest_number_stop_there() {
+    // the log-parsing sweep (issue 39): a line with absurd counts added past u64::MAX,
+    // which panics in a debug build and wraps in a release one
+    let prompt = |text: &str| json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z", "message": {"content": text}});
+    let lines = vec![
+        prompt("one"),
+        answer_with(u64::MAX - 5),
+        answer_with(u64::MAX - 5),
+        prompt("two"),
+        answer_with(u64::MAX),
+    ];
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    assert_eq!(c.context, u64::MAX);
+    let first = &c.per_turn[&1];
+    assert_eq!(
+        (
+            first.input,
+            first.output,
+            first.cache_read,
+            first.cache_create,
+            first.calls
+        ),
+        (u64::MAX, u64::MAX, u64::MAX, u64::MAX, 2)
+    );
+    assert_eq!(state.turns.get(1).unwrap().output_tokens, u64::MAX);
+    // the forecast adds the growth of the last turns: up, down and up again
+    let mut lines = Vec::new();
+    for context in [3, u64::MAX, 3, u64::MAX] {
+        lines.extend(turn(context));
+    }
+    let (state, _, _) = state_of_events(events_of(lines));
+    assert_eq!(state.cost.turns_to_compact, Some(0));
+}
+
+#[test]
+fn an_answer_with_no_usage_numbers_leaves_the_context_gauge() {
+    // the log-parsing sweep (issue 39): a line whose usage is all zeros (a made-up
+    // answer, not an API message) emptied the gauge; the share fell to 0, which
+    // re-arms "Context nearly full" for the next real answer
+    let mut lines = vec![model("claude-opus-5-5")];
+    lines.extend(turn(150_000));
+    lines.extend(turn(176_000));
+    let (before, _, _) = state_of_events(events_of(lines.clone()));
+    lines.push(
+        json!({"type": "assistant", "timestamp": "2026-11-24T10:00:02.000Z",
+        "message": {"model": "<synthetic>", "stop_reason": "stop_sequence",
+                    "usage": {"input_tokens": 0, "output_tokens": 0,
+                              "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0},
+                    "content": [{"type": "text", "text": "No response requested."}]}}),
+    );
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    assert_eq!(c.context, 176_000);
+    assert!((c.context_share - 0.88).abs() < 1e-9, "{}", c.context_share);
+    assert_eq!(c.turns_to_compact, before.cost.turns_to_compact);
+    assert!(c.turns_to_compact.is_some());
+}

@@ -1,0 +1,124 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            bundles: dmg
+          - os: ubuntu-22.04
+            bundles: appimage,deb
+          - os: windows-latest
+            bundles: msi
+    runs-on: ${{ matrix.os }}
+    # no cache, Rust's or pnpm's: a release builds from scratch, so nothing an earlier run
+    # saved goes into the signed bundle; slower, and releases are rare
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Linux Tauri system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Board dependencies
+        run: pnpm -C app install --frozen-lockfile
+
+      # The `ccboard` command rides inside the app for Help → Install hook… (9.6b), as
+      # `make build` does: the board first (the command's server embeds app/dist), then
+      # the command, copied where Tauri wants it with the target triple in its name,
+      # then tauri.sidecar.json merged into the bundle (review SYS-2, SYS-23).
+      - name: Board build
+        run: pnpm -C app build
+
+      - name: The ccboard command for the bundle
+        shell: bash
+        run: |
+          cargo build --release -p ccboard
+          triple=$(rustc -vV | sed -n 's/host: //p')
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          mkdir -p app/src-tauri/binaries
+          cp "target/release/ccboard$ext" "app/src-tauri/binaries/ccboard-$triple$ext"
+
+      # Signing runs only when the secrets exist (PLAN 4.4). The signing variables must be
+      # absent, not empty, when they do not: Tauri signs whenever APPLE_CERTIFICATE is set,
+      # and an empty one failed the macOS bundle ("failed to import the signing
+      # certificate", the test tag of 2026-12-04). So two steps, one of them runs. Signing
+      # needs all six: with only some, it builds unsigned and says which are missing,
+      # rather than failing the macOS job half-way (review DOC-22).
+      - name: Signing secrets present?
+        id: signing
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          names="APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID"
+          missing=""
+          for name in $names; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -z "$missing" ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            if [ "$(echo $missing | wc -w)" -lt 6 ]; then
+              echo "::warning::signing secrets missing:$missing; this build is unsigned"
+            fi
+          fi
+
+      - name: Build and upload (signed)
+        if: steps.signing.outputs.on == 'true'
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: app
+          tauriScript: pnpm tauri
+          args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.sidecar.json
+          tagName: ${{ github.ref_name }}
+          releaseName: ccboard ${{ github.ref_name }}
+          releaseDraft: true
+
+      # Unsigned: macOS ad-hoc signs the app; README says how to open it the first time.
+      - name: Build and upload (unsigned)
+        if: steps.signing.outputs.on != 'true'
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: app
+          tauriScript: pnpm tauri
+          args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.sidecar.json
+          tagName: ${{ github.ref_name }}
+          releaseName: ccboard ${{ github.ref_name }}
+          releaseDraft: true

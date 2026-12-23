@@ -1,0 +1,1032 @@
+//! Secret rules (port of the reference's `export/redact.py`): known secret formats,
+//! secret-looking assignments, and long random-looking tokens. The secrets watcher
+//! uses [`find`] to name what it saw; exports use the same tables to redact.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+/// A JSON key that names a secret, as the `secret-field` rule reads it (any case).
+const SECRET_KEY: &str = r"[a-z0-9_\-]*(?:password|passwd|secret|token|api_?key)[a-z0-9_\-]*";
+
+/// A whole key that names a secret ([`redact_field`]).
+static SECRET_KEY_ONLY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!("(?i)^{SECRET_KEY}$")).expect("a valid pattern"));
+
+/// (name, pattern, group to replace; 0 = the whole match). Where a rule has more groups
+/// after that one, the first that took part is replaced ([`secret_of`]).
+pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock::new(|| {
+    let rule =
+        |name, pattern: &str, group| (name, Regex::new(pattern).expect("a valid pattern"), group);
+    vec![
+        rule(
+            "private-key",
+            // a key and nothing far from it: at most 8,000 characters between the
+            // markers (a 4096-bit key behind a long `path:3:` on every line is under
+            // 6,000). With `.*?` a BEGIN quoted in one turn and an END in a much later
+            // one took every turn between (issue 28). Not narrower than that: two rules
+            // on what a key's lines look like each missed a real key shown by a tool,
+            // and a key left in an export is worse than text lost between two markers
+            r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.{0,8000}?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+            0,
+        ),
+        rule("anthropic-key", r"\bsk-ant-[A-Za-z0-9_\-]{20,}", 0),
+        rule(
+            "openai-key",
+            r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_\-]{32,}",
+            0,
+        ),
+        rule(
+            "github-token",
+            r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})",
+            0,
+        ),
+        rule("aws-access-key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", 0),
+        rule("slack-token", r"\bxox[abposr]-[A-Za-z0-9\-]{10,}", 0),
+        rule("google-api-key", r"\bAIza[0-9A-Za-z_\-]{35}", 0),
+        rule(
+            "stripe-key",
+            r"\b(?:sk|rk|pk)_(?:live|test)_[0-9A-Za-z]{16,}",
+            0,
+        ),
+        rule(
+            "jwt",
+            r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}",
+            0,
+        ),
+        rule(
+            "bearer-token",
+            r"(?i)\b(?:authorization:\s*)?bearer\s+([A-Za-z0-9._~+/\-]{16,}=*)",
+            1,
+        ),
+        rule(
+            "url-password",
+            r"\b[a-z][a-z0-9+.\-]*://[^\s/:@'\x22<>]+:([^\s/@'\x22<>]+)@",
+            1,
+        ),
+        // Credentials given to a command or sent in a header (issue 39). Each is narrow:
+        // a flag's help text, a sentence and a `$VARIABLE` stay (the watcher reads
+        // command output with these rules, and a gap is better than prose replaced)
+        //
+        // `aws_secret_access_key = …` as ~/.aws/credentials writes it; in upper case it
+        // is secret-assignment's. Only this name: any lower-case `password = …` is code.
+        // The value has a digit with twelve characters before or after it (a name in
+        // code, `awsSecretAccessKey`, has none)
+        rule(
+            "aws-secret-key",
+            r"\baws_secret_access_key[ \t]*[=:][ \t]*['\x22]?([A-Za-z0-9/+]{12,}[0-9][A-Za-z0-9/+]*={0,2}|[A-Za-z0-9/+]*[0-9][A-Za-z0-9/+]{12,}={0,2})",
+            1,
+        ),
+        // `--password=value` and `--password value`: between quotes the whole value; with
+        // none, four characters or more with a digit among them, up to a blank, a quote
+        // or one of the shell's `< > | & ;` (`--password string`, `--password=PASS` are
+        // a help text's, `--password 2>/dev/null` a redirection)
+        rule(
+            "password-flag",
+            r"(?m)(?:^|[\s'\x22])--password(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n$][^'\n]{3,})'|([0-9][^\s'\x22<>|&;]{3,}|[^\s'\x22<>|&;0-9$\[\-](?:[0-9][^\s'\x22<>|&;]{2,}|[^\s'\x22<>|&;0-9](?:[0-9][^\s'\x22<>|&;]+|[^\s'\x22<>|&;0-9]+[0-9][^\s'\x22<>|&;]*))))",
+            1,
+        ),
+        // `curl -u user:password` (also `--user`), on curl's own command
+        rule(
+            "curl-user",
+            r"\bcurl\b[^\n|;&]*?[ \t](?:-u|--user)(?:=|[ \t]+)(?:\x22[^\s:'\x22$]+:([^\x22\n$][^\x22\n]*)\x22|'[^\s:'\x22$]+:([^'\n$][^'\n]*)'|[^\s:'\x22$<]+:([^\s'\x22$<][^\s'\x22]*))",
+            1,
+        ),
+        // `Authorization: Basic <base64>`, also as a JSON or dict field. Base64 has a
+        // capital or a digit after its first character; "authentication" has none
+        rule(
+            "basic-auth",
+            r"(?i:\bauthorization['\x22]?\s*[:=]\s*['\x22]?basic)\s+([A-Za-z0-9+/][a-z]*[A-Z0-9+/][A-Za-z0-9+/]{4,}={0,2})",
+            1,
+        ),
+        // `X-Api-Key: value`, also as a JSON or dict field: a value with a digit and
+        // eight characters before or after it (a variable's name in code has none)
+        rule(
+            "api-key-header",
+            r"(?i:\bx-api-key['\x22]?\s*[:=]\s*['\x22]?)([A-Za-z0-9_~+/\-]{8,}[0-9][A-Za-z0-9_~+/\-]*=*|[A-Za-z0-9_~+/\-]*[0-9][A-Za-z0-9_~+/\-]{8,}=*)",
+            1,
+        ),
+        // KEY=value / KEY: value where the name says it is secret (.env files, configs),
+        // also on a diff's added or removed line (review STO-18). The name in upper case,
+        // as an environment variable is: in any case, a declaration in code (`tokens:
+        // bool,`) read as a secret whose value was its type (owner's note 8; lower-case
+        // `key: value` is secret-field's and the random-token rule's)
+        rule(
+            "secret-assignment",
+            // at the start of a line `NAME = value` or `NAME: value`; inside a line only
+            // `NAME=value` after a blank or a quote, as a shell takes it (`cd x && DB_PASSWORD=… cmd`,
+            // `docker run -e POSTGRES_PASSWORD=…`: issue 28). The value is what stands
+            // between two quotes of one kind, on one line; with no quotes, or one that
+            // never closes, it runs to the next blank or quote, and `#` starts a comment
+            // only as its first character (issue 39: `"correct horse battery"` lost one
+            // word, `hunt#er22` four letters)
+            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*|[ \t'\x22][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
+            1,
+        ),
+        // "password": "value" in JSON / dict output (also HTML-escaped quotes)
+        rule(
+            "secret-field",
+            &format!(
+                r#"(?i)(?:"|&quot;|'){SECRET_KEY}(?:"|&quot;|')\s*:\s*(?:\\?"|&quot;|')([^"'&\\\s]{{4,}})"#
+            ),
+            1,
+        ),
+    ]
+});
+
+/// Words a rule's match must contain. Some rules start with a case-insensitive
+/// `\b` the regex engine cannot search fast; the literal check skips most texts first.
+static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
+    HashMap::from([
+        ("bearer-token", Regex::new(r"(?i)bearer").unwrap()),
+        ("basic-auth", Regex::new(r"(?i)authorization").unwrap()),
+        ("api-key-header", Regex::new(r"(?i)x-api-key").unwrap()),
+        // the rule's bounded span is a large pattern: only where a key is named
+        ("private-key", Regex::new(r"PRIVATE KEY-----").unwrap()),
+        (
+            "secret-assignment",
+            Regex::new(r"(?i)password|passwd|secret|token|api_?key|private_key|credential")
+                .unwrap(),
+        ),
+    ])
+});
+
+/// What a rule's match replaces: its group, or the first after it that took part (the
+/// assignment rule has one per way of writing a value).
+fn secret_of<'t>(found: &regex::Captures<'t>, group: usize) -> Option<regex::Match<'t>> {
+    if group == 0 {
+        return found.get(0);
+    }
+    (group..found.len()).find_map(|i| found.get(i))
+}
+
+/// Whether `rule` can match `text` at all.
+fn may_match(rule: &str, text: &str) -> bool {
+    PREFILTER.get(rule).is_none_or(|p| p.is_match(text))
+}
+
+static HEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-fA-F\-]+$").unwrap());
+
+/// Characters of a token (the reference's `[A-Za-z0-9+_\-]`; "/" splits paths).
+fn token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '_' | '-')
+}
+
+/// Long tokens: 32 or more token characters, then up to two "=", not touching other
+/// token characters on either side.
+pub fn tokens(text: &str) -> Vec<(usize, usize)> {
+    // Token characters are ASCII, so bytes give the same offsets as characters, faster
+    static TABLE: LazyLock<[bool; 256]> =
+        LazyLock::new(|| std::array::from_fn(|b| token_char(b as u8 as char)));
+    let bytes = text.as_bytes();
+    let is_token = |i: usize| i < bytes.len() && TABLE[bytes[i] as usize];
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !is_token(i) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while is_token(i) {
+            i += 1;
+        }
+        let end = i;
+        if end - start < 32 {
+            continue;
+        }
+        let pads = text[end..]
+            .bytes()
+            .take(2)
+            .take_while(|b| *b == b'=')
+            .count();
+        let mut k = pads;
+        while k > 0 && text[end + k..].chars().next().is_some_and(token_char) {
+            k -= 1;
+        }
+        out.push((start, end + k));
+    }
+    out
+}
+
+fn entropy(s: &str) -> f64 {
+    let mut counts: HashMap<char, usize> = HashMap::new();
+    for c in s.chars() {
+        *counts.entry(c).or_default() += 1;
+    }
+    let n = s.chars().count() as f64;
+    -counts
+        .values()
+        .map(|c| *c as f64 / n * (*c as f64 / n).log2())
+        .sum::<f64>()
+}
+
+/// A long token that is probably a credential, not a hash, id, path or word: letters of
+/// both cases and digits, high entropy, and not plain hex.
+pub fn looks_random(token: &str) -> bool {
+    let core = token.trim_end_matches('=');
+    if core.len() < 32 || HEX.is_match(core) {
+        return false;
+    }
+    if core.chars().filter(|c| matches!(c, '-' | '_')).count() > 3 {
+        return false; // dash-separated words: paths, slugs, encoded folder names
+    }
+    let has = |f: fn(&char) -> bool| core.chars().any(|c| f(&c));
+    has(char::is_ascii_lowercase)
+        && has(char::is_ascii_uppercase)
+        && has(char::is_ascii_digit)
+        && entropy(core) >= 4.3
+}
+
+/// Where a secret is in a text, by rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecretSpan {
+    /// The rule that matched.
+    pub rule: &'static str,
+    /// Byte offset of the start.
+    pub start: usize,
+    /// Byte offset of the end.
+    pub end: usize,
+}
+
+/// Where the secrets in `text` are. With `random_tokens`, also long random-looking
+/// tokens (the `random-token` rule).
+pub fn find(text: &str, random_tokens: bool) -> Vec<SecretSpan> {
+    let mut out = Vec::new();
+    for (name, pattern, group) in SECRET_RULES.iter() {
+        if !may_match(name, text) {
+            continue;
+        }
+        for m in pattern.captures_iter(text) {
+            if let Some(g) = secret_of(&m, *group) {
+                out.push(SecretSpan {
+                    rule: name,
+                    start: g.start(),
+                    end: g.end(),
+                });
+            }
+        }
+    }
+    if random_tokens {
+        let taken: Vec<(usize, usize)> = out.iter().map(|s| (s.start, s.end)).collect();
+        for (a, b) in tokens(text) {
+            let overlaps = taken
+                .iter()
+                .any(|(x, y)| (*x <= a && a < *y) || (*x < b && b <= *y));
+            if looks_random(&text[a..b]) && !overlaps {
+                out.push(SecretSpan {
+                    rule: "random-token",
+                    start: a,
+                    end: b,
+                });
+            }
+        }
+    }
+    out.sort_by_key(|s| s.start);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_rules_and_spans() {
+        let gh = format!("ghp_{}", "Fake".repeat(9));
+        let aws = format!("AKIA{}", "FAKE".repeat(4));
+        let text = format!("x={gh} and {aws}");
+        let spans: Vec<(&str, &str)> = find(&text, true)
+            .iter()
+            .map(|s| (s.rule, &text[s.start..s.end]))
+            .collect();
+        assert_eq!(
+            spans,
+            [
+                ("github-token", gh.as_str()),
+                ("aws-access-key", aws.as_str())
+            ]
+        );
+        assert!(find("3f2a9c1d0e commit", true).is_empty());
+    }
+
+    #[test]
+    fn random_tokens_but_not_hashes_or_paths() {
+        let token = "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA";
+        assert_eq!(
+            find(&format!("key {token} end"), true)[0].rule,
+            "random-token"
+        );
+        assert!(find(&format!("key {token} end"), false).is_empty());
+        assert!(find("0123456789abcdef0123456789abcdef01234567", true).is_empty());
+        assert!(find("-Users-dev-Desktop-some-long-project-folder-name-x", true).is_empty());
+        assert_eq!(tokens(&format!("{token}==")), [(0, token.len() + 2)]);
+        // Byte offsets stay right next to multi-byte characters
+        let text = format!("é{token}ü");
+        assert_eq!(tokens(&text), [(2, 2 + token.len())]);
+    }
+
+    #[test]
+    fn a_declaration_in_code_is_no_secret_assignment() {
+        // owner's note 8: the name was matched in any case, so a parameter `tokens: bool,`
+        // read as a TOKEN whose value was its type; a name now looks like an environment
+        // variable (upper case, digits, `_`), as in .env files
+        for code in [
+            "        tokens: bool,\n",
+            "    password: String,\n",
+            "  token: string;\n",
+            "    api_key: Option<String>,\n",
+            "fn scan(secret: &str) {}\n",
+        ] {
+            assert!(
+                find(code, false).is_empty(),
+                "{code:?}: {:?}",
+                find(code, false)
+            );
+        }
+        for line in [
+            "API_TOKEN=abc123\n",
+            "export DB_PASSWORD=\"hunter22\"\n",
+            "SECRET_KEY: s3cr3t\n",
+            "-API_KEY=old1\n",
+        ] {
+            let hits = find(line, false);
+            assert_eq!(
+                hits.iter().map(|h| h.rule).collect::<Vec<_>>(),
+                ["secret-assignment"],
+                "{line:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_assignment_inside_a_command_line_is_found() {
+        // issue 28: the rule looked at the start of a line only, so a variable set in
+        // front of a command or given to `docker run -e` stayed in a redacted export
+        for (line, secret) in [
+            ("cd app && DB_PASSWORD=hunter22 npm run x\n", "hunter22"),
+            (
+                "docker run -e POSTGRES_PASSWORD=s3cr3t-pw postgres\n",
+                "s3cr3t-pw",
+            ),
+            ("env API_KEY='abcd1234' ./run.sh\n", "abcd1234"),
+            ("$ GITHUB_TOKEN=\"ghx-1234\" gh api user\n", "ghx-1234"),
+            (
+                "docker run -e \"POSTGRES_PASSWORD=hunter22\" postgres\n",
+                "hunter22",
+            ),
+        ] {
+            let hits = find(line, false);
+            assert_eq!(
+                hits.iter()
+                    .map(|h| (h.rule, &line[h.start..h.end]))
+                    .collect::<Vec<_>>(),
+                [("secret-assignment", secret)],
+                "{line:?}"
+            );
+        }
+        // inside a line only `NAME=value`, written as a shell writes it: prose and code
+        // with the word in them stay
+        for line in [
+            "the API_KEY: see the vault\n",
+            "if MAX_TOKENS == limit {\n",
+            "let x = SECRET_LEN = 4096;\n",
+            "curl https://x.example/?MY_TOKEN=abcd1234\n",
+        ] {
+            assert!(
+                find(line, false).is_empty(),
+                "{line:?}: {:?}",
+                find(line, false)
+            );
+        }
+    }
+
+    #[test]
+    fn an_assignment_s_value_is_taken_whole() {
+        // issue 39: the value ended at the first blank, quote or `#`, so a quoted
+        // passphrase kept all but its first word and a `#` inside a password kept what
+        // came after it (or, under four characters before it, the whole password)
+        let mut wrong = Vec::new();
+        for (line, secret) in [
+            (
+                "export DB_PASSWORD=\"correct horse battery\"\n",
+                "correct horse battery",
+            ),
+            ("DB_PASSWORD='it is a secret' ./run.sh\n", "it is a secret"),
+            ("DB_PASSWORD=hunt#er22-9981\n", "hunt#er22-9981"),
+            ("DB_PASSWORD=p#ssw0rd-9981\n", "p#ssw0rd-9981"),
+            // a comment starts after a blank; a quote that never closes ends at a blank
+            ("DB_PASSWORD=hunter22 # the old one\n", "hunter22"),
+            ("DB_PASSWORD=\"hunter22 and\n", "hunter22"),
+        ] {
+            let hits = find(line, false);
+            let got: Vec<_> = hits
+                .iter()
+                .map(|h| (h.rule, &line[h.start..h.end]))
+                .collect();
+            if got != [("secret-assignment", secret)] {
+                wrong.push(format!("{line:?}: {got:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert!(find("API_KEY= #todo-later\n", false).is_empty());
+        assert_eq!(
+            redact_secrets(
+                "export DB_PASSWORD=\"correct horse battery\"\n",
+                &mut Report::default()
+            ),
+            "export DB_PASSWORD=\"[REDACTED:secret-assignment]\"\n"
+        );
+    }
+
+    #[test]
+    fn credentials_given_to_a_command_or_a_header_are_found() {
+        // issue 39: formats no rule matched (every value here is made up)
+        let cases: [(&str, &str, &str); 14] = [
+            (
+                "aws_secret_access_key = madeUp/value+made/up0001\n",
+                "aws-secret-key",
+                "madeUp/value+made/up0001",
+            ),
+            (
+                "aws_secret_access_key=madeUp/value+made/up0001\n",
+                "aws-secret-key",
+                "madeUp/value+made/up0001",
+            ),
+            (
+                "mysql --password=hunter22 -h db.example\n",
+                "password-flag",
+                "hunter22",
+            ),
+            (
+                "mysqldump --user app --password hunter22 shop\n",
+                "password-flag",
+                "hunter22",
+            ),
+            (
+                "tool --password \"correct horse battery\" run\n",
+                "password-flag",
+                "correct horse battery",
+            ),
+            (
+                "tool --password='made up words' run\n",
+                "password-flag",
+                "made up words",
+            ),
+            (
+                "curl -u alice:hunter22 https://x.example/api\n",
+                "curl-user",
+                "hunter22",
+            ),
+            (
+                "curl -s --user alice:hunter22 https://x.example/api\n",
+                "curl-user",
+                "hunter22",
+            ),
+            (
+                "curl -u \"alice:made up words\" https://x.example/api\n",
+                "curl-user",
+                "made up words",
+            ),
+            (
+                "Authorization: Basic bWFkZTp1cHZhbHVl\n",
+                "basic-auth",
+                "bWFkZTp1cHZhbHVl",
+            ),
+            (
+                "curl -H \"authorization: basic bWFkZTp1cA==\" https://x.example\n",
+                "basic-auth",
+                "bWFkZTp1cA==",
+            ),
+            (
+                "{\"Authorization\": \"Basic bWFkZTp1cHZhbHVl\"}\n",
+                "basic-auth",
+                "bWFkZTp1cHZhbHVl",
+            ),
+            (
+                "curl -H 'X-Api-Key: made-up-key-0001' https://x.example\n",
+                "api-key-header",
+                "made-up-key-0001",
+            ),
+            (
+                "headers = {\"x-api-key\": \"made-up-key-0001\"}\n",
+                "api-key-header",
+                "made-up-key-0001",
+            ),
+        ];
+        let mut wrong = Vec::new();
+        for (i, (line, rule, value)) in cases.iter().enumerate() {
+            let hits = find(line, false);
+            let got: Vec<_> = hits
+                .iter()
+                .map(|h| (h.rule, &line[h.start..h.end]))
+                .collect();
+            if got != [(*rule, *value)] {
+                let rules: Vec<_> = hits.iter().map(|h| (h.rule, h.start, h.end)).collect();
+                wrong.push(format!("case {i}: wanted {rule}, found {rules:?}"));
+            }
+            let out = redact_secrets(line, &mut Report::default());
+            if out.contains(value) || !out.contains(&format!("[REDACTED:{rule}]")) {
+                wrong.push(format!("case {i}: not replaced"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn help_texts_prose_and_variables_are_no_credentials() {
+        // issue 39: what the new rules must leave: a flag's help, a sentence, code that
+        // names a variable, another program's `-u`
+        let lines = [
+            // aws-secret-key
+            "set aws_secret_access_key in ~/.aws/credentials\n",
+            "aws_secret_access_key = <your secret key>\n",
+            "aws_secret_access_key = $AWS_SECRET\n",
+            "aws_secret_access_key=awsSecretAccessKey,\n",
+            // password-flag
+            "  -p, --password string   Password\n",
+            "  -W, --password    force password prompt\n",
+            "  --password=PASS  the password to use\n",
+            "usage: tool [--password=<password>] [--host HOST]\n",
+            "the --password option is required\n",
+            "docker login --password-stdin registry.example\n",
+            "tool --password \"$DB_PASS\" --password=$DB_PASS run\n",
+            "tool --password --verbose\n",
+            "mysql -u root --password 2>/dev/null\n",
+            "mysql -u root --password 2>&1 | head\n",
+            "tool --password 3 retries\n",
+            // curl-user
+            "curl -u alice https://x.example:8080/api\n",
+            "curl -u \"$USER:$PASS\" https://x.example\n",
+            "curl -u <user>:<token> https://x.example\n",
+            "curl --user-agent \"probe: 1.0\" https://x.example\n",
+            "docker run -u 1000:1000 image\n",
+            "git push -u origin HEAD:main\n",
+            "curl -s https://x.example | sort -u k:v1\n",
+            // basic-auth
+            "Authorization: Basic authentication is required\n",
+            "WWW-Authenticate: Basic realm=\"made up\"\n",
+            "Authorization: Basic <credentials>\n",
+            "Authorization: Basic $ENCODED\n",
+            // api-key-header
+            "send the key in the X-Api-Key: header\n",
+            "x-api-key: required\n",
+            "curl -H \"x-api-key: $ANTHROPIC_API_KEY\" https://x.example\n",
+            "  'x-api-key': process.env.ANTHROPIC_API_KEY,\n",
+            "  \"x-api-key\": apiKeyFromTheEnvironment(),\n",
+        ];
+        let mut wrong = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let hits = find(line, false);
+            if !hits.is_empty() {
+                let rules: Vec<_> = hits.iter().map(|h| (h.rule, h.start, h.end)).collect();
+                wrong.push(format!("line {i}: {rules:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn a_private_key_is_its_own_lines_never_the_document_between_two_markers() {
+        // issue 28: `.*?` between a BEGIN and a later END took whatever lay between: a
+        // BEGIN line quoted in one turn and an END line in a later one replaced the
+        // turns between them (and broke a JSON export)
+        let between = "The second turn says something long enough to be a line.\n".repeat(200);
+        let quoted = format!(
+            "grep found `-----BEGIN RSA PRIVATE KEY-----` in docs/x.md.\n\n## Turn 2\n\n{between}\nand the end marker is -----END RSA PRIVATE KEY-----\n"
+        );
+        assert!(
+            find(&quoted, false).iter().all(|h| h.rule != "private-key"),
+            "{:?}",
+            find(&quoted, false)
+        );
+        assert_eq!(redact_secrets(&quoted, &mut Report::default()), quoted);
+        // a key is found whole: plain, with its PEM headers, and with `\n` written out
+        // as in a JSON string
+        let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDu\n";
+        for key in [
+            format!("-----BEGIN PRIVATE KEY-----\n{body}-----END PRIVATE KEY-----"),
+            format!(
+                "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,0A1B\n\n{body}-----END RSA PRIVATE KEY-----"
+            ),
+            format!(
+                "-----BEGIN OPENSSH PRIVATE KEY-----\\n{}-----END OPENSSH PRIVATE KEY-----",
+                body.replace('\n', "\\n")
+            ),
+        ] {
+            let text = format!("before\n{key}\nafter");
+            let hits: Vec<_> = find(&text, false)
+                .into_iter()
+                .filter(|h| h.rule == "private-key")
+                .collect();
+            assert_eq!(hits.len(), 1, "{key}");
+            assert_eq!(&text[hits[0].start..hits[0].end], key);
+        }
+        // a key as a tool shows it, each line behind a number or a path: nothing of it
+        // is left in an export (the export runs no random-token rule to catch a line)
+        let lines: Vec<&str> = body.lines().collect();
+        for (prefix, sep) in [
+            ("     ", "\t"),
+            ("", "→"),
+            ("/Users/dev/.ssh/id_rsa:", ":"),
+            (
+                "/Users/someone/Desktop/Development/Rust/project/keys/id_rsa:",
+                ":",
+            ),
+            ("> ", ""),
+            ("+", ""),
+        ] {
+            let mut text = String::from("before\n");
+            let mut n = 0;
+            let mut line = |l: &str| {
+                n += 1;
+                let number = if sep.is_empty() {
+                    String::new()
+                } else {
+                    format!("{n}{sep}")
+                };
+                format!("{prefix}{number}{l}\n")
+            };
+            text += &line("-----BEGIN RSA PRIVATE KEY-----");
+            for l in &lines {
+                text += &line(l);
+            }
+            text += &line("-----END RSA PRIVATE KEY-----");
+            text += "after\n";
+            let out = redact_secrets(&text, &mut Report::default());
+            assert!(
+                lines.iter().all(|l| !out.contains(l)) && out.contains("[REDACTED:private-key]"),
+                "{prefix:?} {sep:?}: {out}"
+            );
+            assert!(
+                out.starts_with("before\n") && out.ends_with("after\n"),
+                "{out}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_prefilters_keep_every_match() {
+        let bearer = "Authorization: BEARER abcdefghijklmnopqrstuvwxyz";
+        assert_eq!(find(bearer, false)[0].rule, "bearer-token");
+        assert_eq!(
+            find("export API_KEY=hunter22\n", false)[0].rule,
+            "secret-assignment"
+        );
+        assert_eq!(
+            find("DB_CREDENTIALS: abcd", false)[0].rule,
+            "secret-assignment"
+        );
+        assert_eq!(
+            find("AUTHORIZATION: BASIC bWFkZTp1cHZhbHVl", false)[0].rule,
+            "basic-auth"
+        );
+        assert_eq!(
+            find("X-API-KEY: made-up-key-0001", false)[0].rule,
+            "api-key-header"
+        );
+    }
+
+    #[test]
+    fn an_assignment_on_a_diff_line_is_found() {
+        // review STO-18: a removed or added line of a rendered diff starts with - or +
+        let diff =
+            "@@ -1,2 +1 @@\n-API_KEY=s3cretpass7\n+ export SMTP_PASSWORD=hunter22\n DEBUG=1\n";
+        let found: Vec<&str> = find(diff, false)
+            .iter()
+            .map(|s| &diff[s.start..s.end])
+            .collect();
+        assert_eq!(found, ["s3cretpass7", "hunter22"]);
+        // a flag is not a diff line
+        assert!(find("--api_key=s3cretpass7\n", false).is_empty());
+    }
+}
+
+/// What `redact` replaced: (rule, line, a masked preview).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Report {
+    /// Each replacement.
+    pub hits: Vec<(String, usize, String)>,
+}
+
+impl Report {
+    fn add(&mut self, rule: &str, text: &str, start: usize, secret: &str) {
+        let line = text[..start.min(text.len())].matches('\n').count() + 1;
+        let preview = if secret.chars().count() > 8 {
+            secret.chars().take(4).collect::<String>() + "…"
+        } else {
+            "…".into()
+        };
+        self.hits.push((rule.to_string(), line, preview));
+    }
+
+    /// The report written next to a redacted export; it never repeats a secret.
+    pub fn summary(&self) -> String {
+        if self.hits.is_empty() {
+            return "ccboard --redact: nothing replaced.\n".into();
+        }
+        let mut counts: Vec<(String, usize)> = Vec::new();
+        for (rule, _, _) in &self.hits {
+            match counts.iter_mut().find(|(r, _)| r == rule) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((rule.clone(), 1)),
+            }
+        }
+        counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        let mut out = vec![
+            "ccboard --redact report (secrets are not repeated here)".to_string(),
+            String::new(),
+        ];
+        out.extend(counts.iter().map(|(rule, n)| format!("{n:5}  {rule}")));
+        out.extend([
+            String::new(),
+            "line   rule                 starts with".to_string(),
+        ]);
+        // line 0: replaced in the log's text before rendering (review STO-4)
+        out.extend(self.hits.iter().map(|(rule, line, preview)| {
+            let line = if *line == 0 {
+                "log".to_string()
+            } else {
+                line.to_string()
+            };
+            format!("{line:<6} {rule:<20} {preview}")
+        }));
+        out.join("\n") + "\n"
+    }
+}
+
+/// Who and where the export was made, to anonymize.
+#[derive(Debug, Clone, Default)]
+pub struct Identity {
+    /// The home folder.
+    pub home: String,
+    /// The user name.
+    pub user: String,
+    /// The host name (first part).
+    pub host: String,
+}
+
+impl Identity {
+    /// This machine's home, user and host.
+    pub fn of_this_machine() -> Self {
+        let home = std::env::var("HOME")
+            .or_else(|_| std::env::var("USERPROFILE"))
+            .unwrap_or_default();
+        let user = home.rsplit(['/', '\\']).next().unwrap_or("").to_string();
+        let host = std::process::Command::new("hostname")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        let host = host.split('.').next().unwrap_or("").to_string();
+        Self { home, user, host }
+    }
+}
+
+static EMAIL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b").unwrap());
+
+fn alnum_at(text: &str, i: usize, before: bool) -> bool {
+    let c = if before {
+        text[..i].chars().next_back()
+    } else {
+        text[i..].chars().next()
+    };
+    c.is_some_and(|c| c.is_ascii_alphanumeric())
+}
+
+/// Whether the address at `start..end` is git's user on a host, not a person's e-mail:
+/// `git@github.com:org/repo` or `ssh://git@github.com/org/repo` (issue 39). Only the
+/// user `git`: `alice@build.example.com:/srv` names a person and stays an address.
+fn ssh_remote(text: &str, start: usize, end: usize) -> bool {
+    let path_follows = text[end..]
+        .strip_prefix(':')
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| !c.is_whitespace());
+    text[start..end].starts_with("git@") && (path_follows || text[..start].ends_with("://"))
+}
+
+/// Replace every match of `pattern` whose neighbours pass `ok` with `with`.
+fn replace_checked(
+    text: &str,
+    pattern: &Regex,
+    with: &dyn Fn(&regex::Captures) -> String,
+    ok: &dyn Fn(&str, usize, usize) -> bool,
+) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for c in pattern.captures_iter(text) {
+        let m = c.get(0).unwrap();
+        if !ok(text, m.start(), m.end()) {
+            continue;
+        }
+        out.push_str(&text[last..m.start()]);
+        out.push_str(&with(&c));
+        last = m.end();
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+/// Secrets replaced by `[REDACTED:<rule>]`, random-looking tokens by
+/// `[REDACTED:token?]`, and the home path, user, host and e-mail addresses anonymized.
+/// It cannot promise to catch everything: review the export and the report.
+pub fn redact(text: &str, who: &Identity, report: &mut Report) -> String {
+    anonymize(redact_secrets(text, report), who)
+}
+
+/// Every string in a JSON value with its secrets replaced, as [`redact_secrets`] does;
+/// keys stay. Each replacement is reported with line 0: found in the log, before
+/// rendering (review STO-4).
+pub fn redact_value(value: &mut serde_json::Value, report: &mut Report) {
+    use serde_json::Value;
+    match value {
+        Value::String(s) => {
+            if let Some(clean) = redact_in_log(s, report) {
+                *s = clean;
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| redact_value(v, report)),
+        Value::Object(map) => map.values_mut().for_each(|v| redact_value(v, report)),
+        _ => {}
+    }
+}
+
+/// A whole JSON document redacted as [`redact`] does a text, string by string and never
+/// across one's end (issue 39: over the document's text a replacement could take half
+/// of an escape, `\n` or `\"`, and the result did not parse). Keys are cleaned as the
+/// text pass cleaned them, and a string under a key that names a secret
+/// (`"api_key": "…"`) is still seen by the `secret-field` rule. Replacements are reported
+/// with line 0.
+pub fn redact_document(value: &mut serde_json::Value, who: &Identity, report: &mut Report) {
+    use serde_json::Value;
+    let clean = |s: &str, report: &mut Report| {
+        let secrets = redact_in_log(s, report).unwrap_or_else(|| s.to_string());
+        anonymize(secrets, who)
+    };
+    match value {
+        Value::String(s) => *s = clean(s, report),
+        Value::Array(items) => {
+            for v in items {
+                redact_document(v, who, report);
+            }
+        }
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (key, mut v) in std::mem::take(map) {
+                if let Value::String(s) = &mut v
+                    && let Some(field) = redact_field(&key, s, report)
+                {
+                    *s = field;
+                }
+                redact_document(&mut v, who, report);
+                out.insert(clean(&key, report), v);
+            }
+            *map = out;
+        }
+        _ => {}
+    }
+}
+
+/// Every string under a key that names a secret (`"api_key": "…"`) replaced as the
+/// `secret-field` rule does, at any depth; reported with line 0. Whether one was.
+pub fn redact_fields(value: &mut serde_json::Value, report: &mut Report) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |any, v| redact_fields(v, report) | any),
+        Value::Object(map) => map.iter_mut().fold(false, |any, (key, v)| {
+            if let Value::String(s) = v {
+                let field = redact_field(key, s, report);
+                let found = field.is_some();
+                if let Some(field) = field {
+                    *s = field;
+                }
+                return found | any;
+            }
+            redact_fields(v, report) | any
+        }),
+        _ => false,
+    }
+}
+
+/// What stands for `value` when it stands under `key` in a JSON object and the key
+/// names a secret, as the `secret-field` rule reads a name: the whole value, whatever it
+/// holds (issue 39: the rule's own value stops at a blank, a quote, `&` or a backslash,
+/// so `"password": "correct horse battery"` kept two words). `None` when the key names
+/// no secret, the value has fewer than the rule's four characters, or it was replaced
+/// already.
+fn redact_field(key: &str, value: &str, report: &mut Report) -> Option<String> {
+    let name = "secret-field";
+    if !SECRET_KEY_ONLY.is_match(key) || value.chars().count() < 4 || value.starts_with("[REDACTED")
+    {
+        return None;
+    }
+    report.add(name, "", 0, value);
+    Some(format!("[REDACTED:{name}]"))
+}
+
+/// A text read from the log with its secrets replaced, as [`redact_secrets`] does, or
+/// `None` when it holds none; each replacement is reported with line 0 (found in the
+/// log, before rendering).
+pub fn redact_in_log(text: &str, report: &mut Report) -> Option<String> {
+    let mut found = Report::default();
+    let clean = redact_secrets(text, &mut found);
+    if found.hits.is_empty() {
+        return None;
+    }
+    report
+        .hits
+        .extend(found.hits.into_iter().map(|(rule, _, p)| (rule, 0, p)));
+    Some(clean)
+}
+
+/// Secrets replaced by `[REDACTED:<rule>]` and random-looking tokens by
+/// `[REDACTED:token?]`; nothing anonymized.
+pub fn redact_secrets(text: &str, report: &mut Report) -> String {
+    let mut text = text.to_string();
+    for (name, pattern, group) in SECRET_RULES.iter() {
+        if !may_match(name, &text) {
+            continue;
+        }
+        let source = text.clone();
+        text = pattern
+            .replace_all(&source, |c: &regex::Captures| {
+                let whole = c.get(0).unwrap();
+                let Some(secret) =
+                    secret_of(c, *group).filter(|s| !s.as_str().starts_with("[REDACTED"))
+                else {
+                    return whole.as_str().to_string();
+                };
+                report.add(name, &source, secret.start(), secret.as_str());
+                let (a, b) = (secret.start() - whole.start(), secret.end() - whole.start());
+                let w = whole.as_str();
+                format!("{}[REDACTED:{name}]{}", &w[..a], &w[b..])
+            })
+            .into_owned();
+    }
+    let source = text.clone();
+    let mut out = String::new();
+    let mut last = 0;
+    for (a, b) in tokens(&source) {
+        if !looks_random(&source[a..b]) {
+            continue;
+        }
+        report.add("random-token", &source, a, &source[a..b]);
+        out.push_str(&source[last..a]);
+        out.push_str("[REDACTED:token?]");
+        last = b;
+    }
+    out.push_str(&source[last..]);
+    out
+}
+
+fn anonymize(mut text: String, who: &Identity) -> String {
+    if !who.home.is_empty() && who.home != "/" {
+        text = text.replace(&who.home, "~");
+        let encoded: String = who
+            .home
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        text = text.replace(&format!("{encoded}-"), "-~-"); // Claude Code's folder names
+    }
+    text = replace_checked(&text, &EMAIL, &|_| "[email]".into(), &|t, start, end| {
+        !ssh_remote(t, start, end)
+    });
+    if who.host.len() >= 5 {
+        let host = Regex::new(&format!(r"\b{}\b", regex::escape(&who.host))).unwrap();
+        text = host.replace_all(&text, "[host]").into_owned();
+    }
+    if who.user.is_empty() {
+        return text;
+    }
+    // short user names ("max", "dev") would scrub ordinary words: only where they are
+    // clearly a user name; longer ones anywhere as a whole word
+    let u = regex::escape(&who.user);
+    let in_path = Regex::new(&format!(r"(?i)(/(?:Users|home)/){u}")).unwrap();
+    text = replace_checked(
+        &text,
+        &in_path,
+        &|c| format!("{}[user]", &c[1]),
+        &|t, _, end| !alnum_at(t, end, false),
+    );
+    let at = Regex::new(&format!(r"(?i){u}@")).unwrap();
+    text = replace_checked(&text, &at, &|_| "[user]@".into(), &|t, start, _| {
+        !alnum_at(t, start, true)
+    });
+    if who.user.len() >= 5 {
+        let word = Regex::new(&format!(r"(?i){u}")).unwrap();
+        text = replace_checked(&text, &word, &|_| "[user]".into(), &|t, start, end| {
+            !alnum_at(t, start, true) && !alnum_at(t, end, false)
+        });
+    }
+    text
+}

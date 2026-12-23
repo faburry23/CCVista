@@ -1,0 +1,107 @@
+name: ci
+
+# Work happens on `dev`; `main` changes only through a pull request from it, so CI runs on
+# pull requests alone (a push to `main` is a merged pull request, already checked).
+# Documents and Claude Code's settings alone start no run (make lint checks the links
+# before each commit); docs/help/ does, since the app bundles it and a test reads it.
+on:
+  pull_request:
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "docs/help/**"
+      - "!.claude/**"
+      - "!LICENSE"
+
+permissions:
+  contents: read
+
+# a newer commit on the same branch or pull request cancels the run before it
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # rust-toolchain.toml picks the channel and components; passed here too, as the action
+      # pinned to a SHA takes the toolchain as an input (its README).
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            app/pnpm-lock.yaml
+            sdk/pane-sdk/pnpm-lock.yaml
+
+      - name: Linux Tauri system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny
+
+      - name: GNU make on Windows
+        if: runner.os == 'Windows'
+        run: command -v make || choco install make -y
+
+      - name: Board dependencies
+        run: pnpm -C app install --frozen-lockfile
+
+      # make lint and make test also run the SDK's tsc and vitest (Decisions 8.2).
+      - name: Pane SDK dependencies
+        run: pnpm -C sdk/pane-sdk install --frozen-lockfile
+
+      - name: cargo deny check bans (core only)
+        run: cargo deny --manifest-path crates/core/Cargo.toml check bans
+
+      # the whole workspace against the RustSec database; once, the lockfile is the same on
+      # every OS (ignores and their reasons in deny.toml)
+      - name: cargo deny check advisories (workspace)
+        if: runner.os == 'Linux'
+        run: cargo deny check advisories
+
+      # a failing cargo tree or grep fails the step; before, it read as "nothing found"
+      # (review SYS-34)
+      - name: No network crate in ccboard-core
+        run: |
+          tree=$(cargo tree -p ccboard-core -e normal)
+          if printf '%s\n' "$tree" | grep -wE "reqwest|hyper|hyper-util|h2|h3|axum|ureq|tungstenite|tokio-tungstenite|async-tungstenite|websocket|ws|curl|isahc|attohttpc|minreq|surf|actix-web|warp|tide|tiny_http|rouille|quinn|socket2"; then
+            echo "ccboard-core depends on a network crate"; exit 1
+          fi
+
+      - name: No network code in ccboard-core (review SYS-22)
+        run: |
+          rc=0
+          grep -rnE "std::net|TcpStream|TcpListener|UdpSocket" crates/core/src || rc=$?
+          if [ "$rc" -eq 0 ]; then echo "ccboard-core has network code"; exit 1; fi
+          if [ "$rc" -ne 1 ]; then echo "the network-code grep failed"; exit 1; fi
+
+      - name: make lint
+        run: make lint
+
+      - name: make test
+        run: make test

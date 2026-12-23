@@ -1,0 +1,1490 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.strip {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 12px;
+  font-size: var(--fs-strip);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.strip-state {
+  font-weight: 700;
+}
+/* one row per running session when there are several (3.2) */
+.strip-rows {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0 12px 6px;
+  font-size: calc(var(--fs-strip) * 0.5);
+}
+/* the session on the board ended (FLW-4b) */
+.strip-ended {
+  flex: 0 0 auto;
+  padding: 2px 12px 6px;
+  font-size: calc(var(--fs-strip) * 0.5);
+  color: var(--state-idle);
+}
+.strip-ended button {
+  font: inherit;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 6px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.strip-row {
+  font: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: var(--fg);
+  cursor: pointer;
+}
+/* an ended session's tab, kept until closed (owner's note 24) */
+.strip-tab {
+  display: inline-flex;
+  align-items: baseline;
+}
+.strip-row.ended .strip-state {
+  color: var(--state-idle);
+}
+.strip-close {
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 0 4px;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.strip-row.current {
+  border-color: var(--border);
+  background: var(--panel-2);
+  cursor: default;
+}
+/* Home's tab and the + that goes there (owner's note 35) */
+.strip-plus {
+  font: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.strip-row .strip-time {
+  font-size: 1em;
+}
+.strip-row.state-working .strip-state {
+  color: var(--state-working);
+}
+.strip-row.state-your_turn .strip-state {
+  color: var(--state-yours);
+}
+.strip-row.state-needs_approval .strip-state {
+  color: var(--state-approval);
+}
+.strip-row.state-needs_input .strip-state {
+  color: var(--state-input);
+}
+.strip-row.state-not_running .strip-state {
+  color: var(--state-idle);
+}
+.state-working .strip-state {
+  color: var(--state-working);
+}
+.state-your_turn .strip-state {
+  color: var(--state-yours);
+}
+.state-needs_approval .strip-state {
+  color: var(--state-approval);
+}
+.state-needs_input .strip-state {
+  color: var(--state-input);
+}
+.state-not_running .strip-state {
+  color: var(--state-idle);
+}
+.strip-doing,
+.strip-time {
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6em;
+}
+.strip-offline {
+  color: var(--state-input);
+  font-size: 0.6em;
+}
+.strip-paused {
+  font: inherit;
+  font-size: 0.5em;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.strip-notice {
+  margin-left: auto;
+  font-size: 0.5em;
+  color: var(--accent);
+}
+/* the pin's countdown in the strip, and its pop-up under it (owner, 2026-12-09) */
+.strip-return {
+  font: inherit;
+  font-size: 0.5em;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.pin-pop {
+  position: absolute;
+  z-index: 20;
+  margin: 2px 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: calc(var(--fs-strip) * 0.45);
+}
+.pin-pop input[type="number"] {
+  width: 5em;
+}
+/* a new session started (FLW-5c) */
+.strip-question {
+  margin-left: auto;
+  font-size: 0.5em;
+  color: var(--accent);
+}
+.strip-question button {
+  font: inherit;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 6px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.strip-question + .strip-notice,
+.strip-question + .strip-where,
+.strip-notice + /* the window's lock (FLW-4): plain, clickable to let go */
+.strip-lock {
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 0 4px 0 0;
+  cursor: pointer;
+}
+.strip-where {
+  margin-left: 12px;
+}
+.strip-where {
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: 0.55em;
+}
+.board {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+.board > .split,
+.board > .leaf {
+  flex: 1 1 auto;
+}
+.split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.split-down {
+  flex-direction: column;
+}
+.split-part {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.split-part > * {
+  flex: 1 1 auto;
+}
+.divider {
+  flex: 0 0 8px;
+  margin: -3px;
+  z-index: 1;
+}
+.board {
+  overflow: hidden; /* the dividers' hit area reaches 3 px past the edge */
+}
+.divider-right {
+  cursor: col-resize;
+}
+.divider-down {
+  cursor: row-resize;
+}
+.leaf {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px;
+}
+.pane {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel);
+  border-left: 3px solid var(--border);
+  overflow: hidden;
+}
+.pane.edge-recent {
+  border-left-color: var(--accent);
+}
+.pane.edge-alert {
+  border-left-color: var(--find-danger);
+  animation: edge-pulse 0.5s ease-in-out 3; /* an alarm pulses three times, then stays */
+}
+@keyframes edge-pulse {
+  50% {
+    border-left-color: transparent;
+  }
+}
+.unread-dot {
+  color: var(--accent);
+}
+.pane.focused {
+  outline: 1px solid var(--accent);
+}
+.pane-title {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px var(--pad);
+  background: var(--panel-2);
+  color: var(--fg-muted);
+  user-select: none;
+}
+.pane-zoom-pick {
+  font: inherit;
+  margin-left: 8px;
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.pane-name {
+  font-weight: 600;
+  color: var(--fg);
+}
+/* the selected entry: its own background and a bar on the left, in both themes */
+.call.selected,
+.diff-block.selected,
+.turn-line.selected,
+.todo.selected,
+.recap-card.selected,
+.error-block.selected,
+.run-block.selected,
+.web-block.selected,
+.task-block.selected,
+.tl-row.selected,
+.message.selected,
+.agent.selected,
+.files-file.selected {
+  background: var(--selected);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.message.selected {
+  padding-left: 6px; /* room for the bar (the owner, 2026-12-01: not noticeable) */
+}
+.pane-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--pad);
+}
+.pane[data-mode="tile"] .pane-body {
+  font-size: var(--fs-tile);
+}
+.pane-failed {
+  color: var(--find-danger);
+}
+/* a view fills the body; a full view's list scrolls inside it (the body never does) */
+.pane-body > div {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.pane[data-mode="full"] .pane-body > div {
+  overflow: auto;
+}
+.vlist {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+.new-divider {
+  color: var(--accent);
+  text-align: center;
+  font-size: 0.85em;
+}
+.paused-marker {
+  position: absolute;
+  bottom: 6px;
+  right: 10px;
+  background: var(--panel-2);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.leaf {
+  position: relative;
+}
+/* "…" at the end of a title row's counters: a bigger pane shows more (9.8c) */
+.pane-counters .more {
+  margin-left: 4px;
+  color: var(--fg-dim);
+  cursor: help;
+}
+/* the filter box with the find counter and ↑ ↓ (9.9b) */
+.filter-bar {
+  position: absolute;
+  top: 24px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.find-count {
+  color: var(--fg-muted);
+  white-space: nowrap;
+  min-width: 5em;
+  text-align: right;
+}
+.find-step {
+  font: inherit;
+  padding: 0 6px;
+}
+.filter-box {
+  font: inherit;
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--accent);
+}
+.dim {
+  color: var(--fg-muted);
+}
+.test-failed {
+  color: var(--find-danger);
+}
+.note {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+.call {
+  padding: 2px 0;
+  border-left: 2px solid transparent;
+  padding-left: 6px;
+}
+.call code,
+.call-output {
+  font-family: var(--font-mono);
+}
+.call-output {
+  margin: 2px 0 6px;
+  white-space: pre-wrap;
+  color: var(--fg-muted);
+}
+.status-error,
+.status-denied {
+  color: var(--find-danger);
+}
+.call.status-error,
+.call.status-denied {
+  border-left-color: var(--find-danger);
+}
+.call.status-running {
+  border-left-color: var(--state-working);
+}
+.message {
+  padding: 4px 0;
+}
+.message.you .md {
+  background: var(--panel-2);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+.message.notice,
+.message.compaction {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+.message.compaction {
+  text-align: center;
+}
+.message.slash {
+  border-left: 2px solid var(--accent);
+  padding-left: 6px;
+}
+.slash-output {
+  margin: 2px 0;
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+}
+.message.error {
+  border-left: 2px solid var(--find-danger);
+  padding-left: 6px;
+}
+.message .who {
+  font-size: 0.85em;
+  color: var(--fg-muted);
+}
+.md p {
+  margin: 0.3em 0;
+}
+.md pre,
+.md code {
+  font-family: var(--font-mono);
+}
+.badge {
+  background: var(--panel-2);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.diff-head .status-running {
+  color: var(--state-working);
+}
+.status-input {
+  color: var(--state-input);
+}
+.diff-plus {
+  color: var(--state-yours);
+}
+.diff-minus {
+  color: var(--find-danger);
+}
+/* the rule between turns in commands and diffs (sticky inside a virtual row never held: it
+   stuck for one row and let the output run over it) */
+.turn-bar {
+  margin-top: 6px;
+  padding: 2px 6px;
+  border-top: 2px solid var(--accent);
+  background: var(--panel-2);
+}
+/* the errors pane's groups by kind (the owner, 2026-12-01) */
+.error-group {
+  margin-top: 8px;
+  padding: 2px 6px;
+  border-top: 2px solid var(--border);
+  background: var(--panel-2);
+}
+/* the turn of the first row on screen, above the list, while a long turn scrolls by */
+.turn-head {
+  flex: none;
+  height: 1.5em;
+  line-height: 1.5em;
+  padding: 0 6px;
+  border-bottom: 2px solid var(--accent);
+  background: var(--panel-2);
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.turn-head.empty {
+  border-bottom-color: transparent;
+  background: transparent;
+  cursor: default;
+}
+.turn-bar strong,
+.turn-head strong {
+  color: var(--accent);
+}
+.diff-block {
+  margin: 4px 0;
+  padding-left: 6px;
+  border-left: 2px solid var(--border);
+}
+.diff-block.status-running {
+  border-left-color: var(--state-working);
+}
+.diff-block.status-error {
+  border-left-color: var(--find-danger);
+}
+.diff-lines {
+  font-family: var(--font-mono);
+  white-space: pre;
+  overflow-x: auto;
+}
+.dl.add {
+  background: var(--diff-add);
+}
+.dl.del {
+  background: var(--diff-del);
+}
+.dl.hunk,
+.dl.ctx,
+.gut {
+  color: var(--fg-muted);
+}
+.turn-line {
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.turn-line .star {
+  color: var(--state-input);
+}
+.c-cmd {
+  color: var(--accent);
+}
+.c-edit {
+  color: var(--state-working);
+}
+.c-running {
+  color: var(--state-input);
+}
+.bar {
+  height: 8px;
+  background: var(--panel-2);
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 2px 0 4px;
+}
+.bar-done {
+  height: 100%;
+  background: var(--state-yours);
+}
+.todo-head {
+  margin-bottom: 6px;
+}
+.todo {
+  cursor: pointer;
+}
+.todo.status-in_progress .todo-text {
+  font-weight: 600;
+}
+.todo.status-completed .todo-text {
+  text-decoration: line-through;
+  color: var(--fg-muted);
+}
+.prio {
+  color: var(--find-secret);
+}
+.recap-card {
+  margin: 4px 0;
+  padding-left: 6px;
+  border-left: 2px solid var(--border);
+  cursor: pointer;
+}
+.recap-card.errors {
+  border-left-color: var(--find-danger);
+}
+.recap-card.flagged {
+  border-left-color: var(--state-input);
+}
+.recap-bits {
+  padding-left: 12px;
+}
+.error-block {
+  margin: 4px 0;
+  padding-left: 6px;
+  border-left: 2px solid var(--find-danger);
+  cursor: pointer;
+}
+.error-block.quiet {
+  border-left-color: var(--state-input);
+}
+.error-detail {
+  margin: 2px 0;
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  color: var(--find-danger);
+}
+.error-detail.dim {
+  color: var(--fg-muted);
+}
+.format-note {
+  margin: 4px 0;
+  padding-left: 6px;
+  border-left: 2px solid var(--state-input);
+}
+.bar.bar-bad {
+  background: var(--diff-del);
+}
+.trend {
+  letter-spacing: 1px;
+  font-size: 0.8em;
+}
+.run-block {
+  margin: 4px 0;
+  padding-left: 6px;
+  border-left: 2px solid var(--state-input);
+  cursor: pointer;
+}
+.run-block.ok {
+  border-left-color: var(--state-yours);
+}
+.run-block.bad {
+  border-left-color: var(--find-danger);
+}
+.tests-head {
+  margin-bottom: 4px;
+}
+/* gauges and sparklines fill the pane (9.8b); a pane may set a sparkline's height */
+.gauge,
+.sparkline {
+  display: block;
+  width: 100%;
+}
+.gauge {
+  height: 10px;
+  margin: 2px 0;
+}
+.sparkline {
+  height: 28px;
+  margin: 2px 0 6px;
+}
+.cost-total {
+  font-size: 1.6em;
+  font-weight: 600;
+}
+.cost-full table {
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+.cost-full th,
+.cost-full td {
+  padding: 0 8px 0 0;
+  text-align: left;
+  font-weight: normal;
+}
+.cost-models td:not(:first-child),
+.cost-turns td:not(:last-child) {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.cost-models th,
+.cost-turns th {
+  color: var(--fg-muted);
+}
+.prompt-cell {
+  font-style: italic;
+}
+a {
+  color: var(--accent);
+}
+.web-block {
+  margin: 4px 0;
+  padding-left: 6px;
+  border-left: 2px solid var(--accent);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.web-block.bad {
+  border-left-color: var(--find-danger);
+}
+.web-hit {
+  padding-left: 12px;
+}
+.task-block {
+  margin: 4px 0;
+  padding-left: 6px;
+  border-left: 2px solid var(--state-working);
+  cursor: pointer;
+}
+.task-block.state-completed {
+  border-left-color: var(--state-yours);
+}
+.task-block.state-failed {
+  border-left-color: var(--find-danger);
+}
+.task-block.state-stopped {
+  border-left-color: var(--state-input);
+}
+.tasks-summary {
+  margin-bottom: 4px;
+}
+.git-sub {
+  margin-top: 8px;
+}
+.git-row {
+  font-family: var(--font-mono);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tl-n {
+  width: 3ch;
+  text-align: right;
+}
+.tl-d {
+  width: 7ch;
+  text-align: right;
+}
+.tl-bar {
+  display: flex;
+  flex: 0 0 40%;
+  height: 10px;
+}
+.tl-p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-seg {
+  height: 100%;
+}
+.tl-key {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+}
+.tl-model {
+  background: var(--find-secret);
+}
+.tl-bash {
+  background: var(--accent);
+}
+.tl-edit {
+  background: var(--state-working);
+}
+.tl-read {
+  background: var(--state-yours);
+}
+.tl-web {
+  background: var(--state-input);
+}
+.tl-other {
+  background: var(--fg-muted);
+}
+.tl-wait {
+  background: var(--panel-2);
+  outline: 1px dashed var(--border);
+}
+.tl-legend {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}
+.ctx-section {
+  margin-top: 8px;
+}
+.ctx-row {
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+.sys-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sys-row .gauge,
+.sys-row .sparkline {
+  flex: 1 1 auto;
+}
+.sys-row > .dim,
+.sys-row > span:last-child {
+  white-space: nowrap;
+}
+.sys-label {
+  width: 7ch;
+  color: var(--fg-muted);
+}
+.sys-sub {
+  margin-top: 8px;
+}
+.sys-cores {
+  display: grid;
+  /* as many columns as fit 120 px each (9.8b) */
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 4px;
+}
+.notes-editor {
+  flex: 1 1 auto;
+  min-height: 80px;
+  width: 100%;
+  resize: none;
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  font: var(--fs-body) / 1.45 var(--font-mono);
+  padding: 6px;
+}
+.notes-marks {
+  margin-top: 6px;
+}
+.notes-mark {
+  color: var(--state-input);
+  cursor: pointer;
+}
+.files-split {
+  display: flex;
+  gap: 8px;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+/* a column, so the list inside takes the tree's height: as a plain block the list was
+   as high as its rows, its rows were drawn only once it had a height, and so the tree
+   stayed empty in a real window (seen in the app 2026-12-22; the test DOM has no layout
+   and draws every row) */
+.files-tree {
+  flex: 0 0 40%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.files-detail {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-width: 0;
+}
+.files-file,
+.file-version {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.file-change {
+  margin: 4px 0;
+}
+.history-table {
+  border-collapse: collapse;
+  margin-top: 6px;
+}
+.history-table th,
+.history-table td {
+  padding: 0 8px 0 0;
+  text-align: left;
+  font-weight: normal;
+}
+.history-table th {
+  color: var(--fg-muted);
+}
+.shell {
+  position: relative;
+}
+.screen {
+  position: absolute;
+  inset: 48px 24px 24px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 40%);
+}
+.screen-title {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--panel-2);
+}
+.screen-body {
+  padding: 12px;
+  overflow: auto;
+}
+/* a long note under a setting: its own line, never wider than the other rows (a long
+   one squeezed the label column, seen in the app 2026-12-22) */
+.setting-note {
+  display: block;
+  max-width: 70ch;
+}
+.screen-body th {
+  text-align: left;
+  font-weight: normal;
+  padding-right: 12px;
+  color: var(--fg-muted);
+}
+.screen button,
+.screen select,
+.screen input {
+  font: inherit;
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.sessions-table {
+  margin-top: 8px;
+  border-collapse: collapse;
+  width: 100%;
+}
+.sessions-table tbody tr {
+  cursor: pointer;
+}
+.sessions-table tbody tr:hover {
+  background: var(--panel-2);
+}
+.sessions-table td,
+.sessions-table th {
+  padding: 1px 8px 1px 0;
+}
+.sessions-actions {
+  white-space: nowrap;
+}
+.sessions-actions button {
+  font: inherit;
+  margin-right: 4px;
+}
+.sessions-actions {
+  position: relative;
+}
+.sessions-actions .open-menu {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  min-width: 260px;
+}
+.sessions-confirm {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--state-error, var(--accent));
+}
+.sessions-total {
+  margin-top: 6px;
+}
+.sessions-table tr.running td.sessions-date::before {
+  content: "● ";
+  color: var(--state-working);
+}
+.keys-editor table td {
+  padding: 1px 8px 1px 0;
+}
+.replay-bar {
+  padding: 2px 12px;
+  background: var(--panel-2);
+  color: var(--state-input);
+}
+/* the replay's controls (owner's note 15) */
+.replay-controls button {
+  padding: 0 4px;
+}
+.replay-turn {
+  width: 4em;
+}
+/* the file the arrows are on, not yet opened (issue 8) */
+.files-file.at {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.files-file.untouched {
+  color: var(--fg-muted);
+}
+.file-preview {
+  margin: 4px 0;
+  font-family: var(--font-mono);
+  white-space: pre;
+  overflow: auto;
+}
+/* the target of a selection made in another pane, for 1.5 s (additions 1.3) */
+.flash > *,
+.flash.task-block,
+.flash.todo {
+  /* above the selected turn's own background */
+  background: color-mix(in srgb, var(--accent) 30%, transparent) !important;
+  outline: 1px solid var(--accent);
+}
+.history-note {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  padding: 2px 6px;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--state-input) 25%, transparent);
+  color: var(--fg);
+}
+
+/* the pane menu (ctrl+p): a short list over the board, filtered by typing */
+.menu-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 64px;
+  background: rgb(0 0 0 / 25%);
+}
+.menu {
+  width: 520px;
+  max-width: 90%;
+  max-height: 70%;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 40%);
+  padding: 8px;
+}
+.menu-step {
+  /* the flex child between the box and the list: without this it never shrinks and the
+     list spills past the box (the owner, 2026-12-01, on a small second screen) */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.menu-heading {
+  padding: 2px 4px 6px;
+}
+.menu-filter {
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.menu-items {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow: auto;
+  min-height: 0; /* a flex child shrinks only with this: the list scrolls, never spills */
+}
+.menu-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 6px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.menu-items li.selected {
+  background: var(--panel-2);
+  outline: 1px solid var(--accent);
+}
+.menu-items li .dim {
+  text-align: right;
+}
+
+/* Ctrl+O's choice in an entry (owner's note 11) */
+.open-menu {
+  margin: 2px 0 4px;
+  padding: 4px;
+  max-width: 420px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+}
+.open-menu:focus {
+  outline: none;
+}
+.open-menu .menu-items {
+  margin: 0;
+}
+
+/* the row of controls above a list (failures only, expand all) */
+.pane-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 18px;
+  margin-bottom: 2px;
+}
+.pane-tools button {
+  font: inherit;
+  font-size: 11px;
+  padding: 0 6px;
+  background: var(--panel-2);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+/* the web page pane (step 4.3): an address bar over the page; in the desktop app the
+   page is a native webview the app places over .page-slot */
+.page-full {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.page-bar {
+  display: flex;
+  gap: 4px;
+  padding: 2px 0 4px;
+}
+.page-bar input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 6px;
+}
+.page-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  padding: 0 4px;
+}
+.page-slot {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.page-slot iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+/* the games (step 5.1) */
+.game {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+}
+.game:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.game-score {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  padding-bottom: 2px;
+}
+.game-field {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.game-field canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.game-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--state-input);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+.game-message.good {
+  color: var(--state-yours);
+}
+
+/* the plot pane (step 5.2) */
+.plot-full {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.plot-full select {
+  font: inherit;
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--border);
+}
+.plot-chart {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.plot-now {
+  font-size: 1.4em;
+  font-weight: 600;
+}
+.spark {
+  width: 100%;
+  height: 24px;
+}
+.spark path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.plot-chart .u-legend {
+  color: var(--fg-muted);
+}
+
+/* user panes (step 8.1): the pane's own page in a sandboxed iframe */
+.user-pane {
+  position: relative;
+  height: 100%;
+}
+.user-pane iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+.user-pane-failed {
+  position: absolute;
+  z-index: 1;
+  inset: 8px auto auto 8px;
+  font: inherit;
+  color: var(--state-approval);
+  background: var(--panel-2);
+  border: 1px solid var(--state-approval);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+/* The help screen (PLAN 9.1): contents and filter on the left, the text on the right. */
+.screen-body.help {
+  display: flex;
+  gap: 16px;
+  min-height: 0;
+  flex: 1;
+}
+.help-toc {
+  flex: 0 0 220px;
+  overflow: auto;
+}
+.help-toc input {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.help-toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.help-toc .toc-2 {
+  padding-left: 12px;
+}
+.help-toc a {
+  color: var(--fg);
+  text-decoration: none;
+}
+.help-text {
+  flex: 1;
+  overflow: auto;
+  max-width: 72ch;
+}
+.help-text h1 {
+  font-size: 1.3em;
+  margin: 16px 0 6px;
+}
+.help-text h2 {
+  font-size: 1.05em;
+  margin: 12px 0 4px;
+}
+.help kbd {
+  border: 1px solid var(--fg-muted);
+  border-radius: 3px;
+  padding: 0 4px;
+  font-family: inherit;
+}
+.help-keys td,
+.help-keys th {
+  padding: 2px 8px 2px 0;
+  text-align: left;
+}
+
+/* The search screen (phase 9.3a). */
+.search-bar {
+  margin-bottom: 8px;
+}
+.search-bar input {
+  width: 40ch;
+}
+.search-hits td {
+  padding: 1px 10px 1px 0;
+  white-space: nowrap;
+}
+.search-hits td:last-child {
+  white-space: normal;
+}
+.search-hits tr.selected {
+  background: var(--panel-2);
+}
+/* Find in a pane (9.9a): every match of the filter, the text keeping its colour; the
+   one stepped to (9.9b) in orange with an outline. A collapsed entry's matching line. */
+mark.match {
+  background: var(--match);
+  color: inherit;
+  border-radius: 2px;
+  box-shadow: inset 0 -2px 0 var(--state-input);
+}
+mark.match.current {
+  background: var(--match-current);
+  outline: 1px solid var(--find-claim);
+  box-shadow: none;
+}
+.match-line {
+  color: var(--fg-muted);
+}
+.search-hits mark {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* The day view (phase 9.3c): 53 weeks of 7 squares, Monday at the top. */
+.day-view {
+  margin-bottom: 10px;
+}
+.day-grid {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.day-week {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.day {
+  width: 10px;
+  height: 10px;
+  background: var(--panel-2);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.day.future {
+  visibility: hidden;
+}
+.day.picked {
+  outline: 2px solid var(--fg);
+  outline-offset: 0;
+}
+
+/* The agents pane (phase 9.4a). */
+.agent {
+  padding: 3px 0;
+  border-left: 2px solid transparent;
+  padding-left: 6px;
+}
+.agent.selected {
+  border-left-color: var(--accent);
+}
+.agent-line {
+  padding-left: 16px;
+  white-space: pre-wrap;
+}
+
+/* Side-by-side diffs (phase 9.4c): two columns, old left, new right. */
+.diff-lines.side .sd-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.sd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sd.del {
+  background: var(--diff-del);
+}
+.sd.add {
+  background: var(--diff-add);
+}
+.sd.empty {
+  opacity: 0.4;
+}
+
+/* Home: every session as a card, in place of the panes (owner's note 35) */
+.board.home-on > .split,
+.board.home-on > .leaf {
+  display: none;
+}
+.home {
+  flex: 1 1 auto;
+  padding: 12px;
+  overflow: auto;
+}
+.home-block h2 {
+  font-size: 1em;
+  font-weight: 600;
+  color: var(--fg-muted);
+  margin: 12px 0 6px;
+}
+.home-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.home-card {
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  padding: 8px 10px;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 4px;
+}
+button.home-card {
+  cursor: pointer;
+}
+.home-card.state-working {
+  border-left-color: var(--state-working);
+}
+.home-card.state-your_turn {
+  border-left-color: var(--state-yours);
+}
+.home-card.state-needs_approval {
+  border-left-color: var(--state-approval);
+}
+.home-card.state-needs_input {
+  border-left-color: var(--state-input);
+}
+.home-card.waiting {
+  background: color-mix(in srgb, var(--state-input) 15%, var(--panel));
+}
+.home-project {
+  font-weight: 600;
+}
+.home-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.home-block input {
+  font: inherit;
+  margin-bottom: 8px;
+}

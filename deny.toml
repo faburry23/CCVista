@@ -1,0 +1,69 @@
+# Three checks read this file:
+#   cargo deny --manifest-path crates/core/Cargo.toml check bans
+# with the core as the only root of the graph, so that ccboard-serve may use axum while
+# ccboard-core may not (PLAN section 4; make lint and CI);
+#   cargo deny check licenses
+# over the whole workspace, against the list below (make lint); and
+#   cargo deny check advisories
+# over the whole workspace, against the RustSec database (CI only: it needs the network).
+[graph]
+all-features = true
+
+[advisories]
+# Yanked crates stay a warning (the default): an upstream yank would otherwise fail CI.
+ignore = [
+    # chrono is unmaintained, not vulnerable; only ccboard-core uses it (the local offset
+    # and day bounds). Its replacement is the owner's choice (docs/plans/changes.md C8),
+    # 2026-12-13.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; replacement pending the owner's choice" },
+]
+
+[licenses]
+# The licenses the dependencies use (2026-12-13), each the only one of some crate:
+# permissive ones, MPL-2.0 (file-level copyleft: cssparser and selectors through tauri,
+# option-ext through directories; used unchanged) and CC0-1.0 (notify). A crate under
+# anything else, GPL or AGPL say, fails make lint for a look.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+    "CC0-1.0",
+]
+
+[bans]
+multiple-versions = "allow"
+# HTTP clients and servers, WebSocket crates, and the socket layers under them (review
+# SYS-22: a short list let curl, isahc, attohttpc, minreq, h2 and others through).
+deny = [
+    { crate = "reqwest" },
+    { crate = "hyper" },
+    { crate = "hyper-util" },
+    { crate = "h2" },
+    { crate = "h3" },
+    { crate = "axum" },
+    { crate = "ureq" },
+    { crate = "tungstenite" },
+    { crate = "tokio-tungstenite" },
+    { crate = "async-tungstenite" },
+    { crate = "websocket" },
+    { crate = "ws" },
+    { crate = "curl" },
+    { crate = "isahc" },
+    { crate = "attohttpc" },
+    { crate = "minreq" },
+    { crate = "surf" },
+    { crate = "actix-web" },
+    { crate = "warp" },
+    { crate = "tide" },
+    { crate = "tiny_http" },
+    { crate = "rouille" },
+    { crate = "quinn" },
+    { crate = "socket2" },
+]

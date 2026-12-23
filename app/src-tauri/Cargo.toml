@@ -1,0 +1,31 @@
+[package]
+name = "ccboard-app"
+description = "The ccboard desktop app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The `_lib` suffix keeps the lib name apart from the bin name (cargo issue 8519, Windows).
+name = "ccboard_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1"
+ccboard-core = { path = "../../crates/core" }
+ccboard-serve = { path = "../../crates/serve" }
+serde_json = "1"
+tracing = "0.1"
+# `unstable`: child webviews for web page panes (step 4.3, Window::add_child)
+tauri = { version = "2", features = ["tray-icon", "image-png", "unstable"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+mimalloc = "0.1.52"

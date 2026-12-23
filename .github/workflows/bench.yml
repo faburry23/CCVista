@@ -1,0 +1,32 @@
+name: bench
+
+# The opt-in speed tests (review.md B.12): a 220 MB log must replay in under 2 s, a paced
+# replay must start in under 2 s, and turn 1's history must come in under 200 ms. Only when
+# the code they measure changes, on a pull request to `main` (as ci.yml; pushes to `dev`
+# start nothing).
+on:
+  pull_request:
+    paths:
+      - "crates/core/src/adapter/**"
+      - "crates/core/src/follow/**"
+      - "crates/core/src/state/**"
+      - "crates/core/src/watch/**"
+      - "crates/core/tests/replay_speed.rs"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: make bench
+        # the budgets are the owner's Mac's; shared runners vary by a third (tests' budget())
+        env:
+          CCBOARD_BENCH_SLACK: "1.5"
+        run: make bench
