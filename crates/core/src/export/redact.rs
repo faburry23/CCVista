@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// A JSON key that names a secret, as the `secret-field` rule reads it (any case).
-const SECRET_KEY: &str = r"[a-z0-9_\-]*(?:password|passwd|secret|token|api_?key)[a-z0-9_\-]*";
+const SECRET_KEY: &str = r"[a-z0-9_.\-]*(?:password|passwd|secret|token|api_?key)[a-z0-9_.\-]*";
 
 /// What stands between a command's name and one of its flags: the rest of the command,
 /// to the next `|`, `;` or `&` that no quote holds and no backslash escapes, a line
@@ -148,11 +148,15 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*|[ \t'\x22][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
             1,
         ),
-        // "password": "value" in JSON / dict output (also HTML-escaped quotes)
+        // "password": "value" in JSON / dict output: the value runs to the quote that
+        // closes it, of the kind that opened it (plain, written out as `\"` inside a
+        // shell string, `&quot;` in HTML, `'`), on one line, blanks and `&` included. A
+        // quote that never closes (an output cut short) ends at a blank or a quote, as
+        // before
         rule(
             "secret-field",
             &format!(
-                r#"(?i)(?:"|&quot;|'){SECRET_KEY}(?:"|&quot;|')\s*:\s*(?:\\?"|&quot;|')([^"'&\\\s]{{4,}})"#
+                r#"(?i)(?:\\?"|&quot;|'){SECRET_KEY}(?:\\?"|&quot;|')\s*:\s*(?:\\"([^"\n]{{4,}}?)\\"|"((?:[^"\\\n]|\\.){{4,}})"|&quot;([^\n]{{4,}}?)&quot;|'([^'\n]{{4,}})'|(?:\\?"|&quot;|')([^"'&\\\s]{{4,}}))"#
             ),
             1,
         ),

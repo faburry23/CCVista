@@ -173,3 +173,53 @@ fn a_secret_given_to_a_command_s_flag_is_gone() {
     ];
     assert_eq!(touched(&lines), [0usize; 0]);
 }
+
+#[test]
+fn a_value_in_json_text_is_gone_up_to_its_closing_quote() {
+    let cases = [
+        // JSON printed by a command: the value has a blank, or an `&`
+        (
+            "cat config.json",
+            "{\n  \"password\": \"correct PLANTED1x9 battery\"\n}",
+            "PLANTED1x9",
+        ),
+        (
+            "cat other.json",
+            "{\n  \"db_password\": \"p&ss PLANTED2x9\"\n}",
+            "PLANTED2x9",
+        ),
+        // JSON inside a shell string
+        (
+            "curl -d \"{\\\"password\\\": \\\"correct PLANTED3x9 battery\\\"}\" https://example.com/login",
+            "ok",
+            "PLANTED3x9",
+        ),
+        // a quote written out inside the value, and a key with a dot
+        (
+            "cat third.json",
+            "{\"api_key\": \"ab\\\"cd PLANTED4x9\", \"n\": 1}",
+            "PLANTED4x9",
+        ),
+        (
+            "cat fourth.json",
+            "{\"db.password\": \"correct PLANTED5x9\"}",
+            "PLANTED5x9",
+        ),
+        // Python's way of writing it
+        (
+            "python show.py",
+            "{'password': 'correct PLANTED6x9 battery'}",
+            "PLANTED6x9",
+        ),
+    ];
+    let kept = kept(&cases);
+    assert!(kept.is_empty(), "still in the redacted export: {kept:#?}");
+    // what follows the value on its line stays
+    assert_eq!(
+        redact_secrets(
+            "{\"password\": \"made up words\", \"port\": 5432}",
+            &mut Report::default()
+        ),
+        "{\"password\": \"[REDACTED:secret-field]\", \"port\": 5432}"
+    );
+}
