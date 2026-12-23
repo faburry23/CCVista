@@ -13,7 +13,22 @@ import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
-import { getSub, useSub, useSubName } from "../../store/sub";
+import { getSub, setSub, useSub, useSubName } from "../../store/sub";
+
+/** The text sent for the session `sub` shows and not answered yet. */
+function unanswered(sub: string): string | null {
+  const s = getSub(sub);
+  return s.notesSent?.session === s.session?.id
+    ? (s.notesSent?.text ?? null)
+    : null;
+}
+
+/** `text` was sent for `session`: unanswered, unless the server's notes are that text. */
+function sentFor(sub: string, session: string, text: string): void {
+  setSub(sub, {
+    notesSent: text === getSub(sub).notes ? null : { session, text },
+  });
+}
 
 /** Saved this long after the last change. */
 export const SAVE_AFTER_MS = 1000;
@@ -78,12 +93,14 @@ function Full(props: PaneProps) {
   const noStore = useBoard((s) => s.errors.some((e) => e.code === "no_store"));
   const session = useSub((s) => s.session?.id ?? null);
   const open = useBoard((s) => s.connection === "open");
+  // a refused connection sends nothing more, what was held included
+  const refused = useBoard((s) => s.connection === "refused");
   const sub = useSubName();
   const marks = useSub((s) => s.marks);
   const markList = useSub((s) => s.markList);
   const keys = useUi((s) => s.keys);
   const turn = useTurn();
-  const [text, setText] = useState(saved);
+  const [text, setText] = useState(() => unanswered(sub) ?? saved);
   const [state, setState] = useState<"saved" | "editing">("saved");
   const area = useRef<HTMLTextAreaElement>(null);
   const editing = useRef(false);
@@ -98,25 +115,24 @@ function Full(props: PaneProps) {
   // the text sent and not answered yet: "saved" is said when the server's notes are
   // that text (its answer to `notes_set`), not as the frame is sent; with no
   // connection, or a data folder that cannot be written, no answer comes. Until it
-  // does the server's notes are older than the editor's and do not replace them
-  const sent = useRef<string | null>(null);
+  // does the server's notes are older than the editor's and do not replace them. Kept
+  // in the store: an editor left and shown again starts from it
   useEffect(() => {
     if (editFor.current !== session) {
       editFor.current = session;
       editing.current = false;
       unsaved.current = null;
-      sent.current = null;
+      setSub(sub, { notesSent: null });
       setState("saved");
     }
-    if (sent.current === saved) sent.current = null;
-    if (!editing.current && sent.current === null) setText(saved);
-  }, [saved, session]);
+    if (unanswered(sub) === saved) setSub(sub, { notesSent: null });
+    if (!editing.current && unanswered(sub) === null) setText(saved);
+  }, [saved, session, sub]);
   useEffect(() => {
     if (state !== "editing" || !session || editFor.current !== session) return;
     const t = setTimeout(() => {
       api.send({ type: "notes_set", sub, session, text });
-      // unless the server's notes are this text already (typed and taken back)
-      sent.current = text === getSub(sub).notes ? null : text;
+      sentFor(sub, session, text);
       editing.current = false;
       unsaved.current = null;
       setState("saved");
@@ -130,8 +146,10 @@ function Full(props: PaneProps) {
       const edit = unsaved.current;
       // only while the board still shows that session: after a switch the server
       // refuses the save, and the edit is dropped as before (review PAN-1)
-      if (edit && getSub(out.current.sub).session?.id === edit.session)
+      if (edit && getSub(out.current.sub).session?.id === edit.session) {
         out.current.send({ type: "notes_set", sub: out.current.sub, ...edit });
+        sentFor(out.current.sub, edit.session, edit.text);
+      }
     },
     [],
   );
@@ -176,7 +194,9 @@ function Full(props: PaneProps) {
             ? "saved"
             : open
               ? "saving…"
-              : "not saved yet: disconnected"
+              : refused
+                ? "not saved: refused"
+                : "not saved yet: disconnected"
           : noStore
             ? "notes cannot be read"
             : "loading…"}

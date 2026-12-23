@@ -95,6 +95,8 @@ export interface SubState {
   notes: string;
   /** The session's notes have arrived: the notes pane saves nothing before (issue 39). */
   notesLoaded: boolean;
+  /** The notes sent for a session and not answered yet (the notes pane: not "saved"). */
+  notesSent: { session: string; text: string } | null;
   marks: number[];
   /** The bookmarks with the entry (log line) and what it was about (additions.md 5). */
   markList: Mark[];
@@ -255,6 +257,7 @@ export const emptySub = (): SubState => ({
   generation: 0,
   notes: "",
   notesLoaded: false,
+  notesSent: null,
   marks: [],
   markList: [],
   marksLoaded: false,

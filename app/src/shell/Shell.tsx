@@ -103,7 +103,9 @@ function toggleMark(send: (f: ClientFrame) => void): void {
   answered?.();
   answered = null;
   if (s.connection !== "open") {
-    notify(`${said} · not saved yet: disconnected`);
+    notify(
+      `${said} · not saved${s.connection === "refused" ? ": refused" : " yet: disconnected"}`,
+    );
     return;
   }
   const off = useBoard.subscribe((now) => {

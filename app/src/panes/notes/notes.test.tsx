@@ -358,3 +358,37 @@ test("with no database the editor says the notes cannot be read, not loading… 
   expect(head()).not.toContain("notes cannot be read");
   expect(area.readOnly).toBe(false);
 });
+
+test("the editor left and shown again before the answer still holds what was typed, not saved yet", () => {
+  // what was sent and not answered lived in the editor alone: shown again it had the
+  // server's older notes, said "saved", and the next save replaced the one held
+  vi.useFakeTimers();
+  const { t } = editor();
+  act(() => t.close());
+  const type = (value: string) =>
+    fireEvent.change(document.querySelector(".notes-editor")!, {
+      target: { value },
+    });
+  const again = () => {
+    act(() => useUi.setState({ tree: { view: "turns" } }));
+    act(() => useUi.setState({ tree: { view: "notes" } }));
+    return document.querySelector<HTMLTextAreaElement>(".notes-editor")!.value;
+  };
+  type("typed offline");
+  act(() => void vi.advanceTimersByTime(1001));
+  expect(again()).toBe("typed offline");
+  expect(head()).toMatch(/· not saved yet: disconnected$/);
+  // left inside the save's second: sent as the editor goes, and not answered either
+  type("typed offline, and more");
+  expect(again()).toBe("typed offline, and more");
+  expect(head()).toMatch(/· not saved yet: disconnected$/);
+  // a refused connection sends nothing more: not "yet"
+  act(() => useBoard.setState({ connection: "refused" }));
+  expect(head()).toMatch(/· not saved: refused$/);
+  act(() => useBoard.setState({ connection: "open" }));
+  act(() =>
+    t.push({ type: "notes", sub: "main", text: "typed offline, and more" }),
+  );
+  expect(head()).toMatch(/· saved$/);
+  expect(useBoard.getState().subs.main.notesSent).toBeNull();
+});
