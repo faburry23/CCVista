@@ -1,4 +1,5 @@
 use ccboard_core::state::Slice;
+use ccboard_core::state::testruns::parse_output;
 
 use super::state_of;
 
@@ -29,4 +30,34 @@ fn test_runs_from_commands() {
 fn snapshot() {
     let (state, _, _) = state_of("claims.jsonl");
     insta::assert_json_snapshot!("tests", state.tests.snapshot());
+}
+
+#[test]
+fn tests_a_jest_suite_that_failed_to_run_is_not_passed() {
+    let out = "FAIL src/b.test.ts\n  ● Test suite failed to run\n\n    SyntaxError: Unexpected token\n\nPASS src/a.test.ts\n\nTest Suites: 1 failed, 1 passed, 2 total\nTests:       5 passed, 5 total\n";
+    let r = parse_output("jest", out);
+    println!(
+        "jest: passed {} failed {} ok {}",
+        r.passed,
+        r.failed,
+        r.ok()
+    );
+    assert!(!r.ok());
+    // the suite that did not load is an error outside the tests; the counts stay
+    assert_eq!((r.passed, r.failed, r.errors), (5, 0, 1));
+}
+
+#[test]
+fn tests_a_vitest_file_that_failed_to_run_is_not_passed() {
+    let out = " FAIL  src/b.test.ts [ src/b.test.ts ]\nError: Failed to load\n\n Test Files  1 failed | 1 passed (2)\n      Tests  5 passed (5)\n";
+    let r = parse_output("vitest", out);
+    println!(
+        "vitest: passed {} failed {} ok {}",
+        r.passed,
+        r.failed,
+        r.ok()
+    );
+    assert!(!r.ok());
+    // the suite that did not load is an error outside the tests; the counts stay
+    assert_eq!((r.passed, r.failed, r.errors), (5, 0, 1));
 }

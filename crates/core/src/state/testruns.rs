@@ -33,8 +33,10 @@ static PYTEST_SUMMARY: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?m)^=*\s*((?:\d+ \w+(?:, )?)+) in ([\d.]+)s"));
 static PYTEST_FAILED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^(?:FAILED|ERROR) (\S+)"));
 static JEST: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^Tests:\s+(.*?)\s*$"));
+static JEST_SUITES: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^Test Suites:\s+(.*?)\s*$"));
 static JEST_FAILED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*✕ (.+?)(?: \(\d+ ms\))?$"));
 static VITEST: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*Tests\s+(.*?)\s*$"));
+static VITEST_FILES: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*Test Files\s+(.*?)\s*$"));
 static VITEST_FAILED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*(?:×|✗|FAIL)\s+(\S.*?)$"));
 static CARGO: LazyLock<Regex> = LazyLock::new(|| {
     re(
@@ -212,6 +214,17 @@ fn pytest(run: &mut TestRun, output: &str) -> bool {
     true
 }
 
+/// Suites (jest) or files (vitest) that failed while no test did: they failed to load
+/// or to run, so their tests are in no count. They are the run's errors. When tests
+/// failed too, the failed suites are theirs and add nothing.
+fn not_loaded(line: &Regex, output: &str, failed_tests: u64) -> u64 {
+    if failed_tests > 0 {
+        return 0;
+    }
+    line.captures(output)
+        .map_or(0, |m| get(&counts(&m[1]), "failed"))
+}
+
 fn jest(run: &mut TestRun, output: &str) -> bool {
     let Some(m) = JEST.captures(output) else {
         return false;
@@ -219,6 +232,7 @@ fn jest(run: &mut TestRun, output: &str) -> bool {
     let c = counts(&m[1]);
     (run.passed, run.failed, run.skipped) =
         (get(&c, "passed"), get(&c, "failed"), get(&c, "skipped"));
+    run.errors = not_loaded(&JEST_SUITES, output, run.failed);
     run.failing = names(&JEST_FAILED, output);
     true
 }
@@ -230,6 +244,7 @@ fn vitest(run: &mut TestRun, output: &str) -> bool {
     let c = counts(&m[1]);
     (run.passed, run.failed, run.skipped) =
         (get(&c, "passed"), get(&c, "failed"), get(&c, "skipped"));
+    run.errors = not_loaded(&VITEST_FILES, output, run.failed);
     run.failing = names(&VITEST_FAILED, output).into_iter().take(20).collect();
     true
 }
