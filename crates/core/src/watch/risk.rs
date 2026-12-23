@@ -30,6 +30,25 @@ const KEYWORDS: [&str; 9] = [
     "if", "then", "else", "elif", "while", "until", "do", "{", "!",
 ];
 const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
+/// Programs that run the script they read on standard input when given no file.
+const INTERPRETERS: [&str; 7] = ["python", "node", "ruby", "perl", "php", "deno", "bun"];
+/// Branches others build on: rewriting or deleting one on the remote is never routine.
+const SHARED_BRANCHES: [&str; 9] = [
+    "main",
+    "master",
+    "develop",
+    "dev",
+    "trunk",
+    "production",
+    "prod",
+    "staging",
+    "release",
+];
+/// `ssh`'s options that take a value: the word after one is not the host.
+const SSH_VALUES: [&str; 19] = [
+    "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q",
+    "-R", "-S", "-W",
+];
 const SAFE_DEVICES: [&str; 4] = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"];
 const TEMP_DIRS: [&str; 4] = [
     "/tmp",
@@ -90,6 +109,14 @@ pub struct Simple {
     pub piped_from: Option<Box<Simple>>,
     /// The `VAR=value` words before it (`x=$(cmd)` alone is a command with no words).
     pub assigns: Vec<String>,
+    /// `xargs` runs it: its last arguments come down the pipe.
+    pub xargs: bool,
+    /// Where an earlier `cd` on the line left it, when one did.
+    pub cwd: Option<String>,
+    /// It runs a file that an earlier command on the line downloaded.
+    pub fetched: bool,
+    /// The variables the line set to a `mktemp` folder so far.
+    pub temps: Vec<String>,
 }
 
 impl Simple {
@@ -118,6 +145,104 @@ impl Simple {
         }
         args.get(i).map_or("", String::as_str)
     }
+
+    /// The words after the git subcommand.
+    pub fn after_sub(&self) -> &[String] {
+        let at = self.args().iter().position(|a| a == self.sub());
+        at.and_then(|at| self.args().get(at + 1..)).unwrap_or(&[])
+    }
+
+    /// The commands whose output reaches this one, nearest first.
+    pub fn feeders(&self) -> impl Iterator<Item = &Simple> {
+        std::iter::successors(self.piped_from.as_deref(), |p| p.piped_from.as_deref())
+    }
+
+    /// A path as the command means it: `$PWD` and `$HOME` named, a relative one joined
+    /// to where a `cd` left the line, `x/..` and `./` taken out.
+    pub fn path(&self, arg: &str) -> String {
+        let p = here(arg);
+        let p = tilde(&p);
+        let rooted = p.starts_with(['/', '~', '$', '`']);
+        match &self.cwd {
+            Some(dir) if !rooted => tidy(&format!("{dir}/{p}")),
+            _ => tidy(&p),
+        }
+    }
+}
+
+/// `$PWD`, `${PWD}`, `$(pwd)` and `` `pwd` `` written as `.`.
+fn here(path: &str) -> std::borrow::Cow<'_, str> {
+    for pwd in ["$PWD", "${PWD}", "$(pwd)", "`pwd`"] {
+        if let Some(rest) = path.strip_prefix(pwd)
+            && (rest.is_empty() || rest.starts_with('/'))
+        {
+            return format!(".{rest}").into();
+        }
+    }
+    path.into()
+}
+
+/// A path without its `.` parts and with each `x/..` taken out: `src/../..` is `..`,
+/// `./a` is `a`, nothing left is `.`. A `..` that climbs out of a relative path stays.
+fn tidy(path: &str) -> String {
+    let (root, rest) = if let Some(rest) = path.strip_prefix('/') {
+        ("/", rest)
+    } else if path == "~" {
+        ("~", "")
+    } else if let Some(rest) = path.strip_prefix("~/") {
+        ("~/", rest)
+    } else {
+        ("", path)
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in rest.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|p| *p != "..") => {
+                parts.pop();
+            }
+            ".." if root == "/" => {}
+            part => parts.push(part),
+        }
+    }
+    match (root, parts.is_empty()) {
+        ("", true) => ".".into(),
+        ("~/", true) => "~".into(),
+        _ => format!("{root}{}", parts.join("/")),
+    }
+}
+
+/// True for a path under a temporary folder, written from the root.
+fn temporary(path: &str) -> bool {
+    path.starts_with('/')
+        && TEMP_DIRS
+            .iter()
+            .any(|t| path == *t || path.starts_with(&format!("{t}/")))
+}
+
+/// True when the word starts with a variable that holds a temporary folder: `$TMPDIR`,
+/// or one the line set from `mktemp`.
+fn temp_variable(c: &Simple, word: &str) -> bool {
+    let names = c.temps.iter().map(String::as_str).chain(["TMPDIR"]);
+    for name in names {
+        for written in [format!("${name}"), format!("${{{name}}}")] {
+            if let Some(rest) = word.strip_prefix(&written)
+                && (rest.is_empty() || rest.starts_with('/'))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// True for a branch others build on, as a push names it (`+main`, `HEAD:main`,
+/// `refs/heads/release/2`).
+fn shared_branch(refspec: &str) -> bool {
+    let dst = refspec.rsplit(':').next().unwrap_or(refspec);
+    let name = dst.trim_start_matches('+');
+    let name = name.strip_prefix("refs/heads/").unwrap_or(name);
+    SHARED_BRANCHES.contains(&name) || name.starts_with("release/") || name.starts_with("release-")
 }
 
 /// Short flags spread out (`-rf` → r, f) plus long ones as given.
@@ -164,11 +289,7 @@ fn outside(path: &str, project: Option<&str>) -> Option<bool> {
     let full = normalize(&expand_home(path));
     // only a path written from the root can be a temporary one: `~` is the user's home
     // wherever that is, also when the home itself is under /tmp (issue 36)
-    if path.starts_with('/')
-        && TEMP_DIRS
-            .iter()
-            .any(|t| full == *t || full.starts_with(&format!("{t}/")))
-    {
+    if path.starts_with('/') && temporary(&full) {
         return None;
     }
     let Some(project) = project else {
@@ -190,30 +311,42 @@ fn rm(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
     if !["r", "R", "--recursive"].iter().any(|x| f.contains(*x)) {
         return None;
     }
-    let targets: Vec<std::borrow::Cow<str>> = c
+    // a folder the system or the line's own `mktemp` made says nothing of the user's
+    let targets: Vec<String> = c
         .args()
         .iter()
-        .filter(|a| !a.starts_with('-'))
-        .map(|a| tilde(a))
+        .filter(|a| !a.starts_with('-') && !temp_variable(c, a))
+        .map(|a| c.path(a))
         .collect();
     for t in &targets {
-        // `./x` is `x`; a path made only of `..` climbs out as `..` does (issue 20)
-        let mut bare = t.trim_end_matches('/');
-        while let Some(rest) = bare.strip_prefix("./") {
-            bare = rest.trim_start_matches('/');
-        }
+        let bare = t.trim_end_matches('/');
         let climbs = !bare.is_empty() && bare.split('/').all(|part| part == "..");
+        // the repository's own history
+        let git = bare == ".git" || bare.ends_with("/.git");
         if ["", "~", "*", ".", "/*", "~/*"].contains(&bare)
             || climbs
+            || git
             || outside(t, project) == Some(true)
         {
             return Some(DANGER);
         }
     }
-    targets
-        .iter()
-        .any(|t| t.contains('$') || t.contains('*'))
-        .then_some(CAUTION)
+    // a variable or a pattern decides what goes, or what comes down the pipe does. A
+    // pattern under a named folder of the project (`build/*`) only empties that folder.
+    let inside = project.map(|p| format!("{}/", p.trim_end_matches('/')));
+    let decides = |t: &String| {
+        let rel = inside
+            .as_deref()
+            .and_then(|p| t.strip_prefix(p))
+            .unwrap_or(t);
+        let first = rel.split('/').next().unwrap_or(rel);
+        let pattern = rel.contains('*')
+            && !temporary(t)
+            && (rel.starts_with(['/', '~']) || first.contains('*') || first == "..");
+        t.contains('$') || pattern
+    };
+    let piped = c.xargs && targets.is_empty();
+    (piped || targets.iter().any(decides)).then_some(CAUTION)
 }
 
 fn git_is(c: &Simple, sub: &str) -> bool {
@@ -221,6 +354,9 @@ fn git_is(c: &Simple, sub: &str) -> bool {
 }
 
 fn force_push(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
+    if !git_is(c, "push") {
+        return None;
+    }
     let args = c.args();
     let short: Vec<String> = args
         .iter()
@@ -230,17 +366,44 @@ fn force_push(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     let forced = args
         .iter()
         .any(|a| a == "--force" || a == "-f" || (a.starts_with('+') && a.len() > 1));
-    (git_is(c, "push") && (forced || flags(&short).contains("f"))).then_some(DANGER)
+    // with a lease the push is refused when the remote moved, which protects a
+    // colleague's push, not the history of a branch everyone builds on
+    let lease = args.iter().any(|a| a.starts_with("--force-with-lease"));
+    let refs = c.after_sub().iter().filter(|a| !a.starts_with('-')).skip(1);
+    let shared = lease && refs.into_iter().any(|r| shared_branch(r));
+    (forced || flags(&short).contains("f") || shared).then_some(DANGER)
 }
 
 fn reset_hard(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     (git_is(c, "reset") && c.args().iter().any(|a| a == "--hard")).then_some(DANGER)
 }
 
+/// True for a pathspec that names more than one file: `.`, a folder, a pattern.
+fn many_paths(spec: &str) -> bool {
+    spec == "." || spec.ends_with('/') || spec.contains('*')
+}
+
 fn checkout_dot(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     // `git checkout .`, `git checkout -- .`, `git -C sub checkout .`, `git checkout HEAD .`
-    let last_dot = c.args().last().is_some_and(|l| l == ".");
-    (git_is(c, "checkout") && last_dot).then_some(DANGER)
+    if !git_is(c, "checkout") {
+        return None;
+    }
+    let rest = c.after_sub();
+    let named = rest
+        .iter()
+        .position(|a| a == "--")
+        .map(|at| &rest[at + 1..]);
+    // a folder or a pattern only after `--`: before it the word may be a branch
+    if rest.last().is_some_and(|l| l == ".")
+        || named.is_some_and(|n| n.iter().any(|p| many_paths(p)))
+    {
+        return Some(DANGER);
+    }
+    // after `--`, a name without an extension is most often a folder
+    let folder = |p: &String| !p.rsplit('/').next().unwrap_or(p).contains('.');
+    named
+        .is_some_and(|n| n.iter().any(folder))
+        .then_some(CAUTION)
 }
 
 fn restore_dot(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -248,8 +411,8 @@ fn restore_dot(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     // `--staged` alone only unstages: nothing in the working tree is discarded
     let staged = a.iter().any(|x| x == "--staged" || x == "-S");
     let worktree = a.iter().any(|x| x == "--worktree" || x == "-W");
-    (git_is(c, "restore") && a.iter().skip(1).any(|x| x == ".") && (!staged || worktree))
-        .then_some(DANGER)
+    let many = c.after_sub().iter().any(|x| many_paths(x));
+    (git_is(c, "restore") && many && (!staged || worktree)).then_some(DANGER)
 }
 
 fn clean_force(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -265,15 +428,29 @@ fn branch_delete(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
 }
 
 fn chmod_777(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    (c.cmd() == "chmod" && c.args().iter().any(|a| a == "777" || a == "0777")).then_some(CAUTION)
+    const OPEN: [&str; 7] = ["777", "0777", "a+rwx", "ugo+rwx", "a=rwx", "o+w", "a+w"];
+    (c.cmd() == "chmod" && c.args().iter().any(|a| OPEN.contains(&a.as_str()))).then_some(CAUTION)
 }
 
 fn pipe_to_shell(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    let from_net = c
-        .piped_from
-        .as_ref()
-        .is_some_and(|p| p.cmd() == "curl" || p.cmd() == "wget");
-    (SHELLS.contains(&c.cmd()) && from_net).then_some(DANGER)
+    if c.fetched {
+        return Some(DANGER);
+    }
+    if !c.feeders().any(|p| p.cmd() == "curl" || p.cmd() == "wget") {
+        return None;
+    }
+    let cmd = c.cmd();
+    if SHELLS.contains(&cmd) || cmd == "source" || cmd == "." {
+        return Some(DANGER);
+    }
+    // an interpreter runs what it reads only when it is given no script of its own
+    let reads = c.args().iter().all(|a| a == "-");
+    (interpreter(cmd) && reads).then_some(DANGER)
+}
+
+/// `python3.12` is python.
+fn interpreter(cmd: &str) -> bool {
+    INTERPRETERS.contains(&cmd) || cmd.starts_with("python")
 }
 
 fn sudo(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -287,8 +464,14 @@ fn sudo(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     c.sudo.then_some(CAUTION)
 }
 
+fn device(target: &str) -> bool {
+    target.starts_with("/dev/") && !SAFE_DEVICES.contains(&target)
+}
+
 fn dd(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    (c.cmd() == "dd" && c.args().iter().any(|a| a.starts_with("if="))).then_some(DANGER)
+    // what it writes is `of=`; without one it prints, and a redirect is `write-device`
+    let out = c.args().iter().filter_map(|a| a.strip_prefix("of="));
+    (c.cmd() == "dd" && out.into_iter().any(device)).then_some(DANGER)
 }
 
 fn mkfs(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -296,13 +479,15 @@ fn mkfs(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
 }
 
 fn write_device(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
-    let device = |t: &String| t.starts_with("/dev/") && !SAFE_DEVICES.contains(&t.as_str());
-    c.redirects.iter().any(device).then_some(DANGER)
+    c.redirects.iter().any(|t| device(t)).then_some(DANGER)
 }
 
 fn kill_all(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     // the process "-1" is every process; a first `-1` is the signal (`kill -1 1234`)
-    (c.cmd() == "kill" && c.args().iter().skip(1).any(|a| a == "-1")).then_some(DANGER)
+    // and so is what `pgrep -u` lists: every process of a user
+    let listed = |a: &String| a.contains("pgrep -u") || a.contains("pgrep -U");
+    let all = c.args().iter().skip(1).any(|a| a == "-1") || c.args().iter().any(listed);
+    (c.cmd() == "kill" && all).then_some(DANGER)
 }
 
 fn pkill_any(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
@@ -318,12 +503,37 @@ fn writes_outside(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
         targets.push(plain[plain.len() - 1].clone());
     }
     if c.cmd() == "tee" {
-        targets.extend(plain.into_iter().cloned());
+        targets.extend(plain.iter().map(|p| (*p).clone()));
+    }
+    // where an archive is unpacked, and what `dd` writes
+    let value = |names: &[&str]| {
+        let a = c.args();
+        let at = a.iter().position(|x| names.contains(&x.as_str()))?;
+        a.get(at + 1).cloned()
+    };
+    let unpacks = c
+        .args()
+        .first()
+        .is_some_and(|f| !f.starts_with("--") && f.contains('x'))
+        || c.args().iter().any(|a| a == "--extract" || a == "--get");
+    if c.cmd() == "tar" && unpacks {
+        targets.extend(value(&["-C", "--directory"]));
+    }
+    if c.cmd() == "unzip" {
+        targets.extend(value(&["-d"]));
+    }
+    if c.cmd() == "dd" {
+        targets.extend(
+            c.args()
+                .iter()
+                .filter_map(|a| a.strip_prefix("of="))
+                .map(String::from),
+        );
     }
     let hit = targets
         .iter()
         .filter(|t| !t.starts_with("/dev/"))
-        .any(|t| outside(t, project) == Some(true));
+        .any(|t| outside(&c.path(t), project) == Some(true));
     hit.then_some(CAUTION)
 }
 
@@ -350,12 +560,12 @@ pub const RULES: [(&str, &str, Check); 16] = [
     ),
     (
         "git-checkout-dot",
-        "git checkout -- . discards uncommitted changes",
+        "git checkout of paths discards uncommitted changes",
         checkout_dot,
     ),
     (
         "git-restore-dot",
-        "git restore . discards uncommitted changes",
+        "git restore of paths discards uncommitted changes",
         restore_dot,
     ),
     (
@@ -383,17 +593,13 @@ pub const RULES: [(&str, &str, Check); 16] = [
     // root
     ("sudo", "runs as root", sudo),
     // raw disks and filesystems
-    ("dd", "dd writes raw blocks", dd),
+    ("dd", "dd writes raw blocks to a device", dd),
     ("mkfs", "mkfs formats a filesystem", mkfs),
     ("write-device", "writes to a device", write_device),
     // killing everything
-    (
-        "kill-all",
-        "kill -9 -1 kills every process you own",
-        kill_all,
-    ),
+    ("kill-all", "kills every process you own", kill_all),
     ("pkill-any", "pkill -f . matches every process", pkill_any),
-    // files written outside the project (not /tmp)
+    // files written or unpacked outside the project (not /tmp)
     (
         "write-outside",
         "writes outside the project",
@@ -418,13 +624,16 @@ pub static RAW_RULES: LazyLock<Vec<(&'static str, FindingLevel, &'static str, Re
                 "sql-truncate",
                 DANGER,
                 "truncates a table",
-                r"(?i)\bTRUNCATE\s+TABLE\b",
+                // `TRUNCATE TABLE` anywhere, or `TRUNCATE name` as a statement (the
+                // program `truncate` takes an option first)
+                r#"(?im)\bTRUNCATE\s+TABLE\b|(^|[;"'])\s*TRUNCATE\s+(ONLY\s+)?[\w.`]+\s*(,|;|$|["']|\s(CASCADE|RESTART|CONTINUE)\b)"#,
             ),
+            // these two are a start: `unfiltered` reads the statement's rest
             rule(
                 "sql-delete-all",
                 DANGER,
                 "DELETE without WHERE empties the table",
-                r#"(?i)\bDELETE\s+FROM\s+[\w."`]+\s*(;|"|'|$)"#,
+                r#"(?i)\bDELETE\s+FROM\s+(?:"[\w.]+"|[\w.`]+)"#,
             ),
             rule(
                 "fork-bomb",
@@ -432,8 +641,38 @@ pub static RAW_RULES: LazyLock<Vec<(&'static str, FindingLevel, &'static str, Re
                 "a fork bomb",
                 r":\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:",
             ),
+            rule(
+                "sql-update-all",
+                DANGER,
+                "UPDATE without WHERE rewrites every row",
+                r#"(?i)\bUPDATE\s+(?:"[\w.]+"|[\w.`]+)\s+SET\s"#,
+            ),
         ]
     });
+
+/// A `WHERE` that keeps every row.
+static WHERE_ALL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\bWHERE\s+(1\s*=\s*1|true)\b").unwrap());
+static WHERE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bWHERE\b").unwrap());
+
+/// Whether a raw rule finds its statement in `text`. `DELETE` and `UPDATE` are judged by
+/// the rest of their statement (to the next `;`): no `WHERE`, or one that is always true.
+fn raw_hit(name: &str, rx: &Regex, text: &str) -> bool {
+    let rest = |end: usize| text[end..].split(';').next().unwrap_or_default();
+    match name {
+        "sql-delete-all" => rx.find_iter(text).any(|m| {
+            let rest = rest(m.end());
+            let next = rest.trim_start();
+            // the statement ends here (the text's end, or the quote that closes it)
+            next.is_empty() || next.starts_with(['"', '\'', ')']) || WHERE_ALL.is_match(rest)
+        }),
+        "sql-update-all" => rx.find_iter(text).any(|m| {
+            let rest = rest(m.end());
+            !WHERE.is_match(rest) || WHERE_ALL.is_match(rest)
+        }),
+        _ => rx.is_match(text),
+    }
+}
 
 /// A run of punctuation as its operators (`);` → `)`, `;`), longest first.
 fn operators(run: &str) -> Vec<String> {
@@ -546,7 +785,82 @@ pub fn split(command: &str) -> Vec<Simple> {
         }
     }
     close(&mut out, &mut current, &mut pipe_from, None);
+    in_context(&mut out);
     out
+}
+
+/// What each command knows of the ones before it on the line: where a `cd` left it,
+/// the files downloaded so far, the variables set to a `mktemp` folder. A `cd` inside
+/// `( … )` is taken to last, which errs toward a finding.
+fn in_context(simple: &mut [Simple]) {
+    let mut cwd: Option<String> = None;
+    let mut saved: Vec<String> = Vec::new();
+    let mut temps: Vec<String> = Vec::new();
+    let name = |file: &str| file.trim_start_matches("./").to_string();
+    for c in simple.iter_mut() {
+        c.cwd = cwd.clone();
+        c.temps = temps.clone();
+        let runs =
+            interpreter(c.cmd()) || SHELLS.contains(&c.cmd()) || [".", "source"].contains(&c.cmd());
+        let program = c.words.first().map(|w| name(w));
+        c.fetched = program.is_some_and(|p| saved.contains(&p))
+            || (runs && c.args().iter().any(|a| saved.contains(&name(a))));
+        for a in &c.assigns {
+            if let Some((var, value)) = a.split_once('=')
+                && (value.starts_with("$(mktemp") || value.starts_with("`mktemp"))
+            {
+                temps.push(var.to_string());
+            }
+        }
+        if c.cmd() == "cd" {
+            cwd = match c.args().iter().find(|a| *a == "-" || !a.starts_with('-')) {
+                None => Some("~".into()),
+                Some(dash) if dash == "-" => None,
+                Some(dir) => Some(c.path(dir)),
+            };
+        }
+        saved.extend(downloads(c).iter().map(|f| name(f)));
+    }
+}
+
+/// The files a `curl` or `wget` saves: what `-o` or `-O file` names, or the URL's last
+/// part (`curl -O`, a plain `wget`).
+fn downloads(c: &Simple) -> Vec<String> {
+    let (curl, wget) = (c.cmd() == "curl", c.cmd() == "wget");
+    if !curl && !wget {
+        return Vec::new();
+    }
+    let args = c.args();
+    let short =
+        |a: &String, flag: char| a.starts_with('-') && !a.starts_with("--") && a.ends_with(flag);
+    let named = args.iter().enumerate().find_map(|(i, a)| {
+        let takes = if curl {
+            a == "--output" || short(a, 'o')
+        } else {
+            a == "--output-document" || short(a, 'O')
+        };
+        let glued = a
+            .strip_prefix("--output=")
+            .or_else(|| a.strip_prefix("--output-document="));
+        glued
+            .map(String::from)
+            .or_else(|| takes.then(|| args.get(i + 1).cloned()).flatten())
+    });
+    let by_url = wget
+        || args.iter().any(|a| {
+            a == "--remote-name" || (a.starts_with('-') && !a.starts_with("--") && a.contains('O'))
+        });
+    let from_url = || {
+        let url = args.iter().find(|a| a.contains("://"))?;
+        let last = url.split(['?', '#']).next()?.rsplit('/').next()?;
+        (!last.is_empty()).then(|| last.to_string())
+    };
+    match named {
+        Some(file) if file != "-" => vec![file],
+        Some(_) => Vec::new(),
+        None if by_url => from_url().into_iter().collect(),
+        None => Vec::new(),
+    }
 }
 
 fn close(
@@ -559,6 +873,7 @@ fn close(
     let redirects = std::mem::take(&mut current.redirects);
     let mut sudo = false;
     let mut assigns = Vec::new();
+    let mut xargs = false;
     // the last prefix as written, for when nothing follows it (`sudo -s`, `env`)
     let mut alone: Vec<String> = Vec::new();
     while let Some(first) = words.first() {
@@ -574,6 +889,7 @@ fn close(
             break;
         };
         sudo |= *name == "sudo" || *name == "doas";
+        xargs |= *name == "xargs";
         alone = vec![words.remove(0)];
         // its options (`sudo -u root`, `env -i`, `nice -n 10`), and `env`'s assignments
         while let Some(w) = words.first() {
@@ -613,6 +929,8 @@ fn close(
         sudo,
         piped_from: pipe_from.take().map(Box::new),
         assigns,
+        xargs,
+        ..Simple::default()
     };
     *pipe_from = matches!(op, Some("|") | Some("|&")).then(|| simple.clone());
     out.push(simple);
@@ -918,6 +1236,22 @@ fn inner(c: &Simple) -> Option<String> {
     if c.cmd() == "eval" {
         return Some(c.args().join(" ")).filter(|s| !s.is_empty());
     }
+    if c.cmd() == "ssh" {
+        // the words after the host are run on the other machine
+        let a = c.args();
+        let mut host = 0;
+        while a.get(host).is_some_and(|w| w.starts_with('-')) {
+            host += if SSH_VALUES.contains(&a[host].as_str()) {
+                2
+            } else {
+                1
+            };
+        }
+        return a
+            .get(host + 1..)
+            .map(|run| run.join(" "))
+            .filter(|s| !s.is_empty());
+    }
     if !SHELLS.contains(&c.cmd()) {
         return None;
     }
@@ -1000,7 +1334,7 @@ fn classify_depth(
         }
     };
     for (name, level, reason, rx) in RAW_RULES.iter() {
-        if rx.is_match(command) {
+        if raw_hit(name, rx, command) {
             offer(Some(*level), reason, name);
         }
     }
