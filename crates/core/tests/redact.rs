@@ -225,6 +225,34 @@ fn a_value_in_json_text_is_gone_up_to_its_closing_quote() {
 }
 
 #[test]
+fn a_call_s_input_under_a_secret_s_name_is_replaced_whatever_its_shape() {
+    // a number, a list or an object under such a key, and a key with a dot
+    let inputs = [
+        json!({"password": 48_291_537}),
+        json!({"passwords": ["PLANTED-one-1", "PLANTED-two-2"]}),
+        json!({"secrets": {"db": "PLANTED-three-3", "more": [{"pin": 48_291_537}]}}),
+        json!({"db.password": "correct PLANTED battery"}),
+        json!({"outer": [{"apiKey": "PLANTED-four-4"}]}),
+    ];
+    let mut kept = Vec::new();
+    for (i, mut v) in inputs.into_iter().enumerate() {
+        let mut report = Report::default();
+        let found = redact_fields(&mut v, &mut report);
+        let text = v.to_string();
+        if !found || report.hits.is_empty() || text.contains("PLANTED") || text.contains("48291537")
+        {
+            kept.push(i);
+        }
+    }
+    assert!(kept.is_empty(), "inputs left as they were: {kept:?}");
+    // under such a key a flag, nothing, and a value of under four characters stay
+    let mut input = json!({"token": true, "secret": null, "password": 123, "passwd": "abc"});
+    let before = input.clone();
+    assert!(!redact_fields(&mut input, &mut Report::default()));
+    assert_eq!(input, before);
+}
+
+#[test]
 fn a_key_that_only_mentions_a_secret_is_left_alone() {
     // a call's input: no key here holds a secret
     let mut input = json!({"tokenizer": "cl100k_base", "token_type": "Bearer",

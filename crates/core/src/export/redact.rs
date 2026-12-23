@@ -1063,8 +1063,8 @@ pub fn redact_value(value: &mut serde_json::Value, report: &mut Report) {
 /// A whole JSON document redacted as [`redact`] does a text, string by string and never
 /// across one's end (issue 39: over the document's text a replacement could take half
 /// of an escape, `\n` or `\"`, and the result did not parse). Keys are cleaned as the
-/// text pass cleaned them, and a string under a key that names a secret
-/// (`"api_key": "…"`) is still seen by the `secret-field` rule. Replacements are reported
+/// text pass cleaned them, and what stands under a key that names a secret
+/// (`"api_key": "…"`) is replaced as [`redact_fields`] does. Replacements are reported
 /// with line 0.
 pub fn redact_document(value: &mut serde_json::Value, who: &Identity, report: &mut Report) {
     use serde_json::Value;
@@ -1082,10 +1082,8 @@ pub fn redact_document(value: &mut serde_json::Value, who: &Identity, report: &m
         Value::Object(map) => {
             let mut out = serde_json::Map::new();
             for (key, mut v) in std::mem::take(map) {
-                if let Value::String(s) = &mut v
-                    && let Some(field) = redact_field(&key, s, report)
-                {
-                    *s = field;
+                if names_field(&key) {
+                    redact_below(&mut v, report);
                 }
                 redact_document(&mut v, who, report);
                 out.insert(clean(&key, report), v);
@@ -1096,8 +1094,10 @@ pub fn redact_document(value: &mut serde_json::Value, who: &Identity, report: &m
     }
 }
 
-/// Every string under a key that names a secret (`"api_key": "…"`) replaced as the
-/// `secret-field` rule does, at any depth; reported with line 0. Whether one was.
+/// What stands under a key that names a secret (`"api_key": "…"`) replaced as the
+/// `secret-field` rule does, at any depth: a string, a number, and every string and
+/// number of a list or an object under such a key; reported with line 0. Whether
+/// something was.
 pub fn redact_fields(value: &mut serde_json::Value, report: &mut Report) -> bool {
     use serde_json::Value;
     match value {
@@ -1105,33 +1105,45 @@ pub fn redact_fields(value: &mut serde_json::Value, report: &mut Report) -> bool
             .iter_mut()
             .fold(false, |any, v| redact_fields(v, report) | any),
         Value::Object(map) => map.iter_mut().fold(false, |any, (key, v)| {
-            if let Value::String(s) = v {
-                let field = redact_field(key, s, report);
-                let found = field.is_some();
-                if let Some(field) = field {
-                    *s = field;
-                }
-                return found | any;
+            if names_field(key) {
+                redact_below(v, report) | any
+            } else {
+                redact_fields(v, report) | any
             }
-            redact_fields(v, report) | any
         }),
         _ => false,
     }
 }
 
-/// What stands for `value` when it stands under `key` in a JSON object and the key
-/// names a secret, as the `secret-field` rule reads a name: the whole value, whatever it
-/// holds (issue 39: the rule's own value stops at a blank, a quote, `&` or a backslash,
-/// so `"password": "correct horse battery"` kept two words). `None` when the key names
-/// no secret, the value has fewer than the rule's four characters, or it was replaced
-/// already.
-fn redact_field(key: &str, value: &str, report: &mut Report) -> Option<String> {
+/// Every string and number at or under `value`, which stands under a key that names a
+/// secret, replaced whole, whatever it holds (issue 39: the rule's own value stopped at
+/// a blank, a quote, `&` or a backslash). What stays: a text of fewer than the rule's
+/// four characters, one replaced already, `true`, `false` and `null`. Whether
+/// something was replaced.
+fn redact_below(value: &mut serde_json::Value, report: &mut Report) -> bool {
+    use serde_json::Value;
     let name = "secret-field";
-    if !names_field(key) || value.chars().count() < 4 || value.starts_with("[REDACTED") {
-        return None;
+    let text = match value {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Array(items) => {
+            return items
+                .iter_mut()
+                .fold(false, |any, v| redact_below(v, report) | any);
+        }
+        Value::Object(map) => {
+            return map
+                .values_mut()
+                .fold(false, |any, v| redact_below(v, report) | any);
+        }
+        Value::Bool(_) | Value::Null => return false,
+    };
+    if text.chars().count() < 4 || text.starts_with("[REDACTED") {
+        return false;
     }
-    report.add(name, "", 0, value);
-    Some(format!("[REDACTED:{name}]"))
+    report.add(name, "", 0, &text);
+    *value = Value::String(format!("[REDACTED:{name}]"));
+    true
 }
 
 /// A text read from the log with its secrets replaced, as [`redact_secrets`] does, or
