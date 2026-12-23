@@ -2021,3 +2021,64 @@ fn a_turns_failed_test_count_is_written_for_a_failing_run_only() {
         ]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_session_whose_files_cannot_be_removed_is_not_reported_deleted_and_keeps_its_rows() {
+    // read-through of 2026-12-23, W31: the rows went first, every file error was
+    // dropped and the delete said done. On Windows a log another program holds cannot be
+    // removed; here the same is made with a folder nothing can be removed from
+    use ccboard_core::store::archive::{Refused, clean_archive, delete_session};
+    use std::os::unix::fs::PermissionsExt;
+    let s = store();
+    let log = s.add("mixed.jsonl", MIXED);
+    let old = s.add("tasks.jsonl", TASKS);
+    set_mtime(&old, LATER - 90.0 * 86400.0);
+    index::ensure(&s.conn, &s.archive).unwrap();
+    // the lock files are there as after a recording (none can be made in such a folder)
+    for id in [MIXED, TASKS] {
+        std::fs::write(s.archive.join(format!("{id}.lock")), "").unwrap();
+    }
+    let rows = |id: &str| s.count(&format!("SELECT count(*) FROM sessions WHERE id = '{id}'"));
+    assert_eq!((rows(MIXED), rows(TASKS)), (1, 1));
+    let mode =
+        |m: u32| std::fs::set_permissions(&s.archive, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o500);
+    let deleted = delete_session(&s.archive, &s.conn, MIXED, false);
+    let cleaned = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        false,
+        LATER,
+    );
+    mode(0o700);
+    assert_eq!(
+        deleted,
+        Err(Refused::Left(vec![format!("{MIXED}.jsonl")])),
+        "the delete says what stayed"
+    );
+    assert!(log.exists());
+    assert_eq!(rows(MIXED), 1, "its rows stay with its log");
+    assert_eq!(
+        (cleaned.len(), old.exists(), rows(TASKS)),
+        (0, true, 1),
+        "the retention reports nothing removed, and the rows stay with the log"
+    );
+    // once the files can go, both do what they say
+    assert_eq!(delete_session(&s.archive, &s.conn, MIXED, false), Ok(()));
+    assert!(!log.exists());
+    assert_eq!(rows(MIXED), 0);
+    let cleaned = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        false,
+        LATER,
+    );
+    assert_eq!((cleaned.len(), old.exists(), rows(TASKS)), (1, false, 0));
+}

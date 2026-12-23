@@ -879,21 +879,45 @@ fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> b
     let Ok(Some(lock)) = removal_lock(dir, session_id) else {
         return false;
     };
+    // the files first: one that stays (held by another program, as Windows allows) keeps
+    // its rows, and the session is not reported removed (read-through of 2026-12-23, W31)
+    if !remove_files(dir, session_id).is_empty() {
+        let _ = lock.unlock();
+        return false;
+    }
     if let Some(conn) = conn {
         let _ = super::db::remove_session(conn, session_id);
         // the board's cleared entries of that session go with it (review BRD-21)
         let _ = super::settings::drop_acks(conn, session_id);
     }
-    for ext in ["jsonl", "meta.json", "keep", "lock"] {
-        let _ = std::fs::remove_file(dir.join(format!("{session_id}.{ext}")));
-    }
-    let _ = std::fs::remove_dir_all(dir.join(session_id));
     // the diffs Ctrl+O wrote for it (owner's note 11)
     if let Some(app) = dir.parent() {
         remove_diffs(&super::diffs_dir(app), session_id);
     }
+    let _ = std::fs::remove_file(dir.join(format!("{session_id}.lock")));
     let _ = lock.unlock();
     true
+}
+
+/// Remove a session's log, meta, keep marker and folder (never its lock file: the caller
+/// removes that last). Returns the names of those that are still there: one that was
+/// not there is not a failure.
+fn remove_files(dir: &Path, session_id: &str) -> Vec<String> {
+    let gone = |r: std::io::Result<()>| match r {
+        Ok(()) => true,
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    };
+    let mut left = Vec::new();
+    for ext in ["jsonl", "meta.json", "keep"] {
+        let name = format!("{session_id}.{ext}");
+        if !gone(std::fs::remove_file(dir.join(&name))) {
+            left.push(name);
+        }
+    }
+    if !gone(std::fs::remove_dir_all(dir.join(session_id))) {
+        left.push(session_id.to_string());
+    }
+    left
 }
 
 /// A session's lock, taken to remove the session: made when it is not there, locked, and
@@ -921,8 +945,13 @@ fn removal_lock(dir: &Path, session_id: &str) -> std::io::Result<Option<File>> {
 pub enum Refused {
     /// A recorder holds it: it is being recorded.
     Held,
-    /// Its index rows could not be removed (nothing was).
+    /// Its index rows could not be removed (nothing was, unless the failure was at the
+    /// very end, when its files were already gone: deleting it again finishes).
     Index(String),
+    /// These files of it could not be removed (held by another program, as Windows
+    /// allows, or the folder does not permit it): its index rows stay, so it is still
+    /// listed and can be deleted again.
+    Left(Vec<String>),
     /// Not a session's id: empty, a dot first, or a path separator or colon in it. Such
     /// a name joined to the archive folder is not a session's file (`.` is the folder
     /// itself, which was emptied: issue 39).
@@ -956,26 +985,39 @@ pub fn delete_session(
             let _ = lock.unlock();
         }
     };
-    let rows = || -> rusqlite::Result<()> {
+    // the rows go in a transaction that ends only once the files are gone: a file that
+    // stays (held by another program, as Windows allows) takes the rows back, and the
+    // answer names it (read-through of 2026-12-23, W31)
+    let rows = || -> rusqlite::Result<rusqlite::Transaction<'_>> {
         let tx = conn.unchecked_transaction()?;
         super::db::remove_session(&tx, session_id)?;
         super::settings::drop_acks(&tx, session_id)?;
         if notes {
             super::notes::drop_session(&tx, session_id)?;
         }
-        tx.commit()
+        Ok(tx)
     };
-    if let Err(e) = rows() {
+    let tx = match rows() {
+        Ok(tx) => tx,
+        Err(e) => {
+            unlock();
+            return Err(Refused::Index(e.to_string()));
+        }
+    };
+    let left = remove_files(dir, session_id);
+    if !left.is_empty() {
+        drop(tx); // rolled back
+        unlock();
+        return Err(Refused::Left(left));
+    }
+    if let Err(e) = tx.commit() {
         unlock();
         return Err(Refused::Index(e.to_string()));
     }
-    for ext in ["jsonl", "meta.json", "keep", "lock"] {
-        let _ = std::fs::remove_file(dir.join(format!("{session_id}.{ext}")));
-    }
-    let _ = std::fs::remove_dir_all(dir.join(session_id));
     if let Some(app) = dir.parent() {
         remove_diffs(&super::diffs_dir(app), session_id);
     }
+    let _ = std::fs::remove_file(dir.join(format!("{session_id}.lock")));
     unlock();
     Ok(())
 }
