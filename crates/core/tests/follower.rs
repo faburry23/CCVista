@@ -226,6 +226,63 @@ fn events_of_turn() {
     assert!(f.events_of_turn(999, None).is_none());
 }
 
+/// A log of two turns whose first has a risky command (a finding).
+fn risky_then_a_second_turn(path: &Path) {
+    let ts = |s: u32| format!("2026-12-01T10:00:{s:02}.000Z");
+    let lines = [
+        json!({"type": "user", "timestamp": ts(0), "cwd": "/Users/dev/demo", "message": {"content": "ship it"}}),
+        json!({"type": "assistant", "timestamp": ts(1), "message": {"id": "m1", "content": [
+            {"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "git push --force origin main"}}]}}),
+        json!({"type": "user", "timestamp": ts(2), "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "c1", "content": "done"}]}}),
+        json!({"type": "user", "timestamp": ts(3), "message": {"content": "thanks"}}),
+        json!({"type": "assistant", "timestamp": ts(4), "message": {"id": "m2", "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": "You are welcome."}]}}),
+    ];
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    std::fs::write(path, text).unwrap();
+}
+
+/// The place (line, turn) of each kept event, with `true` for a finding.
+fn places<'a>(events: impl Iterator<Item = &'a Event>) -> Vec<(u64, u32, bool)> {
+    use ccboard_core::model::EventBody;
+    events
+        .map(|e| (e.seq, e.turn, matches!(e.body, EventBody::Finding(_))))
+        .collect()
+}
+
+#[test]
+fn a_finding_sits_right_after_the_event_that_caused_it() {
+    // issue 39: the findings of a whole chunk were added after its last event, so the
+    // first turn's finding sat after the second turn, and the first turn's kept events
+    // had none
+    let s = setup();
+    let path = s.tmp.join("two-turns.jsonl");
+    risky_then_a_second_turn(&path);
+    let want = [
+        (1, 1, false),
+        (2, 1, false),
+        (2, 1, true),
+        (3, 1, false),
+        (4, 2, false),
+        (5, 2, false),
+    ];
+    let mut f = Follower::new(session_at(path.clone()), &s.dirs, Options::default());
+    let events = drain(&mut f);
+    assert_eq!(places(events.iter()), want, "the batch");
+    assert_eq!(places(f.history()), want, "the ring");
+    let one = f.events_of_turn(1, None).unwrap();
+    assert_eq!(places(one.iter()), want[..4], "turn 1's kept events");
+    // the same when the log is read as history (starting at its end)
+    let tail = Options { tail: true };
+    let f = Follower::new(session_at(path), &s.dirs, tail);
+    assert_eq!(
+        places(f.history()),
+        want,
+        "the ring after a start at the end"
+    );
+}
+
 // ---- live status ----------------------------------------------------------------------
 
 #[test]

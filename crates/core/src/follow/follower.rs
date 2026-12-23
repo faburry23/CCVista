@@ -235,9 +235,6 @@ impl Follower {
             events.extend(self.feed(line, at));
             at += line.len() as u64;
         }
-        let cwd = self.adapter.meta().cwd.clone();
-        let findings = self.watchers.feed(&events, cwd.as_deref());
-        let events = [events, findings].concat();
         self.state.apply_all(&events);
         self.remember(&events);
     }
@@ -293,8 +290,6 @@ impl Follower {
                 self.seek_to = None;
                 self.tailer.settle();
             }
-            let cwd = self.adapter.meta().cwd.clone();
-            new.extend(self.watchers.feed(&new, cwd.as_deref()));
             if !new.is_empty() {
                 any = true;
                 self.remember(&new);
@@ -336,10 +331,13 @@ impl Follower {
         batch
     }
 
-    /// Feed one line that starts at byte `at`, remembering where a new turn starts.
+    /// Feed one line that starts at byte `at`, remembering where a new turn starts. The
+    /// watchers' findings come right after the line's events, as the archive and the
+    /// index make them: added after a whole chunk, a finding sat after the turns that
+    /// followed its own (issue 39).
     fn feed(&mut self, line: &[u8], at: u64) -> Vec<Event> {
         let (turns, lines) = (self.adapter.meta().turns, self.adapter.lines_seen());
-        let events = self.adapter.feed(line);
+        let mut events = self.adapter.feed(line);
         for e in &events {
             match &e.body {
                 EventBody::ToolCall(c) => {
@@ -366,6 +364,9 @@ impl Follower {
                 waiting_since: waiting_since.min(turn),
             });
         }
+        let cwd = self.adapter.meta().cwd.clone();
+        let findings = self.watchers.feed(&events, cwd.as_deref());
+        events.extend(findings);
         events
     }
 
