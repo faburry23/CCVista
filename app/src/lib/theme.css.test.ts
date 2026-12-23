@@ -173,8 +173,15 @@ test("keyboard focus is a 2 px accent ring, 3:1 on every surface and on a select
     ".game",
     ".open-menu:focus",
   ]);
-  expect(rule(shellCss, ".game:focus-visible")["box-shadow"]).toContain(
-    "var(--accent)",
+  // as wide as the ring it stands in for
+  expect(rule(shellCss, ".game:focus-visible")["box-shadow"]).toBe(
+    "inset 0 0 0 2px var(--accent)",
+  );
+  // the open menu is on the screen only while it has the focus (a blur closes it), and
+  // says so with its accent edge and its selected item's outline
+  expect(rule(shellCss, ".open-menu").border).toBe("1px solid var(--accent)");
+  expect(rule(shellCss, ".menu-items li.selected").outline).toBe(
+    "1px solid var(--accent)",
   );
   const below: string[] = [];
   for (const theme of ["dark", "light"] as const) {
@@ -221,6 +228,54 @@ test("the small buttons take clicks on at least 24 by 24 px without growing", ()
   });
   // the area is placed against the button itself
   expect(rule(shellCss, SMALL.join(", ")).position).toBe("relative");
+});
+
+test("the click area of a button above a list stops at the row's own margin, not in the list's first row", () => {
+  // arithmetic on the rules, nothing laid out: the area is placed against the button's
+  // padding box, so it passes the border box by its inset less the border
+  const px = (v: string | undefined) =>
+    Number(/^(-?[\d.]+)px/.exec(v ?? "")?.[1]);
+  const own = rule(shellCss, ".pane-tools button::after");
+  const border = px(rule(shellCss, ".pane-tools button").border);
+  const margin = px(rule(shellCss, ".pane-tools")["margin-bottom"]);
+  expect([border, margin]).toEqual([1, 2]);
+  // anchored at the bottom whatever the button's height: the 24 px grow upwards, into
+  // the pane's own padding (--pad, 6 px or more)
+  expect(own.top).toBe("auto");
+  expect(own.transform).toBe("translateX(-50%)");
+  const below = -px(own.bottom) - border;
+  expect(below).toBeGreaterThanOrEqual(0);
+  expect(below).toBeLessThanOrEqual(margin);
+  // the rule comes after the shared one, which it changes
+  expect(shellCss.indexOf("\n.pane-tools button::after {")).toBeGreaterThan(
+    shellCss.indexOf("\n.replay-controls button::after {"),
+  );
+});
+
+test("the dim text colour is 4.5:1 on a page, a panel and a field, not on a selected row, where no rule puts it", () => {
+  for (const theme of ["dark", "light"] as const) {
+    const t = tokens(theme, THEMES[theme].selected);
+    for (const surface of SURFACES)
+      expect(
+        contrast(t["--fg-dim"], t[surface]),
+        `${theme} ${surface}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    // 3.47 (dark) and 4.13 (light): too little for text
+    expect(contrast(t["--fg-dim"], t["--selected"])).toBeLessThan(4.5);
+  }
+  // so every rule that uses it is listed here, and none of them is in a selected row: a
+  // title row's "…", a field's hint, a disabled control. A new one is checked by hand
+  expect(selectorsWith(shellCss, "color", "var\\(--fg-dim\\)").sort()).toEqual([
+    ".filter-box::placeholder",
+    ".menu-filter::placeholder",
+    ".page-bar input::placeholder",
+    ".pane-counters .more",
+    ".pane-tools button:disabled",
+    ".screen button:disabled",
+    ".screen input::placeholder",
+    ".screen input:disabled",
+    ".screen select:disabled",
+  ]);
 });
 
 test("columns of figures and live counters use tabular figures", () => {

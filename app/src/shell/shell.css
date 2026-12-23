@@ -1186,7 +1186,7 @@ a {
   user-select: none;
 }
 .game:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .game-score {
   font-family: var(--font-mono);
@@ -1499,7 +1499,8 @@ button.home-card {
 }
 
 /* the hint in an empty field: the browsers' own grey is 2.07:1 (WebKit) or 4.07:1
-   (Chromium) on the light theme's --panel-2; --fg-dim is 4.5:1 or more on every surface */
+   (Chromium) on the light theme's --panel-2; --fg-dim is 4.5:1 or more on --bg, --panel and --panel-2.
+   Not on a selected row (3.47:1 dark, 4.13:1 light): no rule puts it there */
 .screen input::placeholder,
 .menu-filter::placeholder,
 .page-bar input::placeholder,
@@ -1553,4 +1554,13 @@ button.home-card {
   width: max(100%, 24px);
   height: max(100%, 24px);
   transform: translate(-50%, -50%);
+}
+/* centred, the area passed the button by 3 px above and below, and .pane-tools keeps
+   2 px under it: 1 px of the list's first row took the button's clicks. Its bottom is
+   held 2 px under the button's edge (3 px under its padding box) and the rest grows
+   upwards, into the pane's own padding. Computed from these rules, not seen in a window */
+.pane-tools button::after {
+  top: auto;
+  bottom: -3px;
+  transform: translateX(-50%);
 }
