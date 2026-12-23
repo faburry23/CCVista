@@ -1937,5 +1937,55 @@ fn deleting_a_session_holds_its_lock_until_its_files_are_gone() {
         (deleted, archived.exists(), owner),
         (Ok(()), false, Some(false)),
         "deleted, its log gone, and no recorder owns it"
+
+fn a_log_rewritten_with_other_content_stops_the_recorder_and_the_archive_stays() {
+    // the archive must stay a prefix of the log: a log replaced by one as long or longer
+    // has other bytes where the archive ends, and appending its tail would mix two logs
+    let s = store();
+    let log = s._tmp.join("live.jsonl");
+    let first = prompt_line("one", 1) + &prompt_line("two", 2);
+    std::fs::write(&log, &first).unwrap();
+
+    // longer, with other content
+    let mut r = Recorder::new(&log, "longer", &s.archive);
+    assert!(r.poll(None) > 0);
+    assert_eq!(std::fs::read_to_string(r.archive()).unwrap(), first);
+    let other = prompt_line("eno", 1) + &prompt_line("owt", 2) + &prompt_line("three", 3);
+    std::fs::write(&log, &other).unwrap();
+    assert_eq!(r.poll(None), 0);
+    assert_eq!(
+        r.stopped.as_deref(),
+        Some("the log no longer matches the archive")
+    );
+    assert_eq!(
+        std::fs::read_to_string(r.archive()).unwrap(),
+        first,
+        "nothing of the other log is appended"
+    );
+    // stopped for good: a later line is not archived either
+    common::append(&log, prompt_line("four", 4).as_bytes());
+    assert_eq!(r.poll(None), 0);
+    assert_eq!(std::fs::read_to_string(r.archive()).unwrap(), first);
+
+    // the same length, with other content: nothing to copy yet, and the next line of the
+    // other log is refused
+    std::fs::write(&log, &first).unwrap();
+    let mut r = Recorder::new(&log, "same", &s.archive);
+    assert!(r.poll(None) > 0);
+    let other = prompt_line("eno", 1) + &prompt_line("owt", 2);
+    assert_eq!(other.len(), first.len());
+    std::fs::write(&log, &other).unwrap();
+    assert_eq!(r.poll(None), 0);
+    assert_eq!(std::fs::read_to_string(r.archive()).unwrap(), first);
+    common::append(&log, prompt_line("three", 3).as_bytes());
+    assert_eq!(r.poll(None), 0);
+    assert_eq!(
+        r.stopped.as_deref(),
+        Some("the log no longer matches the archive")
+    );
+    assert_eq!(
+        std::fs::read_to_string(r.archive()).unwrap(),
+        first,
+        "nothing of the other log is appended"
     );
 }
