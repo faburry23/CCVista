@@ -130,19 +130,37 @@ impl Outcome {
 pub fn outcome(framework: &str, result: &ToolResult, speaks: bool) -> Outcome {
     let run = parse_output(framework, &result.content);
     let errored = errored(result);
+    let none_ran = run.passed + run.failed + run.errors == 0;
     let ok = match (errored, run.parsed) {
         (true, _) => Some(false),
+        _ if did_not_build(framework, &result.content, run.parsed) => Some(false),
+        // every test filtered out or skipped: nothing says the tests pass
+        (false, true) if none_ran => None,
         (false, true) => Some(run.ok()),
         (false, false) => speaks.then_some(true),
     };
     Outcome { run, ok, errored }
 }
 
+/// The output says the build broke before a test ran, whatever the command's status
+/// says (`cargo test; echo done` ends 0): cargo's own last word on it, also after
+/// another crate's tests passed, or a compiler error's code when no summary was read.
+fn did_not_build(framework: &str, output: &str, parsed: bool) -> bool {
+    if !matches!(framework, "cargo" | "make") {
+        return false;
+    }
+    let output = &*ANSI.replace_all(output, "");
+    output.contains("error: could not compile") || (!parsed && output.contains("error[E"))
+}
+
 /// The command's exit status is its runners': each runner is the last command of its
 /// pipeline (`cargo test | tail -5` exits as `tail` does), unless the command starts
-/// with `set -o pipefail` (`set -euo pipefail`), and the command after the pipeline is
-/// not `true` or `:` (`cargo test || true`, `cargo test; true`). A shell's `-c` string
-/// is read the same way.
+/// with `set -o pipefail` (`set -euo pipefail`), and nothing after that pipeline can
+/// give the status in its place: only `&&` joins what follows (`cargo test && echo ok`
+/// ends 0 only when the tests passed; after `;`, a line's end or `||` the next command's
+/// status is the line's, unless the command starts with `set -e`), it is not sent to the
+/// background with `&`, and it is not negated or a condition (`!`, `if`, `while`). A
+/// shell's `-c` string is read the same way.
 pub fn status_speaks(command: &str) -> bool {
     speaks_at(command, 0)
 }
@@ -153,6 +171,24 @@ fn speaks_at(command: &str, depth: usize) -> bool {
         let o = |w: &[String]| w[0].starts_with('-') && w[0].ends_with('o') && w[1] == "pipefail";
         s.cmd() == "set" && s.args().windows(2).any(o)
     });
+    let errexit = simples.first().is_some_and(|s| {
+        let short = |a: &String| a.starts_with('-') && !a.starts_with("--") && a[1..].contains('e');
+        let long = |w: &[String]| w[0].ends_with('o') && w[1] == "errexit";
+        s.cmd() == "set" && (s.args().iter().any(short) || s.args().windows(2).any(long))
+    });
+    // from each command on, nothing takes the status away: only `&&`, pipes and (with
+    // `set -e`) line ends join the commands, and none is sent to the background
+    let mut clear = vec![true; simples.len()];
+    for at in (0..simples.len()).rev() {
+        let last = at + 1 == simples.len();
+        clear[at] = match simples[at].followed.as_deref() {
+            Some("&") => false,
+            _ if last => true,
+            Some("&&" | "|" | "|&") => clear[at + 1],
+            Some(";") if errexit => clear[at + 1],
+            _ => false,
+        };
+    }
     // where each command's pipeline ends, read once from the line's end
     let mut ends: Vec<usize> = (0..simples.len()).collect();
     for at in (0..simples.len().saturating_sub(1)).rev() {
@@ -172,11 +208,13 @@ fn speaks_at(command: &str, depth: usize) -> bool {
         if inner.is_some_and(|line| !speaks_at(line, depth + 1)) {
             return false;
         }
+        // `if cargo test`, `! cargo test`, `then cargo test`: the status is the shell's
+        if simple.keywords.iter().any(|k| k != "{") {
+            return false;
+        }
         let end = ends[at];
-        let masked = simples
-            .get(end + 1)
-            .is_some_and(|next| matches!(next.cmd(), "true" | ":"));
-        (end == at || pipefail) && !masked
+        let piped = matches!(simples[end].followed.as_deref(), Some("|" | "|&"));
+        (end == at || pipefail) && !piped && clear[end]
     })
 }
 
@@ -386,11 +424,26 @@ fn test_runner(named: Named, name: &str, args: &[String]) -> Option<&'static str
             "deno" if plain(args).next() == Some("test") => "deno",
             "swift" if plain(args).next() == Some("test") => "swift",
             "playwright" if plain(args).next() == Some("test") => "playwright",
-            // a phase or task among others (`mvn clean test`, `./gradlew :app:test`)
-            "mvn" | "mvnw" if plain(args).any(|a| a == "test" || a == "verify") => "maven",
-            "gradle" | "gradlew"
-                if plain(args).any(|a| matches!(a.rsplit(':').next(), Some("test" | "check"))) =>
-            {
+            // a phase or task among others (`mvn clean test`, `./gradlew :app:test`),
+            // unless the tests are skipped (`-DskipTests`, `-x test`)
+            "mvn" | "mvnw" if plain(args).any(|a| a == "test" || a == "verify") => {
+                let skips = |a: &String| {
+                    let flag = a.split('=').next().unwrap_or(a);
+                    matches!(flag, "-DskipTests" | "-Dmaven.test.skip") && !a.ends_with("=false")
+                };
+                if args.iter().any(skips) {
+                    return None;
+                }
+                "maven"
+            }
+            "gradle" | "gradlew" => {
+                let task = |a: &str| matches!(a.rsplit(':').next(), Some("test" | "check"));
+                let left_out =
+                    |w: &[String]| matches!(w[0].as_str(), "-x" | "--exclude-task") && task(&w[1]);
+                let out = args.windows(2).filter(|w| left_out(w)).count();
+                if plain(args).filter(|a| task(a)).count() <= out {
+                    return None;
+                }
                 "gradle"
             }
             _ => return None,
@@ -636,11 +689,17 @@ mod tests {
             ("git status\ncargo test", "cargo"),
             ("if cargo test; then echo ok; fi", "cargo"),
             ("bash <<'EOF'\ncargo test\nEOF", "cargo"),
+            ("mvn -DskipTests=false verify", "maven"),
+            ("./gradlew test -x lint", "gradle"),
         ];
         for (command, framework) in runs {
             assert_eq!(detect(command), Some(framework), "{command}");
         }
         let none = [
+            // told to skip the tests
+            "mvn -DskipTests verify",
+            "mvn install -Dmaven.test.skip=true",
+            "./gradlew build -x test",
             "ls # then cargo test",
             "cat > ci.sh <<'EOF'\ncargo test\nEOF",
             "git commit -m \"$(cat <<'EOF'\nrun\ncargo test\nEOF\n)\"",
@@ -674,6 +733,12 @@ mod tests {
             "bash -c 'set -o pipefail; cargo test | tail'",
             "sh -c 'go test ./...'",
             "ls | wc -l; cargo test",
+            "cargo build && cargo test && echo ok | cat",
+            "cargo test;",
+            "(cd app && cargo test)",
+            // with `set -e` the line ends at the first command that fails
+            "set -e; cargo test; echo done",
+            "set -euo pipefail\ncargo test | tee log\necho done",
         ];
         for command in speaks {
             assert!(status_speaks(command), "{command}");
@@ -692,6 +757,29 @@ mod tests {
             "set -o pipefail; cargo test | tail -5 || true",
             "set -e; cargo test | tail -5",
             "cargo test | tail -5 && pnpm test",
+            // the second review of 2026-12-23, 1: whatever follows the runner after `;`,
+            // a line's end or `||` gives the status; so does `&`, `!` and `if`
+            "cargo test 2>&1; echo \"exit=$?\"",
+            "cargo test; echo done",
+            "cargo test\ngit status",
+            "cargo test || echo failed",
+            "cargo test || exit 0",
+            "cargo test > /tmp/t.log 2>&1; tail -20 /tmp/t.log",
+            "cargo test &",
+            "cargo test > /tmp/t.log 2>&1 &",
+            "(cargo test; true)",
+            "(cargo test) || true",
+            "cargo test; exit 0",
+            "if ! cargo test; then echo failed; fi",
+            "! cargo test",
+            "if cargo test; then echo ok; fi",
+            "cargo test | tee log; echo ok",
+            "cargo test && echo ok; echo done",
+            "cargo test && echo ok || echo no",
+            "cargo test && sleep 1 &",
+            "set -e; cargo test || true",
+            "set -e; if [ -d app ]; then cargo test; fi",
+            "bash -c 'cargo test; true'",
         ];
         for command in hidden {
             assert!(!status_speaks(command), "{command}");

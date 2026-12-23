@@ -127,6 +127,11 @@ pub struct Simple {
     pub temps: Vec<String>,
     /// How many `( … )` it is inside.
     pub group: usize,
+    /// The shell words written before it (`if`, `!`, `then`, `do`).
+    pub keywords: Vec<String>,
+    /// The operator written after it or after the group it ends (`&&`, `||`, `;`, `|`,
+    /// `|&`, `&`); none at the line's end.
+    pub followed: Option<String>,
 }
 
 /// The command that feeds another down a pipe. The commands of a pipeline share their
@@ -1049,7 +1054,11 @@ pub fn split(command: &str) -> Vec<Simple> {
         } else if OPERATORS.contains(&t.as_str()) {
             let piped = matches!(t.as_str(), "|" | "|&");
             if piped && was_grouped && current.words.is_empty() {
-                pipe_from = out.last().cloned().map_or_else(Feeder::default, Feeder::of); // `( … curl u ) | sh`
+                // `( … curl u ) | sh`
+                if let Some(last) = out.last_mut() {
+                    last.followed = Some(t);
+                    pipe_from = Feeder::of(last.clone());
+                }
             } else {
                 close(&mut out, &mut current, &mut pipe_from, Some(&t));
             }
@@ -1206,7 +1215,8 @@ fn close(out: &mut Vec<Simple>, current: &mut Simple, pipe_from: &mut Feeder, op
             continue;
         }
         if KEYWORDS.contains(&first.as_str()) {
-            words.remove(0);
+            // kept for the command they stand before, also when a line's end is between
+            current.keywords.push(words.remove(0));
             continue;
         }
         let Some((name, with_value, plain)) = PREFIXES.iter().find(|p| p.0 == first) else {
@@ -1245,6 +1255,12 @@ fn close(out: &mut Vec<Simple>, current: &mut Simple, pipe_from: &mut Feeder, op
     let substitutes = assigns.iter().any(|a| a.contains("$(") || a.contains('`'));
     if words.is_empty() && redirects.is_empty() && !substitutes {
         *pipe_from = Feeder::default();
+        // an operator after a group is after the group's last command
+        if let (Some(op), Some(last)) = (op, out.last_mut())
+            && last.followed.is_none()
+        {
+            last.followed = Some(op.to_string());
+        }
         return;
     }
     let simple = Simple {
@@ -1254,6 +1270,8 @@ fn close(out: &mut Vec<Simple>, current: &mut Simple, pipe_from: &mut Feeder, op
         piped_from: std::mem::take(pipe_from),
         assigns,
         xargs,
+        keywords: std::mem::take(&mut current.keywords),
+        followed: op.map(str::to_string),
         ..Simple::default()
     };
     if matches!(op, Some("|") | Some("|&")) {

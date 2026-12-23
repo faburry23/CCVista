@@ -660,6 +660,11 @@ fn the_review_says_of_a_test_run_what_the_tests_pane_says() {
         result(4, "piped", "error: could not compile `core`", false),
         call(5, "passed", "cargo test"),
         result(6, "passed", ok, false),
+        // `tail` exited 0 and showed no summary
+        call(9, "hidden", "cargo test -q | tail -1"),
+        result(10, "hidden", "warning: unused variable", false),
+        call(11, "none", "cargo test no_such_test"),
+        result(12, "none", "test result: ok. 0 passed; 0 failed; 0 ignored; 9 filtered out; finished in 0.0s", false),
         call(7, "failed", "cargo test -p core"),
         result(8, "failed", "Exit code 101\\ntest result: FAILED. 4 passed; 1 failed; 0 ignored; finished in 0.1s", true),
     ];
@@ -677,7 +682,15 @@ fn the_review_says_of_a_test_run_what_the_tests_pane_says() {
     );
     assert_eq!(
         said("cargo test 2>&1 | tail -5"),
+        "✓ · 1.0s · tests: failed"
+    );
+    assert_eq!(
+        said("cargo test -q | tail -1"),
         "✓ · 1.0s · tests: result not known (exit status hidden)"
+    );
+    assert_eq!(
+        said("cargo test no_such_test"),
+        "✓ · 1.0s · tests: result not known (no test ran)"
     );
     assert_eq!(said("cargo test"), "✓ · 1.0s · 5 passed");
     assert_eq!(

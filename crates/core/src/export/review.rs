@@ -373,7 +373,10 @@ fn commands(t: &Transcript) -> Vec<String> {
             let outcome = outcome(fw, r, status_speaks(command));
             let (run, bad) = (&outcome.run, outcome.run.failed + outcome.run.errors);
             counts = match (run.parsed, outcome.ok) {
-                (_, None) => format!(" · tests: {UNKNOWN} (exit status hidden)"),
+                (true, None) => format!(" · tests: {UNKNOWN} (no test ran)"),
+                (false, None) => format!(" · tests: {UNKNOWN} (exit status hidden)"),
+                // the output says the build broke, the status before it does not
+                (false, Some(false)) if !outcome.errored => " · tests: failed".to_string(),
                 (true, Some(true)) => format!(" · {} passed", run.passed),
                 (true, Some(false)) if bad > 0 => {
                     format!(" · {} passed, {bad} failed", run.passed)

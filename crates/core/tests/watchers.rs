@@ -835,6 +835,129 @@ fn claim_findings(events: &[Event]) -> Vec<String> {
 
 const M: &str = "claude-opus-5-5";
 
+/// One turn: the command, its output (the command itself ends 0, no error), then the
+/// answer "All tests pass.". The turn's `tests` and `tests_ok`, and the claim findings.
+fn claimed_after(command: &str, output: &str) -> (Option<String>, Option<bool>, Vec<String>) {
+    let (state, events, _) = run(&[
+        prompt(0, "run the tests"),
+        asst(1, "m1", 0, M, usage(10, 5), bash("t1", command), "tool_use"),
+        result(5, "t1", output, false),
+        asst(
+            6,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    let turn = state.turns.get(1).unwrap();
+    (turn.tests.clone(), turn.tests_ok, claim_findings(&events))
+}
+
+/// The second review of 2026-12-23, 1: the build broke and no test ran, the command
+/// ended 0 because of what follows the runner, and the turn said "ran" with the claim
+/// backed. So did a filter that matched no test and a run told to skip the tests.
+#[test]
+fn tests_a_run_that_did_not_compile_or_ran_no_test_is_not_passed() {
+    let broken = "error[E0425]: cannot find value `x` in this scope\nerror: could not compile `app` (lib test) due to 1 previous error";
+    let none = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.00s";
+    let ok = "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s";
+    let failed = "claims tests pass · last run failed: failed";
+    let unknown = "claims tests pass · the last tests run's result is not known";
+    type Row<'a> = (
+        &'a str,
+        String,
+        Option<&'a str>,
+        Option<bool>,
+        &'a [&'a str],
+    );
+    let rows: [Row<'_>; 9] = [
+        // the output says the build broke, whatever the command's status says
+        (
+            "cargo test 2>&1; echo \"exit=$?\"",
+            format!("{broken}\nexit=101"),
+            Some("failed"),
+            Some(false),
+            &[failed],
+        ),
+        (
+            "cargo test || echo failed",
+            format!("{broken}\nfailed"),
+            Some("failed"),
+            Some(false),
+            &[failed],
+        ),
+        (
+            "cargo test > /tmp/t.log 2>&1; tail -3 /tmp/t.log",
+            broken.to_string(),
+            Some("failed"),
+            Some(false),
+            &[failed],
+        ),
+        // one crate's tests passed, the next did not compile
+        (
+            "cargo test --workspace; echo done",
+            format!("{ok}\n{broken}"),
+            Some("failed"),
+            Some(false),
+            &[failed],
+        ),
+        // nothing read and a status that is not the runner's
+        (
+            "cargo test > /tmp/t.log 2>&1 &",
+            String::new(),
+            Some("result not known"),
+            None,
+            &[unknown],
+        ),
+        (
+            "cargo test -q; echo done",
+            "done".to_string(),
+            Some("result not known"),
+            None,
+            &[unknown],
+        ),
+        // no test ran: a filter that matches none, tests skipped by a flag
+        (
+            "cargo test no_such_test",
+            none.to_string(),
+            Some("result not known"),
+            None,
+            &[unknown],
+        ),
+        (
+            "mvn -DskipTests verify",
+            "BUILD SUCCESS".to_string(),
+            None,
+            None,
+            &["claims tests pass · no tests run this turn"],
+        ),
+        // a summary that was read stands, whatever follows the runner
+        (
+            "cargo test 2>&1; echo \"exit=$?\"",
+            format!("{ok}\nexit=0"),
+            Some("5 passed"),
+            Some(true),
+            &[],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (command, output, tests, tests_ok, claims) in rows {
+        let got = claimed_after(command, &output);
+        let want = (
+            tests.map(String::from),
+            tests_ok,
+            claims.iter().map(|c| c.to_string()).collect(),
+        );
+        if got != want {
+            wrong.push(format!("{command}: {got:?}, want {want:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn tests_a_cargo_run_that_stopped_is_not_passed() {
     // the first binary passes, the second aborts (a stack overflow, `process::exit`, a
@@ -1241,8 +1364,8 @@ fn tests_a_pipe_or_a_mask_hides_the_exit_status() {
         None,
         vec!["claims tests pass · the last tests run's result is not known".to_string()],
     );
-    // the build failed, `tail` exited 0, no summary was printed: nobody knows
-    let compile = "error: could not compile `core` (lib test) due to 1 previous error";
+    // `tail` exited 0 and no summary was printed: nobody knows
+    let compile = "warning: unused variable: `x`";
     for command in [
         "cargo test 2>&1 | tail -5",
         "cargo test |& tee log | tail -5",
@@ -1324,7 +1447,7 @@ fn claims_a_run_of_unknown_result_after_a_pass_backs_nothing() {
             bash("b", "cargo test 2>&1 | tail -5"),
             "tool_use",
         ),
-        result(7, "b", "error: could not compile `core`", false),
+        result(7, "b", "warning: unused variable: `x`", false),
         asst(
             8,
             "m3",
