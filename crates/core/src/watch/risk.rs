@@ -10,7 +10,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde_json::Value;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
@@ -85,6 +85,12 @@ const PREFIXES: [(&str, &[&str], usize); 10] = [
     ("nohup", &[], 0),
     ("time", &[], 0),
 ];
+/// How many simple commands of one Bash command are read: what comes after them is not
+/// (a debug-log line says so). A session's commands have tens of them, a script given in
+/// a heredoc some thousands; the bound keeps what one log line can cost.
+pub const SEGMENTS: usize = 10_000;
+/// How many commands back along a pipe [`Simple::feeders`] reads.
+pub const FEEDERS: usize = 64;
 static ASSIGN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*=").unwrap());
 
 /// What a risky command risks.
@@ -108,7 +114,7 @@ pub struct Simple {
     /// It ran under sudo.
     pub sudo: bool,
     /// The command whose output is piped into this one.
-    pub piped_from: Option<Box<Simple>>,
+    pub piped_from: Feeder,
     /// The `VAR=value` words before it (`x=$(cmd)` alone is a command with no words).
     pub assigns: Vec<String>,
     /// `xargs` runs it: its last arguments come down the pipe.
@@ -121,6 +127,37 @@ pub struct Simple {
     pub temps: Vec<String>,
     /// How many `( … )` it is inside.
     pub group: usize,
+}
+
+/// The command that feeds another down a pipe. The commands of a pipeline share their
+/// feeders (one allocation per command, not a copy of all before it), and the chain is
+/// taken apart in a loop when it goes: a copy and a drop that recursed once per command
+/// overflowed the stack on a pipeline of some thousands, which no `catch_unwind` catches.
+#[derive(Debug, Clone, Default)]
+pub struct Feeder(Option<Arc<Simple>>);
+
+impl Feeder {
+    fn of(simple: Simple) -> Self {
+        Self(Some(Arc::new(simple)))
+    }
+}
+
+impl std::ops::Deref for Feeder {
+    type Target = Option<Arc<Simple>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for Feeder {
+    fn drop(&mut self) {
+        let mut next = self.0.take();
+        while let Some(link) = next {
+            // the last holder takes the command's own feeder out before the command goes
+            next = Arc::into_inner(link).and_then(|mut fed| fed.piped_from.0.take());
+        }
+    }
 }
 
 impl Simple {
@@ -156,9 +193,9 @@ impl Simple {
         at.and_then(|at| self.args().get(at + 1..)).unwrap_or(&[])
     }
 
-    /// The commands whose output reaches this one, nearest first.
+    /// The commands whose output reaches this one, nearest first ([`FEEDERS`] at most).
     pub fn feeders(&self) -> impl Iterator<Item = &Simple> {
-        std::iter::successors(self.piped_from.as_deref(), |p| p.piped_from.as_deref())
+        std::iter::successors(self.piped_from.as_deref(), |p| p.piped_from.as_deref()).take(FEEDERS)
     }
 
     /// A path as the command means it: `$PWD` and `$HOME` named, a relative one joined
@@ -948,7 +985,7 @@ pub fn split(command: &str) -> Vec<Simple> {
     });
     let mut out: Vec<Simple> = Vec::new();
     let mut current = Simple::default();
-    let mut pipe_from: Option<Simple> = None;
+    let mut pipe_from = Feeder::default();
     let mut next = After::Word;
     // a `)` just closed a group: a `|` after it pipes the group's last command
     let mut grouped = false;
@@ -957,6 +994,14 @@ pub fn split(command: &str) -> Vec<Simple> {
     let mut after_read = false;
     let (mut depth, mut marked) = (0usize, 0usize);
     for t in pieces(tokens) {
+        if out.len() >= SEGMENTS {
+            tracing::warn!(
+                read = SEGMENTS,
+                "a Bash command of more simple commands than are read: the rest is not"
+            );
+            current = Simple::default();
+            break;
+        }
         // the commands this word closes were written at the depth before it
         for c in &mut out[marked..] {
             c.group = depth;
@@ -974,7 +1019,7 @@ pub fn split(command: &str) -> Vec<Simple> {
         } else if OPERATORS.contains(&t.as_str()) {
             let piped = matches!(t.as_str(), "|" | "|&");
             if piped && was_grouped && current.words.is_empty() {
-                pipe_from = out.last().cloned(); // `( … curl u ) | sh`
+                pipe_from = out.last().cloned().map_or_else(Feeder::default, Feeder::of); // `( … curl u ) | sh`
             } else {
                 close(&mut out, &mut current, &mut pipe_from, Some(&t));
             }
@@ -1002,7 +1047,7 @@ pub fn split(command: &str) -> Vec<Simple> {
                 // pipe's command, unless the group's is a download
                 let last = out[out.len() - 1].clone();
                 if out[reader].piped_from.is_none() || matches!(last.cmd(), "curl" | "wget") {
-                    out[reader].piped_from = Some(Box::new(last));
+                    out[reader].piped_from = Feeder::of(last);
                 }
             }
             grouped = t == ")";
@@ -1037,7 +1082,7 @@ pub fn split(command: &str) -> Vec<Simple> {
 /// `( … )` ends with it.
 fn in_context(simple: &mut [Simple]) {
     let mut cwd: Option<String> = None;
-    let mut saved: Vec<String> = Vec::new();
+    let mut saved: HashSet<String> = HashSet::new();
     let mut temps: Vec<String> = Vec::new();
     let name = |file: &str| file.trim_start_matches("./").to_string();
     let mut cd_group = 0;
@@ -1060,6 +1105,7 @@ fn in_context(simple: &mut [Simple]) {
         for a in &c.assigns {
             if let Some((var, value)) = a.split_once('=')
                 && (value.starts_with("$(mktemp") || value.starts_with("`mktemp"))
+                && !temps.iter().any(|t| t == var)
             {
                 temps.push(var.to_string());
             }
@@ -1116,12 +1162,7 @@ fn downloads(c: &Simple) -> Vec<String> {
     }
 }
 
-fn close(
-    out: &mut Vec<Simple>,
-    current: &mut Simple,
-    pipe_from: &mut Option<Simple>,
-    op: Option<&str>,
-) {
+fn close(out: &mut Vec<Simple>, current: &mut Simple, pipe_from: &mut Feeder, op: Option<&str>) {
     let mut words = std::mem::take(&mut current.words);
     let redirects = std::mem::take(&mut current.redirects);
     let mut sudo = false;
@@ -1173,19 +1214,21 @@ fn close(
     }
     let substitutes = assigns.iter().any(|a| a.contains("$(") || a.contains('`'));
     if words.is_empty() && redirects.is_empty() && !substitutes {
-        *pipe_from = None;
+        *pipe_from = Feeder::default();
         return;
     }
     let simple = Simple {
         words,
         redirects,
         sudo,
-        piped_from: pipe_from.take().map(Box::new),
+        piped_from: std::mem::take(pipe_from),
         assigns,
         xargs,
         ..Simple::default()
     };
-    *pipe_from = matches!(op, Some("|") | Some("|&")).then(|| simple.clone());
+    if matches!(op, Some("|") | Some("|&")) {
+        *pipe_from = Feeder::of(simple.clone());
+    }
     out.push(simple);
 }
 

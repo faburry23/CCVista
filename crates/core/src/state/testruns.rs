@@ -153,11 +153,14 @@ fn speaks_at(command: &str, depth: usize) -> bool {
         let o = |w: &[String]| w[0].starts_with('-') && w[0].ends_with('o') && w[1] == "pipefail";
         s.cmd() == "set" && s.args().windows(2).any(o)
     });
-    let fed_by = |at: usize| {
-        let next = simples.get(at + 1)?;
-        let from = next.piped_from.as_ref()?;
-        (from.words == simples[at].words).then_some(at + 1)
-    };
+    // where each command's pipeline ends, read once from the line's end
+    let mut ends: Vec<usize> = (0..simples.len()).collect();
+    for at in (0..simples.len().saturating_sub(1)).rev() {
+        let fed = simples[at + 1].piped_from.as_ref();
+        if fed.is_some_and(|from| from.words == simples[at].words) {
+            ends[at] = ends[at + 1];
+        }
+    }
     simples.iter().enumerate().all(|(at, simple)| {
         if runner(&simple.words, depth).is_none() {
             return true;
@@ -169,10 +172,7 @@ fn speaks_at(command: &str, depth: usize) -> bool {
         if inner.is_some_and(|line| !speaks_at(line, depth + 1)) {
             return false;
         }
-        let mut end = at;
-        while let Some(next) = fed_by(end) {
-            end = next;
-        }
+        let end = ends[at];
         let masked = simples
             .get(end + 1)
             .is_some_and(|next| matches!(next.cmd(), "true" | ":"));
