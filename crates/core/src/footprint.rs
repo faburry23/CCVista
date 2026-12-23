@@ -399,7 +399,11 @@ pub fn markdown() -> String {
         "`<app dir>` is `~/Library/Application Support/ccboard` on macOS, the platform's data"
             .into(),
         "directory on Linux and Windows, `$CCBOARD_DIR` when that is set, or, with no home".into(),
-        "folder at all, the system's temp folder (never Claude Code's). Nothing else is written."
+        "folder at all, `ccboard-<your user name>` in the system's temp folder (never Claude"
+            .into(),
+        "Code's). When ccboard makes that folder it makes it for your user only (mode 0700 on"
+            .into(),
+        "macOS and Linux); one already there keeps the mode it has. Nothing else is written."
             .into(),
         String::new(),
         "## What it deletes".into(),

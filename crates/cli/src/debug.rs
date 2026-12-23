@@ -24,7 +24,7 @@ pub fn run(what: &Debug) -> Result<u8> {
     let flag = app.join(DEBUG_FLAG);
     match what {
         Debug::On => {
-            std::fs::create_dir_all(&app)?;
+            ccboard_core::paths::make_app_dir(&app)?;
             std::fs::write(&flag, b"on\n")?;
             println!("The debug log is on from the next start of ccboard.");
         }

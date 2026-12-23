@@ -62,7 +62,9 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 
 `<app dir>` is `~/Library/Application Support/ccboard` on macOS, the platform's data
 directory on Linux and Windows, `$CCBOARD_DIR` when that is set, or, with no home
-folder at all, the system's temp folder (never Claude Code's). Nothing else is written.
+folder at all, `ccboard-<your user name>` in the system's temp folder (never Claude
+Code's). When ccboard makes that folder it makes it for your user only (mode 0700 on
+macOS and Linux); one already there keeps the mode it has. Nothing else is written.
 
 ## What it deletes
 

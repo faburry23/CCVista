@@ -309,6 +309,7 @@ pub fn install(app: &Path, folder: &Path, accepted: &Accepted) -> Result<Install
             .cloned()
             .collect(),
     };
+    crate::paths::make_app_dir(app)?;
     let target = dir(app).join(&manifest.id);
     let staging = dir(app).join(format!(".{}.new", manifest.id));
     let _ = std::fs::remove_dir_all(&staging);

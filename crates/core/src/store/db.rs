@@ -83,8 +83,9 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
 /// [`open`], waiting at most `busy` for another process's write: the hook must stay
 /// within Claude Code's hook timeout (review SYS-17).
 pub fn open_waiting(path: &Path, busy: Duration) -> rusqlite::Result<Connection> {
+    // the database's folder is the app's data folder: made for its user only
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        let _ = crate::paths::make_app_dir(dir);
     }
     // a new database is its user's only, and SQLite gives its -wal and -shm files the
     // same mode; one already there is opened and left as it is (issue 39)

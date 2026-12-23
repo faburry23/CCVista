@@ -270,7 +270,8 @@ fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
             let flag = dir.join(ccboard_core::paths::DEBUG_FLAG);
             let on = !flag.exists();
             let written = if on {
-                std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&flag, b"on\n"))
+                ccboard_core::paths::make_app_dir(&dir)
+                    .and_then(|()| std::fs::write(&flag, b"on\n"))
             } else {
                 std::fs::remove_file(&flag)
             };

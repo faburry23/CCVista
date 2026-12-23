@@ -684,6 +684,7 @@ pub(super) fn file_diff(
         DiffScope::Session => "session".to_string(),
     };
     let file = dir.join(format!("{session}-{flat}-{which}.diff"));
+    let _ = crate::paths::make_app_dir(app);
     let written = std::fs::create_dir_all(&dir).and_then(|()| {
         crate::store::archive::write_atomic(&file, format!("{}\n", lines.join("\n")).as_bytes())
     });

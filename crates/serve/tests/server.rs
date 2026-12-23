@@ -712,6 +712,55 @@ fn a_user_panes_files_are_served_as_what_they_are() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn the_data_folder_and_the_servers_file_are_their_users_only() {
+    // security review, 2026-12-23: a server that made the data folder made it 0755, and
+    // server.json 0644
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let root = std::env::temp_dir().join(format!("ccboard-serve-mode-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("proj")).unwrap();
+    let config = |app: &str| ServeConfig {
+        dirs: Dirs {
+            claude: root.join("claude"),
+            app: root.join(app),
+        },
+        project: root.join("proj"),
+        record: false,
+        forced_off: false,
+        port: 0,
+        allow: Vec::new(),
+        shell: Arc::new(NoopShell),
+        hello_timeout: HELLO,
+        frames_own_only: false,
+        tailnet_name: None,
+    };
+    // no folder yet
+    let new = start(config("new")).unwrap();
+    // a folder the user made, with a file an earlier server left
+    let theirs = root.join("theirs");
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(theirs.join("server.json"), "{}").unwrap();
+    std::fs::set_permissions(
+        theirs.join("server.json"),
+        std::fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+    let old = start(config("theirs")).unwrap();
+    let got = [
+        mode(&root.join("new")),
+        mode(&root.join("new/server.json")),
+        mode(&theirs),
+        mode(&theirs.join("server.json")),
+    ];
+    drop((new, old));
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(got.map(|m| format!("{m:o}")), ["700", "600", "755", "600"]);
+}
+
 #[test]
 fn a_server_that_stops_leaves_the_running_ones_file() {
     // review SYS-20: each server writes <app dir>/server.json and whichever stopped first

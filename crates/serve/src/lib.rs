@@ -269,8 +269,8 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
         runtime.shutdown_timeout(std::time::Duration::from_millis(500));
     });
     let info = cfg.dirs.app.join("server.json");
-    let _ = std::fs::create_dir_all(&cfg.dirs.app);
-    let _ = std::fs::write(
+    let _ = ccboard_core::paths::make_app_dir(&cfg.dirs.app);
+    let _ = write_private(
         &info,
         serde_json::json!({"port": addr.port(), "pid": std::process::id()}).to_string(),
     );
@@ -283,6 +283,26 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
         hub_stop: Some(hub_stop),
         thread: Some(thread),
     })
+}
+
+/// Write `server.json`, for its user only (0600 on Unix): also one an earlier server
+/// left with another mode, since the file is ccboard's own.
+fn write_private(path: &std::path::Path, text: String) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.mode(0o600);
+    }
+    let mut file = open.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(text.as_bytes())
 }
 
 /// The port of a server running on this machine for this app folder, if one says so.

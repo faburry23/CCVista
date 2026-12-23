@@ -27,7 +27,7 @@ pub enum Config {
 
 pub fn run(c: &Config) -> anyhow::Result<u8> {
     let dirs = Dirs::from_env();
-    std::fs::create_dir_all(&dirs.app)?;
+    ccboard_core::paths::make_app_dir(&dirs.app)?;
     let conn = db::open(&db_path(&dirs.app))?;
     match c {
         Config::Export { file } => {
