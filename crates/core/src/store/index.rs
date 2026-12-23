@@ -287,23 +287,6 @@ fn first_int(text: &str) -> Option<i64> {
     digits.parse().ok()
 }
 
-/// Every event of a log, the watchers' findings included (as the follower makes them),
-/// and the session's facts.
-pub fn parse_with_watchers(path: &Path) -> std::io::Result<(Vec<Event>, SessionMeta)> {
-    let bytes = std::fs::read(path)?;
-    let mut adapter = ClaudeAdapter::new();
-    let mut watchers = Watchers::default();
-    let mut events = Vec::new();
-    for line in bytes.split_inclusive(|b| *b == b'\n') {
-        let new = adapter.feed(line);
-        let cwd = adapter.meta().cwd.clone();
-        let findings = watchers.feed(&new, cwd.as_deref());
-        events.extend(new);
-        events.extend(findings);
-    }
-    Ok((events, adapter.meta().clone()))
-}
-
 /// Index one archive (or log) from scratch, unless its rows are current (same size, and
 /// written by this indexer or a newer one: [`INDEXER`]).
 /// True when it (re)indexed. A session whose lock a recorder holds is left to that
