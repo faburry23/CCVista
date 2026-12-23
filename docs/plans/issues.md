@@ -683,9 +683,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   counted in the owner's logs, two still only reported), the fourth sweep
   ([handover-sweep4-report.md](handover-sweep4-report.md): the CLI, the store, the
   board's state and the hub; sixteen findings, twelve fixed in code, four the owner's
-  call), the review of the day's commits
-  ([handover-review-today-report.md](handover-review-today-report.md): seventeen
-  findings, ten fixed in code, two the owner's call, five still only reported), the pane
+  call: two of those built since, two left by the owner's word), the review of the day's
+  commits ([handover-review-today-report.md](handover-review-today-report.md): seventeen
+  findings, ten fixed in code, two the owner's call, of which one is left by the owner's
+  word, five still only reported; the hidden files of the home folder, 2 (b), built
+  since), the pane
   SDK review ([handover-sdk-report.md](handover-sdk-report.md)) and the trial of a pane
   built from the documents alone
   ([handover-sdk-trial-report.md](handover-sdk-trial-report.md): 22 gaps in the
@@ -700,28 +702,30 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   SPEC's updater line; "Ended today" on Home is fixed in code, below; still open: the
   pane marker "paused · filter active", PROTOCOL's optional marks, one "While you were
   away" per session, `y` in the files pane missing from the help).
-  **Two patches kept, not applied**
-  ([item3-findings-order.patch](handover-patches/item3-findings-order.patch),
-  [item4-timing.patch](handover-patches/item4-timing.patch)). The commit that kept them
+  **Two patches were kept, not applied; the first is applied since, the second stays**
+  ([item4-timing.patch](handover-patches/item4-timing.patch)). The commit that kept them
   says both change snapshot fixtures and that the agent that wrote them stopped there;
-  the fixture changes are not in the patches, and neither patch was applied or run
-  again. Each needs the owner's decision:
-  - *item3, where a finding sits.* Today the follower adds a chunk's findings after the
-    chunk's last event, so a first turn's finding comes after the turns that followed
-    it, and that turn's kept events have none. The patch moves the watchers into
-    `Follower::feed`, so a finding comes right after the events of the line that caused
-    it, as the archive and the index make them (the patch's words). Its test:
+  the fixture changes were not in the patches.
+  - *item3, where a finding sits:* **built (owner, 2026-12-22).** The follower added a
+    chunk's findings after the chunk's last event, so a first turn's finding came after
+    the turns that followed it, and that turn's kept events had none. The watchers are
+    now fed in `Follower::feed`, per line: a finding comes right after the events of the
+    line that caused it, as the archive and the index make them. The patch applied
+    cleanly and is deleted (`handover-patches/item3-findings-order.patch`).
     `tests/follower.rs::a_finding_sits_right_after_the_event_that_caused_it` (the batch,
-    the ring, a turn's kept events, a start at the log's end). To decide: whether the
-    order of events in every batch and snapshot may change so.
-  - *item4, whose time the wait for a task notification is.* Today a background task's
-    notification that comes long after the answer moves the turn's end, and the wait
-    counts as the model's. The patch counts it as nobody's when no call is running
-    (`state/timing.rs`, a hidden `idle` taken out of "model"). Its test:
-    `tests/state/timing.rs::the_wait_for_a_task_notification_is_not_the_models_time` (a
-    notification 600 s after a 5 s answer: model 5 s, and 10 s once Claude answers it,
-    not 610). To decide: whether a turn's kinds may then sum to less than the turn
-    lasted (by reading the patch: the idle time is in no kind).
+    the ring, turn 1's kept events, a start at the log's end; it failed first on the
+    batch, the finding last). `tests/fixtures/frames/claims.json` was regenerated: the
+    two claim findings sit next to their lines, `tail_seq` 6 → 12, the errors slice's
+    first two entries swap; no other frames fixture changed.
+  - *item4, whose time the wait for a task notification is:* **left by the owner's word
+    (2026-12-22): dropped until it has a design** that says where the idle time goes.
+    Today a background task's notification that comes long after the answer moves the
+    turn's end, and the wait counts as the model's. The patch counts it as nobody's when
+    no call is running (`state/timing.rs`, a hidden `idle` taken out of "model"). Its
+    test: `tests/state/timing.rs::the_wait_for_a_task_notification_is_not_the_models_time`
+    (a notification 600 s after a 5 s answer: model 5 s, and 10 s once Claude answers
+    it, not 610). By reading the patch, a turn's kinds would then sum to less than the
+    turn lasted: the idle time is in no kind. Not applied, not run again.
   **The log-parsing sweep's seven findings:** four fixed in code 2026-12-22, each with
   a test that failed before. *A zero-usage assistant line empties the context gauge*:
   the cost slice takes the context size only from a main-chain line whose input and
@@ -742,8 +746,9 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   are counted under their own name, every later one under "other" (`OTHER_KIND`), the
   total loses nothing (`adapter/mod.rs`);
   `tests/adapter.rs::the_kinds_of_unknown_shapes_are_bounded` (1000 kinds where 65 are
-  allowed, before). Two are the patches above (findings appended after the whole chunk;
-  a late task notification counted as model time). One is still reported only: a
+  allowed, before). Two are the patches above: findings appended after the whole chunk
+  (built since), a late task notification counted as model time (the patch stays, not
+  applied). One is still reported only: a
   background agent stopped with `TaskStop` stays running.
   **The third sweep's four guesses, counted in the owner's logs 2026-12-22** (the opt-in
   test, `tests/real_logs.rs::the_shapes_the_third_sweep_asks_about`, numbers only; the
@@ -790,8 +795,9 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     the hidden folders directly under it (`.ssh`, `.aws`, `.config` and the like) are
     never previewed; a project's own hidden files (`.env`, `.github`) still are. Not
     taken: refusing everything hidden everywhere; leaving it. Widened the same day to a
-    session's folder above the home folder, and `~/.claude.json` is never previewed
-    (the review of the day's commits, 2, below).
+    session's folder above the home folder, and `~/.claude.json` is never previewed;
+    then to the hidden files directly in the home folder (the review of the day's
+    commits, 2, below).
   - *Export saves the previous answer*: **proved, fixed 2026-12-22** (the test saw
     `unredacted.md` saved by a later click): the store's answer is cleared as the screen
     opens and as the button asks. A late answer to a first click that landed after a
@@ -1125,13 +1131,54 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       fixed in code**: `safe_id` is `ccboard_core::paths::safe_id`, one function for
       the hub and the hook. `cli.rs::the_hook_refuses_an_id_with_a_colon_or_a_leading_dot`
       (`.x.json`, `C:x.json`, `a:b.json` and their `.ended` files were written before).
-    - **Open, the owner's call, not built:** *1*, the app and `ccboard serve` on one
-      data folder record each hand approval twice and post each webhook notice twice
-      (and Recording off in one leaves the other recording); *4*, `import-ccview` brings
-      in sessions the retention removes at the next sweep; *13*, exit codes differ
-      between commands (declining a question, "nothing found"); *14*, a pane with the
-      database permission reads the `settings` table too, the webhook address with it
-      (also the pane SDK review, A2).
+    - *1, the app and `ccboard serve` on one data folder recorded each hand approval
+      twice and posted each webhook notice twice*: **built (owner, 2026-12-22)**
+      (`hub.rs` `speaks_for`, `speaks_for_all`; `archive::any_held` is new). A hub posts
+      a session's notices to the webhook when one of its recorders holds that session's
+      archive lock, or when nobody holds it (recording off everywhere, or no recorder
+      got the lock: as before). It counts a hand approval under the same rule, and only
+      with Recording on, as before. So a process with Recording off beside one that
+      records the session posts and counts nothing. The budget alert is no session's:
+      it is posted by a hub that holds at least one session's lock, or by each while no
+      lock in the archive is held. System notifications are unchanged, one per process.
+      `tests/hub.rs`, hubs on one data folder, both failed before:
+      `of_two_processes_on_one_data_folder_the_one_that_records_counts_and_posts` (three
+      hubs, the third with Recording off: each shows the notification; the webhook gets
+      one post, from the hub that records; one row in `approvals`) and
+      `of_two_processes_on_one_data_folder_the_one_that_records_posts_the_budget_alert`
+      (both show "Budget passed", the recorder alone posts it; a hub alone, following
+      nothing, posts it as before). **Still open:** the budget alert still goes twice
+      when each process holds a different session's lock, or when neither holds any;
+      Recording turned off in one process leaves the other recording (a hub's
+      `recording` is read at its start and changed only by its own `settings_put` or
+      tray; reading it from the database on each tick is not built); and, by reading,
+      nothing is posted or counted during the moments a recorder that takes a session
+      over reads its archive again on its worker (under no test).
+    - *4, `import-ccview` brought in sessions the retention removed at the next sweep*:
+      **built (owner, 2026-12-22)** (`crates/cli/src/import.rs` `retention_days`,
+      `older_than`). The sessions it brings in that are older than the retention's days
+      are marked to keep, and it says so before its question, also with `--yes` and when
+      the answer is no: "N of them are older than D days: they are marked to keep, so
+      the retention leaves them." (for one: "is", "it"). Counted: only sessions
+      ccboard's archive has no log of yet; the days are the stored `archive_days`, 90
+      when it is not set, no limit when it is 0 or less (nothing said, nothing marked);
+      the age is the retention's own (the meta's `last_update`, else the log's time).
+      The setting is read only from a database that exists: a refused import still
+      makes none. Tests, each failed before on its assertions: `cli.rs`
+      `import_ccview_marks_the_sessions_older_than_the_retention_to_keep` (the sentence
+      before the question; no database after "n"; the keep markers of the two old
+      sessions, none for the young one; `clean_archive` at a made-up `now` removes
+      nothing, and removes one once its marker is taken away) and
+      `import_ccview_counts_by_the_retention_setting_and_only_what_it_brings_in`
+      (`archive_days` 0: nothing said or marked; 30: said for one; a session already in
+      the archive is neither counted nor marked); `import.rs`
+      `a_session_is_old_when_its_last_update_is_more_than_the_days_ago` (`older_than`
+      with a `now` that is given; it failed against a stub that returned none).
+    - **Left as they are by the owner's word (2026-12-22), not built:** *13*, exit codes
+      differ between commands (declining a question, "nothing found"): one rule at a
+      version boundary, after v1. *14*, a pane with the database permission reads the
+      `settings` table too, the webhook address with it (also the pane SDK review, A2):
+      hiding it is after v1; the install question says what the permission reaches.
   - **The review of the day's commits**
     ([handover-review-today-report.md](handover-review-today-report.md): seventeen
     findings, read only), by its numbers:
@@ -1151,10 +1198,21 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       path from the home folder; Claude Code's `~/.claude.json` joins what the hub never
       previews (`project::never_previewed`). Unit tests, both failed before:
       `a_project_folder_above_the_home_folder_hides_its_hidden_folders_too`,
-      `claude_codes_own_file_in_the_home_folder_is_never_previewed`. **(b) open by the
-      owner's choice (2026-12-22):** hidden files directly in the home folder
-      (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) are still previewed, `~/.claude.json`
-      now excepted.
+      `claude_codes_own_file_in_the_home_folder_is_never_previewed`. **(b) built (owner,
+      2026-12-22, the second choice of that day):** a hidden file directly in the home
+      folder (`~/.netrc`, `~/.git-credentials`, `~/.npmrc`, `~/.pgpass`,
+      `~/.zsh_history`) is not previewed either, when the session's folder is the home
+      folder or one above it. One note for a hidden file and for a file in a hidden
+      folder: "a hidden file or folder of your home folder: not read". A project's own
+      hidden files and folders, further down, are still read. No new test: the
+      assertions of three changed, their names kept, and each failed before on a hidden
+      file that was read: `the_home_folders_hidden_folders_are_never_previewed`
+      (`.netrc`, also through `src/..`, refused; `code/.env` read),
+      `a_project_folder_above_the_home_folder_hides_its_hidden_folders_too`
+      (`home/.profile` refused) and
+      `claude_codes_own_file_in_the_home_folder_is_never_previewed` (`.profile`
+      refused, with the note). `footprint.rs`'s row and SECURITY's table say so. Left:
+      the owner's check (TODO, "Owner checks").
     - *3, a JSON export keeps part or all of a value under a secret's key*: **proved,
       fixed in code** (`export/redact.rs` `redact_field`): the key alone decides (the
       rule's own name part, `SECRET_KEY`); a value of four characters or more that is
@@ -1204,11 +1262,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     - **Open, the owner's call, not built:** *11*, on Home the board's own keys that
       are not screens are silent (theme, density, layout, follow newest, copy board,
       the pane menu, the replay keys); the same rule now also holds for the menu bar's
-      and the tray's items, below, so the choice covers both. *12*, with a screen open,
-      Enter and Space on a strip button do nothing; fixing it contradicts issue 34's
-      test in `keys34.test.tsx`, "a button behind an open screen that still has the
-      keyboard's focus is not pressed (issue 34)", so it needs the owner's word on
-      which holds.
+      and the tray's items, below, so the choice covers both.
+    - **Left as it is by the owner's word (2026-12-22):** *12*, with a screen open,
+      Enter and Space on a strip button do nothing (a click works). Issue 34's test in
+      `keys34.test.tsx`, "a button behind an open screen that still has the keyboard's
+      focus is not pressed (issue 34)", is the one that holds.
     - **Still only reported:** 6 (a result that comes after the main thread's answer
       forgot its call is counted as an orphan: two processes on one session), 9 (the
       status reader's scan is paid per followed running session; not measured), 13 (a
@@ -1239,8 +1297,8 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     - *The review, still only reported:* A9 (a backslash and the hidden-file rule on
       Windows), B6 (`settings.set` resolves before the server answers), B7, B9
       (`connect()` called twice), C7 (`letter-count-sql` shows the first 50 turns), C9.
-      **Open, the owner's call:** A2, the fourth sweep's 14 above (now said in
-      USER_PANES; the install question is as it was).
+      **Left by the owner's word (2026-12-22), after v1:** A2, the fourth sweep's 14
+      above (now said in USER_PANES).
     - *The trial's 22 gaps:* answered in USER_PANES or the README: 1, 3 to 17, 19 to
       21. In part: 2 (the events' kinds and one example; the fields are still a link to
       SPEC Appendix A), 18 (`params` are bound as text; the type is still `string[]`).
@@ -1283,8 +1341,8 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       after a search": it set `sessions`, Home reads `homeSessions`). It passed before
       and passes after; no failure was found in Home.
   - **Plan 6.3, better notifications**
-    ([phase-6-plumbing.md](phase-6-plumbing.md), 6.3; owner's note 26). Parts 2 and 3
-    built, 1 not, 4 has nothing to build:
+    ([phase-6-plumbing.md](phase-6-plumbing.md), 6.3; owner's note 26). Parts 1, 2 and
+    3 built (part 1 by another rule than the plan's), 4 has nothing to build:
     - *Part 2, the title names the project*: every kind a session sends gets the name
       of the folder the session works in after its title ("Claude needs your approval ·
       demo"), the name the tray shows (`hub.rs` `project_name`, from the log's cwd;
@@ -1310,15 +1368,31 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       failing). Left: the owner's check.
     - *Part 4, colours*: a system notification takes no colour; nothing built
       (DECISIONS).
-    - **Open, part 1, the duplicate approval notice: NOT built.** The plan's skip by
-      call id (the approval notice left out for the call whose danger finding was just
-      notified) matches neither real case found, as the session that built parts 2 and 3
-      reported (no commit holds this): a prompt seen before its call's line is in the
-      log (the case `tests/hub.rs`
-      `a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval` sets
-      up), and a second call logged while the dangerous prompt is open. Nothing of part
-      1 is in the code. It needs a new rule from the advisor or the owner; the plan
-      file still gives the old one.
+    - *Part 1, the duplicate approval notice*: **built (owner, 2026-12-22), as one
+      notice per open prompt** (`notify.rs` `Notifier::status`, the field `prompt`).
+      The plan's skip by call id matched neither real case found: a prompt seen before
+      its call's line is in the log, and a second call's line logged while the
+      dangerous prompt is open. The rule built: one open prompt is one wait, told by
+      the state's `statusUpdatedAt` (the notifier's `since`). For one prompt, one plain
+      approval notice; a second only when it adds "a dangerous command"; none after one
+      that said it. So a prompt seen before its dangerous call's line still gives two,
+      the plain one and then the dangerous one. Without a `since` the old rule stays,
+      once per call. A call passed over is not marked as posted and its held finding
+      stays held: a prompt of its own later, or its result, still says it. The webhook
+      gets what the notifier gives. `tests/hub.rs`, both failed before:
+      `a_prompt_seen_before_its_calls_line_is_one_notice_unless_the_call_is_dangerous`
+      (two plain notices before) and
+      `another_calls_line_while_a_prompt_is_open_brings_no_second_notice` (the
+      dangerous notice, then a plain one for the other call, before); both also hold
+      what the webhook got. `notify.rs`
+      `one_open_prompt_is_one_approval_notice_unless_a_later_one_adds_the_danger` was
+      written with the change and **not seen failing**. **Not verified:** that Claude
+      Code moves `statusUpdatedAt` for every new prompt (if two prompts shared one, the
+      second would get no notice). **Suspected by reading, not tested:** with a second
+      call's line logged while a prompt is open, the hub's `entry.asked` becomes the
+      newer call, so the first call's hand approval is probably not counted (issue 38's
+      "a hand approval is credited to the newest pending call", above; not new with
+      this change). Left: the owner's check (TODO, "Owner checks").
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 

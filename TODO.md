@@ -136,8 +136,8 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in
   `tauri.conf.json` and the workspace (in since 2026-12-22, step 6.1b); a pre-release tag whose `.dmg` opens on a fresh user
   account by the README's steps (4.4's remaining part; no updater). 6.1 and 6.2 expanded
-  2026-12-21 (6.3 was not expanded; its parts 2 and 3 were built 2026-12-22 from the
-  plan's "Decided" list and the owner's answer, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
+  2026-12-21 (6.3 was not expanded; its parts 1, 2 and 3 were built 2026-12-22 from the
+  plan's "Decided" list and the owner's answers, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
   nothing to change in `release.yml` (6.1a); left: 0.2.0 (6.1b), the owner's tag (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
@@ -145,9 +145,10 @@ everything after is built once, on the versions that ship; one commit each).
   your approval" after the dangerous-command one. Built 2026-12-22: the title names the
   project folder; one switch for the sound (`notify.sound`, "default" or "none"; the
   owner: "one switch for sound"); colours: a system notification takes none, nothing to
-  build. **Not built: the duplicate.** The plan's skip by call id matches neither real
-  case found (issues.md 39, "Plan 6.3"); it needs a new rule. Left: that, and the
-  owner's check below.
+  build. The duplicate (part 1) is built as **one notice per open prompt** (owner,
+  2026-12-22), not the plan's skip by call id, which matched neither real case found:
+  a second notice for the same prompt only to say the command is dangerous (issues.md
+  39, "Plan 6.3", with what is not verified). Left: the owner's checks below.
 
 **Phase 7, last, once the screens are settled** ([phase-7-tour-spanish.md](docs/plans/phase-7-tour-spanish.md)).
 - [ ] **Note 27** a tour on first launch, skippable, again from Help → Tour.
@@ -218,6 +219,15 @@ Steps of the old PLAN section 14; each one's full text is in
 - [ ] **6.3, notification sound** Settings → Notification sound on "default": a
   notification plays the Mac's notification sound (none was ever heard before: say
   whether one is now); on "none" it comes silently.
+- [ ] **6.3, a dangerous command's approval** with the board's window not in front,
+  let Claude ask to run a command ccboard marks as dangerous: say how many
+  notifications came and what each said. Expected: one, "Needs approval · a dangerous
+  command (commands pane)"; or two, a plain "Needs approval (questions pane)" and then
+  the dangerous one. Never a plain one after the dangerous one.
+- [ ] **Issue 39, a hidden file of the home folder** with a session started in your
+  home folder, open the files pane and select `~/.npmrc` (or `~/.zshrc`): the name is
+  listed, and instead of its text the pane shows "a hidden file or folder of your home
+  folder: not read".
 - [ ] **Issue 39, ⌘W on `main`** with a second window (⌘N) on screen, ⌘W on the first
   window, then ⌘N: the new window has the first window's layout (it is `main` again),
   not a fresh `default`.
@@ -445,15 +455,21 @@ Steps of the old PLAN section 14; each one's full text is in
   processes ranked by state, held frames, the notes pane with no database, tool time
   without a result, the held settings, a selection's length), the menu bar's keys behind
   a screen or Home, the files pane's `y`, `Y`, `g` and Ctrl+o, the Ended today card;
-  plan 6.3's titles and sound. Open, the owner's call, not built: the app and `ccboard
-  serve` on one data folder record approvals and post webhook notices twice;
-  `import-ccview` and the retention; exit codes that differ between commands; a pane
-  with the database permission reads the settings table; the duplicate approval notice
-  (6.3 part 1); Enter and Space on a strip button with a screen open (against issue 34's
-  test); hidden files directly in the home folder are previewed by choice; on Home the
-  board's own keys that are not screens are silent. Also open: two patches kept and not
-  applied (each needs the owner's decision), what the reports still only report, a
-  background agent stopped with `TaskStop`; the hand-over note at the top of issue 39
+  plan 6.3's titles and sound. Decided by the owner 2026-12-22 and built the same
+  evening, each line in issues.md: of the app and `ccboard serve` on one data folder,
+  the one that records counts approvals and posts to the webhook; `import-ccview` marks
+  the sessions older than the retention's days to keep; one approval notice per open
+  prompt (6.3 part 1); hidden files directly in the home folder are not previewed
+  either; a finding sits right after the event that caused it (the first kept patch).
+  Left as they are by the owner's word, not built: exit codes that differ between
+  commands and a pane with the database permission reading the settings table (both
+  after v1); Enter and Space on a strip button with a screen open (issue 34's test
+  holds); the second kept patch, a late task notification's time (dropped until it has
+  a design). Open, the owner's call: on Home the board's own keys that are not screens
+  are silent. Also open: what those five fixes leave (issues.md says it under each:
+  the budget alert posted twice in two cases, Recording turned off in one process, two
+  things not verified about the approval notice), what the reports still only report,
+  a background agent stopped with `TaskStop`; the hand-over note at the top of issue 39
   lists what is owed.
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost

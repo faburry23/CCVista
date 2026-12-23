@@ -2,9 +2,10 @@
 
 > **Live plan** (2026-12-10), architecture level. Rules: [next.md](next.md) §0. Status:
 > [TODO.md](../../TODO.md). 6.1 and 6.2 expanded into steps of the template with the
-> advisor on 2026-12-21; **6.3 is not expanded yet**: ask the advisor to expand it (its
-> *verify first* on the notification plugin and its question to the owner come with that)
-> before starting it.
+> advisor on 2026-12-21. **6.3 was never expanded and is built** (2026-12-22): its parts
+> 1 to 3 from the "Decided" list below and the owner's answers of that day, part 4 has
+> nothing to build. What is built, its tests and what is not verified:
+> [issues.md](issues.md) 39, "Plan 6.3". Left: the owner's checks (TODO).
 
 ## 6.1 The release workflow and a pre-release tag
 
@@ -110,13 +111,19 @@ dangerous command" and then a plain "Claude needs your approval" (the duplicate 
 noted).
 
 **Decided (2026-12-10):**
-1. **The duplicate goes:** the notifier remembers the call id of the last Danger finding it
-   notified; the approval notice for that same call (the hub passes `call` to
-   `Notifier::status`) is skipped. Test in `notify.rs`: a danger for call X then approval for
-   X gives one notice; approval for Y gives its own.
-2. **Text:** each kind's title names the project folder when known ("Claude needs your
-   approval · demo"); the body as today; never session content.
-3. **Sound:** *verify first* that `tauri-plugin-notification`'s builder takes `.sound(name)`;
+1. **The duplicate goes.** Built 2026-12-22 by another rule (owner, 2026-12-22): **one
+   approval notice for one open prompt**, told by the state's `statusUpdatedAt`; a second
+   for the same prompt only when it adds "a dangerous command", none after one that said
+   it; without that time, once per call as before. The rule first written here, a skip by
+   the call id of the last Danger finding notified, was not built: it matched neither real
+   case (a prompt seen before its call's line; a second call's line while the prompt is
+   open). Tests: `tests/hub.rs`
+   `a_prompt_seen_before_its_calls_line_is_one_notice_unless_the_call_is_dangerous` and
+   `another_calls_line_while_a_prompt_is_open_brings_no_second_notice`; `notify.rs`
+   `one_open_prompt_is_one_approval_notice_unless_a_later_one_adds_the_danger`.
+2. **Text** (built 2026-12-22): each kind's title names the project folder when known
+   ("Claude needs your approval · demo"); the body as today; never session content.
+3. **Sound** (built 2026-12-22 as one switch, the owner's answer): *verify first* that `tauri-plugin-notification`'s builder takes `.sound(name)`;
    a setting `notify.sound` (`"default" | "none"`, default `"default"`) and per kind nothing
    more (the owner said "different sounds"; **ask the owner** when expanding whether one
    system sound per kind is wanted, with the names macOS offers, or one switch; recommended:
