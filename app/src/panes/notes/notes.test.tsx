@@ -392,3 +392,29 @@ test("the editor left and shown again before the answer still holds what was typ
   expect(head()).toMatch(/· saved$/);
   expect(useBoard.getState().subs.main.notesSent).toBeNull();
 });
+
+test("an answer that comes while the editor is not shown still ends the wait: shown again, the editor has the notes as they are now", () => {
+  // the sent text was let go of only by an editor on the screen: answered while the
+  // pane was swapped away, it stayed, and the editor shown again held the old text over
+  // notes changed since in another window, said "saving…", and saved it over them
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  const area = () =>
+    document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  fireEvent.change(area(), { target: { value: "mine" } });
+  // the pane is swapped inside the save's second: the edit is sent as it goes
+  act(() => useUi.setState({ tree: { view: "turns" } }));
+  expect(sent.filter((f) => f.type === "notes_set").length).toBe(1);
+  // notes that are not the answer (a `notes_get` asked before) end no wait
+  act(() => t.push(notes));
+  expect(useBoard.getState().subs.main.notesSent?.text).toBe("mine");
+  act(() => t.push({ type: "notes", sub: "main", text: "mine" }));
+  expect(useBoard.getState().subs.main.notesSent).toBeNull();
+  // changed in another window, and read again here
+  act(() => t.push({ type: "notes", sub: "main", text: "theirs" }));
+  act(() => useUi.setState({ tree: { view: "notes" } }));
+  expect(area().value).toBe("theirs");
+  expect(head()).toMatch(/· saved$/);
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(sent.filter((f) => f.type === "notes_set").length).toBe(1);
+});

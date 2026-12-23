@@ -347,7 +347,13 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
     case "skipped":
       return { skipped: f.counts, skippedShapes: f.shapes ?? {} };
     case "notes":
-      return { notes: f.text, notesLoaded: true };
+      // the answer to the notes sent ends their wait here, an editor on the screen or
+      // not; notes with another text (an older `notes_get`'s) leave it
+      return {
+        notes: f.text,
+        notesLoaded: true,
+        ...(s.notesSent?.text === f.text ? { notesSent: null } : {}),
+      };
     case "marks":
       return {
         marks: f.turns,
