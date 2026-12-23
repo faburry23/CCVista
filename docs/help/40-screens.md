@@ -105,8 +105,9 @@ sessions in the table, and click it again (or "every day") for all of them.
 
 ## Search
 
-{key:search}: search every session ccboard recorded: your prompts, the commands, the files,
-Claude's answers and your notes. Type words (or a regular expression) and pick a kind if
+{key:search}: search every session ccboard recorded: your prompts, the text of the commands Claude ran,
+the paths of the files it changed, Claude's final answers and your notes; not the commands'
+output, nor what is in the files. Type words (or a regular expression) and pick a kind if
 you want only one. A search with any of `. ^ $ * + ? { } [ ] \ | ( )` in it is a regular
 expression when it is a valid one, so `main.rs` also finds `mainXrs`; put `\` before such
 a character to search for it as itself (`main\.rs`). Text that is no valid regular

@@ -1,8 +1,9 @@
 # Getting started
 
 ccboard shows what Claude Code is doing in the current session, as a board of panes
-you arrange yourself. It reads the session log Claude Code already writes and never sends
-anything back to Claude.
+you arrange yourself. It reads the session log Claude Code already writes and sends nothing
+back to Claude, except, when you turn it on, the previous session's open to-dos
+([the hook](#the-hook-optional)).
 
 ## The strip
 
@@ -65,9 +66,10 @@ same with the mouse). A turn the pane has nothing of lands on the last entry bef
 The board has one place in time. Scroll up in messages (or any reading pane) and the whole
 board pauses: the other panes go to the turn you are reading and follow your scroll; the
 turns pane's highlight shows where you are. The strip says "⏸ paused · catching up in
-20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`
-(with no screen and no Home over the panes),
-or scrolling the pane you read back to its bottom. After a while without a key or a scroll
+20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words,
+or scrolling the pane you read back to its bottom. `End`
+(with no screen and no Home over the panes) catches up too, but takes only the focused
+pane to its newest entry. After a while without a key or a scroll
 the board catches up by itself (Settings → Catch up after). A filter in a pane does not
 pause the board: that pane shows "⏸ paused · filter active, Esc" in its bottom corner,
 which says only that its own list is held on the filter (it shows what matches, and
@@ -176,7 +178,9 @@ commands, the files changed, the tests, the cost and the findings. 40 lines at m
 ## The hook (optional)
 
 The board works without it: it finds the newest session by itself and reads Claude Code's
-live status. The hook adds two things: a new session shows on the board at once, and the
+live status. The hook adds three things: a new session shows on the board at once; your
+notes of the previous session in the same folder are copied into a new one (a fresh start
+or `/clear`), when the new one has none yet; and the
 open to-dos of the previous session can be carried into a new one (after `/clear`), which
 is the one thing ccboard ever hands to Claude. In the desktop app, Help → Install hook…
 shows what Claude Code will run, asks, then asks about the to-dos; the same item says

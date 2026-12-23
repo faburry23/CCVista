@@ -111,7 +111,7 @@ window".
 With a daily budget set (Settings), the title row also shows today's share of it ("62 %
 of today"). A costly turn's row in the turns table is marked ⬆. The context bar has two
 ticks: where ccboard warns you (85 %) and where Claude
-Code compacts (92 %); past the first, the "≈ N turns to auto-compact" line turns amber.
+Code compacts (about 92 %, ccboard's assumption); past the first, the "≈ N turns to auto-compact" line turns amber.
 
 ## Web (`web`)
 
