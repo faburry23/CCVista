@@ -91,6 +91,9 @@ const PREFIXES: [(&str, &[&str], usize); 10] = [
 pub const SEGMENTS: usize = 10_000;
 /// How many commands back along a pipe [`Simple::feeders`] reads.
 pub const FEEDERS: usize = 64;
+/// How many variables set to a `mktemp` folder one line is followed for: each command
+/// carries their names.
+const TEMPS: usize = 64;
 static ASSIGN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*=").unwrap());
 
 /// What a risky command risks.
@@ -1230,6 +1233,7 @@ fn in_context(simple: &mut [Simple]) {
             if let Some((var, value)) = a.split_once('=')
                 && (value.starts_with("$(mktemp") || value.starts_with("`mktemp"))
                 && !temps.iter().any(|t| t == var)
+                && temps.len() < TEMPS
             {
                 temps.push(var.to_string());
             }

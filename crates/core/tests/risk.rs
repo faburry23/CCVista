@@ -91,6 +91,16 @@ fn what_a_long_command_costs_is_bounded() {
     flagged(&[(&lines(SEGMENTS - 1), "rm-recursive", Danger)]);
     not_flagged(&[&lines(SEGMENTS)]);
     assert_eq!(split(&lines(SEGMENTS + 50)).len(), SEGMENTS);
+    // each command carries the names of the line's `mktemp` folders: 64 of them at most
+    let folders = |n: usize| {
+        (0..n)
+            .map(|i| format!("v{i}=$(mktemp -d)\n"))
+            .collect::<String>()
+    };
+    let last = |n: usize| split(&(folders(n) + "ls")).pop().map(|c| c.temps.len());
+    assert_eq!((last(3), last(500)), (Some(3), Some(64)));
+    not_flagged(&[&(folders(64) + "rm -rf \"$v63\"")]);
+    flagged(&[(&(folders(65) + "rm -rf \"$v64\""), "rm-recursive", Caution)]);
 }
 
 /// How long the worst commands a log can hold take, printed and asserting nothing (the
@@ -123,6 +133,16 @@ fn how_long_the_worst_commands_take() {
             "echo \"$(cat <<EOF\n".repeat(n),
         );
         timed("`cat <<EOF` lines never closed", "cat <<EOF\n".repeat(n));
+        let folders = (0..n).map(|i| format!("v{i}=$(mktemp -d)\n"));
+        timed("temporary folders, each its name", folders.collect());
+        timed(
+            "nested `$(`",
+            format!("echo {}{}", "$(".repeat(n), ")".repeat(n)),
+        );
+        timed(
+            "nested `(`",
+            format!("{}true{}", "(".repeat(n), ")".repeat(n)),
+        );
     }
 }
 

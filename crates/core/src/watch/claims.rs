@@ -399,7 +399,7 @@ impl ClaimsWatch {
                 } else if outcome.ok.is_none() {
                     // no summary and the exit status is not the runner's, or no test ran
                     ok = None;
-                } else if outcome.run.parsed || outcome.ok == Some(false) {
+                } else if outcome.run.parsed || (outcome.ok == Some(false) && !outcome.errored) {
                     ok = Some(false);
                     if passed {
                         detail = outcome.label(); // the output says so, the status does not
