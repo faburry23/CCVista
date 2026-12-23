@@ -101,8 +101,18 @@ fn program() -> PathBuf {
 /// it must not: macOS runs a downloaded app that was not moved from a temporary copy
 /// (App Translocation) whose path is gone after it quits (review SYS-6), or the build has
 /// no bundled `ccboard` (a release built without the sidecar, `make dev` before the
-/// command was built; review SYS-2). Nothing is written then.
-pub fn refusal(program: &Path, exe: &Path) -> Option<&'static str> {
+/// command was built; review SYS-2), or the app runs from an AppImage, which is mounted at
+/// a new folder at every start (`/tmp/.mount_…`) that is gone when it quits (read-through
+/// of 2026-12-23, L1). The AppImage file itself cannot be the hook's program: it starts
+/// the app, not the `ccboard` command. `appdir` is the `APPDIR` an AppImage sets: its
+/// mount folder. Nothing is written then.
+pub fn refusal(program: &Path, exe: &Path, appdir: Option<&Path>) -> Option<&'static str> {
+    if in_appimage(exe, appdir) {
+        return Some(
+            "An AppImage has no ccboard command that stays after it quits: install the \
+             .deb package to use the hook",
+        );
+    }
     if exe.to_string_lossy().contains("/AppTranslocation/") {
         return Some(
             "Move ccboard to Applications first, open it from there, then install the hook",
@@ -112,6 +122,16 @@ pub fn refusal(program: &Path, exe: &Path) -> Option<&'static str> {
         return Some("This build has no ccboard command; use `ccboard init` from a terminal");
     }
     None
+}
+
+/// Whether the app at `exe` runs from inside a mounted AppImage: under the `APPDIR` it was
+/// given (a program started from another AppImage inherits that one's, and is not in it),
+/// or under a folder named as the AppImage runtime names its mounts.
+fn in_appimage(exe: &Path, appdir: Option<&Path>) -> bool {
+    appdir.is_some_and(|dir| !dir.as_os_str().is_empty() && exe.starts_with(dir))
+        || exe
+            .components()
+            .any(|part| part.as_os_str().to_string_lossy().starts_with(".mount_"))
 }
 
 /// The warning before installing from an app that is not under `/Applications` or
@@ -227,7 +247,8 @@ pub fn act<R: Runtime>(app: &AppHandle<R>) {
         }
         found => {
             let exe = std::env::current_exe().unwrap_or_default();
-            if let Some(why) = refusal(&program(), &exe) {
+            let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
+            if let Some(why) = refusal(&program(), &exe, appdir.as_deref()) {
                 notify(&app, why);
                 return;
             }
@@ -461,15 +482,67 @@ mod tests {
         std::fs::create_dir_all(&app).unwrap();
         let exe = app.join("ccboard-app");
         let program = app.join("ccboard");
-        assert!(refusal(&program, &exe).is_some(), "no bundled ccboard");
+        assert!(
+            refusal(&program, &exe, None).is_some(),
+            "no bundled ccboard"
+        );
         std::fs::write(&program, b"").unwrap();
-        assert_eq!(refusal(&program, &exe), None, "a normal app installs");
+        assert_eq!(refusal(&program, &exe, None), None, "a normal app installs");
         let moved = Path::new(
             "/private/var/folders/x/T/AppTranslocation/0A1B/d/ccboard.app/Contents/MacOS",
         );
         assert!(
-            refusal(&program, &moved.join("ccboard-app")).is_some(),
+            refusal(&program, &moved.join("ccboard-app"), None).is_some(),
             "a translocated app"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn install_is_refused_from_an_appimage_whose_folder_goes_when_it_quits() {
+        // read-through of 2026-12-23, L1: an AppImage is mounted at a new folder at
+        // every start (`/tmp/.mount_…`), and Install hook… registered the `ccboard` in
+        // it: gone at quit, and Claude Code then runs a missing program at every event
+        let dir =
+            std::env::temp_dir().join(format!("ccboard-hook-appimage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // the program is there (while the app runs it is): only where it is refuses
+        let mount = dir.join(".mount_ccboarAbC123");
+        let bin = mount.join("usr/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let (exe, program) = (bin.join("ccboard-app"), bin.join("ccboard"));
+        std::fs::write(&program, b"").unwrap();
+        let why = refusal(&program, &exe, Some(&mount));
+        assert!(
+            why.is_some_and(|w| w.contains("AppImage")),
+            "by APPDIR: {why:?}"
+        );
+        let why = refusal(&program, &exe, None);
+        assert!(
+            why.is_some_and(|w| w.contains("AppImage")),
+            "by the mount's name: {why:?}"
+        );
+        // an app started from a program that is itself an AppImage inherits that one's
+        // APPDIR: it is not in it, and installs
+        let other = dir.join("usr/bin");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("ccboard"), b"").unwrap();
+        assert_eq!(
+            refusal(
+                &other.join("ccboard"),
+                &other.join("ccboard-app"),
+                Some(&mount)
+            ),
+            None
+        );
+        assert_eq!(
+            refusal(
+                &other.join("ccboard"),
+                &other.join("ccboard-app"),
+                Some(Path::new(""))
+            ),
+            None,
+            "an empty APPDIR is none"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
