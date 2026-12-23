@@ -21,12 +21,28 @@ pub struct Args {
     /// Only this Tailscale login may connect (repeatable).
     #[arg(long, value_name = "LOGIN")]
     allow: Vec<String>,
+    /// Also answer requests that name this host: a proxy or a tunnel of your own, a
+    /// container (`NAME` at any port, or `NAME:PORT`; repeatable). This machine's own
+    /// names need none, at any port.
+    #[arg(long, value_name = "NAME", value_parser = host_name)]
+    allow_host: Vec<String>,
     /// The project folder a board follows by default (default: the current folder).
     #[arg(long, value_name = "DIR")]
     project: Option<PathBuf>,
     /// Do not archive or index the sessions followed.
     #[arg(long)]
     no_record: bool,
+}
+
+/// A host's name as a request's `Host` writes it: no blank, no `/`, no `@`, not empty.
+fn host_name(name: &str) -> Result<String, String> {
+    let odd = |c: char| c.is_whitespace() || c.is_control() || matches!(c, '/' | '@' | ',');
+    if name.is_empty() || name.contains(odd) {
+        return Err(
+            "a host name, with or without a port: board.example or board.example:8443".into(),
+        );
+    }
+    Ok(name.to_string())
 }
 
 pub fn run(a: &Args) -> anyhow::Result<u8> {
@@ -65,6 +81,7 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
         frames_own_only: false,
         tailnet_name: tailnet.as_ref().map(|(_, name)| name.clone()),
+        allow_hosts: a.allow_host.clone(),
     };
     // watched before the server starts: a signal that comes while it starts is kept for
     // the wait below, not left to end the process with server.json behind
@@ -115,5 +132,20 @@ pub fn warn_rules(dirs: &Dirs) {
             "warning: {error} ({}); your own rules are off",
             path.display()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::host_name;
+
+    #[test]
+    fn allow_host_takes_a_host_s_name_and_nothing_else() {
+        for name in ["host.docker.internal", "board.example:8443", "[::1]:9000"] {
+            assert_eq!(host_name(name).as_deref(), Ok(name));
+        }
+        for name in ["", "http://board.example", "a b", "me@board.example", "a,b"] {
+            assert!(host_name(name).is_err(), "{name:?}");
+        }
     }
 }

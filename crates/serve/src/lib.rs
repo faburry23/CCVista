@@ -48,6 +48,10 @@ pub struct ServeConfig {
     /// (`ccboard serve --tailscale`): a request may then name that host too. `None`: only
     /// this machine's own names are the server's (`127.0.0.1`, `localhost`, `[::1]`).
     pub tailnet_name: Option<String>,
+    /// More hosts a request may name (`ccboard serve --allow-host`): a proxy or a tunnel
+    /// the user runs, a container's name for this machine. Each is a name (then at any
+    /// port) or a name with its port.
+    pub allow_hosts: Vec<String>,
 }
 
 /// A socket that has not said `hello` by then is closed with 4408 (review.md B.9).
@@ -251,7 +255,7 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
     let state = routes::AppState::new(hub, token.clone(), cfg.allow, cfg.dirs.clone())
         .with_hello_timeout(cfg.hello_timeout)
         .with_frames_own_only(cfg.frames_own_only)
-        .with_hosts(addr.port(), cfg.tailnet_name);
+        .with_hosts(cfg.tailnet_name, cfg.allow_hosts);
     let (stop, stop_rx) = tokio::sync::oneshot::channel::<()>();
     let thread = std::thread::spawn(move || {
         runtime.block_on(async move {

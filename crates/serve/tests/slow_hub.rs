@@ -106,6 +106,7 @@ fn a_hub_held_by_a_hung_git_leaves_the_server_answering() {
         hello_timeout: Duration::from_secs(5),
         frames_own_only: false,
         tailnet_name: None,
+        allow_hosts: Vec::new(),
     })
     .unwrap();
     let _gate = Gate(root.clone());

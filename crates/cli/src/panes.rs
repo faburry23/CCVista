@@ -93,6 +93,7 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
         frames_own_only: false,
         tailnet_name: None,
+        allow_hosts: Vec::new(),
     })?;
     running.hub.set_dev_pane(Some(folder.clone()));
     crate::serve::say_guest(&running.hub);

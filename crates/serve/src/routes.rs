@@ -20,7 +20,7 @@ use ccboard_core::store::archive_dir;
 use rust_embed::RustEmbed;
 use serde_json::json;
 
-use crate::access::{LOGIN_HEADER, host_ok, origin_ok, refuse, same};
+use crate::access::{LOGIN_HEADER, Names, host_ok, origin_ok, refuse, same};
 
 /// The board's built files: `app/dist` when the board was built, else the placeholder
 /// page in `board/` (build.rs decides).
@@ -38,9 +38,10 @@ pub struct AppState {
     seen: Arc<Mutex<BTreeSet<String>>>,
     hello: std::time::Duration,
     frames_own_only: bool,
-    /// The port it listens on and, behind `tailscale serve`, the tailnet name: the hosts
-    /// a request may name. `None` (never told): every request is refused.
-    hosts: Option<(u16, Option<Arc<str>>)>,
+    /// The hosts a request may name beyond this machine's own: behind `tailscale serve`
+    /// the tailnet name, and those of `--allow-host`. `None` (never told): every request
+    /// is refused.
+    hosts: Option<Arc<Names>>,
 }
 
 impl AppState {
@@ -58,10 +59,13 @@ impl AppState {
         }
     }
 
-    /// The same state, serving requests that name this machine at `port` and, behind
-    /// `tailscale serve`, the tailnet name.
-    pub fn with_hosts(mut self, port: u16, tailnet_name: Option<String>) -> Self {
-        self.hosts = Some((port, tailnet_name.map(Arc::from)));
+    /// The same state, serving requests that name this machine and, behind `tailscale
+    /// serve`, the tailnet name, and the hosts of `--allow-host`.
+    pub fn with_hosts(mut self, tailnet_name: Option<String>, allow_hosts: Vec<String>) -> Self {
+        self.hosts = Some(Arc::new(Names {
+            tailnet: tailnet_name,
+            allowed: allow_hosts,
+        }));
         self
     }
 
@@ -97,11 +101,11 @@ async fn gate(State(s): State<AppState>, request: Request, next: Next) -> Respon
     let named = s
         .hosts
         .as_ref()
-        .is_some_and(|(port, name)| host_ok(request.headers(), *port, name.as_deref()));
+        .is_some_and(|names| host_ok(request.headers(), names));
     if !named {
         return (
             StatusCode::FORBIDDEN,
-            "ccboard: this is not the board's address\n",
+            "ccboard: this is not the board's address (to serve it under another host's name: ccboard serve --allow-host NAME)\n",
         )
             .into_response();
     }

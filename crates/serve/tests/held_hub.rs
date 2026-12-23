@@ -59,6 +59,7 @@ fn a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files() {
         hello_timeout: Duration::from_secs(5),
         frames_own_only: false,
         tailnet_name: None,
+        allow_hosts: Vec::new(),
     })
     .unwrap();
     let (port, token) = (running.addr.port(), running.token.clone());

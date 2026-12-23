@@ -50,6 +50,7 @@ fn server() -> Server {
         hello_timeout: HELLO_TIMEOUT,
         frames_own_only: false,
         tailnet_name: None,
+        allow_hosts: Vec::new(),
     };
     Server {
         running: Some(start(cfg).unwrap()),

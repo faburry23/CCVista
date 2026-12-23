@@ -58,12 +58,17 @@ fn app_server() -> Server {
 }
 
 fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool) -> Server {
-    server_named(allow, hello, frames_own_only, None)
+    server_named(allow, hello, frames_own_only, None, &[])
 }
 
 /// A server started as `ccboard serve --tailscale` on a machine with that tailnet name.
 fn server_behind(allow: &[&str], tailnet_name: &str) -> Server {
-    server_named(allow, HELLO, false, Some(tailnet_name))
+    server_named(allow, HELLO, false, Some(tailnet_name), &[])
+}
+
+/// A server started as `ccboard serve --allow-host <name>`, once per name.
+fn server_also_named(allow: &[&str], allow_hosts: &[&str]) -> Server {
+    server_named(allow, HELLO, false, None, allow_hosts)
 }
 
 fn server_named(
@@ -71,6 +76,7 @@ fn server_named(
     hello: std::time::Duration,
     frames_own_only: bool,
     tailnet_name: Option<&str>,
+    allow_hosts: &[&str],
 ) -> Server {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -99,6 +105,7 @@ fn server_named(
         hello_timeout: hello,
         frames_own_only,
         tailnet_name: tailnet_name.map(str::to_string),
+        allow_hosts: allow_hosts.iter().map(|h| h.to_string()).collect(),
     };
     Server {
         running: Some(start(cfg).unwrap()),
@@ -300,8 +307,11 @@ fn a_request_for_another_host_is_refused_on_every_route() {
     let foreign = [
         "evil.example:9".to_string(),
         format!("evil.example:{port}"),
-        "127.0.0.1:9".to_string(),
-        "127.0.0.1".to_string(),
+        "127.0.0.1:".to_string(),
+        "127.0.0.1:+9".to_string(),
+        "127.0.0.1:99999".to_string(),
+        "127.0.0.1.".to_string(),
+        format!("host.docker.internal:{port}"),
         format!("127.0.0.1.evil.example:{port}"),
         format!("localhost.evil.example:{port}"),
         format!("user@127.0.0.1:{port}"),
@@ -354,6 +364,105 @@ fn the_three_local_names_are_this_server() {
         let (status, text) = get_as(port, Some(&host), "/ws", &UPGRADE);
         assert_eq!(status, 101, "the upgrade as {host}: {text}");
     }
+}
+
+#[test]
+fn a_local_name_is_this_server_at_any_port() {
+    // the second review of 2026-12-23: the port in `Host` is the one the browser asked
+    // for, which is not the server's behind `ssh -L 9000:127.0.0.1:<port>`; the name
+    // must still be this machine's own, so a page on a made-up name is refused as before
+    let s = server(&[]);
+    let port = s.port();
+    let other = if port == 9000 { 9001 } else { 9000 };
+    for host in [
+        format!("localhost:{other}"),
+        format!("127.0.0.1:{other}"),
+        format!("[::1]:{other}"),
+        "localhost".to_string(),
+        "127.0.0.1".to_string(),
+    ] {
+        assert_eq!(
+            get_as(port, Some(&host), "/api/health", &[]).0,
+            200,
+            "{host}"
+        );
+        let (status, text) = get_as(port, Some(&host), "/ws", &UPGRADE);
+        assert_eq!(status, 101, "the upgrade as {host}: {text}");
+    }
+    for host in [
+        format!("localhost.evil.example:{other}"),
+        format!("evil.example:{other}"),
+    ] {
+        assert_eq!(
+            get_as(port, Some(&host), "/api/health", &[]).0,
+            403,
+            "{host}"
+        );
+    }
+}
+
+#[test]
+fn a_name_given_with_allow_host_is_this_server_too() {
+    // the second review of 2026-12-23: a `tailscale serve` or a reverse proxy started
+    // by hand, and a container reaching this machine, name the server otherwise; with
+    // no setting each was answered 403
+    let me = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("Tailscale-User-Login", "me@example.com"),
+    ];
+    let s = server_also_named(
+        &["me@example.com"],
+        &[
+            "Mac.made-up.ts.net",
+            "host.docker.internal",
+            "board.example:8443",
+        ],
+    );
+    let port = s.port();
+    for (host, headers) in [
+        ("mac.made-up.ts.net".to_string(), &me[..]),
+        ("mac.made-up.ts.net:443".to_string(), &me[..]),
+        (format!("host.docker.internal:{port}"), &[][..]),
+        ("HOST.docker.internal".to_string(), &[][..]),
+        ("board.example:8443".to_string(), &[][..]),
+    ] {
+        let (status, text) = get_as(port, Some(&host), "/api/health", headers);
+        assert_eq!(status, 200, "{host}: {text}");
+    }
+    // a name with a port is that address only; no other name is let in with them
+    for host in [
+        "board.example",
+        "board.example:9",
+        "x.host.docker.internal",
+        "host.docker.internal.evil.example",
+        "host.docker.internal:",
+        "evil.example",
+    ] {
+        assert_eq!(
+            get_as(port, Some(host), "/api/health", &[]).0,
+            403,
+            "{host}"
+        );
+    }
+    // the logins allowed are still asked of a proxied request
+    let you = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("Tailscale-User-Login", "you@example.com"),
+    ];
+    assert_eq!(
+        get_as(port, Some("mac.made-up.ts.net"), "/api/health", &you).0,
+        403
+    );
+    // without the flag the same names are refused, and the answer names the flag
+    let plain = server(&[]);
+    let (status, text) = get_as(
+        plain.port(),
+        Some(&format!("host.docker.internal:{}", plain.port())),
+        "/api/health",
+        &[],
+    );
+    assert_eq!(status, 403);
+    assert!(text.contains("--allow-host"), "{text}");
 }
 
 #[test]
@@ -736,6 +845,7 @@ fn the_data_folder_and_the_servers_file_are_their_users_only() {
         hello_timeout: HELLO,
         frames_own_only: false,
         tailnet_name: None,
+        allow_hosts: Vec::new(),
     };
     // no folder yet
     let new = start(config("new")).unwrap();
@@ -785,6 +895,7 @@ fn a_server_that_stops_leaves_the_running_ones_file() {
         hello_timeout: HELLO,
         frames_own_only: false,
         tailnet_name: None,
+        allow_hosts: Vec::new(),
     };
     let first = start(config()).unwrap();
     let second = start(config()).unwrap();

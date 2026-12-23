@@ -102,7 +102,8 @@ enum Command {
     /// Serve the board on this machine (and, with --tailscale, your tailnet).
     #[command(after_help = "Examples:\n\
         \x20 ccboard serve\n\
-        \x20 ccboard serve --tailscale --allow you@example.com")]
+        \x20 ccboard serve --tailscale --allow you@example.com\n\
+        \x20 ccboard serve --port 4000 --allow-host host.docker.internal")]
     Serve(serve::Args),
     /// Rebuild the database from the archive.
     #[command(after_help = "Examples:\n\
