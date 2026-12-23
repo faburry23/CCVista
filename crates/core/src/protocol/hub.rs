@@ -780,7 +780,7 @@ impl Hub {
                 return;
             }
         };
-        let frame = ServerFrame::Settings { values };
+        let frame = ServerFrame::Settings { values, req: None };
         let ids: Vec<u64> = inner.clients.keys().copied().collect();
         for c in ids {
             inner.send(c, &frame);
@@ -1018,6 +1018,7 @@ impl Inner {
                 c,
                 &ServerFrame::Settings {
                     values: values.clone(),
+                    req: None,
                 },
             );
         }

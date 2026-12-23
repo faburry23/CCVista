@@ -14,7 +14,8 @@ use crate::store::search::{SearchOptions, days, history, search, sessions, stats
 use crate::store::{archive_dir, layouts, notes, settings};
 
 /// A store call's result, with a failure written to the debug log (review.md B.1): the
-/// request then gets no reply, as before, but the reason is no longer lost.
+/// request then gets no reply, as before, but the reason is no longer lost. A request that
+/// saves and gave a `req` is told (`unsaved`, `unread`, `follows_none`).
 trait Logged<T> {
     fn logged(self) -> Option<T>;
 }
@@ -34,6 +35,31 @@ impl<T, E: std::fmt::Display> Logged<T> for Result<T, E> {
 /// sentence, which says what to do.
 const NO_STORE: &str = "the database could not be opened (see the debug log)";
 
+/// The answer to a request that saves when the store refused the write: an `error`
+/// `write_failed` for one that gave a `req` (it then pairs the error with its ask), none
+/// for one that gave none, as before. The store's own words stay in the debug log.
+fn unsaved(acked: bool, what: &str, sub: Option<&str>) -> Option<ServerFrame> {
+    let message = format!("{what} could not be saved (see the debug log)");
+    acked.then(|| error("write_failed", &message, sub))
+}
+
+/// As `unsaved`, when the write was made and its answer could not be read back.
+fn unread(acked: bool, what: &str, sub: Option<&str>) -> Option<ServerFrame> {
+    let message = format!("{what} saved, but could not be read back (see the debug log)");
+    acked.then(|| error("read_failed", &message, sub))
+}
+
+/// As `unsaved`, when the request's subscription follows no session.
+fn follows_none(acked: bool, sub: &str) -> Option<ServerFrame> {
+    acked.then(|| {
+        error(
+            "no_session",
+            "this subscription follows no session",
+            Some(sub),
+        )
+    })
+}
+
 /// The settings key prefix of a user pane's own settings (`pane:<id>`).
 pub const PANE_SETTINGS: &str = "pane:";
 /// The most a user pane's settings may hold.
@@ -44,9 +70,10 @@ impl Inner {
     pub(super) fn request(&mut self, id: u64, frame: ClientFrame) {
         // the answer, or the error, carries the request's id when it gave one (changes.md B5)
         let req = frame.req().map(str::to_string);
+        let acked = req.is_some();
         let reply = match self.db.as_ref() {
-            Some(_) => self.answer(id, frame),
-            None if matches!(frame, ClientFrame::Shell { .. }) => self.answer(id, frame),
+            Some(_) => self.answer(id, frame, acked),
+            None if matches!(frame, ClientFrame::Shell { .. }) => self.answer(id, frame, acked),
             None => Some(error(
                 "no_store",
                 self.too_new.as_deref().unwrap_or(NO_STORE),
@@ -58,7 +85,9 @@ impl Inner {
         }
     }
 
-    fn answer(&mut self, id: u64, frame: ClientFrame) -> Option<ServerFrame> {
+    /// The answer, or none. `acked`: the request gave a `req`, so one that saves is
+    /// answered whatever happens, with an `error` when it has no other answer.
+    fn answer(&mut self, id: u64, frame: ClientFrame, acked: bool) -> Option<ServerFrame> {
         let sub_session = |inner: &Self, sub: &str| {
             inner
                 .follower_for(id, sub)
@@ -70,10 +99,15 @@ impl Inner {
                 ServerFrame::Notes {
                     text: notes::notes_get(self.db.as_ref()?, &sid).logged()?,
                     sub,
+                    req: None,
                 }
             }
-            ClientFrame::NotesSet { sub, session, text } => {
-                let sid = sub_session(self, &sub)?;
+            ClientFrame::NotesSet {
+                sub, session, text, ..
+            } => {
+                let Some(sid) = sub_session(self, &sub) else {
+                    return follows_none(acked, &sub);
+                };
                 if session != sid {
                     // typed for a session `sub` no longer follows (review PAN-1)
                     return Some(error(
@@ -82,8 +116,17 @@ impl Inner {
                         Some(&sub),
                     ));
                 }
-                notes::notes_set(self.db.as_ref()?, &sid, &text).logged()?;
-                ServerFrame::Notes { text, sub }
+                if notes::notes_set(self.db.as_ref()?, &sid, &text)
+                    .logged()
+                    .is_none()
+                {
+                    return unsaved(acked, "the notes", Some(&sub));
+                }
+                ServerFrame::Notes {
+                    text,
+                    sub,
+                    req: None,
+                }
             }
             ClientFrame::MarksGet { sub } => {
                 let sid = sub_session(self, &sub)?;
@@ -94,8 +137,11 @@ impl Inner {
                 session,
                 turns,
                 marks,
+                ..
             } => {
-                let sid = sub_session(self, &sub)?;
+                let Some(sid) = sub_session(self, &sub) else {
+                    return follows_none(acked, &sub);
+                };
                 if session != sid {
                     // the list replaces every bookmark: made in a session `sub` no longer
                     // follows, it would wipe this one's (review PAN-27, as PAN-1 for notes)
@@ -106,41 +152,65 @@ impl Inner {
                     ));
                 }
                 let db = self.db.as_ref()?;
-                match marks {
+                let wrote = match marks {
                     Some(marks) => {
                         let rows: Vec<_> = marks
                             .into_iter()
                             .map(|m| (m.turn, m.line, m.label))
                             .collect();
-                        notes::replace_marks(db, &sid, &rows).logged()?
+                        notes::replace_marks(db, &sid, &rows).logged()
                     }
-                    None => notes::set_marks(db, &sid, &turns).logged()?,
+                    None => notes::set_marks(db, &sid, &turns).logged(),
+                };
+                if wrote.is_none() {
+                    return unsaved(acked, "the bookmarks", Some(&sub));
                 }
-                self.marks_frame(sub, &sid)?
+                match self.marks_frame(sub.clone(), &sid) {
+                    Some(frame) => frame,
+                    None => return unread(acked, "the bookmarks were", Some(&sub)),
+                }
             }
             ClientFrame::LayoutsList => ServerFrame::Layouts {
                 names: layouts::list(self.db.as_ref()?).logged()?,
+                req: None,
             },
             ClientFrame::LayoutGet { name } => {
                 let tree = layouts::get(self.db.as_ref()?, &name)
                     .logged()?
                     .unwrap_or_default();
-                ServerFrame::Layout { name, tree }
+                ServerFrame::Layout {
+                    name,
+                    tree,
+                    req: None,
+                }
             }
-            ClientFrame::LayoutPut { name, tree } => {
-                layouts::put(self.db.as_ref()?, &name, &tree).logged()?;
-                ServerFrame::Layout { name, tree }
+            ClientFrame::LayoutPut { name, tree, .. } => {
+                if layouts::put(self.db.as_ref()?, &name, &tree)
+                    .logged()
+                    .is_none()
+                {
+                    return unsaved(acked, "the layout", None);
+                }
+                ServerFrame::Layout {
+                    name,
+                    tree,
+                    req: None,
+                }
             }
-            ClientFrame::LayoutDelete { name } => {
-                layouts::delete(self.db.as_ref()?, &name).logged()?;
-                ServerFrame::Layouts {
-                    names: layouts::list(self.db.as_ref()?).logged()?,
+            ClientFrame::LayoutDelete { name, .. } => {
+                if layouts::delete(self.db.as_ref()?, &name).logged().is_none() {
+                    return unsaved(acked, "the layout's removal", None);
+                }
+                match layouts::list(self.db.as_ref()?).logged() {
+                    Some(names) => ServerFrame::Layouts { names, req: None },
+                    None => return unread(acked, "the layouts were", None),
                 }
             }
             ClientFrame::SettingsGet => ServerFrame::Settings {
                 values: settings::get_all(self.db.as_ref()?).logged()?,
+                req: None,
             },
-            ClientFrame::SettingsPut { values } => {
+            ClientFrame::SettingsPut { values, .. } => {
                 // a rule's setting names a built-in rule (owner's note 7)
                 if let Some(k) = values.keys().find(|k| crate::watch::risk::unknown_rule(k)) {
                     return Some(error(
@@ -160,7 +230,9 @@ impl Inner {
                         None,
                     ));
                 }
-                settings::put(self.db.as_ref()?, &values).logged()?;
+                if settings::put(self.db.as_ref()?, &values).logged().is_none() {
+                    return unsaved(acked, "the settings", None);
+                }
                 // the settings screen's Recording acts at once, as the tray's does (3.6)
                 if let Some(on) = settings::recording_change(&values)
                     && on != self.cfg.record
@@ -177,10 +249,12 @@ impl Inner {
                 if values.keys().any(|k| crate::watch::WatchConfig::is_key(k)) {
                     self.set_watch_config();
                 }
-                let values = settings::get_all(self.db.as_ref()?).logged()?;
+                let Some(values) = settings::get_all(self.db.as_ref()?).logged() else {
+                    return unread(acked, "the settings were", None);
+                };
                 // every other window's Settings screen follows (changes.md B12, 2026-12-11)
                 self.settings_to_others(id, &values);
-                ServerFrame::Settings { values }
+                ServerFrame::Settings { values, req: None }
             }
             ClientFrame::Sessions { query, day, .. } => self.sessions_reply(query, day)?,
             ClientFrame::Spend => {
@@ -264,7 +338,10 @@ impl Inner {
                 ..
             } => {
                 let db = self.db.as_ref()?;
-                let mut kept = settings::keep_projects(&settings::get_all(db).logged()?);
+                let Some(now) = settings::get_all(db).logged() else {
+                    return unsaved(acked, "the folder's keeping", None);
+                };
+                let mut kept = settings::keep_projects(&now);
                 kept.retain(|p| *p != project);
                 if keep {
                     kept.push(project);
@@ -274,8 +351,13 @@ impl Inner {
                     serde_json::Value::from(kept),
                 )]
                 .into();
-                settings::put(db, &values).logged()?;
-                self.sessions_reply(query, day)?
+                if settings::put(db, &values).logged().is_none() {
+                    return unsaved(acked, "the folder's keeping", None);
+                }
+                match self.sessions_reply(query, day) {
+                    Some(frame) => frame,
+                    None => return unread(acked, "the folder's keeping was", None),
+                }
             }
             ClientFrame::Days { since } => ServerFrame::Days {
                 rows: value(
@@ -384,7 +466,12 @@ impl Inner {
                 label: m.label,
             })
             .collect();
-        Some(ServerFrame::Marks { sub, turns, marks })
+        Some(ServerFrame::Marks {
+            sub,
+            turns,
+            marks,
+            req: None,
+        })
     }
 
     fn shell(&self, action: &str, args: &serde_json::Value) -> ServerFrame {

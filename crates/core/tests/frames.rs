@@ -45,6 +45,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
             sub: sub(),
             session: "s1".into(),
             text: "n".into(),
+            req: Some("r5".into()),
         },
         ClientFrame::MarksGet { sub: sub() },
         ClientFrame::MarksSet {
@@ -56,6 +57,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
                 line: Some(40),
                 label: "$ make".into(),
             }]),
+            req: None,
         },
         ClientFrame::LayoutsList,
         ClientFrame::LayoutGet {
@@ -64,11 +66,16 @@ fn every_client_frame() -> Vec<ClientFrame> {
         ClientFrame::LayoutPut {
             name: "last".into(),
             tree: json!({"view": "commands"}),
+            req: None,
         },
-        ClientFrame::LayoutDelete { name: "x".into() },
+        ClientFrame::LayoutDelete {
+            name: "x".into(),
+            req: None,
+        },
         ClientFrame::SettingsGet,
         ClientFrame::SettingsPut {
             values: BTreeMap::from([("theme".to_string(), json!("dark"))]),
+            req: None,
         },
         ClientFrame::Sessions {
             query: Some("demo".into()),
@@ -300,6 +307,7 @@ fn every_server_frame() -> Vec<ServerFrame> {
         ServerFrame::Notes {
             sub: sub(),
             text: "n".into(),
+            req: Some("r5".into()),
         },
         ServerFrame::Marks {
             sub: sub(),
@@ -309,16 +317,20 @@ fn every_server_frame() -> Vec<ServerFrame> {
                 line: None,
                 label: String::new(),
             }],
+            req: None,
         },
         ServerFrame::Layouts {
             names: vec!["last".into()],
+            req: None,
         },
         ServerFrame::Layout {
             name: "last".into(),
             tree: Value::Null,
+            req: None,
         },
         ServerFrame::Settings {
             values: BTreeMap::new(),
+            req: None,
         },
         ServerFrame::Sessions {
             rows: json!([]),
@@ -732,6 +744,7 @@ fn a_layout_put_without_a_tree_is_read() {
         Some(ClientFrame::LayoutPut {
             name: "empty".into(),
             tree: Value::Null,
+            req: None,
         })
     );
 }

@@ -85,10 +85,10 @@ in [the event model](SPEC.md#appendix-a--events).
 | `history` | `sub`, `turn` | events of one turn no longer in the client's window. An answer read for a session the subscription has left by the time it is ready is not sent (the answer names no session) |
 | `state_get` | `sub`, `slice` | full snapshot of one slice |
 | `notes_get` | `sub` | |
-| `notes_set` | `sub`, `session`, `text?` | `session` is the one the notes were typed for: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
-| `marks_get` / `marks_set` | `sub`; `marks_set` also `session`, `turns?: number[]` (none), `marks?: [{turn, line?, label?}]` (replaces every bookmark when given) | bookmarks; `session` is the one the bookmarks were made in: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
-| `layouts_list` / `layout_get` / `layout_put` / `layout_delete` | `layouts_list` none; the other three `name`; `layout_put` also `tree?` | `layout_put` without `tree` saves none (`null`). `tree` is stored and returned as given; the server does not read it. Leaves carry `id` (SPEC 9.3) since 2026-12-23; a client that does not know it ignores it |
-| `settings_get` / `settings_put` | `values?` | includes changed keys; a `rules.<name>.…` key whose name is no built-in rule is refused with `error` `unknown_rule` (owner's note 7) |
+| `notes_set` | `sub`, `session`, `text?`, `req?` | `session` is the one the notes were typed for: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved; with `req` it is answered once whatever happens ("Request ids" below) |
+| `marks_get` / `marks_set` | `sub`; `marks_set` also `session`, `turns?: number[]` (none), `marks?: [{turn, line?, label?}]` (replaces every bookmark when given), `req?` | bookmarks; `session` is the one the bookmarks were made in: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved; with `req`, `marks_set` is answered once whatever happens ("Request ids" below) |
+| `layouts_list` / `layout_get` / `layout_put` / `layout_delete` | `layouts_list` none; the other three `name`; `layout_put` also `tree?`; `layout_put` and `layout_delete` also `req?` ("Request ids" below) | `layout_put` without `tree` saves none (`null`). `tree` is stored and returned as given; the server does not read it. Leaves carry `id` (SPEC 9.3) since 2026-12-23; a client that does not know it ignores it |
+| `settings_get` / `settings_put` | `values?`; `settings_put` also `req?` ("Request ids" below) | includes changed keys; a `rules.<name>.…` key whose name is no built-in rule is refused with `error` `unknown_rule` (owner's note 7), a user pane's settings over 64 KB with `too_big` |
 | `sessions` | `query?`, `day?`, `req?` | archived sessions |
 | `spend` | | the local day's and week's (from Monday) spend in US dollars, summed from the index's turns (phase 9.10c); the answer is `spend` |
 | `sessions_delete` | `ids: string[]`, `notes?: bool` (false), `query?`, `day?`, `req?` | delete archived sessions (owner's note 16): each one's log, meta, lock, keep marker, folder, diffs and index rows, and with `notes` its notes and bookmarks; an `error` per id refused (`bad_frame` not a session id, `session_running` followed by a board, running or being recorded, `delete_failed` its index rows could not be removed), then `sessions` for `query` and `day` |
@@ -135,11 +135,11 @@ in [the event model](SPEC.md#appendix-a--events).
 | `recorder` | `sub`, `on: bool`, `stopped?: string` | |
 | `system` | `sub`, `sample{cpu_per_core[], mem, swap, load, claude{cpu, rss}}` | |
 | `skipped` | `sub`, `counts`, `shapes: {kind: [shape]}` (keys and JSON types, never values; up to three per kind) | drift counters, on change |
-| `notes` | `sub`, `text` | reply to `notes_get` and `notes_set`, sent to the asking client only; no answer when the subscription follows no session or the write failed. The board says "saved" when this frame comes back with the text it sent |
-| `marks` | `sub`, `turns: number[]`, `marks: [{turn, line, label}]` | reply to `marks_get` and `marks_set`, sent to the asking client only; no answer when the subscription follows no session or the write failed |
-| `layouts` | `names: string[]` | reply to `layouts_list` |
-| `layout` | `name`, `tree` (null when none) | reply to `layout_get` and `layout_put` |
-| `settings` | `values` | reply to `settings_get` and `settings_put` |
+| `notes` | `sub`, `text`, `req?` | reply to `notes_get` and `notes_set`, sent to the asking client only; `req` is the `notes_set`'s, when it gave one. No answer when the subscription follows no session or the write failed, unless the `notes_set` gave a `req`: then an `error` with it ("Request ids" below). The board says "saved" when this frame comes back with the text it sent |
+| `marks` | `sub`, `turns: number[]`, `marks: [{turn, line, label}]`, `req?` | reply to `marks_get` and `marks_set`, sent to the asking client only; `req` is the `marks_set`'s, when it gave one. No answer when the subscription follows no session or the write failed, unless the `marks_set` gave a `req`: then an `error` with it ("Request ids" below) |
+| `layouts` | `names: string[]`, `req?` | reply to `layouts_list` and `layout_delete`; `req` is the `layout_delete`'s, when it gave one |
+| `layout` | `name`, `tree` (null when none), `req?` | reply to `layout_get` and `layout_put`; `req` is the `layout_put`'s, when it gave one |
+| `settings` | `values`, `req?` | reply to `settings_get` and `settings_put`, and sent to every other client when one saved settings (without `req`); `req` is the `settings_put`'s, when it gave one |
 | `spend` | `day`, `week` | reply to `spend`: today's and this week's spend (an estimate: Claude Code's saved costs per turn) |
 | `sessions` | `rows[]`, `total`, `req?` | reply to `sessions` and the three requests that change sessions: each row's `kept` (its keep marker) and `project_kept` (its folder kept); `total` is `{archive_bytes, db_bytes}` |
 | `search` | `hits[]` | reply to `search` |
@@ -182,3 +182,23 @@ the client chooses). It comes back unchanged on the answer (`rules`, `file_diff`
 `sessions`) and on every `error` the request causes, so a client with several screens
 asking can tell whose answer arrived; the server itself does nothing with it. `error`
 frames for requests that gave no `req` have none (changes.md B5, 2026-12-11).
+
+The requests that save may carry `req` too: `notes_set`, `marks_set`, `layout_put`,
+`layout_delete` and `settings_put` (2026-12-23). One that does is answered exactly once,
+to the asking client: its usual answer (`notes`, `marks`, `layout`, `layouts`, `settings`)
+with the same `req` when it was saved, or an `error` with it when it was not:
+
+| `code` | when |
+|---|---|
+| `no_session` | the subscription of a `notes_set` or `marks_set` follows no session |
+| `wrong_session` | it follows another session than the request's `session` |
+| `unknown_rule`, `too_big` | a `settings_put` was refused (its row above) |
+| `write_failed` | the database refused the write: nothing was saved (the reason is in the debug log, not in the message) |
+| `read_failed` | it was saved, and the answer could not be read back |
+| `no_store` | there is no database |
+
+`sessions_keep_project` with a `req` is answered `write_failed` or `read_failed` the same
+way. Without `req` these requests are answered as before: the usual answer without one,
+and no answer at all when the subscription follows no session or the write failed (a
+board of 0.2.0 sends none and reads no `req`). Adding the field did not change the
+protocol version: a side that does not know it ignores it.
