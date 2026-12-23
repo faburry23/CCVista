@@ -52,14 +52,14 @@ them); what the owner still has to check is under "Owner checks".
   Three board tests timed out only under load and passed alone (`Screens.test.tsx`
   "Import… Cancel", `search39.test.tsx` "more", `Help.test.tsx` "? opens the help
   screen"): one that fails on a quiet machine is a finding for the owner.
-- [ ] **The batch still in a worktree:** a pane's query limits (`store/query.rs`; seen
-  in `agent-af0acaad16aa16971`, eight commits past `dev`): cherry-pick onto `dev`, one
-  commit per fix, then the full check. Every other batch of the hand-over's appendix is
-  on `dev`.
+- [ ] **A pane's query limits** (`store/query.rs`): on `dev`, seven commits (`39a7829`
+  to `58cdb56`), documented. Left of this line: the full check after it (the line
+  above; no document records its result). Every batch of the hand-over's appendix is on
+  `dev`. Its three decisions are the owner's (the hand-over, section 7).
 - [ ] **The documents the batches owe:** written for every batch on `dev` (two passes,
-  "Docs: …"; the hand-over's section 3 says what was not written, and why). Left: the
-  pane query batch's documents once it is merged (USER_PANES, the SDK README, SECURITY,
-  CHANGELOG, DECISIONS, FEATURES); the wiki's pages for everything after the one-owner
+  "Docs: …"; the hand-over's section 3 says what was not written, and why). The pane
+  query batch's are written too (USER_PANES, the SDK README, SECURITY, PROTOCOL,
+  CHANGELOG, DECISIONS, FEATURES, issues.md, the release notes). Left: the wiki's pages for everything after the one-owner
   series (outside the repository; pushed only on the owner's word).
 - [ ] **Push `dev` and open the pull request** to `main` once the full check passes
   (owner, 2026-12-23); never merge. A test that fails only under load is named at the

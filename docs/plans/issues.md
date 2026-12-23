@@ -1856,8 +1856,48 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     that is a link or another user's is not used"
     (`paths.rs::tests::a_fallback_folder_that_is_a_link_or_another_users_is_not_used`);
     left: files written into an old 0755 folder keep their own modes. Pane queries (5,
-    "does not hold"): being fixed in a batch that was not merged when this was written;
-    nothing is recorded about it here.
+    "does not hold": time, starvation, memory): **fixed in code**, seven commits on
+    `dev` (`39a7829` to `58cdb56`; the sixth, `c5409e7`, is their documents), each
+    checked here against its diff, none of the measured times run again:
+    - *5a, time:* "a query's time limit is asked at every loop of SQLite's program, not
+      every 10,000 steps" (`39a7829`;
+      `tests/query.rs::a_query_of_few_long_steps_is_stopped_at_the_time_limit`), for
+      `ccboard query` and a pane alike. "a user pane's statement has limits of its own:
+      1 MiB a value, 64 columns, 16 KiB, ten short LIKE or GLOB, nothing attached"
+      (`4b59e04`;
+      `a_panes_statement_builds_no_value_over_one_mebibyte_and_ccboard_query_keeps_its_own`,
+      `a_panes_row_has_64_columns_at_most_so_64_mib_before_it_is_read`,
+      `a_panes_like_and_glob_are_short_and_few`,
+      `a_panes_statement_is_8_kib_at_most_and_attaches_nothing`,
+      `a_pane_reads_every_table_and_a_stored_text_up_to_one_mebibyte`). "a pane's
+      statement is 8 KiB and a program of 680 steps at most, so one row holds few calls"
+      (`b0ec58d`; `a_panes_statement_is_a_program_of_680_steps_at_most`). "a pane's
+      instr, replace and trim take time in proportion to their arguments, not to their
+      product" (`58cdb56`, which turns on rusqlite's `functions` feature and can be
+      dropped alone; `a_panes_instr_replace_and_trim_answer_as_sqlites_own`,
+      `a_panes_instr_replace_and_trim_say_what_they_do_not_take`,
+      `a_panes_long_instr_replace_and_trim_end_inside_the_time_limit`).
+    - *5b, starvation:* "one pane runs four of the eight pane queries at most, so a pane
+      that fills its places leaves four to the others" (`3b8dca6`;
+      `tests/hub_query_cap.rs::a_panes_queries_past_its_four_are_answered_busy_and_a_slot_comes_free`,
+      `one_pane_that_fills_its_places_does_not_refuse_another_pane`; the contract pins
+      `max_queries_per_pane`, 4).
+    - *5c, memory:* "a query's answer is counted while each row is read, and nothing
+      past the 8 MiB is copied" (`ebede31`; the unit test
+      `store/query.rs::tests::a_row_past_the_size_limit_is_not_copied_to_its_end`), with
+      the 1 MiB, 64 columns and 680 steps above.
+    - **Open:** the time limit is 5 s plus one row that nothing interrupts (neither the
+      time check nor `sqlite3_interrupt` is asked inside the calls of one row; the
+      longest row the batch's agent measured, ten `LIKE` in a release build, took about
+      1.3 s); one row can still hold about 130 MiB inside SQLite (131 MiB measured by
+      the agent) before it is counted; two bad panes can still fill all eight places
+      (four each), and the others are answered "busy" until one ends. The owner's
+      (hand-over, section 7): a stored text over 1 MiB cannot be read by a pane at all,
+      where it was cut at 1 MiB; whether to keep `58cdb56`, without which `instr`,
+      `replace` and `trim` on long texts are not bounded; four of eight for one pane.
+      The rule and the numbers: [DECISIONS.md](../DECISIONS.md), the two lines of
+      2026-12-23 that begin "A user pane's SQL has limits of its own" and "rusqlite's
+      `functions` feature is on".
   - **Fixed from the accessibility review:** five commits of attributes ("a notice in
     the strip is a status region" to "the focused pane and the tab on the board say so,
     and a divider says which way it lies") and eleven for the blockers B2 and B3 and

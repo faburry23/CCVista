@@ -38,6 +38,13 @@
   credentials, GitLab, Slack app and DigitalOcean tokens).
 - One of your own panes can no longer flood the board or the clipboard, and its queries
   are limited in size and number.
+- **For pane authors, a query's limits** (they are tighter than `ccboard query`'s): no
+  value over 1 MiB built or read, so a stored text longer than that cannot be read from
+  a pane any more (it was cut at 1 MiB); a statement of 8 KiB and 680 steps at most, 64
+  columns, ten `LIKE` or `GLOB` with patterns of 100 bytes at most; one pane runs four
+  queries at once, a fifth is answered "busy: too many queries are running, ask again
+  in a moment"; `instr`, `replace` and `trim` take no real number and no text that is
+  not UTF-8. The list: [USER_PANES.md](../USER_PANES.md).
 
 **Tests pane and claims**
 
