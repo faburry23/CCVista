@@ -130,6 +130,10 @@ pub struct Simple {
     /// The commands its words, assignments and redirect targets substitute (`$( … )`,
     /// backticks), as written; not what stands between single quotes.
     pub runs: Vec<String>,
+    /// The text a here-string gives it to read (`sh <<< 'text'`); also among its words.
+    pub here: Option<String>,
+    /// How many `( … )` end right after it.
+    pub closes: usize,
     /// The shell words written before it (`if`, `!`, `then`, `do`).
     pub keywords: Vec<String>,
     /// The operator written after it or after the group it ends (`&&`, `||`, `;`, `|`,
@@ -186,11 +190,8 @@ impl Simple {
         let args = self.args();
         let mut i = 0;
         while i < args.len() && args[i].starts_with('-') {
-            i += if args[i] == "-C" || args[i] == "-c" {
-                2
-            } else {
-                1
-            };
+            let value = ["-C", "-c", "--work-tree", "--git-dir", "--namespace"];
+            i += 1 + usize::from(value.contains(&args[i].as_str()));
         }
         args.get(i).map_or("", String::as_str)
     }
@@ -383,7 +384,8 @@ fn rm(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
         .args()
         .iter()
         .filter(|a| !a.starts_with('-') && !temp_variable(c, a))
-        .map(|a| c.path(a))
+        .flat_map(|a| braces(a))
+        .map(|a| c.path(&a))
         .collect();
     for t in &targets {
         let bare = t.trim_end_matches('/');
@@ -416,13 +418,35 @@ fn rm(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
     (piped || targets.iter().any(decides)).then_some(CAUTION)
 }
 
+/// A word with a list in braces as the words the shell makes of it (`a{b,c}` is `ab`
+/// and `ac`); one list, not one inside another. Any other word as it is.
+fn braces(word: &str) -> Vec<String> {
+    let list = word.find('{').and_then(|open| {
+        let close = open + word[open..].find('}')?;
+        let inside = &word[open + 1..close];
+        inside
+            .contains(',')
+            .then_some((&word[..open], inside, &word[close + 1..]))
+    });
+    match list {
+        Some((before, inside, after)) => inside
+            .split(',')
+            .map(|part| format!("{before}{part}{after}"))
+            .collect(),
+        None => vec![word.to_string()],
+    }
+}
+
 fn git_is(c: &Simple, sub: &str) -> bool {
     c.cmd() == "git" && c.sub() == sub
 }
 
 fn force_push(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     // a dry run pushes nothing
-    if !git_is(c, "push") || c.args().iter().any(|a| a == "--dry-run" || a == "-n") {
+    let dry = |a: &String| {
+        a == "--dry-run" || (a.starts_with('-') && !a.starts_with("--") && a.contains('n'))
+    };
+    if !git_is(c, "push") || c.args().iter().any(dry) {
         return None;
     }
     let args = c.args();
@@ -453,8 +477,16 @@ fn many_paths(spec: &str) -> bool {
 
 fn checkout_dot(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     // `git checkout .`, `git checkout -- .`, `git -C sub checkout .`, `git checkout HEAD .`
+    let forced = |names: &[&str]| c.after_sub().iter().any(|a| names.contains(&a.as_str()));
+    // the changes in the way of the other branch are thrown away
+    if git_is(c, "switch") && forced(&["--discard-changes", "-f", "--force"]) {
+        return Some(DANGER);
+    }
     if !git_is(c, "checkout") {
         return None;
+    }
+    if forced(&["-f", "--force"]) {
+        return Some(DANGER);
     }
     let rest = c.after_sub();
     let named = rest
@@ -869,9 +901,21 @@ pub static RAW_RULES: LazyLock<Vec<(&'static str, FindingLevel, &'static str, Re
         ]
     });
 
-/// A `WHERE` that keeps every row.
-static WHERE_ALL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\bWHERE\s+(1\s*=\s*1|true)\b").unwrap());
+/// A `WHERE` that may keep every row: `true`, or two values compared.
+static WHERE_SAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\bWHERE\s+(?:true\b|('[^']*'|\w+)\s*=\s*('[^']*'|\w+))").unwrap()
+});
+
+/// A `WHERE` that keeps every row: `true`, or a value compared with itself (`1=1`,
+/// `2 = 2`, `'x'='x'`).
+fn where_all(rest: &str) -> bool {
+    WHERE_SAME
+        .captures_iter(rest)
+        .any(|m| match (m.get(1), m.get(2)) {
+            (Some(a), Some(b)) => a.as_str() == b.as_str(),
+            _ => true,
+        })
+}
 static WHERE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bWHERE\b").unwrap());
 
 /// Whether a raw rule finds its statement in `text`. `DELETE` and `UPDATE` are judged by
@@ -883,11 +927,11 @@ fn raw_hit(name: &str, rx: &Regex, text: &str) -> bool {
             let rest = rest(m.end());
             let next = rest.trim_start();
             // the statement ends here (the text's end, or the quote that closes it)
-            next.is_empty() || next.starts_with(['"', '\'', ')']) || WHERE_ALL.is_match(rest)
+            next.is_empty() || next.starts_with(['"', '\'', ')']) || where_all(rest)
         }),
         "sql-update-all" => rx.find_iter(text).any(|m| {
             let rest = rest(m.end());
-            !WHERE.is_match(rest) || WHERE_ALL.is_match(rest)
+            !WHERE.is_match(rest) || where_all(rest)
         }),
         _ => rx.is_match(text),
     }
@@ -1025,6 +1069,8 @@ enum After {
     Target,
     /// What `>&` or `<&` copies: a descriptor (dropped) or a file (a target).
     Copy,
+    /// The text of a here-string (`<<<`): a word, as before, and what the command reads.
+    Here,
 }
 
 /// Simple commands of a shell line, in order.
@@ -1067,7 +1113,11 @@ pub fn split(command: &str) -> Vec<Simple> {
         let was_grouped = std::mem::take(&mut grouped);
         let was_read = std::mem::replace(&mut after_read, t == "<");
         let redirect = t.starts_with('>') || t.starts_with('<') || t.starts_with("&>");
-        if next != After::Word && !redirect {
+        if next == After::Here && !redirect {
+            current.here = Some(t.clone());
+            current.words.push(t);
+            next = After::Word;
+        } else if next != After::Word && !redirect {
             let fd = t == "-" || t.chars().all(|c| c.is_ascii_digit());
             if next == After::Target || !fd {
                 current.redirects.push(t);
@@ -1088,11 +1138,22 @@ pub fn split(command: &str) -> Vec<Simple> {
             // a subshell or `<( … )`: its commands are commands (issue 20); a `$( … )`
             // and backticks stay in their word, read by `substitutions`
             let before = out.len();
+            // `curl u | ( sh )`: the pipe feeds the group's first command
+            let empty = current.words.is_empty() && current.redirects.is_empty();
+            let fed_group = (t == "(" && empty).then(|| std::mem::take(&mut pipe_from));
             close(&mut out, &mut current, &mut pipe_from, None);
+            if let Some(feeder) = fed_group {
+                pipe_from = feeder;
+            }
             for c in &mut out[marked..] {
                 c.group = depth;
             }
             marked = out.len();
+            if t == ")"
+                && let Some(last) = out.last_mut().filter(|last| last.group >= depth)
+            {
+                last.closes += 1;
+            }
             depth = if t == "(" {
                 depth + 1
             } else {
@@ -1124,7 +1185,8 @@ pub fn split(command: &str) -> Vec<Simple> {
             next = match t.as_str() {
                 ">&" | "<&" => After::Copy,
                 ">" | ">>" | ">|" | "&>" | "&>>" => After::Target,
-                _ => After::Word, // `<`, `<<`, `<<<`: what is read stays a word, as before
+                "<<<" => After::Here,
+                _ => After::Word, // `<`, `<<`: what is read stays a word, as before
             };
         } else {
             current.words.push(t);
@@ -1140,18 +1202,19 @@ pub fn split(command: &str) -> Vec<Simple> {
 
 /// What each command knows of the ones before it on the line: where a `cd` left it,
 /// the files downloaded so far, the variables set to a `mktemp` folder. A `cd` inside
-/// `( … )` ends with it.
+/// `( … )` ends with it: after the group the line is where it was before it.
 fn in_context(simple: &mut [Simple]) {
-    let mut cwd: Option<String> = None;
+    // where the line is, for each `( … )` that is open: a group starts where it is written
+    let mut dirs: Vec<Option<String>> = vec![None];
     let mut saved: HashSet<String> = HashSet::new();
     let mut temps: Vec<String> = Vec::new();
     let name = |file: &str| file.trim_start_matches("./").to_string();
-    let mut cd_group = 0;
     for c in simple.iter_mut() {
-        if c.group < cd_group {
-            (cwd, cd_group) = (None, 0); // the group the `cd` was in has closed
+        while dirs.len() <= c.group {
+            dirs.push(dirs.last().cloned().flatten());
         }
-        c.cwd = cwd.clone();
+        dirs.truncate(c.group + 1);
+        c.cwd = dirs[c.group].clone();
         c.temps = temps.clone();
         let runs =
             interpreter(c.cmd()) || SHELLS.contains(&c.cmd()) || [".", "source"].contains(&c.cmd());
@@ -1172,12 +1235,14 @@ fn in_context(simple: &mut [Simple]) {
             }
         }
         if c.cmd() == "cd" {
-            cd_group = c.group;
-            cwd = match c.args().iter().find(|a| *a == "-" || !a.starts_with('-')) {
+            dirs[c.group] = match c.args().iter().find(|a| *a == "-" || !a.starts_with('-')) {
                 None => Some("~".into()),
                 Some(dash) if dash == "-" => None,
                 Some(dir) => Some(c.path(dir)),
             };
+        }
+        for _ in 0..c.closes.min(dirs.len() - 1) {
+            dirs.pop();
         }
         saved.extend(downloads(c).iter().map(|f| name(f)));
     }
@@ -1292,6 +1357,7 @@ fn close(out: &mut Vec<Simple>, current: &mut Simple, pipe_from: &mut Feeder, op
         assigns,
         xargs,
         runs: std::mem::take(&mut current.runs),
+        here: current.here.take(),
         keywords: std::mem::take(&mut current.keywords),
         followed: op.map(str::to_string),
         ..Simple::default()
@@ -1597,6 +1663,10 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
         let Some(len) = body_len(&lines[i..], &word, dash, &mut missing) else {
             continue;
         };
+        // a first line that goes on is not all on this line: `cat <<EOF \` then `| sh`
+        if line.trim_end().ends_with('\\') {
+            return command.into();
+        }
         let before = line.split("<<").next().unwrap_or_default();
         let expands = |l: &&str| l.contains("$(") || l.contains('`');
         if !reader_is_inert(before) || (!quoted && lines[i..i + len].iter().any(expands)) {
@@ -1611,9 +1681,23 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
     rest.into()
 }
 
-/// The command a shell's `-c` or `eval` runs (review STA-4); classified again, two levels
-/// deep at most (`sh -c "eval ..."`).
+/// The command a shell's `-c` or `eval` runs (review STA-4), what `ssh` runs on the other
+/// machine, what `find -exec` runs for each file, and what a shell given no script reads:
+/// a here-string, or the text `echo` or `printf` pipes into it. Classified again, two
+/// levels deep at most (`sh -c "eval ..."`).
 fn inner(c: &Simple) -> Option<String> {
+    if c.cmd() == "find" {
+        let a = c.args();
+        let at = a
+            .iter()
+            .position(|w| ["-exec", "-execdir", "-ok", "-okdir"].contains(&w.as_str()))?;
+        let run: Vec<&str> = a[at + 1..]
+            .iter()
+            .map(String::as_str)
+            .take_while(|w| *w != ";" && *w != "+")
+            .collect();
+        return Some(run.join(" ")).filter(|s| !s.is_empty());
+    }
     if c.cmd() == "eval" {
         return Some(c.args().join(" ")).filter(|s| !s.is_empty());
     }
@@ -1640,8 +1724,26 @@ fn inner(c: &Simple) -> Option<String> {
     let at = c
         .args()
         .iter()
-        .position(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c'))?;
-    c.args().get(at + 1).cloned()
+        .position(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c'));
+    if let Some(at) = at {
+        return c.args().get(at + 1).cloned();
+    }
+    if c.here.is_some() {
+        return c.here.clone();
+    }
+    // no script of its own: it runs what the pipe brings, read when a command prints it
+    let printer = c.piped_from.as_deref()?;
+    let reads = c.args().iter().all(|a| a.starts_with('-'));
+    if !reads || !["echo", "printf"].contains(&printer.cmd()) {
+        return None;
+    }
+    let text: Vec<&str> = printer
+        .args()
+        .iter()
+        .skip_while(|a| a.starts_with('-'))
+        .map(String::as_str)
+        .collect();
+    Some(text.join(" ").replace("\\n", "\n")).filter(|s| !s.is_empty())
 }
 
 /// True when a shell's command is nothing but a download's output: `$(curl …)`.

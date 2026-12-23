@@ -157,9 +157,13 @@ fn whole_folder(path: &str) -> bool {
 }
 
 fn dry_run(c: &Simple) -> bool {
-    c.args()
-        .iter()
-        .any(|a| a.starts_with("--dry-run") || a == "--dryrun")
+    // `--dry-run=client` is one, `--dry-run=none` and `=false` say it is real
+    let real = ["none", "false", "no", "0"];
+    c.args().iter().any(|a| match a.strip_prefix("--dry-run") {
+        Some("") => true,
+        Some(value) => value.strip_prefix('=').is_some_and(|v| !real.contains(&v)),
+        None => a == "--dryrun",
+    })
 }
 
 // ---- deletes and changes outside the project --------------------------------------------
@@ -374,7 +378,16 @@ pub(super) fn no_verify(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     if c.cmd() != "git" {
         return None;
     }
-    let short_n = |a: &String| a.starts_with('-') && !a.starts_with("--") && a.contains('n');
+    // `-n` among short flags, before one that takes the rest as its value (`-uno` is
+    // `--untracked-files=no`, `-m…` a message)
+    let short_n = |a: &String| {
+        a.starts_with('-')
+            && !a.starts_with("--")
+            && a[1..]
+                .chars()
+                .take_while(|f| !"mFCcutS".contains(*f))
+                .any(|f| f == 'n')
+    };
     // `git commit -m` takes the next word: it is no flag even when it starts with `-`
     let commit_n = c.sub() == "commit"
         && c.after_sub()
