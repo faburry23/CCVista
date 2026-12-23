@@ -1728,3 +1728,80 @@ fn config_export_then_import_into_a_fresh_data_folder() {
     let (out, _) = stdout(to.cmd().args(["config", "import", file.to_str().unwrap()]));
     assert!(out.contains("Nothing to change"), "{out}");
 }
+
+// ---- panes ----------------------------------------------------------------------------
+
+/// A pane's folder under the test's `work`: its manifest and a page.
+fn pane_source(env: &Env, manifest: Value) -> PathBuf {
+    let folder = env.work().join(manifest["id"].as_str().unwrap());
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("manifest.json"), manifest.to_string()).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>hi</p>").unwrap();
+    folder
+}
+
+#[test]
+fn panes_remove_deletes_the_panes_settings_and_yes_says_what_it_accepts() {
+    // issue 39 (the SDK review, A7): `remove` deleted the folder only, so a pane
+    // installed later under the same id found the old one's settings; and `--yes`
+    // accepted what the manifest asks for without naming it
+    use ccboard_core::store::{db, db_path, settings};
+    let env = Env::new();
+    let folder = pane_source(
+        &env,
+        json!({"id": "letters", "title": "Letters",
+            "permissions": {"query": true, "network": ["https://api.example.com"]}}),
+    );
+    let (out, code) = stdout(env.cmd().args(["panes", "install", "--yes"]).arg(&folder));
+    assert_eq!(code, 0, "{out}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "letters: accepting without asking (--yes): the database, https://api.example.com",
+        "{out}"
+    );
+    assert!(lines[1].starts_with("installed letters"), "{out}");
+    // a pane that asks for nothing has nothing to say
+    let plain = pane_source(&env, json!({"id": "plain", "title": "Plain"}));
+    let (out, _) = stdout(env.cmd().args(["panes", "install", "--yes"]).arg(&plain));
+    assert!(out.starts_with("installed plain"), "{out}");
+
+    let saved = |values: Value| {
+        let conn = db::open(&db_path(&env.app())).unwrap();
+        let values = serde_json::from_value(values).unwrap();
+        settings::put(&conn, &values).unwrap();
+    };
+    saved(json!({"pane:letters": {"color": "red"}, "pane:letters-2": {"n": 1}, "theme": "dark"}));
+    let (out, code) = stdout(env.cmd().args(["panes", "remove", "letters"]));
+    assert_eq!(
+        (out.as_str(), code),
+        ("removed letters and its settings\n", 0)
+    );
+    let conn = db::open(&db_path(&env.app())).unwrap();
+    let left = settings::get_all(&conn).unwrap();
+    assert!(!left.contains_key("pane:letters"), "{left:?}");
+    // another pane's, and the board's own, stay
+    assert_eq!(left["pane:letters-2"], json!({"n": 1}));
+    assert_eq!(left["theme"], "dark");
+    drop(conn);
+    // a pane that is not installed: nothing is removed, its settings neither
+    saved(json!({"pane:ghost": {"n": 2}}));
+    let (_, code) = stdout(env.cmd().args(["panes", "remove", "ghost"]));
+    assert_ne!(code, 0);
+    let conn = db::open(&db_path(&env.app())).unwrap();
+    assert!(settings::get_all(&conn).unwrap().contains_key("pane:ghost"));
+}
+
+#[test]
+fn panes_remove_makes_no_database_where_there_is_none() {
+    use ccboard_core::store::db_path;
+    let env = Env::new();
+    let plain = pane_source(&env, json!({"id": "plain", "title": "Plain"}));
+    let (_, code) = stdout(env.cmd().args(["panes", "install"]).arg(&plain));
+    assert_eq!(code, 0);
+    let had = db_path(&env.app()).exists();
+    let (out, code) = stdout(env.cmd().args(["panes", "remove", "plain"]));
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(db_path(&env.app()).exists(), had);
+    assert!(!had, "install makes no database either");
+}

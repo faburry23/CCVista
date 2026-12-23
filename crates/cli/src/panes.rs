@@ -1,12 +1,14 @@
 //! `ccboard panes`: install, list and remove user panes (step 8.1). Installing copies the
 //! folder into the app folder; what the pane asks for (the database, network origins) is
-//! asked here, once, and only what you accept is allowed.
+//! asked here, once, and only what you accept is allowed. Removing deletes the copy and
+//! the pane's own settings.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
 use ccboard_core::panes::{self, Accepted};
 use ccboard_core::paths::Dirs;
+use ccboard_core::store::{db, db_path, settings};
 
 #[derive(clap::Subcommand)]
 pub enum Panes {
@@ -127,6 +129,21 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
     Ok(0)
 }
 
+/// What a manifest asks for, as words: "the database, https://api.example.com", or
+/// "nothing".
+fn asks_for(p: &panes::Permissions) -> String {
+    let mut all: Vec<&str> = Vec::new();
+    if p.query {
+        all.push("the database");
+    }
+    all.extend(p.network.iter().map(String::as_str));
+    if all.is_empty() {
+        "nothing".to_string()
+    } else {
+        all.join(", ")
+    }
+}
+
 fn ask(question: &str) -> bool {
     print!("{question} [y/N] ");
     let _ = std::io::stdout().flush();
@@ -161,6 +178,14 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
             let asked = m.permissions.query || !m.permissions.network.is_empty();
             if asked && !interactive && !yes {
                 eprintln!("not a terminal: nothing the pane asked for is allowed (use --yes)");
+            }
+            if asked && *yes {
+                // said before the copy, so an update that asks for more shows it
+                println!(
+                    "{}: accepting without asking (--yes): {}",
+                    m.id,
+                    asks_for(&m.permissions)
+                );
             }
             let done = panes::install(&app, folder, &accepted)?;
             println!(
@@ -202,7 +227,15 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
         }
         Panes::Remove { id } => {
             panes::remove(&app, id)?;
-            println!("removed {id}");
+            // its settings go with it (`pane:<id>` in the database), or a pane installed
+            // later under the same id would find them. No database: none to delete.
+            let db = db_path(&app);
+            if db.exists() {
+                let key = format!("{}{id}", ccboard_core::protocol::PANE_SETTINGS);
+                let gone = std::collections::BTreeMap::from([(key, serde_json::Value::Null)]);
+                settings::put(&db::open(&db)?, &gone)?;
+            }
+            println!("removed {id} and its settings");
         }
         Panes::Dev {
             folder,
