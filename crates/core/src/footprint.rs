@@ -218,6 +218,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
+        "`<app dir>/owner.lock`",
+        "when the app, `ccboard serve` or `ccboard panes dev` starts (not `serve --no-record`); never removed",
+        "an empty file the first of them holds locked for as long as it runs: that one records, applies the retention, deletes and posts to the webhook; one started beside it only follows and shows",
+    ),
+    row(
+        Write,
         "`<app dir>/archive/<session-id>.keep`",
         "when you keep a session in the sessions screen; removed when you stop keeping it",
         "an empty file: the retention never removes that session",

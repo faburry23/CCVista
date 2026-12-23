@@ -42,6 +42,7 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 | `<app dir>/archive/<session-id>.jsonl` and `<app dir>/archive/<session-id>/tool-results/` | while recording is on | copies of the session logs |
 | `<app dir>/archive/<session-id>.meta.json` | while recording is on, after each copy | the session's id, folder, title, Claude Code version, times, turns, the original log's path and the archived size |
 | `<app dir>/archive/<session-id>.lock` | while recording is on | an empty file one process holds locked, so only one records a session (`ccboard clean` removes one nobody holds) |
+| `<app dir>/owner.lock` | when the app, `ccboard serve` or `ccboard panes dev` starts (not `serve --no-record`); never removed | an empty file the first of them holds locked for as long as it runs: that one records, applies the retention, deletes and posts to the webhook; one started beside it only follows and shows |
 | `<app dir>/archive/<session-id>.keep` | when you keep a session in the sessions screen; removed when you stop keeping it | an empty file: the retention never removes that session |
 | `<app dir>/archive/<session-id>/tasks/` | while recording is on, every 5 s | copies of the background tasks' `.output` files the log names, when they grew |
 | `<app dir>/diffs/<session-id>-<path>-turn<N>.diff` or `…-session.diff` | only when you pick a diff from Ctrl+O on a change (the path with `/`, `\` and `:` as `_`; written again each time) | a file's diff over a turn or the session, rebuilt from the log, for your editor to open |

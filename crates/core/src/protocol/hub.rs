@@ -262,6 +262,13 @@ pub(super) struct Inner {
     /// Why there is no database, when a newer ccboard wrote it (`db::TooNew`'s sentence):
     /// the `no_store` answers say it.
     pub(super) too_new: Option<String>,
+    /// This hub owns the data folder: of the processes on it, the one that records,
+    /// sweeps the retention, deletes and posts to the webhook (`store::owner`). The
+    /// others are guests.
+    pub(super) folder_owner: bool,
+    /// The data folder's lock, for as long as this hub owns it. None in a guest, and in
+    /// an owner whose lock file could not be opened.
+    _folder_lock: Option<crate::store::owner::OwnerLock>,
     /// The settings `release_held` read, and the tick's time when it did: read again a
     /// minute later, not on every tick (issue 39). None while no left session holds.
     held_settings: Option<(Instant, BTreeMap<String, Value>)>,
@@ -339,6 +346,30 @@ pub const MAX_PANE_QUERIES: usize = 8;
 /// for, the turn, the events.
 type Answer = (u64, String, String, u32, Vec<Event>);
 
+/// Try for the data folder's lock: whether this hub owns the folder, and the lock when
+/// it holds it. A hub that never records (`ccboard serve --no-record`, a folder a newer
+/// ccboard wrote) does not try: it would keep one that records from owning. A lock file
+/// that cannot be opened says nothing of an owner: the hub acts alone, as every hub did.
+fn own_folder(cfg: &HubConfig) -> (bool, Option<crate::store::owner::OwnerLock>) {
+    use crate::store::owner::{Take, take};
+    if cfg.forced_off {
+        return (false, None);
+    }
+    match take(&cfg.dirs.app) {
+        Take::Held(lock) => (true, Some(lock)),
+        Take::Taken => {
+            tracing::info!(
+                "another ccboard owns this data folder: this one follows and shows, and does not record"
+            );
+            (false, None)
+        }
+        Take::Unknown(e) => {
+            tracing::warn!(error = %e, "cannot open the data folder's lock (owner.lock): acting as its only ccboard");
+            (true, None)
+        }
+    }
+}
+
 /// A hub kept busy by a test (`Hub::hold_for_test`); free again when dropped.
 #[doc(hidden)]
 pub struct HeldHub<'a>(#[allow(dead_code)] MutexGuard<'a, Inner>);
@@ -367,10 +398,13 @@ impl Hub {
         let db = opened
             .map_err(|e| tracing::warn!(error = %e, "cannot open the database"))
             .ok();
+        let (folder_owner, folder_lock) = own_folder(&cfg);
         log_settings(db.as_ref());
         let inner = Inner {
             cfg,
             too_new,
+            folder_owner,
+            _folder_lock: folder_lock,
             clients: BTreeMap::new(),
             next_id: 1,
             entries: BTreeMap::new(),
@@ -749,6 +783,12 @@ impl Hub {
     /// [`Hub::clean_now`] with a given "now", in seconds since 1970 (tests).
     pub fn clean_at(&self, now: f64) -> usize {
         self.lock().clean(now)
+    }
+
+    /// Whether this hub owns the data folder (`store::owner`): true for the first
+    /// long-running ccboard on it, false for one started beside it (a guest).
+    pub fn owner(&self) -> bool {
+        self.lock().folder_owner
     }
 
     /// Whether the hub records.
