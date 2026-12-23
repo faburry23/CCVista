@@ -168,14 +168,24 @@ letter-count/
 ```
 
 Only `id` and `title` must be there. Install and `panes dev` check `id`, `title`, `kind`,
-`entry` and each origin in `network`, and refuse the folder with a line that names the
-field. `slices`, `tileThreshold`, `version` and `timeline` are not checked, and a field
+`entry`, `slices`, `tileThreshold` and each origin in `network`, and refuse the folder
+with a line that names the field, such as `manifest.json: slices: "turn" is not a slice;
+the slices are turns, calls, …`. `version` and `timeline` are not checked, and a field
 ccboard does not know is passed on to the board as it is.
 
-- `id`: lowercase letters, digits and `-`, at most 40. **Do not take a built-in pane's
-  id** (`cost`, `git`, `plot`, `commands`, `turns`…: the panes under `app/src/panes/`).
-  Install does not refuse it; the board leaves your pane out and says nothing, and
-  `panes dev` opens the built-in pane instead.
+The same checks, all but the built-in ids, are made every time an installed pane is
+read. So **a pane an earlier ccboard installed with a slice name that is not one, or
+with a `tileThreshold` that is not two numbers, is no longer there**: `panes list` leaves
+it out, the board does not show it, and `panes remove <id>` answers `no installed pane
+named "<id>"`. Its copy and its settings are still on the disk. Correct the manifest in
+your own folder and install it again: an install under the same id replaces the copy.
+
+- `id`: lowercase letters, digits and `-`, at most 40. **A built-in pane's id is
+  refused** (`cost`, `git`, `plot`, `commands`, `turns`…: the 25 panes under
+  `app/src/panes/`). Install and `panes dev` answer `manifest.json: id "cost" is a
+  built-in pane's id: choose another`, before anything is asked or copied. A pane an
+  earlier ccboard installed under such an id is still listed by `panes list` and can be
+  removed; the board leaves it out.
 - `title`: the name in the pane's title row and in the pane menu. Not empty.
 - `kind`: `passive` (when left out) or `active`. A passive pane's page stays loaded and
   is told `visible: false` while it is hidden. **An active pane is restarted each time it
@@ -190,15 +200,18 @@ ccboard does not know is passed on to the board as it is.
   session's id, title, folder and log path and Claude's state once at the start, the
   board's selection and the text typed in the filter box for it, and may ask for any turn's
   events with `history`. So every pane can read the session shown in its place on the
-  board. A name the board does not know is not refused, at install or later: that slice
-  is `null` for ever.
+  board. A name that is not one of these is refused, and the refusal lists them.
+  `session` and `system`, which a built-in pane may list, are refused too.
 - `version`: free text; shown by install and `panes list`.
-- `entry`: the page the board loads, a path inside the folder with no `..` and no part
-  that starts with `.`; `index.html` when left out.
+- `entry`: the page the board loads, a path inside the folder with no `..`, no `\` and
+  no part that starts with `.`; `index.html` when left out.
 - `tileThreshold`: `{"w", "h"}` in CSS px. The pane is told `mode: "tile"` while its
   rectangle (title row included) is narrower than `w` or lower than `h`, `"full"`
   otherwise. The same page stays loaded; only `mode` changes. **Left out, the pane is
-  never told `tile`**: it is `full` at every size.
+  never told `tile`**: it is `full` at every size. When it is there, it must be an
+  object whose `w` and `h` are numbers: `{"w": "300", "h": 200}`, one of the two missing,
+  a list, one number or `null` is refused (`manifest.json: tileThreshold …: write
+  {"w": 300, "h": 200}, two numbers in CSS px`).
 - `timeline`: `false` says the pane shows one current state, so a selection made in
   another pane never pauses the board for it; left out, it is a reading pane like the
   built-in lists.
@@ -210,7 +223,9 @@ ccboard does not know is passed on to the board as it is.
   for sessions that were recorded.
 - `permissions.network`: origins it may fetch from: `https://host` or `http://host`, each
   with `:port` when it needs one (`https://api.example.com`, `http://localhost:8080`); no
-  path, and no address in brackets (IPv6). Without any, the policy says
+  path, and no address in brackets (IPv6). Another shape is refused: `manifest.json:
+  network origin "https://a.com/path": write https://host or http://host, with :port
+  when it needs one, and no path`. Without any, the policy says
   `connect-src 'none'`. With some, it lists exactly those: see [What does not work in a
   pane](#what-does-not-work-in-a-pane) for what that leaves out.
 
@@ -233,8 +248,10 @@ The command is `panes dev`. `ccboard pane …` (singular) is a second name for t
   session, the board says so, `pane.session` is `null`, and the pane gets no events and
   `null` slices.
 - **Everything the manifest asks for is allowed without a question**: the database, and
-  every origin in `network`. That suits a pane you wrote. For a folder someone else
-  wrote, read its `manifest.json` first, or install it and answer the questions.
+  every origin in `network`. The command says what that was when it starts: `allowed
+  without asking: the database, https://api.example.com`, or `allowed without asking:
+  nothing`. That suits a pane you wrote. For a folder someone else wrote, read its
+  `manifest.json` first, or install it and answer the questions.
 - **It records.** While the Recording setting is on (it is, unless you turned it off),
   the session it shows is copied into the archive and indexed, as with `ccboard serve`.
   `dev` has no `--no-record`.
@@ -242,10 +259,12 @@ The command is `panes dev`. `ccboard pane …` (singular) is a second name for t
   and size (hidden files and `node_modules` are not looked at); on a change the command
   prints `reloaded <id>` and the board makes a new frame. A `manifest.json` that cannot
   be read prints its error and reloads nothing.
-- **A changed `manifest.json` needs the browser tab reloaded.** The board reads the
-  manifest when it connects, not at `reloaded`: until then it keeps the old `slices`,
-  `kind`, `tileThreshold`, `title` and `entry`, and answers a `query` you just allowed
-  with "this pane may not query the database (permissions.query)".
+- **A changed `manifest.json` takes effect at that reload**, without reloading the
+  browser tab. At each `reloaded` the board asks the server for the panes again, and the
+  server reads your folder's manifest for its answer: the pane is registered again with
+  the new `slices`, `kind`, `tileThreshold`, `title` and `entry`, in a new frame, and a
+  `query` you just allowed is sent on. Nothing watches the installed panes this way:
+  see [Install, update, remove](#install-update-remove).
 - While it runs, this server shows your folder in place of an installed pane of the same
   id.
 - The address it prints carries the server's token. The browser is opened with `open` on
@@ -266,13 +285,19 @@ and folders (a name that starts with `.`), `node_modules` and every symbolic lin
 refuses a folder of more than 20 MB. A link is never followed: if `entry` is a link, the
 pane installs without its page and does not show on the board, so make it a real file.
 
+A manifest that is refused ([the folder](#the-folder)) is refused before any question:
+nothing is asked and nothing is copied.
+
 **What it asks.** One question for the database, when the manifest has `"query": true`
-("… asks to read your sessions' database (read-only SQL). Allow?"; what that reaches is
+("`<id>` asks to read ccboard's database: every recorded session, your notes, bookmarks,
+approvals and ccboard's settings (read-only SQL). Allow?"; more on what that reaches
 under `permissions.query` above), and one for each origin in `network`. Only `y`, `Y`
 or `yes` accepts. A pane that asks for nothing is installed without a question. Install
 does not show the `slices` list.
 
-- `--yes` accepts everything the manifest asks for, without asking.
+- `--yes` accepts everything the manifest asks for, without asking. It first prints what
+  that is, before anything is copied: `<id>: accepting without asking (--yes): the
+  database, https://api.example.com`. A pane that asks for nothing prints no such line.
 - **Without a terminal and without `--yes`** (a script, a pipe) nothing is asked and
   nothing is allowed. The pane is still installed and the command still ends with 0; it
   prints "not a terminal: nothing the pane asked for is allowed (use --yes)".
@@ -282,10 +307,12 @@ file of that name in your own folder is not copied, and the server never serves 
 Install prints what was allowed, in a line such as
 `installed letter-count 1.0.0 (Letter count) · database: no · network: none`.
 
-**Then reload the board.** The board asks for the list of panes when it connects, so one
+**Then reload the board.** The board asks for the list of panes when it connects (and
+at a reload under `panes dev`), and nothing tells an open board of an install, so one
 that is already open does not have the new pane: reload its page, or quit ccboard and
 start it again. After that: `Ctrl+p` (or a right-click on a pane's title) → Change pane
-to… → Letter count.
+to… → Letter count. Install's last line says the same: `reload the board if it is open,
+then add the pane with Ctrl+p → Change pane to… → Letter count`.
 
 **Update:** run `panes install` on the folder again. It replaces the copy of the same id
 and asks every question again; nothing is kept from the earlier answers, and it does
@@ -293,9 +320,12 @@ not say what changed. The pane's files are never cached, so new files are used t
 time its frame loads; a changed manifest, and a database permission accepted this
 time, are seen by the board when it is reloaded.
 
-**Remove:** `ccboard panes remove <id>` deletes the copy. A board that is open goes on
-listing the pane until it is reloaded. The pane's settings stay in the database, under
-`pane:<id>`: a pane installed later under the same id finds them.
+**Remove:** `ccboard panes remove <id>` deletes the copy and the pane's settings
+(`pane:<id>` in the database), and prints `removed <id> and its settings`: a pane
+installed later under the same id does not find them. Other panes' settings and
+ccboard's own stay. Where there is no database yet, none is made. A board that is open
+goes on listing the pane until it is reloaded. For an id that is not installed the
+command fails with `no installed pane named "<id>"` and deletes nothing.
 
 `ccboard panes list` prints one line per pane: id, version, title, `database: yes|no`,
 `network:` the accepted origins or `none`.
@@ -319,6 +349,8 @@ A file is served as the kind its name ends in: `.html` and `.htm`, `.js` and `.m
 `.webp`, `.ico`, `.woff` and `.woff2`, `.wasm`, `.txt`. Any other ending is served as
 `application/octet-stream` with `nosniff`: the browser does not draw it as a page, run
 it as a script or show it as an image. So an `entry` must end in `.html` or `.htm`.
+A path with a `\` in it is never served, as a hidden file (a part that starts with `.`)
+is not: Windows reads `\` as a separator (not run on Windows).
 
 The header, word for word (one line, broken here to fit; `connect-src` lists the
 accepted origins instead of `'none'` when there are some):
@@ -423,23 +455,30 @@ await pane.settings.get("key"); await pane.settings.all(); await pane.settings.s
 const stop = render(pane, { tile(el, pane) {...}, full(el, pane) {...} }, root);
 ```
 
-`render` calls `tile` or `full` by the board's `mode`, again after every message from the
-board that changes something (each message of a burst draws once more, so keep the two
-functions cheap), and empties the element when the mode changes. What it returns stops
-it when called; `.redraw()` draws again after your own data changed (a `query` answer, a
-timer). With React, call
+`render` calls `tile` or `full` by the board's `mode` at once, and again after a
+change: once for a burst of messages, in a task of its own after them (`setTimeout(…,
+0)`), so ten messages in a row are one draw. It empties the element when the mode
+changes. What it returns stops it when called, a draw that was waiting included;
+`.redraw()` draws again, by the same rule, after your own data changed (a `query`
+answer, a timer). The one draw per burst was checked with fake timers, not in a
+browser. With React, call
 `createRoot(el).render(...)` from these. The types (`Pane`, `Props`, `Selection`,
-`BoardEvent`, `Status`, `SessionInfo`, `ListSlice`, `Rows`, `Channel`, `Views`,
-`Rendering`, `ConnectOptions`) are exported; `connect(channel)` takes a fake channel in
-tests.
+`Selected`, `BoardEvent`, `Status`, `SessionInfo`, `ListSlice`, `Rows`, `Channel`,
+`Views`, `Rendering`, `ConnectOptions`) are exported; `connect(channel)` takes a fake
+channel in tests.
 
 **A call the board does not answer is rejected.** `history`, `query` and the three
 `settings` calls each wait 30 s for the board's answer (`ASK_MS`, exported, 30,000 ms)
 and then reject with "no answer from the board after 30 s". An answer that comes later
 is ignored. `connect(channel, { timeout })` sets another wait, in ms, for all of that
 pane's calls; to keep the page's own channel, write `connect(undefined, { timeout:
-60000 })`. `connect()` itself has no such limit: it waits for the board's `init` for as
-long as it takes.
+60000 })`. `connect()` itself has no such limit: in the board's frame it waits for the
+board's `init` for as long as it takes. In a page opened by itself (a file, a tab: the
+page is its own parent) it rejects at once, with "this page is not inside the ccboard
+board: open the pane through `ccboard panes dev <its folder>`".
+
+Two `connect()` calls in one page, from one copy of the SDK, number their requests
+together: a reply settles the call that asked, not one of each.
 
 **The board limits what one frame may ask**, so a pane cannot flood it. A frame the
 board made anew (a reload, an active pane shown again) starts its own count.
@@ -457,9 +496,10 @@ board made anew (a reload, an active pane shown again) starts its own count.
 What each part gives, as the code sends it today:
 
 - **`pane.slices`, `onSlice`.** Only the names in the manifest's `slices`. A slice is
-  `null` until the board has it (right after it connects, or with no session) and for a
-  name the board does not know, so write `pane.slices.turns?.entries ?? []`. `onSlice`'s
-  callback gets `null` too, whatever its type says.
+  `null` until the board has it (right after it connects, or with no session), so write
+  `pane.slices.turns?.entries ?? []`. `onSlice`'s callback gets `null` too, and its type
+  says so (`T | null`). A name the board does not know cannot be listed: install refuses
+  it.
 - **`pane.events`, `onEvents`.** Only when `slices` has `events`; an empty list without
   it. At the start the pane gets the events the board holds, the last 5,000 at most, and
   the SDK keeps the last 5,000 as new ones arrive. Older turns of a long session are not
@@ -475,7 +515,8 @@ What each part gives, as the code sends it today:
   `null`: what is selected on the board, by any pane. `src` is the pane that selected.
 - **`pane.props.visible`.** Never `false` for an `active` pane, which is removed
   instead ([the folder](#the-folder), `kind`).
-- **`select(sel)`.** Only `turn`, `seq`, `call` and `file` are taken. `turn` must be a
+- **`select(sel)`.** Only `turn`, `seq`, `call` and `file` are taken, and the type
+  (`Selected`) has only those four. `turn` must be a
   whole number, 0 or more, or the whole call is dropped. A `call` or a `file` longer
   than 4,096 characters is left out, as a value of the wrong kind is; the turn is still
   selected. Nothing is returned either way.
@@ -512,7 +553,8 @@ What each part gives, as the code sends it today:
   - Without an answer: a query sent while the board has no connection to the server is
     dropped, and rejects after 30 s. An answer for a frame the board has remade since is
     dropped too (so is a `history` answer).
-  - Parameters: `?` in order, **each bound as text**, numbers too. Compared with a
+  - Parameters: `?` in order, text or numbers (`(string | number)[]`), **each bound as
+    text**, numbers too. Compared with a
     column of numbers that still matches (`WHERE turn = ?`); compared with a number you
     wrote it does not (`? = 3` is false): write `CAST(? AS INTEGER)`.
   - Values: numbers, text and `null` as they are; a blob as the text `"<n bytes>"`.
@@ -746,8 +788,8 @@ field named `kind` there is `<variant>_kind` here (`notice_kind`, `context_kind`
 `your_turn`, `needs_approval`, `needs_input` or `not_running`; `since` is a time in
 milliseconds; `doing` is a short text of what Claude is doing, or empty.
 
-Two names a built-in pane may list do nothing for a user pane: `session` (every pane has
-`pane.session` already) and `system` (always `null`).
+Two names a built-in pane may list are refused in a user pane's manifest: `session`
+(every pane has `pane.session` already) and `system`.
 
 ## The bridge
 
@@ -846,9 +888,11 @@ wrong.
 
 **"waiting for the board…" for ever.** `connect()` resolves when the board answers its
 `hello`. A page opened by itself (the file, or its address in a tab) has no board above
-it: nothing answers, the promise never resolves and nothing is printed (the 30 s limit
-is for the calls made after `connect()`, not for `connect()` itself). Open the pane
-through `ccboard panes dev`.
+it: `connect()` rejects at once with "this page is not inside the ccboard board: open
+the pane through `ccboard panes dev <its folder>`". The tutorial's page does not catch
+the rejection, so it goes on reading "waiting for the board…": catch it to show the
+message in the page. Open the pane through `ccboard panes dev`. (Inside a frame
+`connect()` still has no time limit; the 30 s is for the calls made after it.)
 
 **A call rejects.**
 
@@ -867,24 +911,27 @@ focused, or the pane called `copy` with no click or key before it.
 
 **No data.**
 
-- A slice that is `null`: its name is misspelt in the manifest (`"turn"` for `"turns"`
-  installs without a word), or it is not in the manifest's `slices`, or the board has no
-  session (`pane.session` is `null`: `panes dev` was run in a folder Claude Code has no
-  session in).
+- A slice that is `null`: the board does not have it yet, or it has no session
+  (`pane.session` is `null`: `panes dev` was run in a folder Claude Code has no session
+  in). A slice that is not in the manifest's `slices` is not in `pane.slices` at all. A
+  misspelt name (`"turn"` for `"turns"`) is refused at install and by `panes dev`.
 - `pane.events` empty: `events` is not in `slices`.
 - `pane.status` never changes: `status` is not in `slices`.
 - A query with fewer rows than expected: 50 unless you pass a limit. No rows at all:
   the session tables have rows only for sessions that were recorded.
-- "this pane may not query the database (permissions.query)": the manifest does not ask,
-  the question was answered no at install (or there was no terminal), or the manifest
-  was changed during `panes dev` and the tab not reloaded.
+- "this pane may not query the database (permissions.query)": the manifest does not ask
+  or the question was answered no at install (or there was no terminal).
 
 **The pane is not in the menu.** The board was open when you installed: reload it. Or
-the id is a built-in pane's: choose another. Or `entry` was a symbolic link.
+`entry` was a symbolic link. Or an earlier ccboard installed it and its manifest no
+longer passes: under a built-in pane's id (the board leaves it out), or with a slice
+name or a `tileThreshold` that is now refused (`panes list` does not have it either):
+install a corrected folder.
 
-**A change does not show.** In `panes dev`, a changed `manifest.json` needs the tab
-reloaded. For an installed pane, run `panes install` again: the board runs the copy, not
-your folder.
+**A change does not show.** For an installed pane, run `panes install` again and reload
+the board: the board runs the copy, not your folder. In `panes dev` a saved file,
+`manifest.json` too, shows at the `reloaded` line; a `manifest.json` with an error in
+it prints the error instead and reloads nothing.
 
 **The board's keys stopped.** The pane's page has the keyboard: click the pane's title
 row.

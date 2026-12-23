@@ -138,7 +138,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `file_history` | `sub`, `path`, `rows[]` | reply to `file_history`, newest session first |
 | `stats` | `rows[]` | reply to `stats` |
 | `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |
-| `pane_reload` | `id` | a file of the pane `ccboard pane dev` serves changed: reload it |
+| `pane_reload` | `id` | a file of the pane `ccboard pane dev` serves changed: reload it; the board also asks `panes` again, since the file may be `manifest.json` |
 | `query` | `pane`, `req`, `result` (`{columns, rows}` or null), `error?` | reply to `query`; refused unless the pane's install accepted the database |
 | `export` | `session`, `format`, `name`, `content`, `req?` | reply to `export`; `req` is the request's id, when the request gave one |
 | `error` | `code`, `message`, `sub?`, `req?` | non-fatal; `req` when the request that caused it gave one ("Request ids" below) |

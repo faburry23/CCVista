@@ -3,8 +3,8 @@
 This page is about the board's built-in panes: React modules inside this repository. To
 write a pane of your own without changing ccboard (a folder with a web page, run in a
 sandbox), read [USER_PANES.md](USER_PANES.md) instead: what follows is for built-in
-panes, and a user pane's manifest and data differ (listing `session` or `system` in
-`slices` does nothing for a user pane, for one).
+panes, and a user pane's manifest and data differ (`session` and `system` in `slices`
+are refused in a user pane's manifest, for one).
 
 A pane is one module of the board that shows one kind of information: commands, diffs,
 cost and so on. Each pane lives in its own folder, `app/src/panes/<name>/`: an
