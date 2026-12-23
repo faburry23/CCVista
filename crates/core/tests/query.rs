@@ -387,7 +387,7 @@ fn a_panes_like_and_glob_are_short_and_few() {
 }
 
 #[test]
-fn a_panes_statement_is_16_kib_at_most_and_attaches_nothing() {
+fn a_panes_statement_is_8_kib_at_most_and_attaches_nothing() {
     use ccboard_core::store::query::PANE_MAX_SQL_BYTES;
     let (tmp, path) = database();
     let mut conn = open_readonly(&path).unwrap();
@@ -440,6 +440,22 @@ fn a_pane_reads_every_table_and_a_stored_text_up_to_one_mebibyte() {
         "SELECT * FROM sessions s JOIN turns t ON t.session_id = s.id JOIN calls c ON c.session_id = s.id",
     );
     assert!(joined.is_ok(), "{joined:?}");
+    // a long statement of the ordinary kind: three `WITH` parts, window functions, a
+    // subquery, a join (323 steps of the 680 a pane's statement may be)
+    let long = pane(
+        &mut conn,
+        "WITH per AS (SELECT session_id, tool, count(*) AS n, sum(duration_ms) AS ms, \
+         avg(duration_ms) AS mean FROM calls WHERE status IN ('ok','error') GROUP BY session_id, tool), \
+         ranked AS (SELECT *, row_number() OVER (PARTITION BY session_id ORDER BY n DESC) AS r, \
+         sum(n) OVER (PARTITION BY session_id) AS total FROM per), \
+         top AS (SELECT * FROM ranked WHERE r <= 5) \
+         SELECT s.title, s.project, top.tool, top.n, top.ms, round(100.0 * top.n / top.total, 1) AS share, \
+         (SELECT count(*) FROM turns t WHERE t.session_id = s.id) AS turns, \
+         CASE WHEN top.mean > 1000 THEN 'slow' WHEN top.mean > 100 THEN 'medium' ELSE 'fast' END AS speed, \
+         strftime('%Y-%m-%d', s.started) AS day FROM top JOIN sessions s ON s.id = top.session_id \
+         WHERE s.started > '2020-01-01' ORDER BY s.started DESC, top.n DESC",
+    );
+    assert!(long.is_ok(), "{long:?}");
     let found = pane(
         &mut conn,
         "SELECT turn FROM fts_prompts WHERE fts_prompts MATCH 'needle' AND session_id = 'made-up'",
@@ -479,4 +495,35 @@ fn a_pane_reads_every_table_and_a_stored_text_up_to_one_mebibyte() {
     )
     .unwrap();
     assert_eq!(cut.rows[0][0].as_str().unwrap().len(), most);
+}
+
+#[test]
+fn a_panes_statement_is_a_program_of_680_steps_at_most() {
+    // each call in a row is time nothing interrupts and a value held until the row is
+    // done: 64 columns of three calls each are refused, 64 of one are taken
+    let (_tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    let row = |calls: usize| {
+        let column = vec!["length(upper(x))"; calls].join(" + ");
+        format!(
+            "WITH RECURSIVE t(x) AS (SELECT 'a' UNION ALL SELECT x || 'a' FROM t WHERE x = 'a') \
+             SELECT {} FROM t",
+            vec![column; 64].join(", ")
+        )
+    };
+    assert_eq!(pane(&mut conn, &row(1)).map(|r| r.len()), Ok(2));
+    assert_eq!(
+        pane(&mut conn, &row(3)),
+        Err(QueryError::TooComplex.to_string())
+    );
+    assert_eq!(
+        QueryError::TooComplex.to_string(),
+        "the statement does too much for one statement of a pane: ask for fewer columns or \
+         calls in one statement"
+    );
+    // the next statement is its own
+    assert_eq!(pane(&mut conn, &row(1)).map(|r| r.len()), Ok(2));
+    // `ccboard query` takes it
+    let mut own = open_readonly(&path).unwrap();
+    assert!(query_readonly(&mut own, &row(3), &[], None).is_ok());
 }

@@ -39,7 +39,9 @@ pub const MAX_VALUE_BYTES: usize = 1024 * 1024;
 /// one function call is one step and the calls of one row have no question between
 /// them, so these bound how long a step is and how many a row has. Measured in a release
 /// build on a loaded machine: over 1 MiB, a `LIKE` with a 100-byte pattern took 0.2 s
-/// (with SQLite's 50,000 bytes, 78 s) and `hex`, `upper` or `json_quote` 1 ms.
+/// (with SQLite's 50,000 bytes, 78 s) and `hex`, `upper` or `json_quote` 1 ms. Not
+/// bounded here: `instr`, `replace` and `trim` with a set compare every place of one
+/// argument with all of the other (`instr` over 1 MiB: 21 s).
 ///
 /// The longest text or blob a pane's statement may build or READ: a stored value longer
 /// than this fails the statement that reads it ("string or blob too big"), `substr` or
@@ -53,11 +55,21 @@ pub const PANE_MAX_PATTERN_BYTES: i32 = 100;
 pub const PANE_MAX_PATTERNS: usize = 10;
 /// The most columns in a pane's answer, or in any list of its statement (SQLite's own
 /// limit is 2,000): a row is held whole, every column at its full length, before any of
-/// it is read, so a row is at most this many times [`PANE_MAX_BUILT_BYTES`] (64 MiB).
+/// it is read, so an answer's row is at most this many times [`PANE_MAX_BUILT_BYTES`]
+/// (64 MiB). What the calls of a row hold on the way is bounded by [`PANE_MAX_STEPS`]:
+/// 131 MiB was the most measured.
 pub const PANE_MAX_COLUMNS: i32 = 64;
 /// The longest statement of a pane, in bytes, with the `SELECT * FROM (…) LIMIT n` around
 /// it: how many calls one row can hold is bounded by how long the statement is.
-pub const PANE_MAX_SQL_BYTES: i32 = 16 * 1024;
+pub const PANE_MAX_SQL_BYTES: i32 = 8 * 1024;
+/// The most steps the program SQLite makes of a pane's statement may have (`EXPLAIN`
+/// lists them; SQLite's own limit is 250,000,000): past it,
+/// [`QueryError::TooComplex`]. SQLite asks when it makes room for more steps, which it
+/// does by doubling, so what is taken in fact is 680 steps. A join of five tables with
+/// every column is 160, a statement of three `WITH` parts and window functions 323; a
+/// statement of 8 KiB of nothing but function calls is 2,900, and each call is time
+/// nothing interrupts and a value held until the row is done.
+pub const PANE_MAX_STEPS: i32 = 1000;
 /// How deep an expression of a pane's statement nests, how many `SELECT` a compound one
 /// joins, and how many arguments a function takes.
 pub const PANE_MAX_DEPTH: i32 = 100;
@@ -86,6 +98,8 @@ pub enum QueryError {
     TooLarge,
     /// A pane's statement holds more than [`PANE_MAX_PATTERNS`] `LIKE` and `GLOB`.
     TooManyPatterns,
+    /// A pane's statement makes a program of more than [`PANE_MAX_STEPS`] steps.
+    TooComplex,
     /// SQLite said no.
     Sql(rusqlite::Error),
 }
@@ -110,6 +124,11 @@ impl std::fmt::Display for QueryError {
             Self::TooManyPatterns => write!(
                 f,
                 "a pane's statement may hold {PANE_MAX_PATTERNS} LIKE and GLOB at most"
+            ),
+            Self::TooComplex => write!(
+                f,
+                "the statement does too much for one statement of a pane: ask for fewer \
+                 columns or calls in one statement"
             ),
             Self::Sql(e) => write!(f, "{e}"),
         }
@@ -211,6 +230,7 @@ pub fn query_pane(
         ),
         (Limit::SQLITE_LIMIT_COLUMN, PANE_MAX_COLUMNS),
         (Limit::SQLITE_LIMIT_SQL_LENGTH, PANE_MAX_SQL_BYTES),
+        (Limit::SQLITE_LIMIT_VDBE_OP, PANE_MAX_STEPS),
         (Limit::SQLITE_LIMIT_EXPR_DEPTH, PANE_MAX_DEPTH),
         (Limit::SQLITE_LIMIT_COMPOUND_SELECT, PANE_MAX_COMPOUND),
         (Limit::SQLITE_LIMIT_FUNCTION_ARG, PANE_MAX_ARGUMENTS),
@@ -218,7 +238,15 @@ pub fn query_pane(
     ] {
         conn.set_limit(limit, most).map_err(QueryError::Sql)?;
     }
-    query_limited(conn, sql, params, limit, true)
+    match query_limited(conn, sql, params, limit, true) {
+        // how SQLite says that a program would pass `SQLITE_LIMIT_VDBE_OP`
+        Err(QueryError::Sql(e))
+            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::OutOfMemory) =>
+        {
+            Err(QueryError::TooComplex)
+        }
+        other => other,
+    }
 }
 
 fn query_limited(
