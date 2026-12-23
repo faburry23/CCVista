@@ -3,6 +3,7 @@
 // sent (they only ever get "set"); a slice in parts stays as sent too, and an upsert
 // replaces one entry of its map or its other fields.
 import type { DeltaOp, SliceName } from "./types";
+import { unknown } from "./unknown";
 
 export interface Keyed<T = Record<string, unknown>> {
   byKey: Record<string, T>;
@@ -91,6 +92,18 @@ export function applyDelta(
   delta: DeltaOp,
 ): SliceValue {
   if (delta.op === "set") return fromSnapshot(name, delta.value);
+  // an op this board does not know (a newer server's), or one without its key: left
+  // out. It used to be applied as an upsert, under the key "undefined" when it had none
+  // (the architecture review of 2026-12-23)
+  const op: unknown = delta.op;
+  if (op !== "upsert" && op !== "remove") {
+    unknown("delta op", op);
+    return current;
+  }
+  if (typeof delta.key !== "string") {
+    unknown("delta op", `${delta.op} without a key`);
+    return current;
+  }
   const shape = SHAPES[name];
   if (shape.kind === "whole") return current;
   if (shape.kind === "parts") {

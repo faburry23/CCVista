@@ -7,7 +7,9 @@ import {
   type SubState,
 } from "./store";
 import { applyDelta, fromSnapshot } from "./slices";
+import { unknown } from "./unknown";
 import {
+  SERVER_FRAME_TYPES,
   SLICES,
   hasLog,
   type BoardEvent,
@@ -18,6 +20,8 @@ import {
 
 const isSlice = (name: string): name is SliceName =>
   (SLICES as readonly string[]).includes(name);
+
+const KNOWN_FRAMES = new Set<string>(SERVER_FRAME_TYPES);
 
 /** The frames that name a subscription: they change that subscription's session. */
 const PER_SUB = new Set<string>([
@@ -57,6 +61,16 @@ export function applyFrame(
   f: ServerFrame,
   now: number,
 ): Partial<BoardState> {
+  // a frame type or a slice this board does not know (a newer server's): nothing is
+  // written for it, not even the time (the architecture review of 2026-12-23)
+  if (!KNOWN_FRAMES.has(f.type)) {
+    unknown("frame type", f.type);
+    return {};
+  }
+  if (f.type === "state" && !isSlice(f.slice)) {
+    unknown("slice", f.slice);
+    return {};
+  }
   const touched = { lastUpdate: now };
   // a frame for one subscription changes that subscription's session (owner's note 17);
   // one for a subscription gone (a late frame after it closed) changes nothing
@@ -222,7 +236,7 @@ export function applyFrame(
     case "webhook_test":
       return { ...touched, webhookTest: { ok: f.ok, message: f.message } };
     default:
-      return touched; // welcome, pong, replies a screen asked for, unknown types
+      return touched; // welcome, pong, replies a screen asked for
   }
 }
 
@@ -298,12 +312,12 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
       // one change (`delta`), or a tick's changes to the slice in order (`deltas`)
       const ops = f.deltas ?? (f.delta ? [f.delta] : null);
       const slice = f.slice;
+      const before = s.slices[slice] ?? null;
       const next = ops
-        ? ops.reduce(
-            (v, op) => applyDelta(slice, v, op),
-            s.slices[slice] ?? null,
-          )
+        ? ops.reduce((v, op) => applyDelta(slice, v, op), before)
         : fromSnapshot(slice, f.snapshot);
+      // deltas that changed nothing (ops this board does not know): nothing arrived
+      if (ops && next === before) return {};
       return {
         slices: { ...s.slices, [slice]: next },
         // a snapshot is the past; only a delta is something that just arrived
