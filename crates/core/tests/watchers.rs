@@ -952,6 +952,43 @@ fn tests_a_background_run_counts_once_its_end_is_known() {
     );
 }
 
+#[test]
+fn tests_a_grep_for_a_runner_backs_no_claim() {
+    let (state, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "grep -rn \"cargo test\" Makefile"),
+            "tool_use",
+        ),
+        result(2, "a", "Makefile:3:\tcargo test", false),
+        asst(
+            3,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    let turn = state.turns.get(1).unwrap();
+    println!(
+        "turn tests {:?} ok {:?}; runs {}; claims {:?}",
+        turn.tests,
+        turn.tests_ok,
+        state.tests.all().len(),
+        claim_findings(&events)
+    );
+    assert_eq!(state.tests.all().len(), 0, "a grep is listed as a test run");
+    assert_eq!(turn.tests, None);
+    assert_eq!(claim_findings(&events).len(), 1);
+}
+
 // ---- loops (phase 9.2e) -------------------------------------------------------------------
 
 #[test]

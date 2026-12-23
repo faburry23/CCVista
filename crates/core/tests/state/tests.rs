@@ -1,5 +1,5 @@
 use ccboard_core::state::Slice;
-use ccboard_core::state::testruns::parse_output;
+use ccboard_core::state::testruns::{detect, parse_output};
 
 use super::state_of;
 
@@ -60,4 +60,27 @@ fn tests_a_vitest_file_that_failed_to_run_is_not_passed() {
     assert!(!r.ok());
     // the suite that did not load is an error outside the tests; the counts stay
     assert_eq!((r.passed, r.failed, r.errors), (5, 0, 1));
+}
+
+#[test]
+fn tests_commands_that_run_no_test_are_no_test_runs() {
+    let not_runs = [
+        "pip install pytest",
+        "grep -rn \"cargo test\" docs/",
+        "git commit -m \"add vitest config\"",
+        "cargo test --no-run",
+        "cat jest.config.js",
+        "which pytest",
+        "echo \"then run go test ./...\"",
+        "git log --oneline --grep 'npm test'",
+        "rg -n 'pytest' pyproject.toml",
+        "cargo nextest list",
+    ];
+    let wrong: Vec<&str> = not_runs
+        .iter()
+        .copied()
+        .filter(|c| detect(c).is_some())
+        .collect();
+    println!("taken for test runs: {wrong:#?}");
+    assert!(wrong.is_empty());
 }

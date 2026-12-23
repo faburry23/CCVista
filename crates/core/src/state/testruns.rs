@@ -7,28 +7,13 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{BackgroundEvent, ToolResult};
+use crate::watch::risk::split;
 
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a valid pattern")
 }
 
-/// (framework, pattern on the command), in the order they are tried.
-static RUNNERS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
-    vec![
-        // not pytest.ini; the look-ahead of the reference is written as a word check below
-        (
-            "pytest",
-            re(r"\bpytest\b([^.\w-]|$)|python[0-9.]* -m pytest"),
-        ),
-        ("unittest", re(r"python[0-9.]* -m unittest\b")),
-        ("jest", re(r"\bjest\b")),
-        ("vitest", re(r"\bvitest\b")),
-        ("cargo", re(r"\bcargo (?:test|nextest)\b")),
-        ("go", re(r"\bgo test\b")),
-        ("npm", re(r"\b(?:npm|pnpm|yarn|bun) (?:run )?test\b")),
-    ]
-});
-
+static HEREDOC: LazyLock<Regex> = LazyLock::new(|| re(r#"<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)"#));
 static PYTEST_SUMMARY: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?m)^=*\s*((?:\d+ \w+(?:, )?)+) in ([\d.]+)s"));
 static PYTEST_FAILED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^(?:FAILED|ERROR) (\S+)"));
@@ -142,13 +127,154 @@ pub fn outcome(framework: &str, result: &ToolResult) -> Outcome {
     }
 }
 
-/// The test framework a command runs, if any.
+/// Flags that make a runner run no test: it only builds, lists or explains.
+const NO_RUN: [&str; 10] = [
+    "--no-run",
+    "--help",
+    "-h",
+    "--version",
+    "--collect-only",
+    "--co",
+    "--list",
+    "--listTests",
+    "--list-tests",
+    "--dry-run",
+];
+/// Shells whose `-c` argument is a command line.
+const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
+/// How deep a launcher inside a launcher is followed (`uv run npx …`).
+const DEPTH: usize = 4;
+
+/// The test framework a command runs, if any. The command is cut into its simple
+/// commands (at `;`, `&&`, `|`, a line's end, inside `$( … )`), and each one's program
+/// decides: a runner's name in an argument, in a quoted string or after `#` is no run
+/// (`grep "cargo test" Makefile`, `pip install pytest`, `echo "run go test"`), and a
+/// runner told only to build, list or explain (`--no-run`, `--list`, `--help`) runs no
+/// test either.
 pub fn detect(command: &str) -> Option<&'static str> {
-    let first = command.trim();
-    RUNNERS
+    detect_at(command, 0)
+}
+
+fn detect_at(command: &str, depth: usize) -> Option<&'static str> {
+    split(&without_heredocs(command))
         .iter()
-        .find(|(_, pat)| pat.is_match(first))
-        .map(|(name, _)| *name)
+        .find_map(|simple| runner(&simple.words, depth))
+}
+
+/// The command without the bodies of its here-documents: text written to a file or
+/// read by a program is not run. A here-document read by a shell (`bash <<EOF`) stays.
+fn without_heredocs(command: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut until: Option<String> = None;
+    for line in command.lines() {
+        if let Some(end) = &until {
+            if line.trim() == end {
+                until = None;
+            }
+            continue;
+        }
+        out.push(line);
+        let first = line.split_whitespace().next().unwrap_or("");
+        if SHELLS.contains(&first) {
+            continue;
+        }
+        until = HEREDOC.captures(line).map(|m| m[1].to_string());
+    }
+    out.join("\n")
+}
+
+/// The words that are no option.
+fn plain(args: &[String]) -> impl Iterator<Item = &str> {
+    args.iter()
+        .map(String::as_str)
+        .filter(|a| !a.starts_with('-'))
+}
+
+/// What a launcher (`uv run`, `npx`, `pnpm exec`) launches: the words from its first
+/// word that is no option; when that is no runner and an option came just before it,
+/// it may be the option's value (`uv run --with x pytest`), so the word after it is
+/// tried too.
+fn launched_by(args: &[String], depth: usize) -> Option<&'static str> {
+    let at = args.iter().position(|a| !a.starts_with('-'))?;
+    runner(&args[at..], depth + 1).or_else(|| {
+        let after = args.get(at + 1..).filter(|_| at > 0)?;
+        runner(after, depth + 1)
+    })
+}
+
+/// The framework one simple command runs: its program is a runner, or a launcher whose
+/// command is one.
+fn runner(words: &[String], depth: usize) -> Option<&'static str> {
+    let (program, args) = words.split_first()?;
+    if depth > DEPTH {
+        return None;
+    }
+    let program = program.rsplit('/').next().unwrap_or(program);
+    let found = match program {
+        "pytest" | "py.test" => Some("pytest"),
+        "jest" => Some("jest"),
+        "vitest" => (plain(args).next() != Some("list")).then_some("vitest"),
+        "cargo" => {
+            let mut sub = plain(args).filter(|a| !a.starts_with('+'));
+            match sub.next() {
+                Some("test" | "t") => Some("cargo"),
+                Some("nextest") => (sub.next() == Some("run")).then_some("cargo"),
+                _ => None,
+            }
+        }
+        "go" => (plain(args).next() == Some("test")).then_some("go"),
+        "npm" | "pnpm" | "yarn" | "bun" => return package_script(program, args, depth),
+        "uv" | "poetry" | "pipenv" | "hatch" | "pdm" | "bundle" => {
+            let at = args.iter().position(|a| !a.starts_with('-'))?;
+            return matches!(args[at].as_str(), "run" | "exec")
+                .then(|| launched_by(&args[at + 1..], depth))
+                .flatten();
+        }
+        "npx" | "bunx" | "pnpx" => return launched_by(args, depth),
+        p if p.starts_with("python") => {
+            // `-m` is python's own only before the script (`python run.py -m pytest`)
+            let at = args.iter().position(|a| a == "-m")?;
+            if args[..at].iter().any(|a| a.ends_with(".py")) {
+                return None;
+            }
+            return match args.get(at + 1).map(String::as_str) {
+                Some("pytest") => runner(&args[at + 1..], depth + 1),
+                Some("unittest") => Some("unittest"),
+                _ => None,
+            };
+        }
+        p if SHELLS.contains(&p) => {
+            // `sh -c 'make test'`, `bash -lc "…"`: the string is a command line
+            let at = args
+                .iter()
+                .position(|a| a.starts_with('-') && !a.starts_with("--") && a.ends_with('c'))?;
+            return detect_at(args.get(at + 1)?, depth + 1);
+        }
+        _ => None,
+    };
+    found.filter(|_| !args.iter().any(|a| NO_RUN.contains(&a.as_str())))
+}
+
+/// `npm test`, `pnpm run test:unit`, `pnpm exec vitest run`, `yarn jest`: the package
+/// manager's test script, or a runner it launches.
+fn package_script(program: &str, args: &[String], depth: usize) -> Option<&'static str> {
+    let at = args.iter().position(|a| !a.starts_with('-'))?;
+    let is_test = |script: &str| script == "test" || script.starts_with("test:");
+    let rest = &args[at + 1..];
+    let found = match args[at].as_str() {
+        "test" | "t" => Some("npm"),
+        "run" | "run-script" => plain(rest).next().is_some_and(is_test).then_some("npm"),
+        "exec" | "dlx" | "x" => launched_by(rest, depth),
+        script if is_test(script) && program != "npm" => Some("npm"),
+        // pnpm, yarn and bun run a package's program by its name (`pnpm vitest run`)
+        _ if program != "npm" => runner(&args[at..], depth + 1),
+        _ => None,
+    };
+    // an option's value before the script (`pnpm -C app test`)
+    found.or_else(|| {
+        let after = args.get(at + 1..).filter(|_| at > 0)?;
+        package_script(program, after, depth + 1)
+    })
 }
 
 /// "3 failed, 5 passed" → [("failed", 3), ("passed", 5)].
@@ -311,6 +437,47 @@ mod tests {
         assert_eq!(detect("ls -la"), None);
         assert_eq!(detect("pytest.ini"), None);
         assert_eq!(detect("cat pytest-cov.txt"), None);
+    }
+
+    #[test]
+    fn the_program_of_each_simple_command_decides() {
+        let runs = [
+            ("cd app && pnpm exec vitest run src/a.test.ts", "vitest"),
+            ("cargo test -p core 2>&1 | tail -20", "cargo"),
+            ("CI=1 timeout 600 cargo +nightly test --workspace", "cargo"),
+            ("cargo nextest run", "cargo"),
+            ("pnpm -C app test", "npm"),
+            ("npm run test:unit -- --watch=false", "npm"),
+            ("yarn jest --ci", "jest"),
+            ("uv run --with pytest-xdist pytest -n 4", "pytest"),
+            ("./node_modules/.bin/jest", "jest"),
+            ("sh -c 'go test ./...'", "go"),
+            ("bash -lc \"cargo test\"", "cargo"),
+            ("git status\ncargo test", "cargo"),
+            ("if cargo test; then echo ok; fi", "cargo"),
+            ("bash <<'EOF'\ncargo test\nEOF", "cargo"),
+        ];
+        for (command, framework) in runs {
+            assert_eq!(detect(command), Some(framework), "{command}");
+        }
+        let none = [
+            "ls # then cargo test",
+            "cat > ci.sh <<'EOF'\ncargo test\nEOF",
+            "git commit -m \"$(cat <<'EOF'\nrun\ncargo test\nEOF\n)\"",
+            "pytest --collect-only -q",
+            "cargo test -- --list",
+            "go test -h",
+            "npm install --save-dev jest",
+            "pnpm add -D vitest",
+            "uv pip install pytest",
+            "npm run build",
+            "cargo build --tests",
+            "vitest list",
+            "python script.py -m pytest",
+        ];
+        for command in none {
+            assert_eq!(detect(command), None, "{command}");
+        }
     }
 
     #[test]
