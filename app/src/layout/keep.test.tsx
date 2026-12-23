@@ -25,7 +25,8 @@ import {
 } from "./tree";
 import { PANES, register } from "../panes/registry";
 import { BoardContext } from "../shell/context";
-import { resetBoard } from "../store/store";
+import { Shell } from "../shell/Shell";
+import { resetBoard, useBoard } from "../store/store";
 import { resetUi, setLayout, useUi } from "../store/ui";
 
 afterEach(() => {
@@ -176,4 +177,59 @@ test("a move leaves every pane's element where it is in the page: only its place
   expect(views()).toEqual(["diffs", "commands", "keeper"]);
   expect(elements()).toEqual(before);
   expect(elements().every((el, i) => el === before[i])).toBe(true);
+});
+
+test("a reconnect's answer and a save's echo mount no pane again; a pane the answer does not have takes its filter with it", () => {
+  lived.mounts = 0;
+  lived.unmounts = 0;
+  for (const id of ["keeper", "commands", "diffs"]) register(plain(id));
+  render(
+    <BoardContext.Provider
+      value={{ send: () => {}, copy: () => {}, history: async () => [] }}
+    >
+      <Shell />
+    </BoardContext.Provider>,
+  );
+  // saved before leaves had ids: keeper becomes l1, commands l2, each time it is read
+  const saved = {
+    split: "right",
+    size: 0.5,
+    first: { view: "keeper" },
+    second: { view: "commands" },
+  };
+  const answer = (tree: unknown) =>
+    act(() => useBoard.setState({ layout: { name: "last", tree } }));
+  const reconnect = () => {
+    act(() => useBoard.setState({ connection: "closed" }));
+    act(() => useBoard.setState({ connection: "open" }));
+  };
+  act(() => useBoard.setState({ connection: "open" }));
+  answer(saved);
+  const node = screen.getByTestId("keeper");
+  fireEvent.click(node);
+  const same = () => {
+    expect(lived).toEqual({ mounts: 1, unmounts: 0 });
+    expect(screen.getByTestId("keeper")).toBe(node);
+    expect(node.textContent).toBe("count 1");
+  };
+  // the echo of a save, as the board wrote it: with the ids
+  answer(JSON.parse(JSON.stringify(useUi.getState().tree)));
+  same();
+  // the connection drops and comes back; the server still has the layout without ids
+  reconnect();
+  answer(saved);
+  same();
+  // again, and the answer was changed in another window: the pane is elsewhere in it,
+  // commands is gone and diffs has its id
+  act(() => useUi.setState({ filters: { l1: "mine", l2: "make" } }));
+  reconnect();
+  answer({
+    split: "down",
+    size: 0.3,
+    first: { view: "diffs", id: "l2" },
+    second: { view: "keeper", id: "l1" },
+  });
+  expect(views()).toEqual(["diffs", "keeper"]);
+  same();
+  expect(useUi.getState().filters).toEqual({ l1: "mine" });
 });

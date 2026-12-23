@@ -24,6 +24,7 @@ import { useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
 import {
   closePane,
+  keptFilters,
   setLayout,
   toggleZoom,
   useUi,
@@ -518,6 +519,8 @@ export function Shell({
           tree: saved,
           focused,
           zoomed: ui.zoomed === focused ? ui.zoomed : null,
+          // a pane that is not in the answer takes its filter with it
+          ...keptFilters(ui, saved),
           layoutWait: false,
         };
       });
