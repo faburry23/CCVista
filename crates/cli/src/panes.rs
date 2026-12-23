@@ -95,6 +95,7 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
         tailnet_name: None,
     })?;
     running.hub.set_dev_pane(Some(folder.clone()));
+    crate::serve::say_guest(&running.hub);
     let url = format!("{}&pane={}", running.url(), m.id);
     println!("{url}");
     println!(

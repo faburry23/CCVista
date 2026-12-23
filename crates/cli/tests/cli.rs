@@ -496,6 +496,53 @@ fn serve_stops_cleanly_on_sigterm() {
     assert!(!info.exists(), "server.json is left behind");
 }
 
+#[cfg(unix)]
+#[test]
+fn serve_says_when_another_ccboard_owns_the_data_folder() {
+    // one owner per data folder (architecture review 2026-12-23, change 4): a second
+    // long-running ccboard records nothing, and says so where it was started. This test
+    // process holds the folder's lock, as the app would
+    use std::io::Read;
+    let env = Env::new();
+    let ccboard_core::store::owner::Take::Held(_owner) =
+        ccboard_core::store::owner::take(&env.app())
+    else {
+        panic!("the folder's lock was not free");
+    };
+    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let serve = std::process::Command::new(bin)
+        .arg("serve")
+        .env("CLAUDE_CONFIG_DIR", env.claude())
+        .env("CCBOARD_DIR", env.app())
+        .env("HOME", &env.root)
+        .env_remove("CCBOARD_DEBUG")
+        .current_dir(env.work())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut serve = Reaped(serve);
+    let info = env.app().join("server.json");
+    let deadline = Instant::now() + std::time::Duration::from_secs(20);
+    while !info.exists() && Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+    }
+    assert!(info.exists(), "the server never wrote server.json");
+    let sent = std::process::Command::new("kill")
+        .args(["-TERM", &serve.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    // read to its end: the server has stopped
+    let mut said = String::new();
+    let mut stderr = serve.0.stderr.take().unwrap();
+    stderr.read_to_string(&mut said).unwrap();
+    assert!(
+        said.contains("another ccboard owns this data folder"),
+        "{said}"
+    );
+}
+
 /// A made-up `tailscale` in a folder to put first on PATH (the real one never runs in a
 /// test): `status --json` gives a tailnet name, anything else runs `serve`.
 #[cfg(unix)]

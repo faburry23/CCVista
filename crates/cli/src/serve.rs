@@ -71,6 +71,9 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
     let stop = ccboard_serve::Stop::watch().context("could not watch for a stop signal")?;
     let running = start(cfg).context("could not start the server")?;
     println!("{}", running.url());
+    if !a.no_record {
+        say_guest(&running.hub);
+    }
     let proxy = if let Some((cli, name)) = tailnet {
         let mut proxy = Proxy::start(&cli, running.addr.port())?;
         // before the address with the token is printed: a `tailscale serve` that ended
@@ -91,6 +94,16 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
     drop(proxy);
     drop(running);
     Ok(0)
+}
+
+/// Another ccboard owns the data folder (the app, or another `ccboard serve`): say on
+/// stderr what this one does not do meanwhile.
+pub fn say_guest(hub: &ccboard_core::protocol::hub::Hub) {
+    if !hub.owner() {
+        eprintln!(
+            "note: another ccboard owns this data folder (the app, or another `ccboard serve`). This one shows the sessions; it records nothing, applies no retention and deletes no session until that one quits, and then takes over by itself."
+        );
+    }
 }
 
 /// A rules file that cannot be used: say so on stderr (the errors pane says it too); the
