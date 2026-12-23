@@ -50,9 +50,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The compiler is the one rust-toolchain.toml names, read from there and nowhere
+      # else: cargo in this folder follows that file whatever is installed here, so the
+      # two cannot differ. An exact version in that file (1.100.1, say) pins the release.
+      - name: The Rust channel rust-toolchain.toml names
+        id: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)".*/\1/p' rust-toolchain.toml)
+          if [ -z "$channel" ]; then echo "rust-toolchain.toml names no channel"; exit 1; fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
+          toolchain: ${{ steps.rust.outputs.channel }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
