@@ -9,7 +9,7 @@ use ccboard_core::export::{
 };
 use ccboard_core::follow::Locator;
 use ccboard_core::paths::{Dirs, now_secs};
-use ccboard_core::store::archive::{archived, clean_archive};
+use ccboard_core::store::archive::{archived, clean_archive_except};
 use ccboard_core::store::db::Connection;
 use ccboard_core::store::search::{
     KINDS, SearchOptions, history as file_history, search, sessions as list_sessions,
@@ -463,17 +463,26 @@ pub fn clean(a: &CleanArgs) -> anyhow::Result<u8> {
     if a.archive_days.is_none() && a.archive_max_mb.is_none() {
         return Ok(0);
     }
+    // the retention by hand beside a ccboard that owns the folder: a session being
+    // recorded is held by its lock and a running one is left below, as in the owner's
+    // own sweep; what the owner replays only it knows
+    if !a.dry_run && ccboard_core::store::owner::alive(&dirs.app) {
+        eprintln!(
+            "note: a ccboard (the app or `ccboard serve`) is running on this data folder and applies the retention itself. Sessions it records, and running ones, are left; one it is replaying is not known here and may be removed under it: quit it first to be sure."
+        );
+    }
     let conn = db::open(&db_path(&dirs.app))?;
     // the folders the user keeps (owner's note 16)
     let keep = ccboard_core::store::settings::get_all(&conn)
         .map(|values| ccboard_core::store::settings::keep_projects(&values))
         .unwrap_or_default();
-    let gone = clean_archive(
+    let gone = clean_archive_except(
         &archive,
         Some(&conn),
         a.archive_days,
         a.archive_max_mb,
         &keep,
+        &running,
         a.dry_run,
         now_secs(),
     );

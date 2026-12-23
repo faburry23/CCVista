@@ -1457,6 +1457,62 @@ fn clean_removes_stale_locks_and_old_sessions_only_when_asked() {
     assert!(env.app().join("archive/old.jsonl").exists());
 }
 
+#[test]
+fn clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder() {
+    // one owner per data folder (architecture review 2026-12-23, change 4): the
+    // retention by hand follows the owner's rule for a session (never one that runs),
+    // and says when a ccboard is running on the folder: what that one replays is not
+    // known here
+    let env = Env::new();
+    for id in ["old", "running"] {
+        env.archive("tasks.jsonl", id);
+        // long before any clock's now
+        set_mtime(
+            &env.app().join(format!("archive/{id}.jsonl")),
+            1_000_000_000.0,
+        );
+    }
+    let live = json!({"pid": std::process::id(), "sessionId": "running", "status": "busy"});
+    std::fs::write(env.claude().join("sessions/1.json"), live.to_string()).unwrap();
+    let days = ["clean", "--dry-run", "--archive-days", "30"];
+    let out = env.cmd().args(days).output().unwrap();
+    let (said, noted) = (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    );
+    assert!(said.contains("would remove 1 archived sessions"), "{said}");
+    assert!(!said.contains("running"), "a running session: {said}");
+    assert!(!noted.contains("is running on this data folder"), "{noted}");
+    // the app, or `ccboard serve`: here this test process holds the folder's lock, as
+    // another process, which is what the command is
+    let ccboard_core::store::owner::Take::Held(owner) =
+        ccboard_core::store::owner::take(&env.app())
+    else {
+        panic!("the folder's lock was not free");
+    };
+    let out = env
+        .cmd()
+        .args(&days[..1])
+        .args(&days[2..])
+        .output()
+        .unwrap();
+    let (said, noted) = (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    );
+    assert!(
+        noted.contains("a ccboard (the app or `ccboard serve`) is running on this data folder"),
+        "{noted}"
+    );
+    assert!(said.contains("removed 1 archived sessions"), "{said}");
+    assert!(!env.app().join("archive/old.jsonl").exists());
+    assert!(env.app().join("archive/running.jsonl").exists());
+    drop(owner);
+    // without the retention's options nothing is said: stale locks are safe to remove
+    let out = env.cmd().arg("clean").output().unwrap();
+    assert!(out.stderr.is_empty(), "{out:?}");
+}
+
 // ---- the rest -------------------------------------------------------------------------
 
 #[test]
