@@ -112,7 +112,7 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
 /// and ccboard's own: a session started in the home folder has both inside its project
 /// folder, with the credentials file and the server's token; issue 39), and no hidden file
 /// of `home` nor anything in a hidden folder of it, nor in one of its application data
-/// folders, wherever the project folder is ([`home_hidden`], [`home_app_data`]).
+/// folders, wherever the project folder is (`home_hidden`, `home_app_data`).
 pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>) -> Preview {
     let none = |note: &str| Preview {
         content: None,
@@ -201,7 +201,7 @@ fn home_hidden(rest: &Path) -> bool {
 /// their keys, tokens and private data. The rest of `~/Library` is read: projects do live
 /// there (`Developer`, `Mobile Documents` for iCloud Drive, `CloudStorage` for the other
 /// drives).
-pub const LIBRARY_DATA: [&str; 7] = [
+const LIBRARY_DATA: [&str; 7] = [
     "Application Support",
     "Keychains",
     "Cookies",
@@ -540,6 +540,18 @@ mod tests {
         ] {
             let p = read(&home.join(root), file);
             assert_eq!((p.content, p.note.as_str()), (None, DATA), "{root}: {file}");
+        }
+        // a scratch project in Windows's temp folder is read, also from inside it
+        for (root, file) in [
+            ("AppData/Local/Temp/project", read_still[8]),
+            ("AppData/Local/Temp", read_still[8]),
+        ] {
+            let p = read(&home.join(root), file);
+            assert_eq!(
+                p.content.as_deref(),
+                Some("made-up secret"),
+                "{root}: {file}"
+            );
         }
         let p = read(
             &home,
