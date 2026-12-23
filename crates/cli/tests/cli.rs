@@ -1289,6 +1289,58 @@ fn init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not() {
 const MIXED: &str = "11111111-2222-4333-8444-555555555555";
 
 #[test]
+fn an_unknown_value_is_an_error_that_names_the_known_ones() {
+    // `stats --format xyz` printed the table, `grep --in xyz` found nothing and
+    // `export --only xyz` exported another stream: each silent. Now as `export --format`
+    let env = Env::new();
+    env.archive("mixed.jsonl", MIXED);
+    for (args, message) in [
+        (
+            vec!["stats", "--all", "--days", "100000", "--format", "xyz"],
+            "ccboard: unknown format \"xyz\" (table, json)",
+        ),
+        (
+            vec!["grep", "greeting", "--in", "prompts", "--in", "xyz"],
+            "ccboard: unknown kind \"xyz\" (commands, files, prompts, answers, notes)",
+        ),
+        (
+            vec!["export", "11111111", "--only", "xyz", "-o", "-"],
+            "ccboard: unknown stream \"xyz\" (commands, diffs, conversation)",
+        ),
+        (
+            vec!["export", "11111111", "--format", "xyz", "-o", "-"],
+            "ccboard: unknown format \"xyz\" (md, html, json, review)",
+        ),
+    ] {
+        let out = env.cmd().args(&args).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {err}");
+        assert_eq!(err.trim(), message, "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?} printed nothing else");
+    }
+    // every known value still works
+    for args in [
+        vec!["stats", "--all", "--days", "100000", "--format", "table"],
+        vec!["stats", "--all", "--days", "100000", "--format", "json"],
+        vec!["export", "11111111", "--only", "commands", "-o", "-"],
+        vec!["export", "11111111", "--only", "diffs", "-o", "-"],
+        vec!["export", "11111111", "--only", "conversation", "-o", "-"],
+    ] {
+        let (out, code) = stdout(env.cmd().args(&args));
+        assert!(code == 0 && !out.is_empty(), "{args:?}: {out}");
+    }
+    for kind in ["commands", "files", "prompts", "answers", "notes"] {
+        let out = env
+            .cmd()
+            .args(["grep", "greeting", "--in", kind])
+            .output()
+            .unwrap();
+        // 0 with rows, 1 with none: never the error
+        assert!(out.stderr.is_empty(), "{kind}: {out:?}");
+    }
+}
+
+#[test]
 fn sessions_grep_stats_history_reindex() {
     let env = Env::new();
     env.archive("mixed.jsonl", MIXED);

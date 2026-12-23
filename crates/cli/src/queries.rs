@@ -12,7 +12,8 @@ use ccboard_core::paths::{Dirs, now_secs};
 use ccboard_core::store::archive::{archived, clean_archive};
 use ccboard_core::store::db::Connection;
 use ccboard_core::store::search::{
-    SearchOptions, history as file_history, search, sessions as list_sessions, stats as day_stats,
+    KINDS, SearchOptions, history as file_history, search, sessions as list_sessions,
+    stats as day_stats,
 };
 use ccboard_core::store::{archive_dir, db, db_path, index, notes, settings};
 
@@ -110,6 +111,13 @@ pub struct GrepArgs {
 }
 
 pub fn grep(a: &GrepArgs) -> anyhow::Result<u8> {
+    // a kind that is none of them found nothing, silently
+    for kind in &a.kinds {
+        anyhow::ensure!(
+            KINDS.iter().any(|(k, _)| k == kind),
+            "unknown kind {kind:?} (commands, files, prompts, answers, notes)"
+        );
+    }
     let (_, conn) = store()?;
     let mut opts = SearchOptions {
         project: a.project.clone(),
@@ -162,6 +170,12 @@ pub struct StatsArgs {
 }
 
 pub fn stats(a: &StatsArgs) -> anyhow::Result<u8> {
+    // any other format printed the table, silently
+    anyhow::ensure!(
+        ["table", "json"].contains(&a.format.as_str()),
+        "unknown format {:?} (table, json)",
+        a.format
+    );
     let (_, conn) = store()?;
     let here = std::env::current_dir()?.to_string_lossy().into_owned();
     let project = if a.all {
@@ -354,6 +368,13 @@ pub fn export(a: &ExportArgs) -> anyhow::Result<u8> {
         "unknown format {:?} (md, html, json, review)",
         a.format
     );
+    // any other stream was exported as one of these or as none, silently
+    if let Some(only) = &a.only {
+        anyhow::ensure!(
+            ["commands", "diffs", "conversation"].contains(&only.as_str()),
+            "unknown stream {only:?} (commands, diffs, conversation)"
+        );
+    }
     let (dirs, conn) = store()?;
     let path = find_log(&dirs, a.session.as_deref(), a.project.clone())?;
     let mut t = Transcript::load(&path)?;
