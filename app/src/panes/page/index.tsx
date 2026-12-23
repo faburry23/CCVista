@@ -320,6 +320,7 @@ function Full(props: PaneProps) {
         <input
           ref={field}
           aria-label="address"
+          aria-invalid={wrong || undefined}
           value={draft}
           placeholder="an address: https://www.youtube.com/watch?v=…"
           spellCheck={false}
@@ -372,7 +373,7 @@ function Full(props: PaneProps) {
         ) : null}
       </form>
       {wrong ? (
-        <div className="status-error">
+        <div className="status-error" role="alert">
           not an http or https address (or the board itself)
         </div>
       ) : null}

@@ -1,7 +1,7 @@
 // What a screen reader is given, asked for the way it asks: by role and by name. A class
 // or a colour says nothing to it, and neither does a `title` or an `aria-label` on an
 // element that has no role.
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
 import { notify } from "./lib/notice";
@@ -10,6 +10,9 @@ import { useUi } from "./store/ui";
 import { FULL, reset, showPane } from "./test/board";
 
 afterEach(reset);
+
+const key = (k: string) =>
+  act(() => void fireEvent.keyDown(window, { key: k }));
 
 const statuses = () =>
   screen.queryAllByRole("status").map((e) => e.textContent ?? "");
@@ -34,4 +37,23 @@ test("the session's state in the strip is a status region, and nothing that tick
   for (const ticking of [".strip-time", ".strip-offline", ".strip-paused"])
     for (const el of document.querySelectorAll(ticking))
       expect(el.closest('[role="status"], [aria-live]')).toBeNull();
+});
+
+test("a refused address and a refused key are alerts, and the address field says it is invalid", () => {
+  showPane("page", FULL);
+  const box = screen.getByLabelText("address");
+  fireEvent.change(box, { target: { value: "javascript:alert(1)" } });
+  fireEvent.submit(box.closest("form")!);
+  expect(screen.getByRole("alert").textContent).toMatch(
+    /not an http or https address/,
+  );
+  expect(box.getAttribute("aria-invalid")).toBe("true");
+  fireEvent.change(box, { target: { value: "example.com" } });
+  expect(box.getAttribute("aria-invalid")).toBeNull();
+  reset();
+  showPane("commands", FULL);
+  key(",");
+  fireEvent.click(document.querySelector('[data-key="catch_up"] button')!);
+  key("x"); // the commands pane's failures-only key
+  expect(screen.getByRole("alert").textContent).toContain("x is failures_only");
 });

@@ -189,7 +189,11 @@ function KeysEditor() {
           </button>
         ) : null}
       </h3>
-      {why ? <div className="status-error keys-why">{why}</div> : null}
+      {why ? (
+        <div className="status-error keys-why" role="alert">
+          {why}
+        </div>
+      ) : null}
       {lost.map((l) => (
         <div key={l.id} className="status-error keys-lost">
           {l.id} is not on {shown(l.key)}, as saved: {l.why}. It keeps its
