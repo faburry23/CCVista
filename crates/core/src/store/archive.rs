@@ -719,6 +719,18 @@ pub(crate) fn held(dir: &Path, session_id: &str) -> bool {
     }
 }
 
+/// A recorder holds some session's lock in this archive.
+pub(crate) fn any_held(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().map(|e| e.path()).any(|p| {
+        p.extension().is_some_and(|x| x == "lock")
+            && p.file_stem()
+                .is_some_and(|id| held(dir, &id.to_string_lossy()))
+    })
+}
+
 /// Every archived session, oldest first.
 pub fn archived(dir: &Path) -> Vec<Archived> {
     let mut out: Vec<Archived> = archived_logs(dir)

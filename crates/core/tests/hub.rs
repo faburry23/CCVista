@@ -2708,6 +2708,197 @@ fn a_command_approved_by_hand_is_counted_with_its_rule() {
     assert!(rows[0]["last"].as_f64().unwrap() > 0.0);
 }
 
+/// A hub on the data folder of `s`, recording or not, with a shell that keeps what it
+/// gets.
+fn noting_hub(s: &Setup, record: bool) -> (Arc<Hub>, Arc<Notes>) {
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    (hub, notes)
+}
+
+/// A client of `hub` on the project's session, once the hub said whether it records it.
+fn follow_recording(hub: &Hub, records: bool) -> (u64, Receiver<String>) {
+    let (id, rx) = hub.connect();
+    subscribe(hub, id, "main");
+    let mut said = None;
+    wait_until(
+        || {
+            hub.tick();
+            for f in drain(&rx) {
+                if f["type"] == "recorder" {
+                    said = f["on"].as_bool();
+                }
+            }
+            said.is_some()
+        },
+        Duration::from_secs(10),
+        "the recorder's state",
+    );
+    assert_eq!(said, Some(records), "which process records");
+    (id, rx)
+}
+
+#[test]
+fn of_two_processes_on_one_data_folder_the_one_that_records_counts_and_posts() {
+    // issue 39 (sweep 4, finding 1): the desktop app and `ccboard serve` side by side,
+    // each with a hub of its own on the same data folder (here two hubs in one process;
+    // the archive's lock is per open file, so the second does not get it). Every hand
+    // approval was two rows and every notice went to the webhook twice. Each process
+    // still shows its own system notification. A third with Recording off posts nothing
+    // either while another records the session
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    let log = s.logs().join("s1.jsonl");
+    let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a1", "name": "Bash", "input": {"command": "npm test -- --watch=false"}}]}});
+    std::fs::write(&log, format!("{prompt}\n{call}\n")).unwrap();
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let url = json!("https://hooks.example.com/x");
+    settings::put(&conn, &[("webhook_url".to_string(), url)].into()).unwrap();
+    let touches = std::cell::Cell::new(0.0);
+    live_since(&s, &touches, "busy", false, 1_764_000_000_000);
+    let (app, app_notes) = noting_hub(&s, true);
+    let (serve, serve_notes) = noting_hub(&s, true);
+    let (a, rxa) = follow_recording(&app, true);
+    let (_b, rxb) = follow_recording(&serve, false);
+    let (off, off_notes) = noting_hub(&s, false);
+    let (c, rxc) = off.connect();
+    subscribe(&off, c, "main");
+    let both = |what: &str, done: &mut dyn FnMut(&[Value], &[Value]) -> bool| {
+        wait_until(
+            || {
+                app.tick();
+                serve.tick();
+                off.tick();
+                drain(&rxc);
+                done(&drain(&rxa), &drain(&rxb))
+            },
+            Duration::from_secs(10),
+            what,
+        );
+    };
+    live_since(&s, &touches, "waiting", true, 1_764_000_010_000);
+    both("the prompt's notification in each", &mut |_, _| {
+        [&app_notes, &serve_notes, &off_notes]
+            .iter()
+            .all(|n| !n.0.lock().unwrap().is_empty())
+    });
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "a1", "content": "4 passed"}]}});
+    append(&log, format!("{result}\n").as_bytes());
+    live_since(&s, &touches, "busy", false, 1_764_000_020_000);
+    let working = |fs: &[Value]| {
+        fs.iter()
+            .any(|f| f["type"] == "status" && f["state"] == "working")
+    };
+    let (mut seen_a, mut seen_b) = (false, false);
+    both("working again in both", &mut |fa, fb| {
+        seen_a |= working(fa);
+        seen_b |= working(fb);
+        seen_a && seen_b
+    });
+    // each process shows its own notification, as before
+    for notes in [&app_notes, &serve_notes, &off_notes] {
+        assert_eq!(bodies_shown(notes), ["Needs approval (questions pane)"]);
+    }
+    // the webhook hears it once: from the process that records the session
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(alerts_posted(&app_notes), std::slice::from_ref(&approval));
+    assert_eq!(alerts_posted(&serve_notes), []);
+    assert_eq!(alerts_posted(&off_notes), [], "Recording off beside one on");
+    // and the approval is one row
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM approvals", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
+    app.receive(
+        a,
+        &json!({"type": "approvals", "sub": "main", "days": 30}).to_string(),
+    );
+    let frames = drain(&rxa);
+    let reply = frames.iter().find(|f| f["type"] == "approvals").unwrap();
+    assert_eq!(reply["rows"][0]["count"], 1, "{reply}");
+}
+
+#[test]
+fn of_two_processes_on_one_data_folder_the_one_that_records_posts_the_budget_alert() {
+    // issue 39 (sweep 4, finding 1): the budget alert is no session's. The process that
+    // holds a session's lock posts it to the webhook; one that holds none posts it only
+    // when no lock is held at all. Each still shows its own notification
+    use ccboard_core::store::{db, db_path, search::iso, settings};
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let values = [
+        (
+            "webhook_url".to_string(),
+            json!("https://hooks.example.com/x"),
+        ),
+        ("budget.day_usd".to_string(), json!(0.01)),
+    ];
+    settings::put(&conn, &values.into()).unwrap();
+    let touches = std::cell::Cell::new(0.0);
+    live_since(&s, &touches, "busy", false, 1_764_000_000_000);
+    let (app, app_notes) = noting_hub(&s, true);
+    let (serve, serve_notes) = noting_hub(&s, true);
+    // the first look at the budget: nothing spent yet; the next is a minute later
+    let at = Instant::now();
+    app.tick_at(at);
+    serve.tick_at(at);
+    let _a = follow_recording(&app, true);
+    let _b = follow_recording(&serve, false);
+    // spent a second either side of now, as in `a_day_over_its_budget_notifies_once`
+    let now = ccboard_core::paths::now_secs();
+    for (turn, started) in [(1, now - 1.0), (2, now + 1.0)] {
+        conn.execute(
+            "INSERT INTO turns(session_id, turn, started, cost) VALUES ('b1', ?1, ?2, 1.0)",
+            rusqlite::params![turn, iso(started)],
+        )
+        .unwrap();
+    }
+    let later = at + ccboard_core::protocol::hub::BUDGET_EVERY;
+    app.tick_at(later);
+    serve.tick_at(later);
+    let budget = |notes: &Notes| {
+        let shown = notes.0.lock().unwrap();
+        let shown = shown.iter().filter(|(t, ..)| t == "Budget passed").count();
+        let posted = alerts_posted(notes);
+        (shown, posted.iter().filter(|a| a.0 == "budget").count())
+    };
+    assert_eq!(
+        budget(&app_notes),
+        (1, 1),
+        "shown and posted by the recorder"
+    );
+    assert_eq!(budget(&serve_notes), (1, 0), "shown, not posted again");
+    // alone and following nothing (no lock is held anywhere): posted, as before
+    let alone = setup();
+    let conn = db::open(&db_path(&alone.dirs.app)).unwrap();
+    let values = [
+        (
+            "webhook_url".to_string(),
+            json!("https://hooks.example.com/x"),
+        ),
+        ("budget.day_usd".to_string(), json!(0.01)),
+    ];
+    settings::put(&conn, &values.into()).unwrap();
+    for (turn, started) in [(1, now - 1.0), (2, now + 1.0)] {
+        conn.execute(
+            "INSERT INTO turns(session_id, turn, started, cost) VALUES ('b1', ?1, ?2, 1.0)",
+            rusqlite::params![turn, iso(started)],
+        )
+        .unwrap();
+    }
+    let (hub, notes) = noting_hub(&alone, true);
+    hub.tick();
+    assert_eq!(budget(&notes), (1, 1));
+}
+
 #[test]
 fn open_url_takes_the_web_and_the_editors_only() {
     // phase 9.4b: "open in editor" needs the editors' schemes; nothing else, ever

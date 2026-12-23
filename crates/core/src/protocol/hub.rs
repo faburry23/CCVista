@@ -1912,9 +1912,9 @@ impl Inner {
         }
         self.send_batch(key, batch.events, batch.replay, batch.deltas);
         self.notify(key, notices);
-        if let (Some((project, command)), true, Some(db)) =
-            (approved, self.cfg.record, self.db.as_ref())
-        {
+        // of two processes on one data folder, the one that records it counts it (issue 39)
+        let approved = approved.filter(|_| self.cfg.record && self.speaks_for(key));
+        if let (Some((project, command)), Some(db)) = (approved, self.db.as_ref()) {
             let at = crate::paths::now_secs();
             if let Err(e) =
                 crate::store::settings::record_approval(db, project.as_deref(), &command, at)
@@ -2284,6 +2284,44 @@ impl Inner {
             .is_some_and(|(k, _)| k == key)
     }
 
+    /// Whether this process is the one that counts the session's hand approvals and
+    /// posts its notices to the webhook (issue 39; sweep 4, finding 1). The desktop app
+    /// and `ccboard serve` on one data folder each have a hub, and each did both. The
+    /// one whose recorder holds the session's archive lock does; so does any process
+    /// while nobody holds it (recording off everywhere, or no recorder got the lock),
+    /// which is how it was. A process with Recording off beside one that records the
+    /// session leaves it to that one. Asked only when there is something to count or
+    /// post: the lock is tried (and let go at once) when no recorder here holds it.
+    fn speaks_for(&self, key: &str) -> bool {
+        let Some(f) = self.entries.get(key).and_then(|e| e.follower.as_ref()) else {
+            return true;
+        };
+        let session = f.session();
+        if self.records(Some(&session.path)) {
+            return true;
+        }
+        let archive = crate::store::archive_dir(&self.cfg.dirs.app);
+        !crate::store::archive::held(&archive, &session.session_id)
+    }
+
+    /// [`Inner::speaks_for`] for what is no session's (the budget alert): this process
+    /// holds a session's archive lock, or nobody holds any.
+    fn speaks_for_all(&self) -> bool {
+        if self.records(None) {
+            return true;
+        }
+        !crate::store::archive::any_held(&crate::store::archive_dir(&self.cfg.dirs.app))
+    }
+
+    /// A recorder of this hub holds the archive lock: of the session whose log is at
+    /// `path`, or of any session.
+    fn records(&self, path: Option<&Path>) -> bool {
+        self.entries.values().any(|e| {
+            e.recorder.as_ref().is_some_and(|r| r.owner)
+                && path.is_none_or(|p| e.follower.as_ref().is_some_and(|f| f.session().path == p))
+        })
+    }
+
     /// System notifications through the shell, unless their setting is off (PLAN 12),
     /// held during quiet hours (phase 9.2d). Called with none on the status heartbeat, so
     /// what was held goes out once the quiet hours end.
@@ -2316,7 +2354,8 @@ impl Inner {
             .unwrap_or_default();
         let settings = self.all_settings();
         let sound = super::notify::sound(settings.get(super::notify::SOUND));
-        let (shown, quiet) = self.deliver(&settings, &session, state, notices);
+        let post = !notices.is_empty() && self.speaks_for(key);
+        let (shown, quiet) = self.deliver(&settings, &session, state, notices, post);
         let minute = self.minute();
         let Some(n) = self.notifiers.get_mut(&session) else {
             return;
@@ -2365,7 +2404,7 @@ impl Inner {
         }
         let settings = self.held_settings.clone().map(|h| h.1).unwrap_or_default();
         // no notices: nothing for the webhook, which got each one when it happened
-        let (_, quiet) = self.deliver(&settings, "", None, Vec::new());
+        let (_, quiet) = self.deliver(&settings, "", None, Vec::new(), false);
         let sound = super::notify::sound(settings.get(super::notify::SOUND));
         let minute = self.minute();
         for session in orphans {
@@ -2399,19 +2438,22 @@ impl Inner {
             .unwrap_or_default()
     }
 
-    /// Each notice to the webhook, which gets every event (step 6.2); then the ones whose
-    /// `notify.*` setting is on, and the quiet hours, for the system notifications.
+    /// Each notice to the webhook, which gets every event (step 6.2), when this process
+    /// is the one that posts them (`post`: [`Inner::speaks_for`], issue 39); then the ones
+    /// whose `notify.*` setting is on, and the quiet hours, for the system notifications.
     fn deliver(
         &self,
         settings: &BTreeMap<String, Value>,
         session: &str,
         state: Option<String>,
         notices: Vec<Notice>,
+        post: bool,
     ) -> (Vec<Notice>, Option<super::notify::Quiet>) {
         let webhook = settings
             .get("webhook_url")
             .and_then(|v| v.as_str())
-            .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
+            .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+            .filter(|_| post);
         for n in &notices {
             if let Some(url) = webhook {
                 self.cfg.shell.alert(&crate::shell::Alert {
@@ -2487,7 +2529,8 @@ impl Inner {
         if notices.is_empty() && !self.budget.holding() {
             return;
         }
-        let (shown, quiet) = self.deliver(&settings, "", None, notices);
+        let post = !notices.is_empty() && self.speaks_for_all();
+        let (shown, quiet) = self.deliver(&settings, "", None, notices, post);
         let sound = super::notify::sound(settings.get(super::notify::SOUND));
         let minute = self.minute();
         let notices = self.budget.quiet(shown, quiet, minute);
