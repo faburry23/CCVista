@@ -1,0 +1,387 @@
+diff --git a/app/src/lib/review2-caps.test.ts b/app/src/lib/review2-caps.test.ts
+new file mode 100644
+index 0000000..f67bbf5
+--- /dev/null
++++ b/app/src/lib/review2-caps.test.ts
+@@ -0,0 +1,39 @@
++// review2 (2026-12-23), not for commit: 9161a88 "with CapsLock on, f still catches up".
++// On Windows and Linux Shift undoes CapsLock: CapsLock on, Shift+f arrives as key "f"
++// with shiftKey true (macOS sends "F"). keys.test.ts only has the macOS shape.
++import { expect, test } from "vitest";
++
++import { actionFor, clash, keyName } from "./keys";
++
++const caps = (key: string, more: KeyboardEventInit = {}) =>
++  keyName(
++    new KeyboardEvent("keydown", { key, modifierCapsLock: true, ...more }),
++  );
++
++test("F1 CapsLock on, Shift+f as Windows and Linux send it (key 'f', Shift) is F: follow the newest, not catch up", () => {
++  expect(caps("f", { shiftKey: true })).toBe("F");
++  expect(actionFor(caps("f", { shiftKey: true }), {}, null)).toBe(
++    "follow_newest",
++  );
++});
++
++test("F1b the same for the other capitals: Y, B, S", () => {
++  const got = ["y", "b", "s"].map((k) =>
++    actionFor(caps(k, { shiftKey: true }), {}, null),
++  );
++  expect(got).toEqual(["copy_more", "next_mark", "search"]);
++});
++
++test("K1 f99986f, the nearest case: after a swap (zoom on e, export on z) one of the two 'default' buttons is accepted", () => {
++  // what the button does: delete the id, then clash(id, its default, the rest)
++  const zoom = clash("zoom", "z", { export: "z" });
++  const exp = clash("export", "e", { zoom: "e" });
++  expect(zoom == null || exp == null).toBe(true);
++});
++
++test("K2 keys that come from the saved settings or an import with two board actions on one key: e reaches export", () => {
++  // applySettings (Screens.tsx:108) takes `keys` through migrateKeys only, never clash
++  const imported = { zoom: "e" };
++  expect(clash("zoom", "e", {})).not.toBeNull(); // an edit would be refused
++  expect(actionFor("e", imported, null)).toBe("export");
++});
+diff --git a/app/src/panes/review2-panes.test.tsx b/app/src/panes/review2-panes.test.tsx
+new file mode 100644
+index 0000000..9f3446d
+--- /dev/null
++++ b/app/src/panes/review2-panes.test.tsx
+@@ -0,0 +1,211 @@
++// review2 (2026-12-23), not for commit: the tests pane's new wording and `ok: null`
++// against its other readers; the cost slice in parts; notesSent across an unmount.
++import { act, fireEvent, render } from "@testing-library/react";
++import { afterEach, expect, test, vi } from "vitest";
++
++import frames from "../../../tests/fixtures/frames/mixed.json";
++import { boardText } from "../lib/summary";
++import { BoardContext } from "../shell/context";
++import { Shell } from "../shell/Shell";
++import { applyFrame } from "../store/apply";
++import { initialState, useBoard, type BoardState } from "../store/store";
++import type { ClientFrame, ServerFrame } from "../store/types";
++import { useUi } from "../store/ui";
++import { FULL, reset, showPane } from "../test/board";
++import { attach } from "../transport/connect";
++import { FakeTransport } from "../transport/fake";
++
++afterEach(() => {
++  vi.useRealTimers();
++  reset();
++});
++
++const run = (more: Record<string, unknown>) => ({
++  call_id: "toolu_a",
++  turn: 2,
++  seq: 5,
++  command: "cargo test",
++  framework: "cargo",
++  passed: 0,
++  failed: 0,
++  skipped: 0,
++  errors: 0,
++  duration: null,
++  failing: [],
++  parsed: false,
++  ok: null,
++  is_error: false,
++  exit_code: 0,
++  duration_ms: 1000,
++  ...more,
++});
++const tests = (runs: unknown[]): ServerFrame =>
++  ({
++    type: "state",
++    sub: "main",
++    slice: "tests",
++    snapshot: { runs },
++  }) as ServerFrame;
++
++const passed8 = run({ call_id: "toolu_p", passed: 8, parsed: true, ok: true });
++// the newest run did not compile: no summary, exit 101
++const broke = run({
++  call_id: "toolu_b",
++  turn: 3,
++  seq: 9,
++  ok: false,
++  is_error: true,
++  exit_code: 101,
++});
++// a binary aborted after another printed "ok. 5 passed"
++const stopped = run({
++  call_id: "toolu_s",
++  turn: 3,
++  seq: 9,
++  passed: 5,
++  parsed: true,
++  ok: false,
++  is_error: true,
++  exit_code: 101,
++});
++
++test("T1 the head and the title's counter do not say '8 passed' in green when the newest run failed with no counts", () => {
++  showPane("tests", FULL, [tests([passed8, broke])]);
++  const head = document.querySelector(".tests-head")!;
++  expect(head.querySelector(".diff-plus")?.textContent ?? "").not.toContain(
++    "last: 8 passed",
++  );
++  expect(document.querySelector(".pane-counters")?.textContent).not.toBe(
++    "8 ✓",
++  );
++});
++
++test("T2 the head's trend and 'green' count: a run nobody knows the result of is not drawn as failed", () => {
++  // parsed is false for it, so it is in neither: this passes, kept as the control
++  showPane("tests", FULL, [tests([passed8, run({ call_id: "toolu_u" })])]);
++  expect(document.querySelector(".tests-head")?.textContent).toContain(
++    "1 runs, 1 green",
++  );
++});
++
++const board = (list: ServerFrame[]): BoardState =>
++  list.reduce<BoardState>(
++    (s, f) => ({ ...s, ...applyFrame(s, f, 1000) }),
++    initialState(),
++  );
++
++test("T3 the board as text (Ctrl+y) does not say '5 passed, 0 failed' of a run that stopped", () => {
++  const s = board([...(frames as ServerFrame[]), tests([stopped])]);
++  const line = boardText(s, 0)
++    .split("\n")
++    .find((l) => l.startsWith("Tests"));
++  expect(line).not.toBe("Tests (last run, cargo): 5 passed, 0 failed");
++});
++
++test("T3b nor '0 passed, 0 failed' of one that failed with no counts, or of one whose result is not known", () => {
++  for (const r of [broke, run({})]) {
++    const s = board([...(frames as ServerFrame[]), tests([r])]);
++    const line = boardText(s, 0)
++      .split("\n")
++      .find((l) => l.startsWith("Tests"));
++    expect(line).not.toBe("Tests (last run, cargo): 0 passed, 0 failed");
++  }
++});
++
++test("C1 (passes: could not break) a turn's upsert on a cost slice with no snapshot yet: the cost pane draws through it", () => {
++  const t = showPane("cost", FULL);
++  const seen = vi.spyOn(console, "error").mockImplementation(() => {});
++  act(() => {
++    // a switch: the slices are {} until the new session's snapshots come
++    useBoard.setState((s) => ({
++      subs: { ...s.subs, main: { ...s.subs.main, slices: {} } },
++    }));
++    t.push({
++      type: "state",
++      sub: "main",
++      slice: "cost",
++      delta: {
++        op: "upsert",
++        key: "3",
++        value: {
++          input: 1,
++          output: 2,
++          cache_read: 0,
++          cache_create: 0,
++          calls: 1,
++        },
++      },
++    } as ServerFrame);
++  });
++  const text = document.querySelector(".pane")?.textContent ?? "";
++  seen.mockRestore();
++  expect(text).not.toMatch(/NaN|undefined|failed/i);
++});
++
++const notes: ServerFrame = { type: "notes", sub: "main", text: "first" };
++
++test("N1 notes sent as the editor is left, then changed elsewhere (another window): shown again, the editor has the server's notes", () => {
++  vi.useFakeTimers();
++  const sent: ClientFrame[] = [];
++  const t = new FakeTransport([...(frames as ServerFrame[]), notes]);
++  attach(t);
++  t.connect();
++  useUi.setState({ tree: { view: "notes" }, focused: "" });
++  render(
++    <BoardContext.Provider
++      value={{
++        send: (f) => void sent.push(f),
++        copy: () => {},
++        history: async () => [],
++      }}
++    >
++      <Shell sizes={{ "": FULL }} />
++    </BoardContext.Provider>,
++  );
++  const area = () =>
++    document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
++  fireEvent.change(area(), { target: { value: "mine" } });
++  // the pane is swapped before the second is up: the edit is sent as it goes
++  act(() => useUi.setState({ tree: { view: "turns" }, focused: "" }));
++  expect(sent.filter((f) => f.type === "notes_set").length).toBe(1);
++  // the server's answer, and later the notes as another window left them (read again
++  // after a reconnect: notes_get is asked on every connection)
++  act(() => t.push({ type: "notes", sub: "main", text: "mine" }));
++  act(() => t.push({ type: "notes", sub: "main", text: "theirs" }));
++  act(() => useUi.setState({ tree: { view: "notes" }, focused: "" }));
++  expect(area().value).toBe("theirs");
++  expect(document.querySelector(".notes-head")?.textContent).toContain(
++    "saved",
++  );
++});
++
++test("N2 notes sent and never answered on an open connection (the hub answers nothing when its write fails): the head does not say 'saving…' for ever with nothing sent again", () => {
++  vi.useFakeTimers();
++  const sent: ClientFrame[] = [];
++  const t = new FakeTransport([...(frames as ServerFrame[]), notes]);
++  attach(t);
++  t.connect();
++  useUi.setState({ tree: { view: "notes" }, focused: "" });
++  render(
++    <BoardContext.Provider
++      value={{
++        send: (f) => void sent.push(f),
++        copy: () => {},
++        history: async () => [],
++      }}
++    >
++      <Shell sizes={{ "": FULL }} />
++    </BoardContext.Provider>,
++  );
++  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
++  fireEvent.change(area, { target: { value: "first, more" } });
++  act(() => void vi.advanceTimersByTime(1001));
++  expect(sent.filter((f) => f.type === "notes_set").length).toBe(1);
++  // no `notes` frame comes back (requests.rs:81 `.logged()?` answers nothing)
++  void t;
++  act(() => void vi.advanceTimersByTime(60_000));
++  const head = document.querySelector(".notes-head")?.textContent ?? "";
++  const again = sent.filter((f) => f.type === "notes_set").length > 1;
++  // either it is sent again, or the head says it is not saved
++  expect(again || !head.includes("saving…")).toBe(true);
++});
+diff --git a/app/src/shell/review2-keys.test.tsx b/app/src/shell/review2-keys.test.tsx
+new file mode 100644
+index 0000000..a2db42a
+--- /dev/null
++++ b/app/src/shell/review2-keys.test.tsx
+@@ -0,0 +1,119 @@
++// review2 (2026-12-23), not for commit: keys from text fields after c3f5de5 / 2e1987a.
++// Every import exists at def721c too, so the file runs on both trees.
++import { act, fireEvent, render } from "@testing-library/react";
++import { afterEach, expect, test, vi } from "vitest";
++
++import frames from "../../../tests/fixtures/frames/mixed.json";
++import type { ClientFrame, ServerFrame } from "../store/types";
++import { useUi } from "../store/ui";
++import { reset } from "../test/board";
++import { attach } from "../transport/connect";
++import { FakeTransport } from "../transport/fake";
++import { BoardContext } from "./context";
++import { Shell } from "./Shell";
++import "../panes";
++
++afterEach(reset);
++
++const SIZE = { w: 600, h: 500 };
++const copy = vi.fn();
++
++function board(first = "commands", second = "turns") {
++  copy.mockClear();
++  const t = new FakeTransport(frames as ServerFrame[]);
++  attach(t);
++  t.connect();
++  useUi.setState({
++    tree: {
++      split: "right",
++      size: 0.5,
++      first: { view: first },
++      second: { view: second },
++    },
++    focused: "f",
++  });
++  render(
++    <BoardContext.Provider
++      value={{
++        send: (f: ClientFrame) => t.send(f),
++        copy,
++        history: async () => [],
++      }}
++    >
++      <Shell sizes={{ "": SIZE, f: SIZE, s: SIZE }} />
++    </BoardContext.Provider>,
++  );
++  return t;
++}
++const press = (
++  key: string,
++  more: KeyboardEventInit = {},
++  on: Element | Window = window,
++) => act(() => void fireEvent.keyDown(on, { key, ...more }));
++
++function filterBox(): HTMLInputElement {
++  press("/");
++  const box = document.querySelector<HTMLInputElement>(".filter-box")!;
++  expect(box).not.toBeNull();
++  act(() => box.focus());
++  return box;
++}
++
++test("R1 Option+ArrowRight in the filter box moves the caret by a word: the pane focus stays", () => {
++  board();
++  const box = filterBox();
++  fireEvent.change(box, { target: { value: "cargo test" } });
++  const notPrevented = fireEvent.keyDown(box, {
++    key: "ArrowRight",
++    altKey: true,
++  });
++  // the field keeps the key (the browser moves the caret by a word)
++  expect(notPrevented).toBe(true);
++  expect(useUi.getState().focused).toBe("f");
++});
++
++test("R1b Option+ArrowRight in the filter box: the box does not stay open on a pane that is no longer the focused one", () => {
++  board();
++  const box = filterBox();
++  press("ArrowRight", { altKey: true }, box);
++  const ui = useUi.getState();
++  // either the focus stayed, or the box went with it
++  expect(ui.filterOpen == null || ui.filterOpen === ui.focused).toBe(true);
++});
++
++test("R2 Ctrl+y in the filter box (redo on Windows and Linux) is the field's: the board is not copied", () => {
++  board();
++  const box = filterBox();
++  press("y", { ctrlKey: true }, box);
++  expect(copy).not.toHaveBeenCalled();
++});
++
++test("R3 Escape that cancels an input method's composition in the notes editor leaves neither the editor nor the zoom", () => {
++  board("notes", "turns");
++  press("z");
++  expect(useUi.getState().zoomed).toBe("f");
++  const area = document.querySelector<HTMLTextAreaElement>(
++    '[aria-label="notes"]',
++  )!;
++  act(() => area.focus());
++  press("Escape", { isComposing: true, keyCode: 229 }, area);
++  expect(document.activeElement).toBe(area);
++  expect(useUi.getState().zoomed).toBe("f");
++});
++
++test("R4 Ctrl+w in the filter box closes no pane (def721c: a field kept every key)", () => {
++  board();
++  const box = filterBox();
++  press("w", { ctrlKey: true }, box);
++  expect("split" in useUi.getState().tree).toBe(true);
++});
++
++test("R5 Option+ArrowLeft in the web page pane's address bar moves the caret, not the pane focus", () => {
++  board("turns", "page");
++  act(() => useUi.setState({ focused: "s" }));
++  const bar = document.querySelector<HTMLInputElement>('[aria-label="address"]')!;
++  expect(bar).not.toBeNull();
++  act(() => bar.focus());
++  press("ArrowLeft", { altKey: true }, bar);
++  expect(useUi.getState().focused).toBe("s");
++});
