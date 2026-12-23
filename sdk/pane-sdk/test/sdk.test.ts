@@ -24,7 +24,7 @@ test("props, slices, events and status reach their callbacks; messages of others
   const pane = await waiting;
   const seen: string[] = [];
   pane.onProps((p) => seen.push(`props ${p.mode}`));
-  pane.onSlice<{ entries: unknown[] }>("turns", (t) => seen.push(`turns ${t.entries.length}`));
+  pane.onSlice<{ entries: unknown[] }>("turns", (t) => seen.push(`turns ${t?.entries.length}`));
   pane.onEvents((e) => seen.push(`events ${e.length}`));
   const off = pane.onStatus((s) => seen.push(`status ${s?.state}`));
   expect(pane.props.size).toEqual({ w: 600, h: 400 }); // 9.8: the pane's size

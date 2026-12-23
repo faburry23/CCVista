@@ -114,6 +114,9 @@ export function windowChannel(win: Window = window): Channel {
 
 type Handler<T> = (value: T) => void;
 
+/** What `select` takes: the fields of a selection the board passes on. */
+export type Selected = Pick<Selection, "turn" | "seq" | "call" | "file">;
+
 export interface Pane {
   /** The pane's id. */
   readonly id: string;
@@ -128,23 +131,34 @@ export interface Pane {
   readonly session: SessionInfo | null;
   /** Called when the props change (mode, visibility, selection...). Returns an unsubscribe. */
   onProps(cb: Handler<Props>): () => void;
-  /** Called with a slice's new value whenever it changes. */
-  onSlice<T = unknown>(name: string, cb: Handler<T>): () => void;
+  /** Called with a slice's new value whenever it changes: `null` while the board does
+   * not have the slice (no session yet, or a session without it). */
+  onSlice<T = unknown>(name: string, cb: Handler<T | null>): () => void;
   /** Called with new events as they arrive. */
   onEvents(cb: Handler<BoardEvent[]>): () => void;
   onStatus(cb: Handler<Status | null>): () => void;
   /** Called after any change at all (props, a slice, events, status). */
   onChange(cb: () => void): () => void;
-  /** Select something in every pane. */
-  select(sel: Omit<Selection, "origin">): void;
+  /** Select something in every pane: a turn, and maybe the entry in it (`seq`, a log
+   * line; `call`, a tool call's id; `file`, a path). The board passes on these four and
+   * nothing else. */
+  select(sel: Selected): void;
   copy(text: string): void;
   /** What the filter box's counter shows: the match you show as current (0-based, -1 for
    * none) of how many your pane holds for `props.filter`; null for no counter. */
   found(found: { index: number; total: number } | null): void;
   /** The events of an older turn. */
   history(turn: number): Promise<BoardEvent[]>;
-  /** Read-only SQL on the database (needs `permissions.query`, accepted at install). */
-  query(sql: string, params?: string[], limit?: number): Promise<Rows>;
+  /** Read-only SQL on the database (needs `permissions.query`, accepted at install).
+   * Every parameter is bound as text, a number too. Compared with a column of numbers
+   * (`turn = ?`) SQLite reads it as a number; against an expression it stays text, and
+   * no number is greater than text, so `length(text) > ?` is never true: write
+   * `CAST(? AS INTEGER)` there. */
+  query(
+    sql: string,
+    params?: (string | number)[],
+    limit?: number,
+  ): Promise<Rows>;
   /** This pane's own settings, 64 KB in all. */
   settings: {
     get<T = unknown>(key: string): Promise<T | undefined>;
@@ -330,17 +344,17 @@ export function connect(
           listeners.change.add(cb);
           return () => void listeners.change.delete(cb);
         },
-        onSlice<T>(name: string, cb: Handler<T>) {
+        onSlice<T>(name: string, cb: Handler<T | null>) {
           const set = listeners.slice.get(name) ?? new Set();
           listeners.slice.set(name, set);
-          return on(set as Set<Handler<T>>, cb);
+          return on(set as Set<Handler<T | null>>, cb);
         },
-        select: (sel: Omit<Selection, "origin">) => send({ type: "select", sel }),
+        select: (sel: Selected) => send({ type: "select", sel }),
         copy: (text: string) => send({ type: "copy", text }),
         found: (found: { index: number; total: number } | null) =>
           send({ type: "found", found }),
         history: (turn: number) => ask<BoardEvent[]>({ type: "history", turn }),
-        query: (sql: string, params: string[] = [], limit?: number) =>
+        query: (sql: string, params: (string | number)[] = [], limit?: number) =>
           ask<Rows>({ type: "query", sql, params, limit }),
         settings: {
           get: <T>(key: string) => ask<T | undefined>({ type: "settings.get", key }),
