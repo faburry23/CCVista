@@ -165,3 +165,33 @@ jobs:
           releaseName: ccboard ${{ github.ref_name }}
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+  # Last, when all three builds have uploaded: the SHA-256 of every file of the draft, as
+  # SHA256SUMS.txt beside them (`shasum -a 256 -c` reads it). The files are the ones the
+  # draft holds, downloaded again, not the ones the builds had on disk. Skipped when a
+  # build failed: a draft with a package missing gets no sums.
+  checksums:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: SHA256SUMS.txt for the draft's files
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --dir assets
+          # a run started again finds the sums of the run before: they are not a package
+          rm -f assets/SHA256SUMS.txt
+          cd assets
+          for ext in dmg AppImage deb msi; do
+            if ! ls -- *."$ext" >/dev/null 2>&1; then
+              echo "the draft has no .$ext file"; exit 1
+            fi
+          done
+          sha256sum -- * > ../SHA256SUMS.txt
+          cat ../SHA256SUMS.txt
+          gh release upload "$TAG" ../SHA256SUMS.txt --clobber
