@@ -1847,7 +1847,8 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       backed" (`watchers.rs::a_markdown_file_changed_after_the_pass_leaves_the_claim_backed`;
       the agent's choice, the owner may drop it). Left: local LFS filters are overridden
       (a changed LFS file may show as modified); a stored value over 16 MiB fails a
-      pane's query.
+      pane's query (over 1 MiB since `4b59e04`: finding 5 of the second security
+      review, below).
   - **From the second security review:** git (1) holds, with the gap that git 2.26 to
     2.30 ignore the config override, so a repository's filters would run there (open:
     the owner decides on a minimum of 2.31, which loses Debian 11's git pane); the nine
@@ -1857,8 +1858,9 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     (`paths.rs::tests::a_fallback_folder_that_is_a_link_or_another_users_is_not_used`);
     left: files written into an old 0755 folder keep their own modes. Pane queries (5,
     "does not hold": time, starvation, memory): **fixed in code**, seven commits on
-    `dev` (`39a7829` to `58cdb56`; the sixth, `c5409e7`, is their documents), each
-    checked here against its diff, none of the measured times run again:
+    `dev` (`39a7829` to `58cdb56`; the sixth, `c5409e7`, is their documents); the
+    test names below were read in each commit's diff, the tests were not run again and
+    no measured time was taken again:
     - *5a, time:* "a query's time limit is asked at every loop of SQLite's program, not
       every 10,000 steps" (`39a7829`;
       `tests/query.rs::a_query_of_few_long_steps_is_stopped_at_the_time_limit`), for
@@ -1868,7 +1870,8 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       `a_panes_statement_builds_no_value_over_one_mebibyte_and_ccboard_query_keeps_its_own`,
       `a_panes_row_has_64_columns_at_most_so_64_mib_before_it_is_read`,
       `a_panes_like_and_glob_are_short_and_few`,
-      `a_panes_statement_is_8_kib_at_most_and_attaches_nothing`,
+      `a_panes_statement_is_8_kib_at_most_and_attaches_nothing` (named `…16_kib…` until
+      `b0ec58d`),
       `a_pane_reads_every_table_and_a_stored_text_up_to_one_mebibyte`). "a pane's
       statement is 8 KiB and a program of 680 steps at most, so one row holds few calls"
       (`b0ec58d`; `a_panes_statement_is_a_program_of_680_steps_at_most`). "a pane's
