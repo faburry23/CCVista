@@ -51,7 +51,7 @@ pub struct Manifest {
     /// `passive` or `active`.
     #[serde(default = "passive")]
     pub kind: String,
-    /// The slices it reads.
+    /// The slices it reads: names of [`slice_names`].
     #[serde(default)]
     pub slices: Vec<String>,
     /// Its version.
@@ -63,7 +63,8 @@ pub struct Manifest {
     /// What it asks for.
     #[serde(default)]
     pub permissions: Permissions,
-    /// The other fields (`tileThreshold`, `keys`...), passed on to the board.
+    /// The other fields (`tileThreshold`, `keys`...), passed on to the board;
+    /// `tileThreshold`, when there, is `{w, h}` numbers.
     #[serde(flatten)]
     pub rest: serde_json::Map<String, Value>,
 }
@@ -147,6 +148,17 @@ pub fn good_origin(origin: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c))
 }
 
+/// The names a manifest's `slices` may hold: the core's slices ([`crate::state::SLICES`])
+/// and the two the board adds for a pane, `events` (the event stream) and `status`
+/// (Claude's state).
+pub fn slice_names() -> Vec<&'static str> {
+    crate::state::SLICES
+        .iter()
+        .copied()
+        .chain(["events", "status"])
+        .collect()
+}
+
 /// A path inside a pane's folder: relative, no `..`, no hidden parts.
 pub fn good_path(path: &str) -> bool {
     !path.is_empty()
@@ -181,6 +193,20 @@ pub fn read_manifest(folder: &Path) -> Result<Manifest, PaneError> {
         return Err(PaneError::Manifest(format!(
             "entry {:?} is not a file in the folder",
             m.entry
+        )));
+    }
+    let names = slice_names();
+    if let Some(bad) = m.slices.iter().find(|s| !names.contains(&s.as_str())) {
+        return Err(PaneError::Manifest(format!(
+            "slices: {bad:?} is not a slice; the slices are {}",
+            names.join(", ")
+        )));
+    }
+    if let Some(t) = m.rest.get("tileThreshold")
+        && !(t.is_object() && t["w"].is_number() && t["h"].is_number())
+    {
+        return Err(PaneError::Manifest(format!(
+            "tileThreshold {t}: write {{\"w\": 300, \"h\": 200}}, two numbers in CSS px"
         )));
     }
     if let Some(bad) = m.permissions.network.iter().find(|o| !good_origin(o)) {

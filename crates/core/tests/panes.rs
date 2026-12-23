@@ -106,3 +106,55 @@ fn the_csp_allows_the_accepted_origins_only() {
     });
     assert!(one.contains("connect-src https://api.example.com;"));
 }
+
+fn refusal(change: serde_json::Value) -> Option<String> {
+    let tmp = TempDir::new();
+    let mut m = manifest();
+    for (k, v) in change.as_object().unwrap() {
+        m[k] = v.clone();
+    }
+    let folder = pane_folder(&tmp, m);
+    panes::read_manifest(&folder).err().map(|e| e.to_string())
+}
+
+#[test]
+fn an_unknown_slice_and_a_bad_tile_threshold_are_refused_by_name() {
+    // issue 39 (the SDK review, D2): a misspelt slice ("turn") was accepted and was
+    // `null` in the pane for ever; a tileThreshold of any shape went on to the board
+    let err = refusal(json!({"slices": ["turns", "turn"]})).expect("\"turn\" is no slice");
+    assert!(err.starts_with("manifest.json: slices: \"turn\""), "{err}");
+    // the message lists every name: the core's slices, then the two the board adds
+    for name in ccboard_core::state::SLICES
+        .iter()
+        .chain(&["events", "status"])
+    {
+        assert!(err.contains(name), "{name} is not in: {err}");
+    }
+    // every name of the list is accepted
+    let all = panes::slice_names();
+    assert_eq!(all.len(), ccboard_core::state::SLICES.len() + 2);
+    assert_eq!(refusal(json!({"slices": all})), None);
+    // the board gives a user pane no `session` or `system` slice
+    for name in ["session", "system"] {
+        assert!(refusal(json!({"slices": [name]})).is_some(), "{name}");
+    }
+    for bad in [
+        json!({"w": "200", "h": 100}),
+        json!({"w": 200}),
+        json!([200, 100]),
+        json!(200),
+        json!(null),
+    ] {
+        let err = refusal(json!({"tileThreshold": bad})).expect("not {w, h} numbers");
+        assert!(
+            err.starts_with("manifest.json: tileThreshold ") && err.contains(&bad.to_string()),
+            "{err}"
+        );
+    }
+    assert_eq!(refusal(json!({"tileThreshold": {"w": 0, "h": 12.5}})), None);
+    // left out is still fine: the pane is never told `tile`
+    let tmp = TempDir::new();
+    let mut m = manifest();
+    m.as_object_mut().unwrap().remove("tileThreshold");
+    assert!(panes::read_manifest(&pane_folder(&tmp, m)).is_ok());
+}
