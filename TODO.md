@@ -46,24 +46,23 @@ them); what the owner still has to check is under "Owner checks".
 
 **First, what the session of 2026-12-23 left** (the hand-over,
 [handover-2026-12-23.md](docs/plans/handover-2026-12-23.md), says how to do each; in this order).
-- [ ] **The full check on `dev`:** `make lint && make test` on the merged `dev`, on a
-  quiet machine. Each batch of 2026-12-23 ran only its own tests in its worktree; no
-  note says the full check ran on the merged branch. Record the counts in the hand-over.
-  Three board tests timed out only under load and passed alone (`Screens.test.tsx`
-  "Import… Cancel", `search39.test.tsx` "more", `Help.test.tsx` "? opens the help
-  screen"): one that fails on a quiet machine is a finding for the owner.
-- [ ] **A pane's query limits** (`store/query.rs`): on `dev`, seven commits (`39a7829`
-  to `58cdb56`), documented. Left of this line: the full check after it (the line
-  above; no document records its result). Every batch of the hand-over's appendix is on
-  `dev`. Its three decisions are the owner's (the hand-over, section 7).
-- [ ] **The documents the batches owe:** written for every batch on `dev` (two passes,
-  "Docs: …"; the hand-over's section 3 says what was not written, and why). The pane
-  query batch's are written too (USER_PANES, the SDK README, SECURITY, PROTOCOL,
-  CHANGELOG, DECISIONS, FEATURES, issues.md, the release notes). Left: the wiki's pages for everything after the one-owner
-  series (outside the repository; pushed only on the owner's word).
-- [ ] **Push `dev` and open the pull request** to `main` once the full check passes
-  (owner, 2026-12-23); never merge. A test that fails only under load is named at the
-  top of the pull request.
+- [ ] **Watch pull request 44** (`dev` to `main`, open since 2026-12-23): Linux and
+  Windows CI passed on it; the macOS check and `bench` were cancelled at 15 minutes with
+  no step run (no runner, it seems) and were rerun once: their result is on the pull
+  request, not here. Fix what fails with one commit and one push; do not rerun in a loop;
+  **never merge: the owner does.** Do not open a second pull request.
+- [x] **The full check on `dev`:** `make lint && make test` exit 0 three times on
+  2026-12-23, the last after the pane query batch: 1576 passed, 0 failed, 9 ignored.
+  After it came documentation commits and one Windows-only lint fix in `paths.rs`.
+  `Help.test.tsx` "? opens the help screen" timed out only in agents' runs under load.
+- [x] **A pane's query limits** (`store/query.rs`): on `dev`, seven commits, documented.
+  Its three decisions are the owner's (the hand-over, section 7).
+- [x] **The documents the batches owe:** written for every batch (two passes and the
+  query batch's own).
+- [ ] **The wiki** (`~/Desktop/Development/Rust/ccboard-wiki/`, outside the repository):
+  updated for every batch, not pushed: only on the owner's word. After the merge its
+  CHANGELOG link in `What-Changed.md` changes from `dev` to `main`.
+- [x] **Push `dev` and open the pull request** to `main`: done 2026-12-23, pull request 44.
 - [x] **One owner per data folder** (the architecture review's change 4): on `dev`, six
   commits "Owner: …". Its trade-off is the owner's to confirm (the hand-over, section 7).
 - [x] **A request id on what saves** (the architecture review's change 5, the wire
