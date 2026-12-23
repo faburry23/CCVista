@@ -191,9 +191,18 @@ impl Recorder {
         }
     }
 
+    /// Make the archive folder when it is not there. The data folder it is in may not be
+    /// there either (no database was opened): that one is made for its user only.
+    fn make_dir(&self) -> std::io::Result<()> {
+        if let Some(app) = self.dir.parent() {
+            crate::paths::make_app_dir(app)?;
+        }
+        std::fs::create_dir_all(&self.dir)
+    }
+
     /// Open the session's lock file, made when it is not there.
     fn open_lock(&self) -> Option<File> {
-        let _ = std::fs::create_dir_all(&self.dir);
+        let _ = self.make_dir();
         let path = self.dir.join(format!("{}.lock", self.session_id));
         let opened = OpenOptions::new()
             .create(true)
@@ -359,7 +368,7 @@ impl Recorder {
             return Ok(0);
         };
         data.truncate(end + 1);
-        std::fs::create_dir_all(&self.dir)?;
+        self.make_dir()?;
         private()
             .append(true)
             .open(&self.archive)?
@@ -1002,6 +1011,40 @@ mod tests {
         let log = root.join("log.jsonl");
         std::fs::write(&log, "{\"type\": \"user\"}\n").unwrap();
         (archive, log)
+    }
+
+    #[test]
+    fn the_recorder_makes_the_data_folder_for_its_user_only_and_leaves_one_already_there() {
+        // security review, 2026-12-23: the recorder can be the first to write in the data
+        // folder (no database could be opened), and it made it as any folder (0755)
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let (old, log) = folders("recorder-private");
+        let root = old.parent().unwrap().to_path_buf();
+        let record = |app: &Path| {
+            let mut recorder = Recorder::new(&log, "s1", &crate::store::archive_dir(app));
+            let copied = recorder.poll(None);
+            recorder.close();
+            copied
+        };
+        // a data folder that is not there yet, under a folder that is not there either
+        let app = root.join("data/ccboard");
+        let copied = record(&app);
+        // one the user made is left as it is
+        let theirs = root.join("theirs");
+        std::fs::create_dir_all(&theirs).unwrap();
+        std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).unwrap();
+        record(&theirs);
+        let got = [mode(&app), mode(&theirs)];
+        let above = mode(&root.join("data"));
+        let recorded = app.join("archive/s1.jsonl").is_file();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(
+            copied > 0 && recorded,
+            "the log is recorded: {copied} bytes"
+        );
+        assert_eq!(got.map(|m| format!("{m:o}")), ["700", "755"]);
+        assert_ne!(above, 0o700, "the folders above are made as any folder");
     }
 
     #[test]
