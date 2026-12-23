@@ -138,8 +138,8 @@ Check for updates…). Every item does what its key does, and nothing when the k
 do nothing: with a screen or Home over the panes, Zoom pane, Pane menu…, Catch up,
 Follow newest session and Copy board as text are silent (Home is, behind a screen).
 Check for updates… opens the
-releases page in your browser, where the newest version is; ccboard itself never asks
-the internet. Open the board in your browser opens this board as a tab of your browser,
+releases page in your browser, where the newest version is; ccboard never checks for
+updates by itself ([what it sends](80-privacy.md)). Open the board in your browser opens this board as a tab of your browser,
 on this Mac only (its address carries this run's key, so keep it to yourself; it changes
 at the next start). To see the board on your other devices, see
 [with only the desktop app](70-command-line.md#with-only-the-desktop-app).

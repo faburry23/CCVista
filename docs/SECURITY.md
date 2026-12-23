@@ -87,7 +87,7 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   What a pane gets through the board: every pane, whatever its manifest lists, can read
   the session shown in its place on the board; a pane you allowed the database at
   install can read all of it, with read-only SQL (docs/USER_PANES.md): the settings
-  table too, the webhook address with it (issues.md 39: left as it is until after v1). One answer holds at most
+  table too, the webhook address with it (left as it is until after v1). One answer holds at most
   8 MiB of values, and one text is cut at 1 MiB.
   A pane's files are served with `sandbox allow-scripts` in their policy, as the board's
   frame has it: a pane's page opened by itself, in a tab, does not run in the server's
@@ -116,8 +116,8 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   the box.
 
 - The board itself asks no other site for anything: a link opens in your browser only
-  when you click it, and an image named in a message is shown as its address, not loaded
-  (issue 21). The Web page pane loads the address you type, in a view of its own.
+  when you click it, and an image named in a message is shown as its address, not loaded.
+  The Web page pane loads the address you type, in a view of its own.
 
 ## What never happens
 
@@ -139,4 +139,4 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 - Notifications and webhooks carry the state (for example "needs approval") and the pane
   name, never the content of the session. A system notification's title also names the
   folder the session works in (its name, never its path); the webhook's post does not.
-- Exports from the board and the HTTP API redact secrets by default; `ccboard export`, which writes a file on this machine, redacts with `--redact` (docs/EXPORT.md).
+- Exports from the board and the HTTP API redact secrets by default; `ccboard export`, which writes a file on this machine, redacts with `--redact` (docs/EXPORT.md). Review an export before sharing it: redaction is best-effort.

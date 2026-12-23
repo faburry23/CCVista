@@ -1,5 +1,17 @@
 # Troubleshooting
 
+## macOS says ccboard.app is damaged
+
+After a download, macOS says: "ccboard.app is damaged and can't be opened. You should
+move it to the Trash." It is not damaged. macOS says this about a downloaded app that has
+no Apple developer signature, and ccboard has none yet. With ccboard in Applications, take
+the download mark off it in Terminal, once, then open it:
+```
+xattr -dr com.apple.quarantine /Applications/ccboard.app
+```
+The package is for Macs with Apple silicon. On Windows, SmartScreen says the publisher is
+unknown: More info → Run anyway.
+
 ## No session found
 
 The board follows the newest Claude Code session in its folder (the desktop app: the
@@ -11,9 +23,9 @@ command line, `ccboard init`.
 
 Claude Code wrote lines ccboard does not understand, probably after an update. The rest of
 the board still works; the entry counts the lines by kind. "shapes" shows what those lines
-look like: their keys and the type of each value, never the values themselves. "copy for
-docs/LOG_FORMAT.md" copies them as a ready block to paste into a bug report or the log
-format notes.
+look like: their keys and the type of each value, never the values themselves. The button
+"copy for docs/LOG_FORMAT.md" copies them as a block: paste it into a problem report, so
+ccboard can learn the new lines.
 
 ## Refused: open the address the server printed
 
@@ -58,9 +70,8 @@ next start: "an earlier run ended without quitting", with `last_seen`, the time 
 line its log has. An app stopped from outside (`kill`, a tool that ends the process owning
 a port, a logout) writes "stopped from outside: quitting" with the signal's name and quits
 as Quit does; only a kill that cannot be caught (`kill -9`) leaves no line. Lines starting `board:` say why the window
-did what it did: the running sessions it saw, whether a new one counted as a continuation
-(same process, same folder: yes or no, never the folder), whether it asked, switched or
-stayed, the pin put back or let go (`F`).
+did what it did when a session started or ended: whether it asked, switched or stayed, and
+whether it came back to the pinned tab.
 
 ## macOS asks about your Desktop, Documents or Downloads
 
@@ -70,13 +81,6 @@ ccboard is signed with an Apple developer identity, every new build is a new app
 and it asks again after an install. Allow it, or change it later in System Settings →
 Privacy & Security → Files and Folders. ccboard never reads outside the project folders
 and its own data folder (see Privacy).
-
-## Testing ccboard for someone else
-
-`make tester` builds a zip with the app, a TESTER.md that says how to open an unsigned
-app and what to send back, `ccboard-debug.command` (opens the app with the debug log on
-for that run) and `ccboard-measure.command` (CPU and memory samples of ccboard and Claude
-Code every 30 s into a CSV on the Desktop: numbers only).
 
 ## The board freezes with a web page open
 
