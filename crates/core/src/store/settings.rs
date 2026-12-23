@@ -32,11 +32,14 @@ pub fn get_all(conn: &Connection) -> rusqlite::Result<BTreeMap<String, Value>> {
 }
 
 /// The saved `recording` setting (PLAN 12): on when it is unset or the database cannot
-/// be read. The desktop app and `ccboard serve` start with it (3.6).
+/// be read; off when a newer ccboard wrote the database (`db::TooNew`). The desktop app and `ccboard serve` start with it (3.6).
 pub fn recording(app_dir: &std::path::Path) -> bool {
-    crate::store::db::open(&crate::store::db_path(app_dir))
-        .ok()
-        .and_then(|c| get_all(&c).ok())
+    let conn = match crate::store::db::open(&crate::store::db_path(app_dir)) {
+        // a newer ccboard's folder: its archive is not this one's to add to
+        Err(e) if crate::store::db::too_new(&e) => return false,
+        other => other.ok(),
+    };
+    conn.and_then(|c| get_all(&c).ok())
         .and_then(|s| s.get("recording").and_then(Value::as_bool))
         .unwrap_or(true)
 }

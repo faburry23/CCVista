@@ -273,7 +273,7 @@ fn copy_tree(from: &Path, to: &Path, total: &mut u64) -> Result<(), PaneError> {
         let entry = entry?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with('.') || name == "node_modules" || name == INSTALL {
+        if name.starts_with('.') || name == "node_modules" || is_install_record(&name) {
             continue;
         }
         let kind = entry.file_type()?;
@@ -309,6 +309,7 @@ pub fn install(app: &Path, folder: &Path, accepted: &Accepted) -> Result<Install
             .cloned()
             .collect(),
     };
+    crate::paths::make_app_dir(app)?;
     let target = dir(app).join(&manifest.id);
     let staging = dir(app).join(format!(".{}.new", manifest.id));
     let _ = std::fs::remove_dir_all(&staging);
@@ -375,12 +376,46 @@ pub fn file(app: &Path, id: &str, path: &str) -> Option<PathBuf> {
 
 /// The file `path` inside a pane's folder, by the same rules.
 pub fn file_in(folder: &Path, path: &str) -> Option<PathBuf> {
-    if !good_path(path) || path == INSTALL {
+    if !good_path(path) || is_install_record(path) {
         return None;
     }
     let root = folder.canonicalize().ok()?;
     let full = root.join(path).canonicalize().ok()?;
-    (full.starts_with(&root) && full.is_file()).then_some(full)
+    // a file system may take another spelling for the same file (macOS and Windows
+    // ignore case, and fold more than ASCII): what counts is the file the path reached,
+    // which must not be the install record, by its own name or by being that file
+    // (security review, 2026-12-23)
+    let record = root.join(INSTALL).canonicalize().ok();
+    let reached = full.strip_prefix(&root).ok()?;
+    let own = reached.components().all(|part| {
+        let name = part.as_os_str().to_string_lossy();
+        !name.starts_with('.')
+    });
+    let is_record = record.as_ref() == Some(&full)
+        || reached.to_str().is_none_or(is_install_record)
+        || record.as_ref().is_some_and(|r| same_file(r, &full));
+    (own && !is_record && full.is_file()).then_some(full)
+}
+
+/// `name` is the install record's, in any letter case.
+fn is_install_record(name: &str) -> bool {
+    name.to_lowercase() == INSTALL
+}
+
+/// The two paths are one file (a hard link, or a spelling the file system takes for the
+/// same name that `canonicalize` left as asked).
+#[cfg(unix)]
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_file(_: &Path, _: &Path) -> bool {
+    false
 }
 
 /// A pane served from its own folder while it is being written (`ccboard pane dev`):

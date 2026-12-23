@@ -5,8 +5,8 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-use ccboard_core::paths::{Dirs, claude_dir, now_secs};
-use ccboard_core::protocol::hub::ARCHIVE_DAYS;
+use ccboard_core::paths::{Dirs, claude_dir, now_secs, safe_id};
+use ccboard_core::protocol::hub::{ARCHIVE_DAYS, ARCHIVE_MAX_MB};
 use ccboard_core::store::archive::{archived, archived_logs, session_size, set_kept};
 use ccboard_core::store::db::Connection;
 use ccboard_core::store::{archive_dir, db, db_path, index, layouts, notes, settings};
@@ -45,13 +45,17 @@ fn ask(question: &str) -> anyhow::Result<bool> {
     std::io::stdout().flush()?;
     let mut answer = String::new();
     std::io::stdin().lock().read_line(&mut answer)?;
-    Ok(answer.trim().eq_ignore_ascii_case("y"))
+    Ok(crate::answer::is_yes(&answer))
 }
 
 pub fn run(args: &Args) -> anyhow::Result<u8> {
     let old = claude_dir().join("ccview");
     let old_archive = old.join("archive");
-    let logs = archived_logs(&old_archive);
+    // a log whose name is not a session's id is no session: `..jsonl` would be the
+    // session `.`, whose folder is the old archive itself, copied whole
+    let (logs, skipped): (Vec<_>, Vec<_>) = archived_logs(&old_archive)
+        .into_iter()
+        .partition(|l| safe_id(&stem(l)));
     let size: u64 = logs
         .iter()
         .map(|l| session_size(&old_archive, &stem(l)))
@@ -76,6 +80,16 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         .map(|l| stem(l))
         .filter(|id| !archive.join(format!("{id}.jsonl")).exists())
         .collect();
+    if !skipped.is_empty() {
+        let (logs, are, name) = match skipped.len() {
+            1 => ("log", "is", "its name is"),
+            _ => ("logs", "are", "their names are"),
+        };
+        println!(
+            "{} {logs} {are} skipped: {name} not a session's id.",
+            skipped.len()
+        );
+    }
     let days = retention_days(&dirs.app);
     let old_ones = older_than(&old_archive, &new, days, now_secs());
     if let Some(days) = days.filter(|_| !old_ones.is_empty()) {
@@ -86,6 +100,15 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         println!(
             "{} of them {are} older than {days} days: {they} marked to keep, so the retention leaves {them}.",
             old_ones.len()
+        );
+    }
+    // what it brings in against the size limit, in the retention's unit
+    let brought: u64 = new.iter().map(|id| session_size(&old_archive, id)).sum();
+    if let Some(mb) = limit(&dirs.app, "archive_max_mb", ARCHIVE_MAX_MB)
+        .filter(|mb| brought as f64 > mb * 1024.0 * 1024.0)
+    {
+        println!(
+            "The sessions it brings in are larger than the archive's size limit of {mb} MB: those marked to keep do not count toward it; of the others, the retention removes the oldest until the archive is under it."
         );
     }
     if !args.yes && !ask(&question)? {
@@ -125,18 +148,24 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
 }
 
 /// The retention's days: the stored `archive_days`, the default when it is not set, None
-/// for no limit (0 or less), as the hub reads it for its sweep. A database that is not
-/// there is not made: a refused import changes nothing.
+/// for no limit (0 or less), as the hub reads it for its sweep.
 fn retention_days(app: &Path) -> Option<f64> {
+    limit(app, "archive_days", ARCHIVE_DAYS)
+}
+
+/// A retention limit as the hub reads it for its sweep: the stored value, `default` when
+/// it is not set, None for no limit (0 or less). A database that is not there is not
+/// made: a refused import changes nothing.
+fn limit(app: &Path, key: &str, default: f64) -> Option<f64> {
     let path = db_path(app);
     let stored = path
         .exists()
         .then(|| db::open(&path).ok())
         .flatten()
         .and_then(|conn| settings::get_all(&conn).ok())
-        .and_then(|values| values.get("archive_days").and_then(Value::as_f64));
-    let days = stored.unwrap_or(ARCHIVE_DAYS);
-    (days > 0.0).then_some(days)
+        .and_then(|values| values.get(key).and_then(Value::as_f64));
+    let limit = stored.unwrap_or(default);
+    (limit > 0.0).then_some(limit)
 }
 
 /// Of the sessions `ids` in `dir`, those the retention would remove for their age at

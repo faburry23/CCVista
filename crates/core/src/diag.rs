@@ -82,6 +82,7 @@ pub fn marks(command: &str) -> bool {
 pub fn open_run(app: &Path, commit: &str, command: &str) -> Vec<Unfinished> {
     let me = std::process::id();
     let dir = app.join(RUNS);
+    let _ = crate::paths::make_app_dir(app);
     let _ = std::fs::create_dir_all(&dir);
     let mut out = Vec::new();
     for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
@@ -283,7 +284,7 @@ fn copy_files(from: &Path, to: &Path) -> std::io::Result<()> {
 /// failed.
 pub fn zip(folder: &Path, zip: &Path) -> bool {
     cfg!(target_os = "macos")
-        && std::process::Command::new("ditto")
+        && crate::process::command("ditto")
             .args(["-c", "-k", "--norsrc", "--keepParent"])
             .arg(folder)
             .arg(zip)

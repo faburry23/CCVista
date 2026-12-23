@@ -1,0 +1,68 @@
+diff --git a/app/src/panes/tests/index.tsx b/app/src/panes/tests/index.tsx
+index 855b382..dd5aa5d 100644
+--- a/app/src/panes/tests/index.tsx
++++ b/app/src/panes/tests/index.tsx
+@@ -42,6 +42,10 @@ const useRuns = () => useEntries<Run>("tests");
+ const tone = (r: Run) =>
+   bad(r) ? "status-error" : r.ok == null ? "dim" : "diff-plus";
+ 
++/** The same in a word, for who cannot see the colour. */
++const said = (r: Run) =>
++  bad(r) ? "failed" : r.ok == null ? "not known" : "passed";
++
+ function Words({ parts }: { parts: Part[] }) {
+   return (
+     <>
+@@ -56,7 +60,11 @@ function Words({ parts }: { parts: Part[] }) {
+ 
+ function Trend({ runs }: { runs: Run[] }) {
+   return (
+-    <span className="trend" aria-label="recent runs">
++    <span
++      className="trend"
++      role="img"
++      aria-label={`recent runs: ${runs.slice(-TREND).map(said).join(", ")}`}
++    >
+       {runs.slice(-TREND).map((r) => (
+         <span key={r.call_id} className={tone(r)}>
+           █
+
+--- the test for it, to append to app/src/a11y.test.tsx (needs: import type { ServerFrame } from "./store/types";)
+const run = (call_id: string, more: object): ServerFrame =>
+  ({
+    type: "state",
+    sub: "main",
+    slice: "tests",
+    delta: {
+      op: "upsert",
+      key: call_id,
+      value: {
+        call_id,
+        turn: 9,
+        seq: 900,
+        command: "cargo test",
+        framework: "cargo",
+        passed: 0,
+        failed: 0,
+        skipped: 0,
+        errors: 0,
+        failing: [],
+        parsed: false,
+        ok: true,
+        is_error: false,
+        ...more,
+      },
+    },
+  }) as ServerFrame;
+
+test("the trend of test runs says each run's result in words, not only in green and red", () => {
+  showPane("tests", FULL, [
+    run("failed", { ok: false, is_error: true, exit_code: 2, seq: 901 }),
+    run("unknown", { ok: null, command: "cargo test | tail -5", seq: 902 }),
+  ]);
+  expect(
+    screen.getByRole("img", {
+      name: "recent runs: passed, failed, not known",
+    }).className,
+  ).toBe("trend");
+});

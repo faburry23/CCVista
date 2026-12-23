@@ -4,6 +4,7 @@ import {
   DEFAULT_KEYS,
   actionFor,
   changesToStore,
+  checkedKeys,
   clash,
   current,
   hint,
@@ -121,4 +122,157 @@ test("a key change saved under the old id follow applies to catch_up (owner's no
     catch_up: "h",
   });
   expect(migrateKeys({})).toEqual({});
+});
+
+test("with every key at its default nothing clashes: 'all to defaults' can leave no two actions on one key", () => {
+  // Settings → Keys, "all to defaults": the changes become {}; rule 4 lets two defaults
+  // overlap, so there is nothing to refuse there
+  for (const d of DEFAULT_KEYS.filter((k) => !k.fixed))
+    expect([d.id, clash(d.id, d.key, {})]).toEqual([d.id, null]);
+});
+
+test("with CapsLock on a letter is read as typed without it: f still catches up, Shift+f still follows the newest", () => {
+  // what a browser sends for the f key with CapsLock on: key "F", no Shift
+  const caps = (key: string, more: KeyboardEventInit = {}) =>
+    keyName(
+      new KeyboardEvent("keydown", { key, modifierCapsLock: true, ...more }),
+    );
+  expect(caps("F")).toBe("f");
+  expect(actionFor(caps("F"), {}, null)).toBe("catch_up");
+  expect(caps("F", { shiftKey: true })).toBe("F");
+  expect(caps("P", { ctrlKey: true })).toBe("Ctrl+p");
+  expect(caps("?")).toBe("?");
+  expect(caps("Enter")).toBe("Enter");
+  // without CapsLock a capital with no Shift is left as it came
+  expect(keyName(new KeyboardEvent("keydown", { key: "F" }))).toBe("F");
+});
+
+test("Shift held makes a letter its capital whatever case the key came in; CapsLock alone never does", () => {
+  // CapsLock on, the f key: macOS sends "F" with or without Shift; Windows and Linux
+  // send "F" without Shift and "f" with it (Shift undoes CapsLock there: stated from
+  // how those platforms type, not checked on one)
+  const ev = (key: string, caps: boolean, shiftKey: boolean) =>
+    keyName(
+      new KeyboardEvent("keydown", { key, modifierCapsLock: caps, shiftKey }),
+    );
+  const rows: [string, string, boolean, boolean, string][] = [
+    ["no CapsLock, f", "f", false, false, "f"],
+    ["no CapsLock, Shift+f", "F", false, true, "F"],
+    ["CapsLock, f (both)", "F", true, false, "f"],
+    ["CapsLock, Shift+f, macOS", "F", true, true, "F"],
+    ["CapsLock, Shift+f, Windows and Linux", "f", true, true, "F"],
+  ];
+  for (const [what, key, caps, shift, name] of rows)
+    expect([what, ev(key, caps, shift)]).toEqual([what, name]);
+  const shifted = ["f", "y", "b", "s"].map((k) =>
+    actionFor(ev(k, true, true), {}, null),
+  );
+  expect(shifted).toEqual([
+    "follow_newest",
+    "copy_more",
+    "next_mark",
+    "search",
+  ]);
+  // a chord keeps its small letter and its Shift; a symbol is left as typed
+  expect(
+    keyName(
+      new KeyboardEvent("keydown", {
+        key: "g",
+        ctrlKey: true,
+        shiftKey: true,
+        modifierCapsLock: true,
+      }),
+    ),
+  ).toBe("Ctrl+Shift+g");
+  expect(ev("?", true, true)).toBe("?");
+  expect(ev("ß", false, true)).toBe("ß");
+});
+
+test("key changes that come from the saved settings or a file are checked as an edit is: the one that clashes goes back to its default", () => {
+  // they went through `migrateKeys` only: with {zoom: "e"} saved, e was zoom and export
+  // had no key at all, with no word anywhere
+  const one = checkedKeys({ zoom: "e" });
+  expect(one.keys).toEqual({});
+  expect(one.lost).toEqual([
+    { id: "zoom", key: "e", why: clash("zoom", "e", {}) },
+  ]);
+  expect(one.lost[0].why).toBe("e is already export (export dialog)");
+  expect(actionFor("e", one.keys, null)).toBe("export");
+  expect(actionFor("z", one.keys, null)).toBe("zoom");
+  // a swap is two changes that clash with nothing, checked against the whole set
+  const swap = { zoom: "e", export: "z" };
+  expect(checkedKeys(swap)).toEqual({ keys: swap, lost: [] });
+  expect(checkedKeys({ zoom: "q" })).toEqual({ keys: { zoom: "q" }, lost: [] });
+  expect(checkedKeys({})).toEqual({ keys: {}, lost: [] });
+  // two changes on one key: the first loses it, the other keeps it
+  expect(checkedKeys({ zoom: "q", export: "q" })).toEqual({
+    keys: { export: "q" },
+    lost: [
+      { id: "zoom", key: "q", why: "q is already export (export dialog)" },
+    ],
+  });
+  // one that falls back to its default can meet another change there: that one goes too
+  const both = checkedKeys({ zoom: "Tab", export: "z" });
+  expect(both.keys).toEqual({});
+  expect(both.lost.map((l) => l.id)).toEqual(["zoom", "export"]);
+  // an id this version does not know is kept as it came, and is no clash
+  expect(checkedKeys({ later: "e" })).toEqual({
+    keys: { later: "e" },
+    lost: [],
+  });
+  // checking what was checked changes nothing
+  expect(checkedKeys(one.keys)).toEqual({ keys: {}, lost: [] });
+});
+
+test("after a swap either action can go back to its default: the other goes with it", () => {
+  // each 'default' was refused for the other (zoom on e, export on z): only a third key
+  // or 'all to defaults' got out. What the button does: the change taken out, then checked
+  const swap: Record<string, string> = { zoom: "e", export: "z" };
+  for (const [id, other] of [
+    ["zoom", "export"],
+    ["export", "zoom"],
+  ]) {
+    const next = { ...swap };
+    delete next[id];
+    const got = checkedKeys(next);
+    expect(got.keys).toEqual({});
+    expect(got.lost.map((l) => l.id)).toEqual([other]);
+  }
+});
+
+test("a character typed with AltGr is that character, however the system reports AltGr", () => {
+  // Windows reports AltGr as Ctrl+Alt (a Spanish or German layout types `[` so); Linux
+  // reports neither. Both say AltGraph
+  const windows = (key: string, more: KeyboardEventInit = {}) =>
+    new KeyboardEvent("keydown", {
+      key,
+      ctrlKey: true,
+      altKey: true,
+      modifierAltGraph: true,
+      ...more,
+    });
+  const linux = (key: string) =>
+    new KeyboardEvent("keydown", { key, modifierAltGraph: true });
+  // the events are what they are meant to be
+  expect(windows("[").getModifierState("AltGraph")).toBe(true);
+  expect(linux("[").getModifierState("AltGraph")).toBe(true);
+  for (const event of [windows, linux]) {
+    expect(keyName(event("["))).toBe("[");
+    expect(keyName(event("]"))).toBe("]");
+    expect(keyName(event("@"))).toBe("@");
+    expect(actionFor(keyName(event("[")), {}, null)).toBe(
+      actionFor("[", {}, null),
+    );
+  }
+  expect(actionFor("[", {}, null)).not.toBeNull();
+  // CapsLock on as well: still the character
+  expect(keyName(windows("{", { modifierCapsLock: true }))).toBe("{");
+  // a key that types nothing keeps its chord: Ctrl+Alt+arrows resize a pane
+  expect(keyName(windows("ArrowLeft"))).toBe("Ctrl+Alt+ArrowLeft");
+  // Ctrl+Alt without AltGraph is a chord, as before
+  expect(
+    keyName(
+      new KeyboardEvent("keydown", { key: "[", ctrlKey: true, altKey: true }),
+    ),
+  ).toBe("Ctrl+Alt+[");
 });

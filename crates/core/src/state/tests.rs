@@ -5,8 +5,9 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use super::testruns::{TestRun, detect, parse_output};
+use super::testruns::{TestRun, background_ok, detect, launched, outcome, status_speaks};
 use super::{Delta, Slice, upsert};
+use crate::adapter::claude::time::duration_ms;
 use crate::model::{Event, EventBody};
 
 /// One test run.
@@ -23,10 +24,16 @@ pub struct RunEntry {
     /// The summary read from the output.
     #[serde(flatten)]
     pub run: TestRun,
-    /// A summary was found and nothing failed.
-    pub ok: bool,
+    /// It passed: the command did not end in an error and its summary, when one was
+    /// found (`parsed`), shows nothing failed. Without a summary there are no counts and
+    /// the exit status alone says it; when a pipe or a `|| true` hides the runner's
+    /// status too, nobody knows: `None` (`null`).
+    pub ok: Option<bool>,
     /// The command failed (when no summary was found, this is all there is).
     pub is_error: bool,
+    /// The command's exit status, when the log gives one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
     /// Milliseconds the command took.
     pub duration_ms: Option<u64>,
 }
@@ -35,8 +42,24 @@ pub struct RunEntry {
 #[derive(Debug, Default, Serialize)]
 pub struct Tests {
     runs: Vec<RunEntry>,
+    /// Test calls waiting for their result: (the command's first line, framework, the
+    /// exit status speaks for the runner).
     #[serde(skip)]
-    pending: HashMap<String, (String, &'static str)>,
+    pending: HashMap<String, (String, &'static str, bool)>,
+    /// Runs sent to the background, by task id: listed when their end is known.
+    #[serde(skip)]
+    background: HashMap<String, Waiting>,
+}
+
+/// A test command running in the background.
+#[derive(Debug)]
+struct Waiting {
+    call_id: String,
+    command: String,
+    framework: &'static str,
+    /// The exit status speaks for the runner.
+    speaks: bool,
+    started: Option<String>,
 }
 
 impl Tests {
@@ -58,25 +81,69 @@ impl Slice for Tests {
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
                 if let Some(framework) = detect(command) {
-                    self.pending
-                        .insert(c.id.clone(), (super::first_line(command), framework));
+                    let waiting = (
+                        super::first_line(command),
+                        framework,
+                        status_speaks(command),
+                    );
+                    self.pending.insert(c.id.clone(), waiting);
                 }
                 Vec::new()
             }
             EventBody::ToolResult(r) => {
-                let Some((command, framework)) = self.pending.remove(&r.tool_use_id) else {
+                let Some((command, framework, speaks)) = self.pending.remove(&r.tool_use_id) else {
                     return Vec::new();
                 };
-                let run = parse_output(framework, &r.content);
+                if let Some(task) = launched(r) {
+                    // nothing has run to its end: the run is listed when it has
+                    let waiting = Waiting {
+                        call_id: r.tool_use_id.clone(),
+                        command,
+                        framework,
+                        speaks,
+                        started: event.ts.clone(),
+                    };
+                    self.background.insert(task, waiting);
+                    return Vec::new();
+                }
+                let outcome = outcome(framework, r, speaks);
+                let run = outcome.run;
                 let entry = RunEntry {
                     call_id: r.tool_use_id.clone(),
                     turn: event.turn,
                     seq: event.seq,
                     command,
-                    ok: run.ok(),
+                    ok: outcome.ok,
                     run,
                     is_error: r.is_error,
+                    exit_code: r.exit_code,
                     duration_ms: r.duration_ms,
+                };
+                self.runs.push(entry.clone());
+                vec![upsert(Self::NAME, &entry.call_id, &entry)]
+            }
+            EventBody::BackgroundEvent(b) => {
+                let Some(ok) = background_ok(b) else {
+                    return Vec::new();
+                };
+                let Some(w) = self.background.remove(&b.task_id) else {
+                    return Vec::new();
+                };
+                // the notification carries no output: the exit status is all there is
+                let entry = RunEntry {
+                    call_id: w.call_id,
+                    turn: event.turn,
+                    seq: event.seq,
+                    command: w.command,
+                    run: TestRun {
+                        framework: w.framework.to_string(),
+                        ..TestRun::default()
+                    },
+                    // an exit 0 that is not the runner's says nothing
+                    ok: (!ok || w.speaks).then_some(ok),
+                    is_error: !ok,
+                    exit_code: b.exit_code,
+                    duration_ms: duration_ms(w.started.as_deref(), event.ts.as_deref()),
                 };
                 self.runs.push(entry.clone());
                 vec![upsert(Self::NAME, &entry.call_id, &entry)]

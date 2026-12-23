@@ -11,6 +11,7 @@ pub mod hook_setup;
 pub mod model;
 pub mod panes;
 pub mod paths;
+pub mod process;
 pub mod project;
 pub mod protocol;
 pub mod shell;

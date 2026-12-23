@@ -1,3 +1,9 @@
+// @ts-expect-error the app has no @types/node (as vite.config.ts)
+import { readFileSync } from "node:fs";
+// @ts-expect-error the same
+import { join } from "node:path";
+// @ts-expect-error the same
+import { fileURLToPath } from "node:url";
 import {
   act,
   cleanup,
@@ -420,6 +426,23 @@ test("a row clicked during a replay ends the replay (BRD-12)", () => {
   fireEvent.click(document.querySelector('.strip-row[data-session="other"]')!);
   expect(useBoard.getState().subs.main.replaying).toBeNull();
   expect(subs(sent).pop()).toMatchObject({ session: "other" });
+});
+
+test("during a replay of a session that has a tab, a click on that tab leaves the replay for the live session", () => {
+  const { t, sent } = board();
+  act(() => t.push(two));
+  const tab = () =>
+    document.querySelector<HTMLElement>('.strip-row[data-session="mixed"]')!;
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
+  expect(tab().className).toContain("current");
+  act(() => setSub("main", { replaying: { session: "mixed", speed: 1 } }));
+  // the board shows the replay, not the live session: its tab is not the current one
+  expect(tab().className).not.toContain("current");
+  const before = subs(sent).length;
+  fireEvent.click(tab());
+  expect(useBoard.getState().subs.main.replaying).toBeNull();
+  expect(subs(sent).slice(before)).toMatchObject([{ session: "mixed" }]);
+  expect(tab().className).toContain("current");
 });
 
 const banner = () => document.querySelector(".strip-ended");
@@ -1403,4 +1426,74 @@ test("with no session yet the strip says how to start: the menu in the app, the 
   } finally {
     window.history.replaceState(null, "", "/");
   }
+});
+
+test("the strip's rule: what Claude is doing is the part that shrinks, ending in …; the rest keeps its width", () => {
+  // the test DOM lays nothing out: this reads the rules in shell.css, it does not see
+  // the strip in a window. A long command's first line pushed the strip's buttons (the
+  // pause, the pin's countdown, the pin) past its right edge, where they were clipped
+  // read from the disk: the tests' Vite gives a style sheet's `?raw` as nothing
+  const css: string = readFileSync(
+    join(fileURLToPath(import.meta.url), "../shell.css"),
+    "utf8",
+  );
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`);
+    expect(at, selector).toBeGreaterThan(-1);
+    const body = css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
+    return Object.fromEntries(
+      body
+        .split(";")
+        .map((d: string) => d.split(":").map((x) => x.trim()))
+        .filter((d: string[]) => d.length === 2),
+    );
+  };
+  // one line, clipped: so something has to give way
+  expect(rule(".strip")).toMatchObject({
+    "white-space": "nowrap",
+    overflow: "hidden",
+  });
+  expect(rule(".strip > *")).toEqual({ flex: "0 0 auto" });
+  expect(rule(".strip > .strip-doing")).toEqual({
+    flex: "0 1 auto",
+    "min-width": "0",
+    overflow: "hidden",
+    "text-overflow": "ellipsis",
+  });
+});
+
+test("what Claude is doing, cut with … when the strip is narrow, has its whole text as the title", () => {
+  board();
+  const doing = "Bash: cargo test --workspace --all-features -- --nocapture";
+  act(() =>
+    setSub("main", {
+      status: {
+        ...useBoard.getState().subs.main.status,
+        state: "working",
+        doing,
+      },
+    } as never),
+  );
+  const part = document.querySelector(".strip-doing")!;
+  expect(part.textContent).toBe(` · ${doing}`);
+  expect(part.getAttribute("title")).toBe(doing);
+});
+
+test("the pin's button has its own plain rule, and what follows a question or a notice keeps 12 px", () => {
+  // the two rules were fused by a slip (the pin's rule landed inside the other's
+  // selector list): the pin kept a button's chrome, and a notice after a question took
+  // the pin's font and pointer. Read from shell.css; not seen in a window
+  const css: string = readFileSync(
+    join(fileURLToPath(import.meta.url), "../shell.css"),
+    "utf8",
+  );
+  const flat = css.replace(/\s+/g, " ");
+  expect(flat).toContain(
+    ".strip-question + .strip-notice, .strip-question + .strip-where, .strip-notice + .strip-where { margin-left: 12px; }",
+  );
+  expect(flat).toContain(
+    " .strip-lock { font: inherit; background: none; border: none; padding: 0 4px 0 0; cursor: pointer; }",
+  );
+  // one rule for `.strip-where` alone, not two in a row
+  expect(flat.match(/\} \.strip-where \{/g)).toHaveLength(1);
 });

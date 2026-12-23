@@ -1,16 +1,18 @@
 // The layout on screen: splits with draggable dividers (8 px hit area, leaves at least
 // 120 × 80 px), leaves with their pane frames, and zoom. Nothing moves by itself.
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+//
+// The leaves are one flat list, each keyed by its id and placed by the rectangle the tree
+// gives it; a split is drawn only as the box its divider moves in. A tree of elements
+// shaped like the layout mounted a pane again whenever its depth changed (a split of it,
+// a close beside it), whatever its key: with it went its open entries, its scroll, a
+// game, a loaded page. The list is in the order of the ids, not of the tree, so a leaf
+// that stays is never taken out of the page and put back (a frame loads again when it is).
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useEdge } from "../lib/edge";
 import { foundText, Needle, type Found } from "../lib/find";
 import { driveSub, drivesSub, followSub, pauseSub } from "../lib/follow";
+import { composing } from "../lib/keys";
 import { copied, notify, whenCopied } from "../lib/notice";
 import { LeafArgs, LeafContext, PANE_KEY, sendPaneKey } from "../lib/paneKeys";
 import { dropUnshown } from "../lib/subs";
@@ -21,12 +23,18 @@ import { useBoardApi } from "../shell/context";
 import { useBoard, type Selection } from "../store/store";
 import { toggleZoom, useUi } from "../store/ui";
 import {
+  byId,
   isSplit,
+  leaves,
   nodeAt,
+  pathOf,
+  rects,
   replaceAt,
+  splitRects,
   withSize,
-  type LayoutNode,
+  type LeafId,
   type Path,
+  type Rect,
 } from "./tree";
 import { SubContext, getSub, setSub, subOf } from "../store/sub";
 
@@ -73,36 +81,42 @@ const NO_ARGS: Record<string, unknown> = Object.freeze({});
 
 function Leaf({
   path,
+  id,
   view,
   args = NO_ARGS,
   sub,
+  box,
   sizeOverride,
 }: {
+  /** Where the leaf is in the tree now: it changes when the layout does. */
   path: Path;
+  /** What the leaf is known by, wherever it is: the focus, the zoom, its filter, the
+   * selections it made and its following are kept under it. */
+  id: LeafId;
   view: string;
   args?: Record<string, unknown>;
   /** The subscription the leaf shows (note 17): its pane reads that session. */
   sub: string;
+  /** Where the leaf is on the board, in shares of it. */
+  box: Rect;
   sizeOverride?: { w: number; h: number };
 }) {
   const [ref, measured] = useSize<HTMLDivElement>();
   const size = sizeOverride ?? measured;
-  const focused = useUi((s) => s.focused === path);
-  const zoomed = useUi((s) => s.zoomed === path);
+  const focused = useUi((s) => s.focused === id);
+  const zoomed = useUi((s) => s.zoomed === id);
   // under a zoom, or while Home shows: hidden, still mounted (owner's note 35)
-  const hidden = useUi(
-    (s) => (s.zoomed != null && s.zoomed !== path) || s.home,
-  );
+  const hidden = useUi((s) => (s.zoomed != null && s.zoomed !== id) || s.home);
   const windowVisible = useUi((s) => s.windowVisible);
   // a session switch starts every pane afresh, as the reference does (additions 6
   // "Session switch"; review PAN-7): no entry stays open by a seq of the old session
   // the leaf names its subscription: read here by name (the provider is below)
   const generation = useBoard((s) => subOf(s, sub).generation);
-  const filterOpen = useUi((s) => s.filterOpen === path);
+  const filterOpen = useUi((s) => s.filterOpen === id);
   const selection = useBoard((s) => subOf(s, sub).selection);
   const targeted = useBoard((s) => sub === "main" || sub in s.subTargets);
   const api = useBoardApi();
-  const filter = useUi((s) => s.filters[path] ?? "");
+  const filter = useUi((s) => s.filters[id] ?? "");
   // the filter box's counter, as the pane reports it (9.9b)
   const [found, setFound] = useState<Found | null>(null);
   // the leaf's subscription's following (notes 38 and 17): every reading pane on it pauses
@@ -122,7 +136,7 @@ function Leaf({
     el.addEventListener(PANE_KEY, relay);
     return () => el.removeEventListener(PANE_KEY, relay);
   }, [ref, target]);
-  const me = `leaf:${path}`;
+  const me = `leaf:${id}`;
   const timeline = PANES[view]?.manifest.timeline !== false;
   const tile = modeFor(view, size) === "tile";
   // tiles and the panes of one current state stay at the latest (owner's note 38)
@@ -180,14 +194,15 @@ function Leaf({
     [me, view, sub],
   );
   const setFilter = (text: string) =>
-    useUi.setState((s) => ({ filters: { ...s.filters, [path]: text } }));
+    useUi.setState((s) => ({ filters: { ...s.filters, [id]: text } }));
   const { edge, unread } = useEdge(PANES[view], focused || zoomed);
   return (
     <div
       ref={ref}
       className="leaf"
       data-path={path}
-      style={hidden ? { display: "none" } : undefined}
+      data-leaf={id}
+      style={hidden ? { display: "none" } : cssBox(box)}
     >
       <LeafContext.Provider value={target}>
         <SubContext.Provider value={sub}>
@@ -200,17 +215,17 @@ function Leaf({
                   size={size}
                   edge={edge}
                   unread={unread}
-                  onFocus={() => useUi.setState({ focused: path })}
-                  onTitleDoubleClick={() => toggleZoom(path)}
+                  onFocus={() => useUi.setState({ focused: id })}
+                  onTitleDoubleClick={() => toggleZoom(id)}
                   onTitleContextMenu={() =>
-                    useUi.setState({ focused: path, menu: true })
+                    useUi.setState({ focused: id, menu: true })
                   }
                   pane={{
                     size,
                     visible: !hidden && windowVisible,
                     focused,
                     zoomed,
-                    toggleZoom: () => toggleZoom(path),
+                    toggleZoom: () => toggleZoom(id),
                     selection,
                     select,
                     place,
@@ -225,13 +240,16 @@ function Leaf({
                     follow,
                     args,
                     setArgs: (next: Record<string, unknown>) =>
-                      useUi.setState((s) => ({
-                        tree: replaceAt(s.tree, path, {
-                          view,
-                          args: next,
-                          ...(sub !== "main" ? { sub } : {}),
-                        }),
-                      })),
+                      useUi.setState((s) => {
+                        // the leaf as it is now, wherever it is: all it has stays
+                        // (its id, its subscription) but the options
+                        const at = pathOf(s.tree, id);
+                        const old = at == null ? null : nodeAt(s.tree, at);
+                        if (at == null || !old || isSplit(old)) return {};
+                        return {
+                          tree: replaceAt(s.tree, at, { ...old, args: next }),
+                        };
+                      }),
                   }}
                 />
               ) : (
@@ -250,7 +268,11 @@ function Leaf({
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                   onKeyDown={(e) => {
+                    if (composing(e.nativeEvent)) return;
                     if (e.key === "Escape") {
+                      // the box's own Escape, and only that: the board's would go on
+                      // to leave the zoom
+                      e.stopPropagation();
                       setFilter("");
                       useUi.setState({ filterOpen: null });
                     } else if (e.key === "Enter") {
@@ -310,9 +332,12 @@ function Leaf({
 function Divider({
   path,
   direction,
+  size,
 }: {
   path: Path;
   direction: "right" | "down";
+  /** The first part's share: where the divider is in its split's box. */
+  size: number;
 }) {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const parent = e.currentTarget.parentElement;
@@ -345,66 +370,23 @@ function Divider({
   return (
     <div
       className={`divider divider-${direction}`}
+      style={direction === "right" ? { left: pct(size) } : { top: pct(size) }}
       onPointerDown={onPointerDown}
       role="separator"
+      aria-orientation={direction === "right" ? "vertical" : "horizontal"}
     />
   );
 }
 
-function Node({
-  node,
-  path,
-  zoomed,
-  sizes,
-}: {
-  node: LayoutNode;
-  path: Path;
-  zoomed: Path | null;
-  sizes?: Record<Path, { w: number; h: number }>;
-}): ReactNode {
-  if (!isSplit(node))
-    return (
-      <Leaf
-        path={path}
-        view={node.view}
-        args={node.args}
-        sub={node.sub ?? "main"}
-        sizeOverride={sizes?.[path]}
-      />
-    );
-  // zoomed: the part on the way to the zoomed leaf fills the split, the other hides
-  const inside = zoomed != null && zoomed.startsWith(path) && zoomed !== path;
-  const toFirst = inside && zoomed[path.length] === "f";
-  const toSecond = inside && zoomed[path.length] === "s";
-  const part = (share: number, show: boolean, fill: boolean) =>
-    show
-      ? { flexBasis: fill ? "100%" : `${share * 100}%` }
-      : { display: "none" };
-  return (
-    <div className={`split split-${node.split}`} data-split={path}>
-      <div className="split-part" style={part(node.size, !toSecond, toFirst)}>
-        <Node
-          node={node.first}
-          path={path + "f"}
-          zoomed={zoomed}
-          sizes={sizes}
-        />
-      </div>
-      {inside ? null : <Divider path={path} direction={node.split} />}
-      <div
-        className="split-part"
-        style={part(1 - node.size, !toFirst, toSecond)}
-      >
-        <Node
-          node={node.second}
-          path={path + "s"}
-          zoomed={zoomed}
-          sizes={sizes}
-        />
-      </div>
-    </div>
-  );
-}
+/** A rectangle of the unit square as CSS: shares of the board. */
+const pct = (n: number) => `${Math.round(n * 1e6) / 1e4}%`;
+const cssBox = (r: Rect) => ({
+  left: pct(r.x),
+  top: pct(r.y),
+  width: pct(r.w),
+  height: pct(r.h),
+});
+const WHOLE: Rect = { x: 0, y: 0, w: 1, h: 1 };
 
 /** Each subscription but `main` follows its target again on every new connection (the
  * server forgets a client's subscriptions when it goes; note 17). */
@@ -471,22 +453,44 @@ export function Board({
       .filter((n) => n !== "main")
       .join(" "),
   );
-  const zoomedNode = zoomed != null ? nodeAt(tree, zoomed) : null;
+  // a zoom on a leaf the layout does not have hides nothing
+  const zoomedOn = zoomed != null && pathOf(tree, zoomed) != null;
+  const boxes = rects(tree);
+  const list = leaves(tree).sort((a, b) => byId(a.id, b.id));
   return (
     <div
-      className={`board${zoomedNode ? " zoomed" : ""}${home ? " home-on" : ""}`}
+      className={`board${zoomedOn ? " zoomed" : ""}${home ? " home-on" : ""}`}
       data-testid="board"
     >
       {home ? <Home /> : null}
       {others
         ? others.split(" ").map((sub) => <SubSaved key={sub} sub={sub} />)
         : null}
-      <Node
-        node={tree}
-        path=""
-        zoomed={zoomedNode ? zoomed : null}
-        sizes={sizes}
-      />
+      {list.map(({ path, leaf, id }) => (
+        <Leaf
+          key={id}
+          path={path}
+          id={id}
+          view={leaf.view}
+          args={leaf.args}
+          sub={leaf.sub ?? "main"}
+          // zoomed: the leaf fills the board (the others hide themselves)
+          box={zoomed === id ? WHOLE : boxes.get(path)!}
+          sizeOverride={sizes?.[path]}
+        />
+      ))}
+      {zoomedOn
+        ? null // zoomed there is nothing to drag
+        : splitRects(tree).map(({ path, rect, split, size }) => (
+            <div
+              key={path}
+              className="split-box"
+              data-split={path}
+              style={cssBox(rect)}
+            >
+              <Divider path={path} direction={split} size={size} />
+            </div>
+          ))}
     </div>
   );
 }

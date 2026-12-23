@@ -1,7 +1,7 @@
 # Database schema
 
 Generated from the code (`crates/core/src/store/db.rs`); a test fails when it is stale.
-Schema version 1. The file is `<app dir>/ccboard.sqlite`.
+Schema version 2. The file is `<app dir>/ccboard.sqlite`.
 `ccboard reindex` rebuilds these tables from the archive: `sessions`, `turns`, `prompts`, `answers`, `calls`, `files`, `file_versions`, `tests`, `findings`, `fts_prompts`, `fts_answers`, `fts_commands`, `fts_paths`. The others
 (notes, bookmarks, layouts, settings, approvals, `fts_notes`, built from the notes, and
 `schema_version`) are the user's and stay.
@@ -34,6 +34,7 @@ One row per archived session.
 | `turns` | INTEGER | Number of turns (prompts). |
 | `cost` | REAL | Claude Code's last saved total cost in US dollars. |
 | `archive` | TEXT | Path of the archived log. |
+| `indexer` | INTEGER | The indexer version that wrote the session's rows (0: before rows said); an older one's are rebuilt. |
 
 ## turns
 
@@ -51,7 +52,7 @@ One row per turn.
 | `edits` | INTEGER | Edit, Write, MultiEdit and NotebookEdit calls. |
 | `tools` | INTEGER | Other tool calls. |
 | `errors` | INTEGER | Results that were errors. |
-| `tests_ok` | INTEGER | 1 when the turn's last test run passed, 0 when it failed, empty when none ran. |
+| `tests_ok` | INTEGER | 1 when the turn's last test run passed, 0 when it failed, empty when none ran or the last one's result is not known. |
 | `tests_failed` | INTEGER | Failed tests in the last run, when it failed. |
 | `output_tokens` | INTEGER | Output tokens. |
 | `cost` | REAL | Estimated cost in US dollars at the session's own rates. |
@@ -137,13 +138,13 @@ Every test run found in a Bash command.
 | `call_id` | TEXT | The Bash call. |
 | `turn` | INTEGER | The turn. |
 | `seq` | INTEGER | The log line of the result. |
-| `framework` | TEXT | pytest, unittest, jest, vitest, cargo, go or npm. |
+| `framework` | TEXT | The test runner: pytest, unittest, jest, vitest, cargo, go, npm, make and the others the tests pane knows. |
 | `command` | TEXT | The command's first line. |
 | `passed` | INTEGER | Tests passed. |
 | `failed` | INTEGER | Tests failed. |
 | `skipped` | INTEGER | Tests skipped or ignored. |
 | `errors` | INTEGER | Errors outside tests. |
-| `ok` | INTEGER | 1 when a summary was found and nothing failed. |
+| `ok` | INTEGER | 1 when the run passed (by its summary, or with none by the runner's own exit status), 0 when it failed or ended in an error, empty when its result is not known. |
 | `failing` | TEXT | Names of failing tests, one per line. |
 
 ## findings

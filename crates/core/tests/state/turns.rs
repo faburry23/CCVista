@@ -208,3 +208,112 @@ fn calls_that_never_get_a_result_are_not_kept_for_good() {
         state.git.pending()
     );
 }
+
+/// The turns' deltas that the saved totals (`cost-state` lines) of a made-up session of
+/// `turns` turns caused: how many in all, and how many the last one did.
+fn reprice_deltas(turns: u64) -> (usize, usize) {
+    use ccboard_core::model::EventBody;
+    let mut state = ccboard_core::state::State::default();
+    let (mut all, mut last) = (0, 0);
+    for e in super::events_of(super::made_up::session(turns)) {
+        let n = state
+            .apply(&e)
+            .iter()
+            .filter(|d| d.slice == "turns")
+            .count();
+        if matches!(e.body, EventBody::CostState(_)) {
+            all += n;
+            last = n;
+        }
+    }
+    (all, last)
+}
+
+#[test]
+fn a_saved_total_sends_again_only_the_turns_whose_cost_moved() {
+    // every `cost-state` line gives a slightly different price per token (the last
+    // digits of a division), and every turn was sent again for it, prompt and all, on
+    // every such line. Counted, never timed: twice the turns, twice the deltas
+    let (all_50, _) = reprice_deltas(50);
+    let (all_100, last_100) = reprice_deltas(100);
+    let (all_200, last_200) = reprice_deltas(200);
+    assert!(
+        last_100 == 0 && last_200 == 0,
+        "one saved total sent {last_100} turns of 100 and {last_200} of 200 again"
+    );
+    assert!(all_50 >= 1, "the first saved total prices the first turn");
+    for (n, twice) in [(all_50, all_100), (all_100, all_200)] {
+        assert!(
+            twice <= n * 2,
+            "the deltas of twice the turns are {twice} against {n}: not linear"
+        );
+    }
+}
+
+#[test]
+fn the_turns_are_costed_again_when_a_price_moved_by_half_a_percent() {
+    use super::made_up::{M, asst, cost_state, prompt, text, usage};
+    use ccboard_core::state::Slice;
+    use ccboard_core::state::turns::{REPRICE_SHARE, Turns};
+    use serde_json::json;
+    // a model at $10 for 1,000,000 input tokens; the turn spends 100,000: $1
+    let saved = |at: u64, cost: f64| {
+        cost_state(
+            at,
+            cost,
+            json!({M: {"inputTokens": 1_000_000, "outputTokens": 0, "costUSD": cost}}),
+        )
+    };
+    let lines = vec![
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(100_000, 0), text("ok")),
+        saved(2, 10.0),
+        saved(3, 10.04), // 0.4 % dearer than the price in use: the turns stay
+        saved(4, 10.06), // 0.6 %: costed again
+        asst(5, "m2", 0, M, usage(100_000, 0), text("more")),
+    ];
+    let mut turns = Turns::default();
+    let mut sent = Vec::new();
+    for e in super::events_of(lines) {
+        if matches!(
+            e.body,
+            ccboard_core::model::EventBody::CostState(_) | ccboard_core::model::EventBody::Usage(_)
+        ) {
+            sent.push((turns.apply(&e).len(), turns.get(1).unwrap().cost_usd));
+        } else {
+            turns.apply(&e);
+        }
+    }
+    assert_eq!(REPRICE_SHARE, 0.005);
+    let close = |cost: Option<f64>, want: f64| (cost.unwrap() - want).abs() < 1e-9;
+    let [before, first, second, third, more] = sent[..] else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(before, (1, None), "no saved total yet: no cost");
+    assert!(first.0 == 1 && close(first.1, 1.0), "{first:?}");
+    assert!(
+        second.0 == 0 && close(second.1, 1.0),
+        "the turn keeps the price it was costed at: {second:?}"
+    );
+    assert!(third.0 == 1 && close(third.1, 1.006), "{third:?}");
+    assert!(
+        more.0 == 1 && close(more.1, 2.012),
+        "new tokens at the price in use: {more:?}"
+    );
+}
+
+#[test]
+fn turn_end_never_goes_back_in_time() {
+    use super::made_up::{M, asst, bash, prompt, result, text, usage};
+    // a line written late with an older time (two writers, a clock set back) moved
+    // the turn's end back: 5 s where 30 s is right
+    let (state, _, _) = super::state_of_events(super::events_of(vec![
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), bash("a", "ls")),
+        result(30, "a", ""),
+        asst(5, "m2", 0, M, usage(10, 5), text("done")),
+    ]));
+    let turn = state.turns.get(1).unwrap();
+    assert_eq!(turn.end.as_deref(), Some("2026-12-01T10:00:30.000Z"));
+    assert_eq!(turn.duration_ms, Some(30_000));
+}

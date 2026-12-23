@@ -13,6 +13,9 @@ use ccboard_core::store::{db, db_path, settings};
 #[derive(clap::Subcommand)]
 pub enum Panes {
     /// Copy a pane's folder into ccboard (replaces an earlier install of the same id).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes install ./letter-count\n\
+        \x20 ccboard panes install ./letter-count --yes")]
     Install {
         /// The folder with manifest.json.
         folder: PathBuf,
@@ -21,14 +24,21 @@ pub enum Panes {
         yes: bool,
     },
     /// The installed panes.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes list")]
     List,
     /// Remove an installed pane.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes remove letter-count")]
     Remove {
         /// Its id.
         id: String,
     },
     /// Write a pane: serve it from its folder (what it asks for allowed), open the board
     /// with it, and reload it whenever a file changes. Ctrl+C stops.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes dev ./letter-count\n\
+        \x20 ccboard panes dev ./letter-count --port 8080 --no-open")]
     Dev {
         /// The folder with manifest.json.
         folder: PathBuf,
@@ -82,8 +92,11 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
         shell: std::sync::Arc::new(ccboard_core::shell::NoopShell),
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
         frames_own_only: false,
+        tailnet_name: None,
+        allow_hosts: Vec::new(),
     })?;
     running.hub.set_dev_pane(Some(folder.clone()));
+    crate::serve::say_guest(&running.hub);
     let url = format!("{}&pane={}", running.url(), m.id);
     println!("{url}");
     println!(
@@ -160,7 +173,7 @@ fn ask(question: &str) -> bool {
     let _ = std::io::stdout().flush();
     let mut line = String::new();
     let _ = std::io::stdin().lock().read_line(&mut line);
-    matches!(line.trim(), "y" | "Y" | "yes")
+    crate::answer::is_yes(&line)
 }
 
 pub fn run(cmd: &Panes) -> anyhow::Result<u8> {

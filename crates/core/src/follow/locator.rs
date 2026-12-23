@@ -23,7 +23,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::status::{ended_at, ended_process, pid_alive};
-use crate::paths::{Dirs, mtime, now_secs, slash, times};
+use crate::paths::{Dirs, mtime, now_secs, safe_id, slash, times};
 
 /// Seconds between looks for a project's log folder under another name.
 const SCAN_EVERY: f64 = 30.0;
@@ -55,7 +55,8 @@ impl Pointer {
         Self {
             cwd: text("cwd"),
             transcript: text("transcript_path").map(PathBuf::from),
-            session_id: text("session_id"),
+            // an id that is no file's name in its folder is none: the log's name is used
+            session_id: text("session_id").filter(|s| safe_id(s)),
             late: d.get("late").and_then(Value::as_bool).unwrap_or(false),
         }
     }
@@ -360,7 +361,9 @@ impl Locator {
             let Some(id) = d
                 .get("sessionId")
                 .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
+                // joined to the log's folder and to the archive: never a name that
+                // leaves them (`../../x`)
+                .filter(|s| safe_id(s))
             else {
                 continue;
             };

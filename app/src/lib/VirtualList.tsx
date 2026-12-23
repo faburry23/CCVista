@@ -1,6 +1,6 @@
 // A long list that renders only the rows on screen (@tanstack/react-virtual) and keeps
-// the scroll at the bottom while following. Scrolling up pauses; reaching the bottom
-// follows again: only a scroll the user makes (wheel, touch, a key in the list, a pointer
+// the scroll at the bottom while following. Scrolling up pauses (and so does scrolling
+// on down a paused list, which starts the pause over); reaching the bottom follows again: only a scroll the user makes (wheel, touch, a key in the list, a pointer
 // held on it: the scrollbar), never one
 // the list makes itself (a reveal, following), so a reveal never loops back as a pause or
 // a place (owner's note 38). Rows before `dividerAt` and after are split by "── new ──".
@@ -20,6 +20,8 @@ export interface VirtualListProps<T> {
   keyOf: (item: T, index: number) => string;
   atLatest: boolean;
   dividerAt: number | null;
+  /** The user scrolled up, or went on scrolling down a paused list without reaching its
+   * bottom: the pane pauses, and a pause starts its countdown over. */
   onScrollUp(): void;
   onBottom(): void;
   estimate?: number;
@@ -114,8 +116,14 @@ export function VirtualList<T>({
     if (!el) return;
     const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
     if (userScroll.current || dragging.current) {
-      if (el.scrollTop < last.current && !atBottom) onScrollUp();
-      else if (atBottom) onBottom();
+      // up pauses; down while paused, short of the bottom, is the user reading on:
+      // the pause starts over (the board caught up under a reader going downward). A
+      // list that follows is not paused by a scroll down: a wheel at its end, as a row
+      // arrives, stops short of the new bottom
+      const up = el.scrollTop < last.current;
+      const on = el.scrollTop > last.current && !atLatest;
+      if (atBottom) onBottom();
+      else if (up || on) onScrollUp();
       const first = v.getVirtualItemForOffset(el.scrollTop)?.index;
       if (first != null && first !== userTop.current) {
         userTop.current = first;

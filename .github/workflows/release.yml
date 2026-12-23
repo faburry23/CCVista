@@ -4,8 +4,34 @@ on:
   push:
     tags: ["v*"]
 
+# Every job reads only, except where it says otherwise.
+permissions:
+  contents: read
+
 jobs:
+  # First, before any draft exists: the tag is the version the three version files carry
+  # (a `-rc.1` or other suffix aside), and the three agree. `make lint` runs the same
+  # script without a tag.
+  version:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: The tag is the version in the version files
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/check-version.mjs "$TAG"
+
   build:
+    needs: version
+    # write: the Tauri action builds and uploads to the draft release in one step, so this
+    # job cannot be split without building another way. No `run:` step is given the token
+    # (the actions are: the Tauri one through its `env`, the others by their defaults), and
+    # the checkout leaves none in .git/config for a build script to find.
     permissions:
       contents: write
     strategy:
@@ -20,12 +46,24 @@ jobs:
             bundles: msi
     runs-on: ${{ matrix.os }}
     # no cache, Rust's or pnpm's: a release builds from scratch, so nothing an earlier run
-    # saved goes into the signed bundle; slower, and releases are rare
+    # saved goes into the released bundle; slower, and releases are rare
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The compiler is the one rust-toolchain.toml names, read from there and nowhere
+      # else: cargo in this folder follows that file whatever is installed here, so the
+      # two cannot differ. An exact version in that file (1.100.1, say) pins the release.
+      - name: The Rust channel rust-toolchain.toml names
+        id: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)".*/\1/p' rust-toolchain.toml)
+          if [ -z "$channel" ]; then echo "rust-toolchain.toml names no channel"; exit 1; fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
+          toolchain: ${{ steps.rust.outputs.channel }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
@@ -52,13 +90,17 @@ jobs:
       - name: The ccboard command for the bundle
         shell: bash
         run: |
-          cargo build --release -p ccboard
+          # --locked, here and in the Tauri build below: a Cargo.lock that would change
+          # fails the build (the lock is the whole workspace's, so this one catches it
+          # first). pnpm's lock is held by --frozen-lockfile above.
+          cargo build --release --locked -p ccboard
           triple=$(rustc -vV | sed -n 's/host: //p')
           ext=""
           if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
           mkdir -p app/src-tauri/binaries
           cp "target/release/ccboard$ext" "app/src-tauri/binaries/ccboard-$triple$ext"
 
+      # A tag with a suffix (v0.3.0-rc.1) makes the draft a pre-release (`prerelease` below).
       # Signing runs only when the secrets exist (PLAN 4.4). The signing variables must be
       # absent, not empty, when they do not: Tauri signs whenever APPLE_CERTIFICATE is set,
       # and an empty one failed the macOS bundle ("failed to import the signing
@@ -104,10 +146,11 @@ jobs:
         with:
           projectPath: app
           tauriScript: pnpm tauri
-          args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.sidecar.json
+          args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.sidecar.json -- --locked
           tagName: ${{ github.ref_name }}
           releaseName: ccboard ${{ github.ref_name }}
           releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
 
       # Unsigned: macOS ad-hoc signs the app; README says how to open it the first time.
       - name: Build and upload (unsigned)
@@ -118,7 +161,38 @@ jobs:
         with:
           projectPath: app
           tauriScript: pnpm tauri
-          args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.sidecar.json
+          args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.sidecar.json -- --locked
           tagName: ${{ github.ref_name }}
           releaseName: ccboard ${{ github.ref_name }}
           releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+
+  # Last, when all three builds have uploaded: the SHA-256 of every file of the draft, as
+  # SHA256SUMS.txt beside them (`shasum -a 256 -c` reads it). The files are the ones the
+  # draft holds, downloaded again, not the ones the builds had on disk. Skipped when a
+  # build failed: a draft with a package missing gets no sums.
+  checksums:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: SHA256SUMS.txt for the draft's files
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --dir assets
+          # a run started again finds the sums of the run before: they are not a package
+          rm -f assets/SHA256SUMS.txt
+          cd assets
+          for ext in dmg AppImage deb msi; do
+            if ! ls -- *."$ext" >/dev/null 2>&1; then
+              echo "the draft has no .$ext file"; exit 1
+            fi
+          done
+          sha256sum -- * > ../SHA256SUMS.txt
+          cat ../SHA256SUMS.txt
+          gh release upload "$TAG" ../SHA256SUMS.txt --clobber

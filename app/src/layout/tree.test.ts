@@ -4,21 +4,29 @@ import {
   resizeLeaf,
   PRESETS,
   changeView,
+  idAt,
   leaves,
   focusFrom,
   neighbour,
   readingOrder,
   nodeAt,
   parse,
+  pathOf,
   removeLeaf,
   splitLeaf,
   swapLeaves,
+  withIds,
   withSize,
   type LayoutNode,
   type SplitNode,
 } from "./tree";
 
-test("the owner's layout loads and saves unchanged", () => {
+/** A tree as written before leaves had ids: the same, without them. */
+const bare = (n: LayoutNode | null): unknown =>
+  JSON.parse(JSON.stringify(n), (k, v) => (k === "id" ? undefined : v));
+const ids = (n: LayoutNode) => leaves(n).map((l) => l.leaf.id);
+
+test("the owner's layout loads and saves unchanged, but for the ids its leaves get", () => {
   const owner = {
     split: "right",
     size: 0.6,
@@ -31,8 +39,12 @@ test("the owner's layout loads and saves unchanged", () => {
     },
   };
   const tree = parse(owner);
-  expect(tree).toEqual(owner);
-  expect(parse(JSON.parse(JSON.stringify(tree)))).toEqual(owner);
+  expect(bare(tree)).toEqual(owner);
+  expect(ids(tree!)).toEqual(["l1", "l2", "l3"]);
+  // saved and loaded again: the same tree, the same ids
+  expect(parse(JSON.parse(JSON.stringify(tree)))).toEqual(tree);
+  // loaded twice without ids: the same ids both times
+  expect(parse(owner)).toEqual(tree);
   expect(leaves(tree!).map((l) => [l.path, l.leaf.view])).toEqual([
     ["f", "commands"],
     ["sf", "diffs"],
@@ -45,7 +57,10 @@ test("bad trees are refused and sizes are kept sane", () => {
     parse({ split: "sideways", first: { view: "a" }, second: { view: "b" } }),
   ).toBeNull();
   // a split with one usable side is that side (as the previous tool did)
-  expect(parse({ split: "down", first: { view: "a" } })).toEqual({ view: "a" });
+  expect(parse({ split: "down", first: { view: "a" } })).toEqual({
+    view: "a",
+    id: "l1",
+  });
   expect(parse(null)).toBeNull();
   expect(
     parse({
@@ -123,6 +138,7 @@ test("leaves saved by the previous tool are converted", () => {
   ).toEqual({
     view: "commands",
     args: { tail: true, idle: 7, no_status: true },
+    id: "l1",
   });
   expect(parse({ run: "htop" })).toBeNull();
   expect(
@@ -131,7 +147,7 @@ test("leaves saved by the previous tool are converted", () => {
       first: { claude: true },
       second: { view: "diffs" },
     }),
-  ).toEqual({ view: "diffs" });
+  ).toEqual({ view: "diffs", id: "l1" });
 });
 
 test("add, change, move and close panes (the pane menu)", () => {
@@ -149,9 +165,11 @@ test("add, change, move and close panes (the pane menu)", () => {
   expect(leaves(splitLeaf(two, "f", "up", "cost").tree)[0].leaf.view).toBe(
     "cost",
   );
-  expect(changeView(three, "ss", "tests")).toEqual(
-    splitLeaf(two, "s", "down", "tests").tree,
+  // another view is another pane: a new id, the others keep theirs
+  expect(bare(changeView(three, "ss", "tests"))).toEqual(
+    bare(splitLeaf(two, "s", "down", "tests").tree),
   );
+  expect(ids(changeView(three, "ss", "tests"))).toEqual(["l1", "l2", "l4"]);
   expect(leaves(swapLeaves(three, "f", "ss")).map((l) => l.leaf.view)).toEqual([
     "todos",
     "diffs",
@@ -162,8 +180,8 @@ test("add, change, move and close panes (the pane menu)", () => {
   expect(removeLeaf(three, "f")).toEqual({
     split: "down",
     size: 0.5,
-    first: { view: "diffs" },
-    second: { view: "todos" },
+    first: { view: "diffs", id: "l2" },
+    second: { view: "todos", id: "l3" },
   });
   expect(removeLeaf({ view: "commands" }, "")).toBeNull();
   // a split path is left alone
@@ -204,9 +222,89 @@ test("a leaf keeps the subscription it names; anything else is dropped (note 17)
   expect(parse({ view: "commands", sub: "s2" })).toEqual({
     view: "commands",
     sub: "s2",
+    id: "l1",
   });
-  expect(parse({ view: "commands", sub: 3 })).toEqual({ view: "commands" });
-  expect(parse({ view: "commands", sub: "main" })).toEqual({
+  expect(bare(parse({ view: "commands", sub: 3 }))).toEqual({
     view: "commands",
   });
+  expect(bare(parse({ view: "commands", sub: "main" }))).toEqual({
+    view: "commands",
+  });
+});
+
+test("every leaf of a preset has an id, each once", () => {
+  for (const tree of Object.values(PRESETS)) {
+    const all = ids(tree);
+    expect(all.every((id) => typeof id === "string")).toBe(true);
+    expect(new Set(all).size).toBe(all.length);
+  }
+  expect(ids(PRESETS.default)).toEqual(["l1", "l2", "l3", "l4", "l5", "l6"]);
+});
+
+test("a leaf keeps its id through a split, a close, a move and a resize", () => {
+  const two = PRESETS.two; // commands l1 | diffs l2
+  const { tree: three, id } = splitLeaf(two, "f", "left", "todos");
+  // the new pane has a new id; commands went from "f" to "fs" with its own
+  expect(id).toBe("l3");
+  expect([
+    pathOf(three, "l3"),
+    pathOf(three, "l1"),
+    pathOf(three, "l2"),
+  ]).toEqual(["ff", "fs", "s"]);
+  expect(idAt(three, "fs")).toBe("l1");
+  expect(idAt(three, "f")).toBeNull(); // a split
+  // a move: the two leaves change places, each with its id
+  const moved = swapLeaves(three, "fs", "s");
+  expect([pathOf(moved, "l1"), pathOf(moved, "l2")]).toEqual(["s", "fs"]);
+  // a close: the others keep theirs, wherever they end up
+  const closed = removeLeaf(three, "ff")!;
+  expect([pathOf(closed, "l1"), pathOf(closed, "l2")]).toEqual(["f", "s"]);
+  expect(ids(resizeLeaf(three, "fs", "right", 0.05))).toEqual(ids(three));
+  expect(ids(withSize(three, "", 0.3))).toEqual(ids(three));
+  // an id is not given twice while its leaf is there: the next split gets l4
+  expect(splitLeaf(three, "s", "down", "cost").id).toBe("l4");
+});
+
+test("a loaded layout keeps the ids it was saved with; a missing, bad or repeated one is replaced", () => {
+  const saved = {
+    split: "right",
+    size: 0.5,
+    first: { view: "commands", id: "l7" },
+    second: {
+      split: "down",
+      size: 0.5,
+      first: { view: "diffs", id: "l7" }, // twice: the second gets another
+      second: {
+        split: "down",
+        size: 0.5,
+        first: { view: "todos", id: 4 }, // not a string
+        second: {
+          split: "down",
+          size: 0.5,
+          first: { view: "cost", id: "a b" }, // not an id
+          second: { view: "turns", id: "mine_1" }, // any short name is kept
+        },
+      },
+    },
+  };
+  const all = ids(parse(saved)!);
+  expect(all[0]).toBe("l7");
+  expect(all[4]).toBe("mine_1");
+  expect(new Set(all).size).toBe(5);
+  expect(all.every((id) => /^[A-Za-z0-9_-]+$/.test(id!))).toBe(true);
+  // nothing to do: the same tree, not a copy
+  const tree = parse(saved)!;
+  expect(withIds(tree)).toBe(tree);
+});
+
+test("a tree written by hand has no ids: its leaves are known by their paths", () => {
+  const tree: LayoutNode = {
+    split: "right",
+    size: 0.5,
+    first: { view: "commands" },
+    second: { view: "diffs" },
+  };
+  expect(leaves(tree).map((l) => l.id)).toEqual(["f", "s"]);
+  expect([pathOf(tree, "s"), idAt(tree, "s")]).toEqual(["s", "s"]);
+  expect(pathOf(tree, "l1")).toBeNull();
 });

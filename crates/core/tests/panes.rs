@@ -244,3 +244,30 @@ fn an_origin_may_leave_the_port_out_and_the_refusal_says_so() {
          http://host, with :port when it needs one, and no path"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_second_name_of_the_install_record_is_not_served() {
+    // the second review of 2026-12-23: the identity half of the install-record check
+    // had no test. A hard link under an ordinary name is the record itself: only what
+    // the file is can tell, its name and its path say nothing
+    let tmp = TempDir::new();
+    let folder = pane_folder(&tmp, manifest());
+    std::fs::write(folder.join(panes::INSTALL), "{\"query\": true}").unwrap();
+    std::fs::hard_link(folder.join(panes::INSTALL), folder.join("data.json")).unwrap();
+    std::fs::hard_link(folder.join(panes::INSTALL), folder.join("lib/more.json")).unwrap();
+    assert_eq!(panes::file_in(&folder, "data.json"), None);
+    assert_eq!(panes::file_in(&folder, "lib/more.json"), None);
+    assert_eq!(panes::file_in(&folder, panes::INSTALL), None);
+    // another file with the same text is the pane's own, and so is the record's old
+    // file once the record has another (a pane's file renamed, not the record)
+    std::fs::copy(folder.join(panes::INSTALL), folder.join("copy.json")).unwrap();
+    assert!(panes::file_in(&folder, "copy.json").is_some());
+    std::fs::rename(folder.join("copy.json"), folder.join("renamed.json")).unwrap();
+    assert!(panes::file_in(&folder, "renamed.json").is_some());
+    assert!(panes::file_in(&folder, "index.html").is_some());
+    // the record renamed away keeps its second names out for as long as one is the
+    // record; with no record in the folder nothing is one
+    std::fs::rename(folder.join(panes::INSTALL), folder.join("was-record.json")).unwrap();
+    assert!(panes::file_in(&folder, "data.json").is_some());
+}

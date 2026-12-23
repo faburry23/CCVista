@@ -11,7 +11,10 @@ use crate::follow::{LiveSession, LiveState};
 use crate::model::{Event, SessionMeta};
 use crate::state::Op;
 
-/// The protocol version.
+/// The protocol version: `hello.v` and `welcome.v`. The server serves only a client that
+/// says this one, and the board stops at a `welcome` that says another. The board's copy
+/// is `PROTOCOL_VERSION` in `app/src/store/types.ts`: raise both in the commit that
+/// changes a frame so that the other side of an older build would misread it.
 pub const VERSION: u32 = 1;
 
 /// How much history a subscription wants.
@@ -55,7 +58,8 @@ pub enum ReplayPlace {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientFrame {
-    /// The first frame; a wrong token closes the connection with 4403.
+    /// The first frame; a wrong token closes the connection with 4403, another protocol
+    /// version than [`VERSION`] (or none) with 4426.
     Hello {
         /// Protocol version.
         #[serde(default)]
@@ -136,6 +140,10 @@ pub enum ClientFrame {
         /// The new notes.
         #[serde(default)]
         text: String,
+        /// A request id that comes back on the answer, or on the `error` when nothing
+        /// was saved (PROTOCOL.md, "Request ids").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The session's bookmarked turns.
     MarksGet {
@@ -154,6 +162,10 @@ pub enum ClientFrame {
         /// Every bookmark with its line and label; when given, it replaces `turns`.
         #[serde(default)]
         marks: Option<Vec<MarkWire>>,
+        /// A request id that comes back on the answer, or on the `error` when nothing
+        /// was saved (PROTOCOL.md, "Request ids").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The saved layouts' names.
     LayoutsList,
@@ -169,11 +181,19 @@ pub enum ClientFrame {
         /// The tree (PLAN 9.3); none is `null` (review PRO-19).
         #[serde(default)]
         tree: Value,
+        /// A request id that comes back on the answer, or on the `error` when nothing
+        /// was saved (PROTOCOL.md, "Request ids").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Delete a layout.
     LayoutDelete {
         /// Its name.
         name: String,
+        /// A request id that comes back on the answer, or on the `error` when nothing
+        /// was saved (PROTOCOL.md, "Request ids").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The settings the user changed.
     SettingsGet,
@@ -182,6 +202,10 @@ pub enum ClientFrame {
         /// Setting → value.
         #[serde(default)]
         values: BTreeMap<String, Value>,
+        /// A request id that comes back on the answer, or on the `error` when nothing
+        /// was saved (PROTOCOL.md, "Request ids").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Archived sessions.
     Sessions {
@@ -553,7 +577,9 @@ pub enum ServerFrame {
         /// Folders of recently active sessions.
         recent: Vec<String>,
     },
-    /// History, in chunks under 1 MB.
+    /// History, in chunks under 1 MB: for a new subscription the newest 2,000 events
+    /// (`FIRST_PAGE`; at most one turn more, so its oldest turn is whole), or the count
+    /// the subscription asked for. Older events come through `history`.
     Snapshot {
         /// The subscription.
         sub: String,
@@ -669,6 +695,9 @@ pub enum ServerFrame {
         sub: String,
         /// The notes.
         text: String,
+        /// The request's id, when the request gave one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The session's bookmarked turns.
     Marks {
@@ -679,11 +708,17 @@ pub enum ServerFrame {
         /// Every bookmark with its line and label.
         #[serde(default)]
         marks: Vec<MarkWire>,
+        /// The request's id, when the request gave one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The saved layouts' names.
     Layouts {
         /// The names.
         names: Vec<String>,
+        /// The request's id, when the request gave one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// One layout.
     Layout {
@@ -691,11 +726,17 @@ pub enum ServerFrame {
         name: String,
         /// The tree, or null when there is none.
         tree: Value,
+        /// The request's id, when the request gave one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// The settings the user changed.
     Settings {
         /// Setting → value.
         values: BTreeMap<String, Value>,
+        /// The request's id, when the request gave one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Archived sessions.
     Sessions {
@@ -1037,8 +1078,9 @@ pub const SERVER_TYPES: [&str; 38] = [
 
 impl ClientFrame {
     /// The request id a client gave, for the frames that take one (`replay`, `rules_init`,
-    /// `file_diff`, `export`, `sessions_delete`; changes.md B5): the board pairs the
-    /// answer, or the `error`, with its ask by it.
+    /// `file_diff`, `export`, the `sessions` requests; changes.md B5; and the requests
+    /// that save notes, bookmarks, a layout or settings): the board pairs the answer, or
+    /// the `error`, with its ask by it.
     pub fn req(&self) -> Option<&str> {
         match self {
             ClientFrame::Replay { req, .. }
@@ -1048,7 +1090,12 @@ impl ClientFrame {
             | ClientFrame::Sessions { req, .. }
             | ClientFrame::SessionsKeep { req, .. }
             | ClientFrame::SessionsKeepProject { req, .. }
-            | ClientFrame::SessionsDelete { req, .. } => req.as_deref(),
+            | ClientFrame::SessionsDelete { req, .. }
+            | ClientFrame::NotesSet { req, .. }
+            | ClientFrame::MarksSet { req, .. }
+            | ClientFrame::LayoutPut { req, .. }
+            | ClientFrame::LayoutDelete { req, .. }
+            | ClientFrame::SettingsPut { req, .. } => req.as_deref(),
             _ => None,
         }
     }
@@ -1056,7 +1103,8 @@ impl ClientFrame {
 
 impl ServerFrame {
     /// The frame with the request's id on it, for the kinds that carry one (`error`,
-    /// `sessions`, `rules`, `file_diff`, `export`); any other frame is returned as it was.
+    /// `sessions`, `rules`, `file_diff`, `export`, `notes`, `marks`, `layout`, `layouts`,
+    /// `settings`); any other frame is returned as it was.
     pub fn with_req(mut self, req: Option<&str>) -> Self {
         if let Some(r) = req {
             match &mut self {
@@ -1064,7 +1112,12 @@ impl ServerFrame {
                 | ServerFrame::Sessions { req, .. }
                 | ServerFrame::Rules { req, .. }
                 | ServerFrame::FileDiff { req, .. }
-                | ServerFrame::Export { req, .. } => *req = Some(r.to_string()),
+                | ServerFrame::Export { req, .. }
+                | ServerFrame::Notes { req, .. }
+                | ServerFrame::Marks { req, .. }
+                | ServerFrame::Layout { req, .. }
+                | ServerFrame::Layouts { req, .. }
+                | ServerFrame::Settings { req, .. } => *req = Some(r.to_string()),
                 _ => {}
             }
         }

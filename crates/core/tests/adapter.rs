@@ -869,3 +869,71 @@ fn an_answer_forgets_the_calls_that_never_got_a_result() {
     feed_json(&mut adapter, text(json!("end_turn"), false));
     assert_eq!(adapter.pending_ids(), ["agents"]);
 }
+
+// ---- a lone surrogate escape (serde_json refuses the whole line) ------------------
+
+/// The prompt texts of one user line whose JSON string content is `content` (given as
+/// it is written in the log, escapes and all), and how many lines were counted as bad.
+fn prompt_with(content: &str) -> (Vec<String>, u64) {
+    let mut adapter = ClaudeAdapter::new();
+    let line = format!(r#"{{"type":"user","message":{{"role":"user","content":"{content}"}}}}"#);
+    let events = adapter.feed(line.as_bytes());
+    let texts = of!(events, UserPrompt)
+        .iter()
+        .map(|p| p.text.clone())
+        .collect();
+    (texts, adapter.skipped().get("bad-json"))
+}
+
+#[test]
+fn a_lone_high_surrogate_escape_costs_one_character_not_the_line() {
+    let (texts, bad) = prompt_with(r"cut here \ud83d and on");
+    assert_eq!(texts, ["cut here \u{fffd} and on"]);
+    assert_eq!(bad, 0);
+    // at the string's end, in capitals, and before an escape that is no surrogate
+    let (texts, _) = prompt_with(r"end \uD83D");
+    assert_eq!(texts, ["end \u{fffd}"]);
+    let (texts, _) = prompt_with(r"\ud83d\u00e9\n");
+    assert_eq!(texts, ["\u{fffd}é\n"]);
+}
+
+#[test]
+fn a_lone_low_surrogate_escape_costs_one_character_not_the_line() {
+    let (texts, bad) = prompt_with(r"cut here \ude00 and on");
+    assert_eq!(texts, ["cut here \u{fffd} and on"]);
+    assert_eq!(bad, 0);
+    // a pair the wrong way round is two lone ones
+    let (texts, _) = prompt_with(r"\ude00\ud83d");
+    assert_eq!(texts, ["\u{fffd}\u{fffd}"]);
+}
+
+#[test]
+fn a_valid_surrogate_pair_is_left_when_a_lone_one_is_replaced() {
+    // alone, the pair parses as before
+    let (texts, bad) = prompt_with(r"\ud83d\ude00");
+    assert_eq!((texts, bad), (vec!["😀".to_string()], 0));
+    // next to a lone one: only the lone one goes, also a high right before the pair
+    let (texts, bad) = prompt_with(r"\ud83d\ude00 \ud83d \ud83d\ud83d\ude00");
+    assert_eq!(texts, ["😀 \u{fffd} \u{fffd}😀"]);
+    assert_eq!(bad, 0);
+}
+
+#[test]
+fn an_escaped_backslash_before_ud83d_is_text_not_an_escape() {
+    // alone, the six characters `\ud83d` are read as before
+    let (texts, bad) = prompt_with(r"\\ud83d");
+    assert_eq!((texts, bad), (vec![r"\ud83d".to_string()], 0));
+    // next to a lone surrogate they stay, after one backslash pair or two
+    let (texts, bad) = prompt_with(r"\\ud83d \\\\ude00 \ud83d");
+    assert_eq!(texts, [r"\ud83d \\ude00 ".to_string() + "\u{fffd}"]);
+    assert_eq!(bad, 0);
+}
+
+#[test]
+fn a_line_bad_for_another_reason_is_still_counted_once() {
+    let mut adapter = ClaudeAdapter::new();
+    let events = adapter.feed(br#"{"type":"user","message":{"content":"\ud83d cut"#);
+    assert!(events.is_empty());
+    assert_eq!(adapter.skipped().get("bad-json"), 1);
+    assert_eq!(adapter.lines_seen(), 1);
+}

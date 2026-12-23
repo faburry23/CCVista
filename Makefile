@@ -39,6 +39,7 @@ lint: app/dist
 	pnpm -C app lint
 	pnpm -C sdk/pane-sdk lint
 	node scripts/check-links.mjs
+	node scripts/check-version.mjs
 
 fmt:
 	cargo fmt --all

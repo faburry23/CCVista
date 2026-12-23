@@ -36,6 +36,10 @@ export type DeltaOp =
   | { op: "remove"; key: string; dropped?: number }
   | { op: "set"; value: unknown };
 
+/** The protocol version this board speaks: `hello.v`, and the `welcome.v` it takes
+ * (`VERSION` in crates/core/src/protocol/frames.rs: raise both together). */
+export const PROTOCOL_VERSION = 1;
+
 export type ServerFrame =
   | {
       type: "welcome";
@@ -98,12 +102,21 @@ export type ServerFrame =
       counts: Record<string, number>;
       shapes?: Record<string, string[]>;
     }
-  | { type: "notes"; sub: string; text: string }
+  | {
+      type: "notes";
+      sub: string;
+      text: string;
+      /** The `notes_set`'s id, when this answers one that gave it (an older server
+       * sends none). */
+      req?: string;
+    }
   | {
       type: "marks";
       sub: string;
       turns: number[];
       marks?: { turn: number; line?: number | null; label?: string }[];
+      /** The `marks_set`'s id, when this answers one that gave it. */
+      req?: string;
     }
   | { type: "layouts"; names: string[] }
   | { type: "layout"; name: string; tree: unknown }
@@ -230,6 +243,50 @@ export const hasLog = (r: LiveSession) => r.has_log !== false;
 export type ClientFrame = { type: string; [field: string]: unknown };
 
 /** The slices of the derived state (PLAN 7.3), in the order the server sends them. */
+/** Every frame type the server sends (`SERVER_TYPES` in
+ * crates/core/src/protocol/frames.rs, in its order; a test compares the two). A frame of
+ * any other type is from a newer server: ignored (store/unknown.ts). */
+export const SERVER_FRAME_TYPES = [
+  "welcome",
+  "session",
+  "none",
+  "snapshot",
+  "events",
+  "state",
+  "status",
+  "select",
+  "recorder",
+  "system",
+  "skipped",
+  "notes",
+  "marks",
+  "layouts",
+  "layout",
+  "settings",
+  "sessions",
+  "search",
+  "task_output",
+  "replay_state",
+  "project_files",
+  "file",
+  "file_change",
+  "file_history",
+  "stats",
+  "days",
+  "approvals",
+  "panes",
+  "pane_reload",
+  "query",
+  "export",
+  "error",
+  "pong",
+  "live",
+  "webhook_test",
+  "rules",
+  "file_diff",
+  "spend",
+] as const;
+
 export const SLICES = [
   "turns",
   "calls",

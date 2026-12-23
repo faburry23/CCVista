@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { useUi } from "../../store/ui";
 import { FULL, TILE, reset, showPane } from "../../test/board";
-import { points, sparkPath } from ".";
+import { SERIES, chartWords, points, sparkPath } from ".";
 
 // uPlot draws on a canvas jsdom does not have: a stand-in keeps what it was given
 const charts: { label: string; data: number[][] }[] = [];
@@ -92,5 +92,29 @@ test("the tile: the current value and a sparkline", () => {
   expect(document.querySelector(".plot-now")?.textContent).toBe("3.3 s");
   expect(document.querySelector(".spark path")?.getAttribute("d")).toMatch(
     /^M0/,
+  );
+});
+
+test("the chart is an image whose name says what it draws, from the numbers it draws", () => {
+  const t = showPane("plot", FULL);
+  fireEvent.change(screen.getByLabelText("series"), {
+    target: { value: "duration" },
+  });
+  expect(
+    screen.getByRole("img", {
+      name: "duration per turn: 3 turns, 1 to 3; latest 3.3 s at turn 3; lowest 3.3 s, highest 10.0 s",
+    }).className,
+  ).toBe("plot-chart");
+  act(() => t.push(turnFrame(4, 2000)));
+  expect(
+    screen.getByRole("img", {
+      name: "duration per turn: 4 turns, 1 to 4; latest 2.0 s at turn 4; lowest 2.0 s, highest 10.0 s",
+    }),
+  ).toBeTruthy();
+  expect(chartWords(SERIES[0], [[], []])).toBe(
+    "output tokens per turn: no data yet",
+  );
+  expect(chartWords(SERIES[2], [[7], [1.5]])).toBe(
+    "duration per turn: 1 turn, 7; latest 1.5 s at turn 7; lowest 1.5 s, highest 1.5 s",
   );
 });

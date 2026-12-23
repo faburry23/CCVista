@@ -12,10 +12,16 @@ use ccboard_core::paths::{DEBUG_FLAG, app_dir, now_secs};
 #[derive(clap::Subcommand)]
 pub enum Debug {
     /// Turn the debug log on from the next start of ccboard (the app or `serve`).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard debug on")]
     On,
     /// Turn it off from the next start.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard debug off")]
     Off,
     /// Gather the debug logs into a folder on the Desktop (a .zip on macOS) to send.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard debug send")]
     Send,
 }
 
@@ -24,7 +30,7 @@ pub fn run(what: &Debug) -> Result<u8> {
     let flag = app.join(DEBUG_FLAG);
     match what {
         Debug::On => {
-            std::fs::create_dir_all(&app)?;
+            ccboard_core::paths::make_app_dir(&app)?;
             std::fs::write(&flag, b"on\n")?;
             println!("The debug log is on from the next start of ccboard.");
         }

@@ -12,7 +12,7 @@ The desktop app tells you, with a system notification, when:
   approval or an answer) for longer than you chose (off by default);
 - **Context nearly full**, once, when a session's context passes 85 % of the window
   ("85 % of the context · ≈ 3 turns to auto-compact"), before Claude Code compacts it on
-  its own at about 92 %; again only after the context fell back (a compaction or `/clear`);
+  its own at about 92 % (ccboard's assumption); again only after the context fell back (a compaction or `/clear`);
 - **Budget passed**, once a day or a week, when today's or this week's spend passes the
   limit you set ([budget](#budget)).
 
@@ -21,7 +21,8 @@ never anything from the session: no command, no file, no text. The title ends wi
 name of the folder the session works in ("Claude needs your approval · demo"), so you
 can tell two sessions apart; the folder's name only, never its path, and nothing when
 ccboard does not know the folder yet (the budget's has none). A click brings the board
-forward.
+forward. `ccboard serve` shows no system notification: a board in a browser tab has the
+strip, and [the webhook](#a-webhook) for the rest.
 
 One approval prompt gives one notification. A second comes for the same prompt only to
 say the command is dangerous ("Needs approval · a dangerous command"), when ccboard saw
@@ -66,14 +67,18 @@ way.
 
 ## A webhook
 
-Settings → Webhook URL (an `https://` or `http://` address): ccboard posts the same
+Settings → Webhook URL (an `https://` or `http://` address; any other is not saved, and
+the line under the field says "not saved: a webhook address starts with http:// or
+https://"): ccboard posts the same
 events to that address as JSON (`event`, `session`, `turn`, `state`, `kind`; `event` is
 `approval`, `question`, `finished`, `finding`, `task`, `idle`, `compaction` or `budget`),
 from the server, never with the session's
 content. Leave it empty for none. **Send a test** posts
 `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to the address in the
 box (saved or not) and says how it went: "sent (200)" when it arrived, another status when
-the address refused it, or the error (the address never shown past its host).
+the address refused it, or the error (the address never shown past its host). A
+redirect is not followed: the address it points to gets nothing, and the test says
+"sent (302)".
 
 **To your phone with ntfy:** install the ntfy app and subscribe to a topic with a name
 nobody would guess (`ccboard-` and random letters: anyone who knows it can read it). Type
@@ -83,8 +88,10 @@ quiet hours (those are for the system notifications), also while the board's win
 in front; it never gets the "While you were away" summary, which would repeat them.
 
 **The app and `ccboard serve` side by side.** Both read the same settings, so both know
-the webhook. For a session that is being recorded, only the one that records it posts
-(and counts a command you approved by hand), so the webhook gets each event once; each
-still shows its own system notification. With Recording off in both, both post. The
-budget's alert can still arrive twice: when each of the two records a different session,
-or neither is recording a session at that moment.
+the webhook. The one you started first owns the data folder: only it posts to the
+webhook (and counts a command you approved by hand), so the webhook gets each event
+once; the app still shows its system notifications (`ccboard serve` shows none). When
+the first quits, the other takes over within a couple of seconds. A session open only in
+the second one's board is neither recorded nor posted while the first runs. `ccboard
+serve --no-record` never owns the folder: beside an owner it posts nothing, alone it
+posts as before.

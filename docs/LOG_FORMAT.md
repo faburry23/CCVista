@@ -207,6 +207,13 @@ Other flags seen: `toolDenialKind`, `interruptedMessageId`, `promptId`,
 
 - **No exit code field for Bash.** It appears only as the `Exit code N` prefix
   in `content` on errors. A successful result means exit code 0.
+- **A Bash result with `backgroundTaskId`** says nothing about how the command ended:
+  it was sent to the background (or moved there after a timeout) and has not ended. Its
+  end comes as a `<task-notification>` (§4): `<status>` (`completed` or `failed`
+  in the logs surveyed; the adapter takes any other word as not passed) and, in
+  `<summary>`, "(exit code N)". **Unverified:** the exit code in the
+  summary is tested with made-up lines only.
+- **`bashEditDiff.files`** on a Bash result lists the files the command changed.
 - **Duration:** there's no per-tool duration field. Compute it as
   `result.timestamp − tool_use line timestamp`. A `system`/`turn_duration`
   line gives whole-turn time.
@@ -257,8 +264,8 @@ last Agent call of `agents.jsonl` (made up), launched without the flag and still
 [{old_string,new_string}]`) defensively, since it's cheap.
 
 **Bash can also edit files** (`toolUseResult.bashEditDiff` on 658 results,
-e.g. `sed -i`). This is out of scope for now, but it could feed the diffs pane
-later.
+e.g. `sed -i`). Its `files` feed the diffs pane, and count as a file change for the
+claims watcher.
 
 ## 7. To-do list: differs from the brief
 
@@ -425,7 +432,11 @@ duplicate that is neither an error nor an interruption), `bad-json`, and
 `adapter-error` (a panic while reading the line). Each kind keeps up to three shapes:
 keys and JSON types, never values. A kind's name can come from the log, so only
 the first 64 kinds are counted under their own name and every later one under `other`;
-the total loses nothing (issue 39). The errors pane shows one "⚠ log format" entry with
+the total loses nothing (issue 39). A line refused only for a lone surrogate escape in a
+string (`"\ud83d"` without its low half, or a low one with no high one before it: an
+emoji cut in half) is not `bad-json`: the adapter replaces each lone escape with
+`\ufffd` and reads the line once more; a valid pair and an escaped backslash
+(`\\ud83d`) are left as they are (made-up lines only; not seen in a real log). The errors pane shows one "⚠ log format" entry with
 the total and the top kinds, and the context pane a line under environment. On
 2026-11-26 every local log gave zero, and again on 2026-12-03 (67 logs, the opt-in
 `real_logs` test). A non-zero count after a Claude Code update is the cue to survey the

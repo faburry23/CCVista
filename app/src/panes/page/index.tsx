@@ -178,6 +178,12 @@ function useNativePage(
     });
   const sendRef = useRef(send);
   sendRef.current = send;
+  // the layout changed: the pane may be elsewhere now with the size it had (a move to a
+  // place as large), which no resize tells; it is the same pane, not mounted again, so
+  // the webview is put where the pane is, once the board has drawn
+  const placeRef = useRef<(() => void) | null>(null);
+  const tree = useUi((s) => s.tree);
+  useEffect(() => placeRef.current?.(), [tree]);
   useEffect(() => keep(id), [id]);
   useEffect(() => {
     const el = slot.current;
@@ -212,11 +218,13 @@ function useNativePage(
       if (frame == null) frame = window.requestAnimationFrame(send);
     };
     send();
+    placeRef.current = place;
     window.addEventListener("resize", place);
     const ro =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     ro?.observe(el);
     return () => {
+      placeRef.current = null;
       if (frame != null) window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", place);
       ro?.disconnect();
@@ -312,6 +320,7 @@ function Full(props: PaneProps) {
         <input
           ref={field}
           aria-label="address"
+          aria-invalid={wrong || undefined}
           value={draft}
           placeholder="an address: https://www.youtube.com/watch?v=…"
           spellCheck={false}
@@ -319,7 +328,6 @@ function Full(props: PaneProps) {
             setDraft(e.target.value);
             setWrong(false);
           }}
-          onKeyDown={(e) => e.stopPropagation()} // typing is not board keys
         />
         <button
           type="button"
@@ -365,7 +373,7 @@ function Full(props: PaneProps) {
         ) : null}
       </form>
       {wrong ? (
-        <div className="status-error">
+        <div className="status-error" role="alert">
           not an http or https address (or the board itself)
         </div>
       ) : null}

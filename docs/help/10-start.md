@@ -1,14 +1,16 @@
 # Getting started
 
 ccboard shows what Claude Code is doing in the current session, as a board of panes
-you arrange yourself. It reads the session log Claude Code already writes and never sends
-anything back to Claude.
+you arrange yourself. It reads the session log Claude Code already writes and sends nothing
+back to Claude, except, when you turn it on, the previous session's open to-dos
+([the hook](#the-hook-optional)).
 
 ## The strip
 
 The line at the top says Claude's state in a word you can read from across the room:
 **WORKING**, **YOUR TURN**, **NEEDS APPROVAL**, **NEEDS INPUT** or **NOT RUNNING** (no
-session running), with how long it has been so. Next to it: the project, the turn, and whether the board is paused ([catching up](#catching-up)).
+session running), with how long it has been so. When the server has no database the
+strip says "no database: …" and why; nothing is recorded or saved then. Next to it: the project, the turn, and whether the board is paused ([catching up](#catching-up)).
 
 A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
 ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
@@ -22,7 +24,8 @@ take no key: {key:home}, Escape and the keys that open a screen (settings, sessi
 search, export, help) are the ones that act, and `End` does nothing to a pane. The
 desktop app's menu-bar items that are board keys (Zoom pane, Pane menu…, Catch up,
 Follow newest session, Copy board as text) do nothing then either, nor while a screen
-is open. A session's tab shows its state, how long
+is open. The open pane menu covers the panes the same way: only Escape and
+{key:pane_menu} act. A session's tab shows its state, how long
 a working one has worked, and its project; click it to put that session on the board (see
 "Which session the board shows" below).
 
@@ -65,10 +68,12 @@ same with the mouse). A turn the pane has nothing of lands on the last entry bef
 The board has one place in time. Scroll up in messages (or any reading pane) and the whole
 board pauses: the other panes go to the turn you are reading and follow your scroll; the
 turns pane's highlight shows where you are. The strip says "⏸ paused · catching up in
-20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`
-(with no screen and no Home over the panes),
-or scrolling the pane you read back to its bottom. After a while without a key or a scroll
-the board catches up by itself (Settings → Catch up after). A filter in a pane does not
+20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words,
+or scrolling the pane you read back to its bottom. `End`
+(with no screen and no Home over the panes) catches up too, but takes only the focused
+pane to its newest entry. After a while without a key or a scroll
+the board catches up by itself (Settings → Catch up after). While the board is paused,
+scrolling on down without reaching the bottom starts the 20 s over. A filter in a pane does not
 pause the board: that pane shows "⏸ paused · filter active, Esc" in its bottom corner,
 which says only that its own list is held on the filter (it shows what matches, and
 catching up does not move it); the board is not paused and the other panes go on.
@@ -90,7 +95,8 @@ still lists the session and a click there brings it back. **Copy resume command*
 ended session's tab (⧉) or card puts `cd '<folder>' && claude --resume <id>` in your
 clipboard; paste it in any Terminal (`--resume` finds a session only from its own folder).
 ccboard never runs it. After a replay, "back to live"
-returns to the session you were on.
+returns to the session you were on. During a replay, a click on a session's tab (also the
+replayed session's own) leaves the replay for that session.
 
 **The pinned tab** is the session you keep watching. **📌** before the project's name pins
 the session on the board (its tab shows 📌 too); click it again to unpin. Look at another
@@ -135,14 +141,17 @@ The box counts the matches ("12 matches", then "3 of 12"). `Enter` in the box go
 next one and `Shift+Enter` to the previous, as the ↓ and ↑ beside it do; with the focus in
 the pane, {key:find_next} and {key:find_prev} do the same. The list scrolls to it, a folded
 entry opens on it, and it is the entry {key:sync}, {key:expand} and {key:copy} act on. In
-commands, diffs, messages, errors and turns; the other panes count only.
+commands, diffs, messages, errors and turns; tasks, to-dos, files, recap, web and tests
+count only. The other panes have no filter: {key:filter} there says so.
 
 ## The pane menu
 
 {key:pane_menu}, or a right-click on a pane's title, opens the pane menu: add a pane on a
 side, change what a pane shows, move it, close it ({key:close_pane}), zoom, show another
 session in it and back to the main one ([two sessions side by side](#two-sessions-side-by-side)),
-save, load or reset layouts, and open the keys (Keys…). Drag a divider, or use {key:resize_left} {key:resize_right}
+save, load or reset layouts, and open the keys (Keys…). Splitting, closing or moving a
+pane leaves the others as they were: their open entries, their scroll, a loaded web
+page; a filter, the focus and the zoom stay with their pane. Drag a divider, or use {key:resize_left} {key:resize_right}
 {key:resize_up} {key:resize_down}, to resize.
 
 ## Two sessions side by side
@@ -168,22 +177,31 @@ desktop app's View menu has the presets too.
 says "copied…" once the clipboard took the text, and "not copied" when the browser
 refused it (the window was not in front, for one). {key:mark}
 bookmarks the selected turn with a label, {key:next_mark} jumps to the next bookmark.
+The strip says "bookmarked" once the server has answered; with no connection it says
+"not saved yet: disconnected", and the bookmark is sent when the board is connected to
+that session again. If the server could not save it, the strip says "… · not saved:"
+and why; with no answer within 5 seconds, "… · not saved: no answer".
 
 {key:copy_board} (and View → Copy board as text in the desktop app) copies the whole board
 as plain text, ready to paste in a chat: the state, what Claude waits for, the last five
-commands, the files changed, the tests, the cost and the findings. 40 lines at most.
+commands, the files changed, the tests (the last run, in the Tests pane's words), the
+cost and the findings. 40 lines at most.
 
 ## The hook (optional)
 
 The board works without it: it finds the newest session by itself and reads Claude Code's
-live status. The hook adds two things: a new session shows on the board at once, and the
+live status. The hook adds three things: a new session shows on the board at once; your
+notes of the previous session in the same folder are copied into a new one (a fresh start
+or `/clear`), when the new one has none yet; and the
 open to-dos of the previous session can be carried into a new one (after `/clear`), which
 is the one thing ccboard ever hands to Claude. In the desktop app, Help → Install hook…
 shows what Claude Code will run, asks, then asks about the to-dos; the same item says
 Update hook… when the hook points to another copy of the app, and Remove hook… once it is
 in. Run from outside Applications (a build folder, Downloads), it first says the hook would
 point into a folder that can change, and offers Install anyway or Cancel: move ccboard to
-Applications and install from there. From a terminal, `ccboard init` does the same. Nothing asks you about it otherwise.
+Applications and install from there. On Linux, the app run from an AppImage refuses:
+"An AppImage has no ccboard command that stays after it quits: install the .deb package
+to use the hook" (not run on Linux). From a terminal, `ccboard init` does the same. Nothing asks you about it otherwise.
 
 ## Help
 

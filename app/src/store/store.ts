@@ -28,21 +28,24 @@ export interface Selection {
   seq?: number | null;
   /** The pane it was made in ("commands", "turns"...). */
   src?: string | null;
-  /** Who made it: "here", a leaf ("leaf:<path>") or another client's id. */
+  /** Who made it: "here", a leaf ("leaf:<its id>") or another client's id. */
   origin: string;
   /** Set by a user's scroll, not a click (the board's place in time, owner's note 38): kept
    * on the board, never sent as a `select` frame. */
   soft?: boolean;
 }
 
-/** "refused": the server closed with 4403 (a token from before it restarted). */
+/** "refused": the server closed with 4403 (a token from before it restarted).
+ * "outdated": the server speaks another protocol version than this page (it closed with
+ * 4426, or its welcome said so): a tab left open across an update. Only a reload helps. */
 export interface Mark {
   turn: number;
   line?: number | null;
   label?: string;
 }
 
-export type Connection = "connecting" | "open" | "closed" | "refused";
+export type Connection =
+  "connecting" | "open" | "closed" | "refused" | "outdated";
 
 /** What a `live` list changed against the one before it (FLW-5), for the strip to act
  * on: the sessions that started, and the one that carries on the session the window
@@ -68,8 +71,6 @@ export interface LiveChange {
 export interface SubState {
   slices: Partial<Record<SliceName, SliceValue>>;
   events: BoardEvent[];
-  /** The newest event's seq seen. */
-  tailSeq: number;
   /** Still receiving the history. */
   loading: boolean;
   /** Events older than the first page that the server left out (9.7b): a turn among
@@ -95,11 +96,23 @@ export interface SubState {
   notes: string;
   /** The session's notes have arrived: the notes pane saves nothing before (issue 39). */
   notesLoaded: boolean;
+  /** The notes sent for a session and not answered yet (the notes pane: not "saved"). */
+  notesSent: {
+    session: string;
+    text: string;
+    /** The id the `notes_set` carried: its answer, or its error, comes back with it. */
+    req?: string;
+    /** The server answered that request with an error: its message. */
+    failed?: string;
+  } | null;
   marks: number[];
   /** The bookmarks with the entry (log line) and what it was about (additions.md 5). */
   markList: Mark[];
   /** The session's bookmarks have arrived: `b` waits for them after a switch (review PAN-27). */
   marksLoaded: boolean;
+  /** The id of the `marks_set` the newest `marks` frame answered (null: a `marks_get`,
+   * or a server that sends none): `b` says "bookmarked" at its own. */
+  marksReq: string | null;
   /** An archived session being replayed instead of the live one. */
   replaying: {
     session: string;
@@ -172,6 +185,10 @@ export interface BoardState {
   replayTabs: { session: string; label: string; speed: number }[];
   /** This connection's settings have arrived: a restart's restore waits for them. */
   settingsLoaded: boolean;
+  /** Why this connection's server has no database (its `no_store` error's message: a
+   * data folder written by a newer ccboard, a file that cannot be opened): the strip
+   * says it. Null when it has one, as far as this connection knows. */
+  noStore: string | null;
   /** The new session the strip asks about (FLW-5c `ask`), until answered, it ends, or
    * the board shows it. One at a time. */
   asking: string | null;
@@ -239,7 +256,6 @@ export interface BoardState {
 export const emptySub = (): SubState => ({
   slices: {},
   events: [],
-  tailSeq: 0,
   loading: false,
   olderEvents: 0,
   returnTo: null,
@@ -255,9 +271,11 @@ export const emptySub = (): SubState => ({
   generation: 0,
   notes: "",
   notesLoaded: false,
+  notesSent: null,
   marks: [],
   markList: [],
   marksLoaded: false,
+  marksReq: null,
   fileHistory: null,
   approvals: null,
   fileChange: null,
@@ -282,6 +300,7 @@ export const initialState = (): BoardState => ({
   rules: null,
   asking: null,
   settingsLoaded: false,
+  noStore: null,
   endedTabs: [],
   endedSeen: [],
   stayed: [],

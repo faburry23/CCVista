@@ -142,13 +142,13 @@ pub const ROWS: &[Row] = &[
         Read,
         "the followed session's project folder, through `git`",
         "",
-        "`git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows (with git's file-system monitor and hooks turned off); nothing when the folder is no git repository",
+        "`git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows, and before them the names of the content filters in the repository's git config (run so that git starts no program that config names: its file-system monitor, hooks, filters and signature checker are turned off, a submodule's uncommitted changes are not looked for, and a partial clone's missing objects are not fetched); nothing when the folder is no git repository",
     ),
     row(
         Read,
         "the session's project folder",
         "",
-        "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or ccboard's own folder, nor Claude Code's `~/.claude.json`; and, when the session runs in your home folder or in a folder above it, never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`)",
+        "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or ccboard's own folder, nor Claude Code's `~/.claude.json`; and never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`), nor one in an application data folder of it (macOS: `~/Library/Application Support`, `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers`, `Group Containers`; Windows: `~/AppData` except `AppData\\Local\\Temp`), also when the session runs in that folder",
     ),
     row(
         Read,
@@ -165,7 +165,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`~/.claude/settings.json`",
-        "only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y`",
+        "only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` or `yes` (`ccboard init --yes` does not ask)",
         "the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions)",
     ),
     row(
@@ -195,7 +195,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it)",
-        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; and `ccboard panes remove <id>` (that pane's settings)",
+        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; `ccboard reindex` (the index, rebuilt), `ccboard clean` (the rows of the archived sessions it removes) and `ccboard import-ccview` (what it brings in); `ccboard config import` (your settings and layouts); and `ccboard panes remove <id>` (that pane's settings)",
         "your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics",
     ),
     row(
@@ -215,6 +215,12 @@ pub const ROWS: &[Row] = &[
         "`<app dir>/archive/<session-id>.lock`",
         "while recording is on",
         "an empty file one process holds locked, so only one records a session (`ccboard clean` removes one nobody holds)",
+    ),
+    row(
+        Write,
+        "`<app dir>/owner.lock`",
+        "when the app, `ccboard serve` or `ccboard panes dev` starts (`serve --no-record`: when a session is deleted from its board); never removed",
+        "an empty file the first of them holds locked for as long as it runs: that one records, applies the retention, deletes and posts to the webhook; one started beside it only follows and shows, until the first ends",
     ),
     row(
         Write,
@@ -399,7 +405,11 @@ pub fn markdown() -> String {
         "`<app dir>` is `~/Library/Application Support/ccboard` on macOS, the platform's data"
             .into(),
         "directory on Linux and Windows, `$CCBOARD_DIR` when that is set, or, with no home".into(),
-        "folder at all, the system's temp folder (never Claude Code's). Nothing else is written."
+        "folder at all, `ccboard-<your user name>` in the system's temp folder (never Claude"
+            .into(),
+        "Code's). When ccboard makes that folder it makes it for your user only (mode 0700 on"
+            .into(),
+        "macOS and Linux); one already there keeps the mode it has. Nothing else is written."
             .into(),
         String::new(),
         "## What it deletes".into(),

@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
-import { PRESETS, leaves } from "../layout/tree";
+import { PRESETS, leaves, pathOf } from "../layout/tree";
 import { useNotice } from "../lib/notice";
 import { useBoard } from "../store/store";
 import type { ClientFrame, ServerFrame } from "../store/types";
@@ -23,7 +23,7 @@ function board() {
   const t = new FakeTransport(frames as ServerFrame[]);
   attach(t);
   t.connect();
-  useUi.setState({ tree: PRESETS.two, focused: "f" }); // commands | diffs
+  useUi.setState({ tree: PRESETS.two, focused: "l1" }); // commands l1 | diffs l2
   render(
     <BoardContext.Provider
       value={{
@@ -74,13 +74,15 @@ test("ctrl+p opens the menu; add a pane on a side, then change its view", () => 
   enter();
   expect(menu()).toBeNull();
   expect(views()).toEqual(["commands", "todos", "diffs"]);
-  expect(useUi.getState().focused).toBe("fs"); // the new pane has the focus
+  expect(useUi.getState().focused).toBe("l3"); // the new pane has the focus
   key("p", { ctrlKey: true });
   pick("Change pane to…");
   expect(within(menu()!).queryByText("To-dos")).toBeNull(); // not the view it shows
   pick("Messages");
   expect(views()).toEqual(["commands", "messages", "diffs"]);
-  expect(useUi.getState().focused).toBe("fs");
+  // another view is another pane, with the focus where the old one was
+  expect(useUi.getState().focused).toBe("l4");
+  expect(pathOf(useUi.getState().tree, "l4")).toBe("fs");
 });
 
 test("move swaps with the neighbour, or says there is none", () => {
@@ -92,7 +94,9 @@ test("move swaps with the neighbour, or says there is none", () => {
   expect(menu()).toBeTruthy(); // still open: pick another direction
   pick("right");
   expect(views()).toEqual(["diffs", "commands"]);
-  expect(useUi.getState().focused).toBe("s"); // the pane went right
+  // the pane went right, and the focus with it
+  expect(useUi.getState().focused).toBe("l1");
+  expect(pathOf(useUi.getState().tree, "l1")).toBe("s");
 });
 
 test("ctrl+w closes the focused pane; the last pane stays; Escape closes the menu", () => {
@@ -179,7 +183,7 @@ test("a right-click on a pane's title opens the menu for that pane (additions 9.
   });
   expect(ev.defaultPrevented).toBe(true); // no browser menu
   expect(menu()).toBeTruthy();
-  expect(useUi.getState().focused).toBe("s");
+  expect(useUi.getState().focused).toBe("l2");
   pick("Change pane to…");
   pick("Messages");
   expect(views()).toEqual(["commands", "messages"]);
@@ -282,13 +286,13 @@ test("Show another session here… puts a running session in the pane; Back to t
   expect(leafSub("f")).toBe("s2");
   expect(useBoard.getState().subTargets.s2).toEqual({ session: "api1" });
   // another pane, another subscription
-  act(() => useUi.setState({ focused: "s" }));
+  act(() => useUi.setState({ focused: "l2" }));
   key("p", { ctrlKey: true });
   pick("Show another session here…");
   pick("web");
   expect(leafSub("s")).toBe("s3");
   // back to the main session: s2 is no longer followed
-  act(() => useUi.setState({ focused: "f" }));
+  act(() => useUi.setState({ focused: "l1" }));
   key("p", { ctrlKey: true });
   pick("Back to the main session");
   expect(leafSub("f")).toBeUndefined();

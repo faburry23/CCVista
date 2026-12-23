@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 pub const WAKE_EVENTS: [&str; 2] = ["Notification", "Stop"];
 
 #[derive(clap::Args)]
+#[command(hide = true)] // Claude Code runs it, not a user: not in `ccboard --help`
 pub struct Args {
     /// On a fresh start or /clear, give Claude the previous session's open to-dos.
     #[arg(long)]
@@ -68,7 +69,7 @@ pub fn run(args: &Args) -> u8 {
 }
 
 fn wake(dirs: &Dirs) {
-    let _ = std::fs::create_dir_all(&dirs.app);
+    let _ = ccboard_core::paths::make_app_dir(&dirs.app);
     let _ = write_atomic(
         &dirs.app.join("wake"),
         format!("{}\n", now_secs()).as_bytes(),
@@ -113,6 +114,7 @@ pub fn record(dirs: &Dirs, payload: &Value) -> bool {
     };
     let dir = dirs.app.join("sessions");
     let _ = std::fs::remove_file(dir.join(format!("{id}.ended")));
+    let _ = ccboard_core::paths::make_app_dir(&dirs.app);
     std::fs::create_dir_all(&dir).is_ok()
         && write_atomic(
             &dir.join(format!("{id}.json")),
@@ -137,6 +139,7 @@ fn record_late(dirs: &Dirs, payload: &Value) {
     if let Some(p) = pointer.as_object_mut() {
         p.shift_remove("source");
     }
+    let _ = ccboard_core::paths::make_app_dir(&dirs.app);
     let _ = std::fs::create_dir_all(&dir);
     let _ = write_atomic(&path, pointer.to_string().as_bytes());
 }
@@ -149,6 +152,7 @@ fn mark_ended(dirs: &Dirs, payload: &Value) {
         return;
     };
     let dir = dirs.app.join("sessions");
+    let _ = ccboard_core::paths::make_app_dir(&dirs.app);
     let _ = std::fs::create_dir_all(&dir);
     let pids = ccboard_core::follow::status::ancestors(ANCESTORS);
     let mark = json!({"time": now_secs(), "pids": pids});

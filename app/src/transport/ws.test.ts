@@ -239,3 +239,163 @@ test("a refused connection drops what was held and holds nothing more (issue 39)
   t.send({ type: "settings_put", values: { theme: "light" } });
   expect(held()).toEqual([]);
 });
+
+/** The server's word that `sub` follows the session `id` (its greeting after a subscribe). */
+function greets(ws: FakeSocket, sub: string, id: string): void {
+  ws.onmessage?.({
+    data: JSON.stringify({
+      type: "session",
+      sub,
+      session: { id },
+      meta: {},
+      switched: false,
+    }),
+  });
+}
+
+const after = (ws: FakeSocket, n: number) =>
+  ws.sent.slice(n).map((s) => JSON.parse(s));
+
+test("notes and bookmarks saved while disconnected go out once the server says the subscription follows their session again", () => {
+  // the review of 2026-12-23: both were dropped, and the board had said "saved" and
+  // "bookmarked". Not as the connection opens, as a layout is: the server saves them only
+  // for the session the subscription follows, and answers nothing before it follows one
+  const { t, timers } = setup(null);
+  t.connect();
+  FakeSocket.made[0].open();
+  greets(FakeSocket.made[0], "main", "s1");
+  FakeSocket.made[0].close(); // the network dropped
+  const note: ClientFrame = {
+    type: "notes_set",
+    sub: "main",
+    session: "s1",
+    text: "remember",
+  };
+  const mark: ClientFrame = {
+    type: "marks_set",
+    sub: "main",
+    session: "s1",
+    turns: [3],
+  };
+  t.send(note);
+  t.send(mark);
+  t.send({ type: "layout_put", name: "last", tree: { view: "cost" } });
+  timers.find((x) => x.ms === BACKOFF[0])?.fn();
+  const ws = FakeSocket.made[1];
+  ws.open();
+  expect(after(ws, 1).map((f) => f.type)).toEqual(["layout_put"]);
+  // the board subscribes again; the server greets with another session first
+  greets(ws, "main", "s2");
+  greets(ws, "side", "s1");
+  expect(after(ws, 2)).toEqual([]);
+  const seen: string[] = [];
+  // sent before the board hears of the session and asks for its notes
+  t.onFrame((f) => seen.push(`${f.type} after ${ws.sent.length}`));
+  greets(ws, "main", "s1");
+  expect(after(ws, 2)).toEqual([note, mark]);
+  expect(seen).toEqual(["session after 4"]);
+  // once
+  greets(ws, "main", "s1");
+  expect(ws.sent.length).toBe(4);
+  t.close();
+});
+
+test("held notes and bookmarks: one per kind, subscription and session, the newest", () => {
+  const { t, timers } = setup(null);
+  const held = () => (t as unknown as { held: ClientFrame[] }).held;
+  t.connect();
+  FakeSocket.made[0].open();
+  FakeSocket.made[0].close();
+  const note = (session: string, text: string, sub = "main"): ClientFrame => ({
+    type: "notes_set",
+    sub,
+    session,
+    text,
+  });
+  const mark = (turns: number[]): ClientFrame => ({
+    type: "marks_set",
+    sub: "main",
+    session: "s1",
+    turns,
+  });
+  // the editor saves a second after every pause in the typing: each one was a frame
+  t.send(note("s1", "r"));
+  t.send(mark([3]));
+  t.send(note("s1", "remember"));
+  t.send(note("s2", "another session's"));
+  t.send(note("s1", "a leaf's", "side"));
+  t.send(mark([3, 5]));
+  expect(held()).toEqual([
+    note("s1", "remember"),
+    mark([3, 5]),
+    note("s2", "another session's"),
+    note("s1", "a leaf's", "side"),
+  ]);
+  timers.find((x) => x.ms === BACKOFF[0])?.fn();
+  const ws = FakeSocket.made[1];
+  ws.open();
+  greets(ws, "main", "s1");
+  expect(after(ws, 1)).toEqual([note("s1", "remember"), mark([3, 5])]);
+  // a newer save for a session, sent with the connection open, replaces the one held
+  // for it: the held one, sent later, would put the older text back
+  t.send(note("s2", "newer, and refused: main follows s1"));
+  expect(held()).toEqual([note("s1", "a leaf's", "side")]);
+  // a refused token: nothing is sent from here on
+  ws.close(4403);
+  expect(held()).toEqual([]);
+  t.send(note("s1", "never"));
+  expect(held()).toEqual([]);
+});
+
+test("notes saved on a new connection before the server's greeting wait for it", () => {
+  // the app's window subscribes a moment after the connection opens: a save in between
+  // reached a server that followed nothing for it, which saved nothing and said nothing
+  const { t } = setup(null);
+  t.connect();
+  const ws = FakeSocket.made[0];
+  ws.open();
+  const note: ClientFrame = {
+    type: "notes_set",
+    sub: "main",
+    session: "s1",
+    text: "early",
+  };
+  t.send(note);
+  expect(after(ws, 1)).toEqual([]);
+  greets(ws, "main", "s1");
+  expect(after(ws, 1)).toEqual([note]);
+  // from then on at once
+  t.send({ ...note, text: "later" });
+  expect(after(ws, 2)).toEqual([{ ...note, text: "later" }]);
+  t.close();
+});
+
+test("notes held while disconnected go out with their req, and the answer with it comes through", () => {
+  // the board pairs the answer, or the error, with the save by the `req` it gave: the
+  // transport sends what it held as it is. The ids are the page's (lib/req.ts), not
+  // the connection's, so one held across a reconnect is still no other request's
+  const { t, timers } = setup(null);
+  t.connect();
+  FakeSocket.made[0].open();
+  greets(FakeSocket.made[0], "main", "s1");
+  FakeSocket.made[0].close();
+  const note: ClientFrame = {
+    type: "notes_set",
+    sub: "main",
+    session: "s1",
+    text: "remember",
+    req: "r7",
+  };
+  t.send(note);
+  timers.find((x) => x.ms === BACKOFF[0])?.fn();
+  const ws = FakeSocket.made[1];
+  ws.open();
+  greets(ws, "main", "s1");
+  expect(after(ws, 1)).toEqual([note]);
+  const seen: ServerFrame[] = [];
+  t.onFrame((f) => seen.push(f));
+  const answer = { type: "notes", sub: "main", text: "remember", req: "r7" };
+  ws.onmessage?.({ data: JSON.stringify(answer) });
+  expect(seen).toEqual([answer]);
+  t.close();
+});

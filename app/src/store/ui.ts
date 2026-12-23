@@ -1,13 +1,15 @@
 // The board's own state: the layout, which leaf is focused or zoomed, filters, the
-// user's key changes and look. Kept apart from the session's data.
+// user's key changes and look. Kept apart from the session's data. A leaf is named here
+// by its id (tree.ts), never by its place: what is kept for a pane goes where it goes.
 import { create } from "zustand";
 
 import {
   PRESETS,
   leaves,
+  pathOf,
   removeLeaf,
   type LayoutNode,
-  type Path,
+  type LeafId,
 } from "../layout/tree";
 import { hint, type Changes } from "../lib/keys";
 import { notify } from "../lib/notice";
@@ -19,11 +21,11 @@ export type Screen = "settings" | "sessions" | "export" | "help" | "search";
 export interface UiState {
   tree: LayoutNode;
   layoutName: string;
-  zoomed: Path | null;
-  focused: Path;
-  filters: Record<Path, string>;
+  zoomed: LeafId | null;
+  focused: LeafId;
+  filters: Record<LeafId, string>;
   /** The leaf whose filter box is open. */
-  filterOpen: Path | null;
+  filterOpen: LeafId | null;
   followAgainSeconds: number;
   keys: Changes;
   theme: ThemeChoice;
@@ -73,7 +75,7 @@ export const initialUi = (): UiState => ({
   tree: PRESETS.default,
   layoutName: "default",
   zoomed: null,
-  focused: leaves(PRESETS.default)[0].path,
+  focused: leaves(PRESETS.default)[0].id,
   filters: {},
   filterOpen: null,
   followAgainSeconds: 20,
@@ -105,11 +107,11 @@ export function resetUi(): void {
 }
 
 /** Zoom the focused leaf, or back when one is zoomed. */
-export function toggleZoom(path?: Path): void {
+export function toggleZoom(id?: LeafId): void {
   const zoom = useUi.getState().zoomed == null;
   useUi.setState((s) => ({
-    zoomed: s.zoomed != null ? null : (path ?? s.focused),
-    focused: s.zoomed == null ? (path ?? s.focused) : s.focused,
+    zoomed: s.zoomed != null ? null : (id ?? s.focused),
+    focused: s.zoomed == null ? (id ?? s.focused) : s.focused,
   }));
   notify(
     zoom
@@ -118,59 +120,54 @@ export function toggleZoom(path?: Path): void {
   );
 }
 
-/** The filters and the open filter box of the layout `old`, placed on `tree`: each goes
- * with its view, not its place (review BRD-3). A view on one leaf before and one after
- * takes its filter along (Move pane, a split, a close, a loaded layout); a leaf that
- * still shows the same view where it was keeps its own; any other is dropped, so a view
- * changed with Change pane to… starts fresh (additions 6). */
-export function followViews(
-  old: LayoutNode,
+/** The filters and the open filter box of the layout in `s` that go on in `tree`. A
+ * filter stays with its pane for as long as the pane itself stays: the same leaf (its
+ * id) showing the same view, wherever it went (a move, a split, a close beside it). A
+ * leaf that is gone, or that shows another view now (another layout loaded, whose ids
+ * say nothing about this one's), takes its filter with it: an id is given again once
+ * its leaf is gone, and the next pane to have it starts without a filter. */
+export function keptFilters(
+  s: Pick<UiState, "tree" | "filters" | "filterOpen">,
   tree: LayoutNode,
-  filters: Record<Path, string>,
-  filterOpen: Path | null,
-): { filters: Record<Path, string>; filterOpen: Path | null } {
-  const before = leaves(old);
-  const after = leaves(tree);
-  const count = (ls: typeof before, view: string) =>
-    ls.filter((l) => l.leaf.view === view).length;
-  const place = (p: Path): Path | null => {
-    const view = before.find((l) => l.path === p)?.leaf.view;
-    if (view == null) return null;
-    if (count(before, view) === 1 && count(after, view) === 1)
-      return after.find((l) => l.leaf.view === view)!.path;
-    return after.find((l) => l.path === p)?.leaf.view === view ? p : null;
-  };
-  const out: Record<Path, string> = {};
-  for (const [p, text] of Object.entries(filters)) {
-    const to = place(p);
-    if (to != null && text) out[to] = text;
-  }
+): Pick<UiState, "filters" | "filterOpen"> {
+  const now = leaves(tree);
+  const was = new Map(leaves(s.tree).map((l) => [l.id, l.leaf.view]));
+  const stays = (id: LeafId) =>
+    now.some((l) => l.id === id && l.leaf.view === was.get(id));
   return {
-    filters: out,
-    filterOpen: filterOpen == null ? null : place(filterOpen),
+    filters: Object.fromEntries(
+      Object.entries(s.filters).filter(([id, text]) => text && stays(id)),
+    ),
+    filterOpen:
+      s.filterOpen != null && stays(s.filterOpen) ? s.filterOpen : null,
   };
 }
 
 /** Show `tree` as the layout: the first pane focused, nothing zoomed (the reference's
- * `_rebuild`), `focus` focused when given; filters go with their views. */
-export function setLayout(tree: LayoutNode, name?: string, focus?: Path): void {
-  const first = leaves(tree)[0].path;
+ * `_rebuild`), the leaf `focus` focused when given; the filters that go on with their
+ * panes (`keptFilters`). */
+export function setLayout(
+  tree: LayoutNode,
+  name?: string,
+  focus?: LeafId,
+): void {
+  const now = leaves(tree);
   useUi.setState((s) => ({
     tree,
     layoutName: name ?? s.layoutName,
     zoomed: null,
     focused:
-      focus != null && leaves(tree).some((l) => l.path === focus)
-        ? focus
-        : first,
-    ...followViews(s.tree, tree, s.filters, s.filterOpen),
+      focus != null && now.some((l) => l.id === focus) ? focus : now[0].id,
+    ...keptFilters(s, tree),
   }));
 }
 
 /** Close the focused pane: its neighbour takes the room. The last pane stays. */
 export function closePane(): void {
   const s = useUi.getState();
-  const tree = removeLeaf(s.tree, s.focused);
+  const at = pathOf(s.tree, s.focused);
+  if (at == null) return; // no pane has the focus
+  const tree = removeLeaf(s.tree, at);
   if (tree == null) {
     notify(
       `the last pane stays · ${hint("pane_menu", s.keys)} changes it to another view`,

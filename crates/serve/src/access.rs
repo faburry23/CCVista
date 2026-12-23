@@ -12,21 +12,91 @@ pub fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// A browser's Origin must name the host the page was served from (the forwarded host,
-/// else Host). No Origin (not a browser) passes.
-pub fn origin_ok(headers: &HeaderMap) -> bool {
+/// A browser's Origin must name the host the page was served from: the request's
+/// `Host`, or the host a proxy says the visitor asked for (`X-Forwarded-Host`) when that
+/// is one of `names`, the names this server was started to answer under (the tailnet
+/// name behind `tailscale serve`, a host of `--allow-host`). Any client can send that
+/// header: taken from anyone, it made a foreign Origin the board's own (the second
+/// security review of 2026-12-23). No Origin (not a browser) passes.
+pub fn origin_ok(headers: &HeaderMap, names: &Names) -> bool {
     let Some(origin) = headers.get("origin").and_then(|v| v.to_str().ok()) else {
         return true;
     };
-    let host = ["x-forwarded-host", "host"]
-        .iter()
-        .find_map(|h| headers.get(*h).and_then(|v| v.to_str().ok()))
-        .unwrap_or("");
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     let netloc = origin
         .split_once("://")
         .map_or(origin, |(_, rest)| rest)
         .trim_end_matches('/');
-    netloc.eq_ignore_ascii_case(host)
+    let forwarded = header("x-forwarded-host").filter(|host| names.has(host));
+    [header("host"), forwarded]
+        .into_iter()
+        .flatten()
+        .any(|host| netloc.eq_ignore_ascii_case(host))
+}
+
+/// The names a request may give the server beyond this machine's own.
+#[derive(Debug, Clone, Default)]
+pub struct Names {
+    /// This machine's tailnet name, behind `tailscale serve` (`ccboard serve --tailscale`).
+    pub tailnet: Option<String>,
+    /// The hosts of `ccboard serve --allow-host`: a name (at any port) or a name with
+    /// its port (that address only).
+    pub allowed: Vec<String>,
+}
+
+/// `host` is `name`, in any letter case, alone or followed by a port (`:` and one to
+/// five digits that make a port's number).
+fn at_any_port(host: &str, name: &str) -> bool {
+    let Some(start) = host.get(..name.len()) else {
+        return false;
+    };
+    let port = |rest: &str| {
+        rest.strip_prefix(':').is_some_and(|digits| {
+            digits.bytes().all(|b| b.is_ascii_digit()) && digits.parse::<u16>().is_ok()
+        })
+    };
+    let rest = &host[name.len()..];
+    start.eq_ignore_ascii_case(name) && (rest.is_empty() || port(rest))
+}
+
+impl Names {
+    /// `host` is one of these names: the tailnet name alone or with the HTTPS port, or
+    /// an allowed host as it was given.
+    fn has(&self, host: &str) -> bool {
+        let tailnet = self.tailnet.as_deref().is_some_and(|name| {
+            host.eq_ignore_ascii_case(name) || host.eq_ignore_ascii_case(&format!("{name}:443"))
+        });
+        // a name given with its port holds a `:` after the last `]` (`[::1]` has none)
+        let with_port = |name: &str| name.rsplit(']').next().is_some_and(|n| n.contains(':'));
+        tailnet
+            || self.allowed.iter().any(|name| {
+                if with_port(name) {
+                    host.eq_ignore_ascii_case(name)
+                } else {
+                    at_any_port(host, name)
+                }
+            })
+    }
+}
+
+/// The request names this server: its one `Host` is `127.0.0.1`, `localhost` or `[::1]`
+/// at any port (the port in `Host` is the one the client asked for, which is not the
+/// server's behind a forwarded port: `ssh -L 9000:127.0.0.1:<port>`; the second review
+/// of 2026-12-23), or one of `names`. A page on any other name that resolves to this
+/// machine (DNS rebinding) is of that name's origin and is not served (security review,
+/// 2026-12-23). The headers a proxy adds prove nothing here: such a page can send them.
+pub fn host_ok(headers: &HeaderMap, names: &Names) -> bool {
+    let mut hosts = headers.get_all("host").iter();
+    let (Some(host), None) = (hosts.next(), hosts.next()) else {
+        return false;
+    };
+    let Ok(host) = host.to_str() else {
+        return false;
+    };
+    let local = ["127.0.0.1", "localhost", "[::1]"]
+        .iter()
+        .any(|name| at_any_port(host, name));
+    local || names.has(host)
 }
 
 /// Why a request is refused, or `None` to let it through. Requests from this machine
@@ -59,24 +129,127 @@ mod tests {
 
     #[test]
     fn origin_rules() {
+        let none = Names::default();
         assert!(
-            origin_ok(&headers(&[("host", "127.0.0.1:5000")])),
+            origin_ok(&headers(&[("host", "127.0.0.1:5000")]), &none),
             "no Origin: not a browser"
         );
-        assert!(origin_ok(&headers(&[
+        let own = [
             ("host", "127.0.0.1:5000"),
-            ("origin", "http://127.0.0.1:5000")
-        ])));
-        assert!(!origin_ok(&headers(&[
+            ("origin", "http://127.0.0.1:5000"),
+        ];
+        assert!(origin_ok(&headers(&own), &none));
+        let foreign = [
             ("host", "127.0.0.1:5000"),
-            ("origin", "https://evil.example")
-        ])));
+            ("origin", "https://evil.example"),
+        ];
+        assert!(!origin_ok(&headers(&foreign), &none));
+        // the forwarded host counts only when it is a name the server was started under
         let proxied = [
             ("host", "127.0.0.1:5000"),
             ("x-forwarded-host", "mac.tail.ts.net"),
             ("origin", "https://mac.tail.ts.net"),
         ];
-        assert!(origin_ok(&headers(&proxied)));
+        let behind = Names {
+            tailnet: Some("mac.tail.ts.net".into()),
+            allowed: Vec::new(),
+        };
+        let allowed = Names {
+            tailnet: None,
+            allowed: vec!["mac.tail.ts.net".into()],
+        };
+        assert!(origin_ok(&headers(&proxied), &behind));
+        assert!(origin_ok(&headers(&proxied), &allowed));
+        assert!(!origin_ok(&headers(&proxied), &none));
+        let other = Names {
+            tailnet: Some("other.tail.ts.net".into()),
+            allowed: Vec::new(),
+        };
+        assert!(!origin_ok(&headers(&proxied), &other));
+        // the page's own address still passes behind the proxy
+        assert!(origin_ok(&headers(&own), &behind));
+    }
+
+    #[test]
+    fn host_rules() {
+        let names = |name: Option<&str>| Names {
+            tailnet: name.map(str::to_string),
+            allowed: Vec::new(),
+        };
+        let ok =
+            |host: &str, name: Option<&str>| host_ok(&headers(&[("host", host)]), &names(name));
+        // this machine's own names, at any port and at none (the client's port, which a
+        // forwarded port makes another than the server's)
+        for host in [
+            "127.0.0.1:5000",
+            "localhost:5000",
+            "LocalHost:5000",
+            "[::1]:5000",
+            "127.0.0.1",
+            "127.0.0.1:5001",
+            "127.0.0.1:50000",
+            "localhost",
+            "[::1]",
+            "localhost:0",
+        ] {
+            assert!(ok(host, None), "{host}");
+        }
+        for host in [
+            "127.0.0.1:",
+            "127.0.0.1:99999",
+            "127.0.0.1:+5000",
+            "127.0.0.1:5000x",
+            "127.0.0.1:123456",
+            "127.0.0.1.",
+            "127.0.0.10",
+            "localhost.:5000",
+            "localhost.evil.example",
+            "localhost.evil.example:5000",
+            "evil.example:5000",
+            "::1:5000",
+            "mac.made-up.ts.net",
+            "é:5000",
+            "",
+        ] {
+            assert!(!ok(host, None), "{host}");
+        }
+        assert!(!host_ok(&headers(&[]), &names(None)), "no Host");
+        let mut two = headers(&[("host", "127.0.0.1:5000")]);
+        two.append("host", "evil.example".parse().unwrap());
+        assert!(!host_ok(&two, &names(None)), "two Hosts");
+        // behind `tailscale serve`
+        let name = Some("mac.made-up.ts.net");
+        assert!(ok("Mac.made-up.ts.net", name) && ok("mac.made-up.ts.net:443", name));
+        assert!(ok("127.0.0.1:5000", name));
+        assert!(!ok("mac.made-up.ts.net:5000", name) && !ok("x.mac.made-up.ts.net", name));
+        assert!(!ok("mac.made-up.ts.net.evil.example", name));
+        // `--allow-host`: a name at any port, a name with its port at that one only
+        let allowed = Names {
+            tailnet: None,
+            allowed: vec!["Host.docker.internal".into(), "board.example:8443".into()],
+        };
+        let ok = |host: &str| host_ok(&headers(&[("host", host)]), &allowed);
+        for host in [
+            "host.docker.internal",
+            "host.docker.internal:5000",
+            "HOST.DOCKER.INTERNAL:1",
+            "board.example:8443",
+            "127.0.0.1:5000",
+        ] {
+            assert!(ok(host), "{host}");
+        }
+        for host in [
+            "board.example",
+            "board.example:8444",
+            "board.example:8443:1",
+            "x.host.docker.internal",
+            "host.docker.internal.evil.example",
+            "host.docker.internal:",
+            "host.docker.internalx",
+            "mac.made-up.ts.net",
+        ] {
+            assert!(!ok(host), "{host}");
+        }
     }
 
     #[test]

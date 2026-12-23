@@ -1,0 +1,128 @@
+{
+  "protocol_version": 1,
+  "delta_ops": [
+    "upsert",
+    "remove",
+    "set"
+  ],
+  "live_states": [
+    "working",
+    "your_turn",
+    "needs_approval",
+    "needs_input",
+    "not_running"
+  ],
+  "call_statuses": [
+    "running",
+    "stale",
+    "ok",
+    "error",
+    "note",
+    "denied",
+    "interrupted"
+  ],
+  "finding_kinds": [
+    "Danger",
+    "Secret",
+    "Claim",
+    "Loop"
+  ],
+  "finding_levels": [
+    "Danger",
+    "Caution",
+    "Info"
+  ],
+  "pane_slices": [
+    "turns",
+    "calls",
+    "files",
+    "diffs",
+    "tests",
+    "todos",
+    "cost",
+    "context",
+    "questions",
+    "background",
+    "errors",
+    "web",
+    "git",
+    "timing",
+    "findings",
+    "events",
+    "status"
+  ],
+  "cost_totals_key": "totals",
+  "tests_run": {
+    "fields": [
+      "call_id",
+      "turn",
+      "seq",
+      "command",
+      "framework",
+      "passed",
+      "failed",
+      "skipped",
+      "errors",
+      "duration",
+      "failing",
+      "parsed",
+      "ok",
+      "is_error",
+      "exit_code",
+      "duration_ms"
+    ],
+    "left_out_when_none": [
+      "exit_code"
+    ],
+    "ok_when_unknown": null
+  },
+  "settings": {
+    "defaults": {
+      "secrets.enabled": true,
+      "claims.enabled": true,
+      "loops.enabled": true,
+      "notify.compaction_share": 0.85,
+      "archive_days": 90.0,
+      "archive_max_mb": 2000.0,
+      "debug.keep_days": 7.0,
+      "debug.keep_mb": 50.0
+    },
+    "notify": [
+      "notify.approval",
+      "notify.question",
+      "notify.finished",
+      "notify.danger",
+      "notify.idle_minutes",
+      "notify.task",
+      "notify.quiet_from",
+      "notify.budget",
+      "notify.compaction",
+      "notify.secret",
+      "notify.sound",
+      "notify.quiet_to"
+    ],
+    "follow": [
+      "follow.on_new_session",
+      "follow.on_session_end"
+    ],
+    "pane_prefix": "pane:"
+  },
+  "limits": {
+    "first_page": 2000,
+    "silence_max_ms": 60000,
+    "max_pane_queries": 8,
+    "max_queries_per_pane": 4,
+    "query_default_rows": 50,
+    "query_max_rows": 1000,
+    "query_time_ms": 5000,
+    "query_max_bytes": 8388608,
+    "pane_folder_max_bytes": 20971520,
+    "slice_max_entries": 5000,
+    "prompt_max": 8192,
+    "preview_max": 300,
+    "git_max_dirty": 1000,
+    "questions_risks_max": 50,
+    "web_show_results": 5,
+    "autocompact_share": 0.92
+  }
+}

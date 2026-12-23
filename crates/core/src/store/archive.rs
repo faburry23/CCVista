@@ -15,6 +15,8 @@ use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
@@ -24,7 +26,7 @@ use super::index::Indexer;
 use crate::adapter::Adapter;
 use crate::adapter::claude::ClaudeAdapter;
 use crate::model::{Event, EventBody};
-use crate::paths::{mtime, now_secs};
+use crate::paths::{mtime, now_secs, safe_id};
 use crate::watch::Watchers;
 
 /// The most bytes copied per poll, unless one line is longer.
@@ -61,6 +63,9 @@ pub struct Recorder {
     archive: PathBuf,
     /// This process holds the lock and records.
     pub owner: bool,
+    /// [`Recorder::owner`], for the hub to read while the recorder is out on a worker:
+    /// set as soon as the lock is held, before the archive is re-read.
+    holds: Arc<AtomicBool>,
     /// Why recording stopped, when it did.
     pub stopped: Option<String>,
     lock: Option<File>,
@@ -96,7 +101,10 @@ impl Recorder {
             dir: dir.to_path_buf(),
             archive,
             owner: false,
-            stopped: None,
+            holds: Arc::default(),
+            // the id is joined to the archive folder: one that names a file outside it
+            // (`../../x`, from a live file or a pointer) is never recorded
+            stopped: (!safe_id(session_id)).then(|| "not a session id".into()),
             lock: None,
             busy_said: false,
             next_try: None,
@@ -114,6 +122,12 @@ impl Recorder {
     /// Index rows waiting for a database (texts and findings).
     pub fn pending_rows(&self) -> usize {
         self.indexer.pending_rows()
+    }
+
+    /// Whether this recorder holds the lock, readable from another thread while this one
+    /// takes the archive over ([`Recorder::take_over`]).
+    pub fn holds(&self) -> Arc<AtomicBool> {
+        self.holds.clone()
     }
 
     /// The archive file.
@@ -164,6 +178,9 @@ impl Recorder {
         if self.owner {
             return true;
         }
+        if self.stopped.is_some() {
+            return false; // no lock file for an id that is refused
+        }
         if self.next_try.is_some_and(|t| Instant::now() < t) {
             return false;
         }
@@ -174,9 +191,18 @@ impl Recorder {
         }
     }
 
+    /// Make the archive folder when it is not there. The data folder it is in may not be
+    /// there either (no database was opened): that one is made for its user only.
+    fn make_dir(&self) -> std::io::Result<()> {
+        if let Some(app) = self.dir.parent() {
+            crate::paths::make_app_dir(app)?;
+        }
+        std::fs::create_dir_all(&self.dir)
+    }
+
     /// Open the session's lock file, made when it is not there.
     fn open_lock(&self) -> Option<File> {
-        let _ = std::fs::create_dir_all(&self.dir);
+        let _ = self.make_dir();
         let path = self.dir.join(format!("{}.lock", self.session_id));
         let opened = OpenOptions::new()
             .create(true)
@@ -207,6 +233,7 @@ impl Recorder {
         }
         self.lock = Some(file);
         self.owner = true;
+        self.holds.store(true, Ordering::Relaxed);
         self.resume(conn);
         true
     }
@@ -341,7 +368,7 @@ impl Recorder {
             return Ok(0);
         };
         data.truncate(end + 1);
-        std::fs::create_dir_all(&self.dir)?;
+        self.make_dir()?;
         private()
             .append(true)
             .open(&self.archive)?
@@ -409,6 +436,7 @@ impl Recorder {
             let _ = lock.unlock();
         }
         self.owner = false;
+        self.holds.store(false, Ordering::Relaxed);
     }
 }
 
@@ -731,32 +759,34 @@ pub(crate) fn any_held(dir: &Path) -> bool {
     })
 }
 
-/// Every archived session, oldest first.
+/// Every archived session, oldest first. A `.jsonl` file whose name is not a session's
+/// id ([`safe_id`]) is no session: `..jsonl` would be the session `.`, whose folder is
+/// the archive itself, and the retention emptied it.
 pub fn archived(dir: &Path) -> Vec<Archived> {
     let mut out: Vec<Archived> = archived_logs(dir)
         .iter()
         .map(|log| {
-            let id = log
-                .file_stem()
+            log.file_stem()
                 .unwrap_or_default()
                 .to_string_lossy()
-                .into_owned();
-            Archived {
-                updated: updated(dir, &id),
-                size: session_size(dir, &id),
-                held: held(dir, &id),
-                kept: keep_marker(dir, &id).exists(),
-                project: project_of(dir, &id),
-                session_id: id,
-            }
+                .into_owned()
+        })
+        .filter(|id| safe_id(id))
+        .map(|id| Archived {
+            updated: updated(dir, &id),
+            size: session_size(dir, &id),
+            held: held(dir, &id),
+            kept: keep_marker(dir, &id).exists(),
+            project: project_of(dir, &id),
+            session_id: id,
         })
         .collect();
     out.sort_by(|a, b| a.updated.total_cmp(&b.updated));
     out
 }
 
-/// Remove archived sessions older than `days`, then the oldest until the archive is
-/// under `max_mb` (0 or less, like None, is no limit): never one a recorder holds, never one updated in the last 24 hours,
+/// Remove archived sessions older than `days`, then the oldest until the archive, the
+/// sessions kept not counted, is under `max_mb` (0 or less, like None, is no limit): never one a recorder holds, never one updated in the last 24 hours,
 /// never one the user keeps or whose folder is in `keep_projects` (owner's note 16),
 /// never its notes or bookmarks (its board "seen" lists go). Returns what was (or, on a
 /// dry run, would be) removed.
@@ -791,12 +821,19 @@ pub fn clean_archive_except(
     let days = days.filter(|d| *d > 0.0);
     let max_mb = max_mb.filter(|m| *m > 0.0);
     let sessions = archived(dir);
-    let mut total: u64 = sessions.iter().map(|a| a.size).sum();
     let project_kept = |a: &Archived| {
         a.project
             .as_ref()
             .is_some_and(|p| keep_projects.contains(p))
     };
+    // what the user keeps does not count toward the size limit: removing others never
+    // makes it smaller, and kept sessions larger than the limit (an import of old ones)
+    // had every other session older than 24 hours removed
+    let mut total: u64 = sessions
+        .iter()
+        .filter(|a| !a.kept && !project_kept(a))
+        .map(|a| a.size)
+        .sum();
     let removable: Vec<&Archived> = sessions
         .iter()
         .filter(|a| !a.held && !a.kept && !project_kept(a))
@@ -835,19 +872,16 @@ pub fn clean_archive_except(
 /// a recorder that took the lock since the sessions were listed keeps its session, and
 /// none takes it meanwhile (sweep 4, finding 9). True when it was removed.
 fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> bool {
-    let path = dir.join(format!("{session_id}.lock"));
-    let opened = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path);
-    let Ok(lock) = opened else {
+    // the floor `delete_session` has: nothing outside one session's files
+    if !safe_id(session_id) {
+        return false;
+    }
+    let Ok(Some(lock)) = removal_lock(dir, session_id) else {
         return false;
     };
-    if lock.try_lock().is_err() {
-        return false; // a recorder holds it
-    }
-    if !is_at(&lock, &path) {
+    // the files first: one that stays (held by another program, as Windows allows) keeps
+    // its rows, and the session is not reported removed (read-through of 2026-12-23, W31)
+    if !remove_files(dir, session_id).is_empty() {
         let _ = lock.unlock();
         return false;
     }
@@ -856,16 +890,54 @@ fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> b
         // the board's cleared entries of that session go with it (review BRD-21)
         let _ = super::settings::drop_acks(conn, session_id);
     }
-    for ext in ["jsonl", "meta.json", "keep", "lock"] {
-        let _ = std::fs::remove_file(dir.join(format!("{session_id}.{ext}")));
-    }
-    let _ = std::fs::remove_dir_all(dir.join(session_id));
     // the diffs Ctrl+O wrote for it (owner's note 11)
     if let Some(app) = dir.parent() {
         remove_diffs(&super::diffs_dir(app), session_id);
     }
+    let _ = std::fs::remove_file(dir.join(format!("{session_id}.lock")));
     let _ = lock.unlock();
     true
+}
+
+/// Remove a session's log, meta, keep marker and folder, in that order (never its lock
+/// file: the caller removes that last), stopping at the first that stays: a session that
+/// is still listed keeps the rest. Returns the name of the one that stayed, in a list
+/// (empty when all are gone); one that was not there is not a failure.
+fn remove_files(dir: &Path, session_id: &str) -> Vec<String> {
+    let gone = |r: std::io::Result<()>| match r {
+        Ok(()) => true,
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    };
+    for ext in ["jsonl", "meta.json", "keep"] {
+        let name = format!("{session_id}.{ext}");
+        if !gone(std::fs::remove_file(dir.join(&name))) {
+            return vec![name];
+        }
+    }
+    if !gone(std::fs::remove_dir_all(dir.join(session_id))) {
+        return vec![session_id.to_string()];
+    }
+    Vec::new()
+}
+
+/// A session's lock, taken to remove the session: made when it is not there, locked, and
+/// still the file at its path. None when a recorder holds it (or took its place since it
+/// was opened); an error when the lock file cannot be opened.
+fn removal_lock(dir: &Path, session_id: &str) -> std::io::Result<Option<File>> {
+    let path = dir.join(format!("{session_id}.lock"));
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)?;
+    if lock.try_lock().is_err() {
+        return Ok(None); // a recorder holds it
+    }
+    if !is_at(&lock, &path) {
+        let _ = lock.unlock();
+        return Ok(None);
+    }
+    Ok(Some(lock))
 }
 
 /// Why [`delete_session`] did not delete a session.
@@ -873,8 +945,13 @@ fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> b
 pub enum Refused {
     /// A recorder holds it: it is being recorded.
     Held,
-    /// Its index rows could not be removed (nothing was).
+    /// Its index rows could not be removed (nothing was, unless the failure was at the
+    /// very end, when its files were already gone: deleting it again finishes).
     Index(String),
+    /// These files of it could not be removed (held by another program, as Windows
+    /// allows, or the folder does not permit it): its index rows stay, so it is still
+    /// listed and can be deleted again.
+    Left(Vec<String>),
     /// Not a session's id: empty, a dot first, or a path separator or colon in it. Such
     /// a name joined to the archive folder is not a session's file (`.` is the folder
     /// itself, which was emptied: issue 39).
@@ -884,7 +961,8 @@ pub enum Refused {
 /// Delete one archived session on the user's request (owner's note 16): its index rows
 /// and board marks, with `notes` its notes and bookmarks, then its log, meta, lock, keep
 /// marker, folder and diffs. Kept or not: keep stops the retention, not the user. Never
-/// one a recorder holds.
+/// one a recorder holds: its lock is taken first and held until its files are gone, the
+/// lock file last, as the retention does, so no recorder takes it meanwhile.
 pub fn delete_session(
     dir: &Path,
     conn: &Connection,
@@ -896,26 +974,51 @@ pub fn delete_session(
     {
         return Err(Refused::NotAnId);
     }
-    if held(dir, session_id) {
-        return Err(Refused::Held);
-    }
-    let rows = || -> rusqlite::Result<()> {
+    let lock = match removal_lock(dir, session_id) {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => return Err(Refused::Held),
+        // no lock file can be made (the archive folder is not there): none is held
+        Err(_) => None,
+    };
+    let unlock = || {
+        if let Some(lock) = &lock {
+            let _ = lock.unlock();
+        }
+    };
+    // the rows go in a transaction that ends only once the files are gone: a file that
+    // stays (held by another program, as Windows allows) takes the rows back, and the
+    // answer names it (read-through of 2026-12-23, W31)
+    let rows = || -> rusqlite::Result<rusqlite::Transaction<'_>> {
         let tx = conn.unchecked_transaction()?;
         super::db::remove_session(&tx, session_id)?;
         super::settings::drop_acks(&tx, session_id)?;
         if notes {
             super::notes::drop_session(&tx, session_id)?;
         }
-        tx.commit()
+        Ok(tx)
     };
-    rows().map_err(|e| Refused::Index(e.to_string()))?;
-    for ext in ["jsonl", "meta.json", "lock", "keep"] {
-        let _ = std::fs::remove_file(dir.join(format!("{session_id}.{ext}")));
+    let tx = match rows() {
+        Ok(tx) => tx,
+        Err(e) => {
+            unlock();
+            return Err(Refused::Index(e.to_string()));
+        }
+    };
+    let left = remove_files(dir, session_id);
+    if !left.is_empty() {
+        drop(tx); // rolled back
+        unlock();
+        return Err(Refused::Left(left));
     }
-    let _ = std::fs::remove_dir_all(dir.join(session_id));
+    if let Err(e) = tx.commit() {
+        unlock();
+        return Err(Refused::Index(e.to_string()));
+    }
     if let Some(app) = dir.parent() {
         remove_diffs(&super::diffs_dir(app), session_id);
     }
+    let _ = std::fs::remove_file(dir.join(format!("{session_id}.lock")));
+    unlock();
     Ok(())
 }
 
@@ -950,6 +1053,40 @@ mod tests {
         let log = root.join("log.jsonl");
         std::fs::write(&log, "{\"type\": \"user\"}\n").unwrap();
         (archive, log)
+    }
+
+    #[test]
+    fn the_recorder_makes_the_data_folder_for_its_user_only_and_leaves_one_already_there() {
+        // security review, 2026-12-23: the recorder can be the first to write in the data
+        // folder (no database could be opened), and it made it as any folder (0755)
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let (old, log) = folders("recorder-private");
+        let root = old.parent().unwrap().to_path_buf();
+        let record = |app: &Path| {
+            let mut recorder = Recorder::new(&log, "s1", &crate::store::archive_dir(app));
+            let copied = recorder.poll(None);
+            recorder.close();
+            copied
+        };
+        // a data folder that is not there yet, under a folder that is not there either
+        let app = root.join("data/ccboard");
+        let copied = record(&app);
+        // one the user made is left as it is
+        let theirs = root.join("theirs");
+        std::fs::create_dir_all(&theirs).unwrap();
+        std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).unwrap();
+        record(&theirs);
+        let got = [mode(&app), mode(&theirs)];
+        let above = mode(&root.join("data"));
+        let recorded = app.join("archive/s1.jsonl").is_file();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(
+            copied > 0 && recorded,
+            "the log is recorded: {copied} bytes"
+        );
+        assert_eq!(got.map(|m| format!("{m:o}")), ["700", "755"]);
+        assert_ne!(above, 0o700, "the folders above are made as any folder");
     }
 
     #[test]

@@ -10,10 +10,11 @@ use std::time::Duration;
 pub use rusqlite::Connection;
 
 /// The schema version this code writes. Each step in [`MIGRATIONS`] raises it by one.
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 /// Migrations, in order; migration `i` takes the schema from version `i` to `i + 1`.
-pub const MIGRATIONS: [&str; 1] = [r#"
+pub const MIGRATIONS: [&str; 2] = [
+    r#"
 CREATE TABLE sessions(
     id TEXT PRIMARY KEY, project TEXT, title TEXT, claude_version TEXT, git_branch TEXT,
     started TEXT, last_update TEXT, size INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0,
@@ -55,7 +56,12 @@ CREATE VIRTUAL TABLE fts_answers USING fts5(text, session_id UNINDEXED, turn UNI
 CREATE VIRTUAL TABLE fts_commands USING fts5(text, session_id UNINDEXED, turn UNINDEXED, seq UNINDEXED);
 CREATE VIRTUAL TABLE fts_paths USING fts5(text, session_id UNINDEXED, turn UNINDEXED, seq UNINDEXED);
 CREATE VIRTUAL TABLE fts_notes USING fts5(text, session_id UNINDEXED, turn UNINDEXED, seq UNINDEXED);
-"#];
+"#,
+    // 2: which indexer wrote a session's rows (`index::INDEXER`). 0 for every row
+    // written before, and for one a ccboard of schema 1 writes with its own column list:
+    // older than any indexer, so indexed again
+    "ALTER TABLE sessions ADD COLUMN indexer INTEGER NOT NULL DEFAULT 0;",
+];
 
 /// Every table that holds one session's rows rebuilt from the archive, with its session
 /// column (notes and bookmarks, and their search rows, are the user's and stay).
@@ -83,8 +89,9 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
 /// [`open`], waiting at most `busy` for another process's write: the hook must stay
 /// within Claude Code's hook timeout (review SYS-17).
 pub fn open_waiting(path: &Path, busy: Duration) -> rusqlite::Result<Connection> {
+    // the database's folder is the app's data folder: made for its user only
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        let _ = crate::paths::make_app_dir(dir);
     }
     // a new database is its user's only, and SQLite gives its -wal and -shm files the
     // same mode; one already there is opened and left as it is (issue 39)
@@ -94,10 +101,68 @@ pub fn open_waiting(path: &Path, busy: Duration) -> rusqlite::Result<Connection>
         .open(path);
     let conn = Connection::open(path)?;
     conn.busy_timeout(busy)?;
+    // before anything is written to it, the journal mode included
+    refuse_newer(&conn)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     migrate(&conn)?;
     Ok(conn)
+}
+
+/// A database whose schema a newer ccboard wrote: this one does not know its tables and
+/// columns, and would write its old ones into them (the architecture review of
+/// 2026-12-23). Every opener refuses it with this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooNew {
+    /// The schema version the database holds.
+    pub found: i64,
+    /// The newest this code knows ([`SCHEMA_VERSION`]).
+    pub known: i64,
+}
+
+impl std::fmt::Display for TooNew {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "this data folder was written by a newer ccboard (schema {}; this one knows {}): \
+             update ccboard, or point CCBOARD_DIR at another folder",
+            self.found, self.known
+        )
+    }
+}
+
+impl std::error::Error for TooNew {}
+
+/// Fails with [`TooNew`] when the database's schema is newer than [`SCHEMA_VERSION`].
+/// It writes nothing, so a read-only connection can ask; a file no ccboard has migrated
+/// yet (no `schema_version` table) is version 0.
+pub fn refuse_newer(conn: &Connection) -> rusqlite::Result<()> {
+    let has_table: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_table == 0 {
+        return Ok(());
+    }
+    let found = conn
+        .query_row("SELECT max(version) FROM schema_version", [], |r| {
+            r.get::<_, Option<i64>>(0)
+        })?
+        .unwrap_or(0);
+    if found <= SCHEMA_VERSION {
+        return Ok(());
+    }
+    // the variant that carries an error of ours and prints it as it is
+    Err(rusqlite::Error::ToSqlConversionFailure(Box::new(TooNew {
+        found,
+        known: SCHEMA_VERSION,
+    })))
+}
+
+/// The open failed because a newer ccboard wrote the database ([`TooNew`]).
+pub fn too_new(err: &rusqlite::Error) -> bool {
+    matches!(err, rusqlite::Error::ToSqlConversionFailure(e) if e.is::<TooNew>())
 }
 
 /// An in-memory database with the schema (tests).
@@ -204,6 +269,10 @@ pub const COMMENTS: &[(&str, &str)] = &[
         "Claude Code's last saved total cost in US dollars.",
     ),
     ("sessions.archive", "Path of the archived log."),
+    (
+        "sessions.indexer",
+        "The indexer version that wrote the session's rows (0: before rows said); an older one's are rebuilt.",
+    ),
     ("turns", "One row per turn."),
     ("turns.session_id", "The session."),
     ("turns.turn", "The turn number, from 1."),
@@ -229,7 +298,7 @@ pub const COMMENTS: &[(&str, &str)] = &[
     ("turns.errors", "Results that were errors."),
     (
         "turns.tests_ok",
-        "1 when the turn's last test run passed, 0 when it failed, empty when none ran.",
+        "1 when the turn's last test run passed, 0 when it failed, empty when none ran or the last one's result is not known.",
     ),
     (
         "turns.tests_failed",
@@ -312,14 +381,17 @@ pub const COMMENTS: &[(&str, &str)] = &[
     ("tests.seq", "The log line of the result."),
     (
         "tests.framework",
-        "pytest, unittest, jest, vitest, cargo, go or npm.",
+        "The test runner: pytest, unittest, jest, vitest, cargo, go, npm, make and the others the tests pane knows.",
     ),
     ("tests.command", "The command's first line."),
     ("tests.passed", "Tests passed."),
     ("tests.failed", "Tests failed."),
     ("tests.skipped", "Tests skipped or ignored."),
     ("tests.errors", "Errors outside tests."),
-    ("tests.ok", "1 when a summary was found and nothing failed."),
+    (
+        "tests.ok",
+        "1 when the run passed (by its summary, or with none by the runner's own exit status), 0 when it failed or ended in an error, empty when its result is not known.",
+    ),
     ("tests.failing", "Names of failing tests, one per line."),
     ("findings", "Everything the watchers noticed."),
     ("findings.session_id", "The session."),

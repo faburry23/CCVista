@@ -14,13 +14,13 @@ use axum::routing::get;
 use ccboard_core::export::redact::{Identity, Report};
 use ccboard_core::export::{Options, Transcript, render, render_redacted};
 use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::frames::{ClientFrame, parse_client};
+use ccboard_core::protocol::frames::{ClientFrame, VERSION, parse_client};
 use ccboard_core::protocol::hub::Hub;
 use ccboard_core::store::archive_dir;
 use rust_embed::RustEmbed;
 use serde_json::json;
 
-use crate::access::{LOGIN_HEADER, origin_ok, refuse, same};
+use crate::access::{LOGIN_HEADER, Names, host_ok, origin_ok, refuse, same};
 
 /// The board's built files: `app/dist` when the board was built, else the placeholder
 /// page in `board/` (build.rs decides).
@@ -38,6 +38,10 @@ pub struct AppState {
     seen: Arc<Mutex<BTreeSet<String>>>,
     hello: std::time::Duration,
     frames_own_only: bool,
+    /// The hosts a request may name beyond this machine's own: behind `tailscale serve`
+    /// the tailnet name, and those of `--allow-host`. `None` (never told): every request
+    /// is refused.
+    hosts: Option<Arc<Names>>,
 }
 
 impl AppState {
@@ -51,7 +55,18 @@ impl AppState {
             seen: Arc::default(),
             hello: crate::HELLO_TIMEOUT,
             frames_own_only: false,
+            hosts: None,
         }
+    }
+
+    /// The same state, serving requests that name this machine and, behind `tailscale
+    /// serve`, the tailnet name, and the hosts of `--allow-host`.
+    pub fn with_hosts(mut self, tailnet_name: Option<String>, allow_hosts: Vec<String>) -> Self {
+        self.hosts = Some(Arc::new(Names {
+            tailnet: tailnet_name,
+            allowed: allow_hosts,
+        }));
+        self
     }
 
     /// The same state with another wait for `hello`.
@@ -67,7 +82,7 @@ impl AppState {
     }
 }
 
-/// Every route behind the Tailscale identity gate.
+/// Every route behind the gate: the host the request names, then the Tailscale identity.
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
@@ -80,8 +95,20 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Refuse proxied requests without an allowed login; note each new login once.
+/// Refuse a request that names another host, and proxied requests without an allowed
+/// login; note each new login once.
 async fn gate(State(s): State<AppState>, request: Request, next: Next) -> Response {
+    let named = s
+        .hosts
+        .as_ref()
+        .is_some_and(|names| host_ok(request.headers(), names));
+    if !named {
+        return (
+            StatusCode::FORBIDDEN,
+            "ccboard: this is not the board's address (to serve it under another host's name: ccboard serve --allow-host NAME)\n",
+        )
+            .into_response();
+    }
     if let Some(why) = refuse(request.headers(), &s.allow) {
         return (StatusCode::FORBIDDEN, why).into_response();
     }
@@ -296,7 +323,11 @@ fn export_body(
 }
 
 async fn ws(State(s): State<AppState>, headers: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
-    if !origin_ok(&headers) {
+    if !s
+        .hosts
+        .as_ref()
+        .is_some_and(|names| origin_ok(&headers, names))
+    {
         return (StatusCode::FORBIDDEN, "ccboard: reload the page\n").into_response();
     }
     upgrade.on_upgrade(move |socket| session(s, socket))
@@ -323,6 +354,19 @@ async fn session(s: AppState, mut socket: WebSocket) {
         let close = CloseFrame {
             code: 4403,
             reason: "bad token".into(),
+        };
+        let _ = socket.send(Message::Close(Some(close))).await;
+        return;
+    }
+    // after the token: who has none learns nothing about the server. A client of another
+    // protocol version (a browser tab left open across an update of `ccboard serve`) is
+    // told so and not served: it would send frames this server drops and be sent ones it
+    // cannot read (the architecture review of 2026-12-23)
+    if !matches!(&first, Some(ClientFrame::Hello { v, .. }) if *v == VERSION) {
+        let close = CloseFrame {
+            code: 4426,
+            reason: format!("this server speaks protocol version {VERSION}: reload the page")
+                .into(),
         };
         let _ = socket.send(Message::Close(Some(close))).await;
         return;

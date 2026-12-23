@@ -1,18 +1,46 @@
 // Notes (Appendix D; the reference's notes pane): the user's own notes for this session,
-// saved by the server a second after the last keystroke (notes_set), with timestamped
-// entries (Ctrl+n) and the bookmarks listed. Tile: the last entry's first line and the
+// sent to the server a second after the last keystroke (notes_set) and "saved" once it
+// has answered with them, with timestamped
+// entries (the new-entry key) and the bookmarks listed. Tile: the last entry's first line and the
 // bookmark count. Full: the editor and the bookmarks.
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fit, ShowsMore } from "../../lib/fit";
-import { hint } from "../../lib/keys";
+import { current, hint, keyName } from "../../lib/keys";
 import { usePaneKey } from "../../lib/paneKeys";
+import { ANSWER_WAIT_MS, nextReq } from "../../lib/req";
 import { useBoardApi } from "../../shell/context";
 import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
-import { getSub, useSub, useSubName } from "../../store/sub";
+import type { ClientFrame } from "../../store/types";
+import { getSub, setSub, useSub, useSubName } from "../../store/sub";
+
+/** The text sent for the session `sub` shows and not answered yet. */
+function unanswered(sub: string): string | null {
+  const s = getSub(sub);
+  return s.notesSent?.session === s.session?.id
+    ? (s.notesSent?.text ?? null)
+    : null;
+}
+
+/** Sends `text` as the notes of `session`, under a request id of its own: unanswered
+ * from then on, unless the server's notes are that text. The server's answer comes
+ * back with the id, and so does its error when it saved nothing (the store pairs
+ * both); a server that sends no id back is answered by the text, as before. */
+function save(
+  send: (f: ClientFrame) => void,
+  sub: string,
+  session: string,
+  text: string,
+): void {
+  const req = nextReq();
+  send({ type: "notes_set", sub, session, text, req });
+  setSub(sub, {
+    notesSent: text === getSub(sub).notes ? null : { session, text, req },
+  });
+}
 
 /** Saved this long after the last change. */
 export const SAVE_AFTER_MS = 1000;
@@ -76,12 +104,15 @@ function Full(props: PaneProps) {
   // no subscription and no request, so any `no_store` among the newest errors counts
   const noStore = useBoard((s) => s.errors.some((e) => e.code === "no_store"));
   const session = useSub((s) => s.session?.id ?? null);
+  const open = useBoard((s) => s.connection === "open");
+  // a refused connection sends nothing more, what was held included
+  const refused = useBoard((s) => s.connection === "refused");
   const sub = useSubName();
   const marks = useSub((s) => s.marks);
   const markList = useSub((s) => s.markList);
   const keys = useUi((s) => s.keys);
   const turn = useTurn();
-  const [text, setText] = useState(saved);
+  const [text, setText] = useState(() => unanswered(sub) ?? saved);
   const [state, setState] = useState<"saved" | "editing">("saved");
   const area = useRef<HTMLTextAreaElement>(null);
   const editing = useRef(false);
@@ -93,19 +124,47 @@ function Full(props: PaneProps) {
   // goes away before its second is up (a zoom left, the pane swapped), which used to
   // lose it (issue 35)
   const unsaved = useRef<{ session: string; text: string } | null>(null);
+  // the text sent and not answered yet: "saved" is said when the server's notes are
+  // that text (its answer to `notes_set`), not as the frame is sent; with no
+  // connection, or a data folder that cannot be written, no answer comes. Until it
+  // does the server's notes are older than the editor's and do not replace them. Kept
+  // in the store: an editor left and shown again starts from it
   useEffect(() => {
     if (editFor.current !== session) {
       editFor.current = session;
       editing.current = false;
       unsaved.current = null;
+      setSub(sub, { notesSent: null });
       setState("saved");
     }
-    if (!editing.current) setText(saved);
-  }, [saved, session]);
+    if (unanswered(sub) === saved) setSub(sub, { notesSent: null });
+    if (!editing.current && unanswered(sub) === null) setText(saved);
+  }, [saved, session, sub]);
+  // sent, the connection open, and no answer after the wait: said, where "saving…"
+  // stayed for good with nothing in flight. The text stays in the editor; the next
+  // keystroke sends again, and so does a connection that comes back
+  const pending = useSub((s) =>
+    s.notesSent?.session === s.session?.id ? s.notesSent : null,
+  );
+  const [noAnswer, setNoAnswer] = useState<typeof pending>(null);
+  useEffect(() => {
+    // an error for them has come: said at once, there is no answer to wait for
+    if (!pending || pending.failed != null || !open) return;
+    const t = setTimeout(() => setNoAnswer(pending), ANSWER_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [pending, open]);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const back = open && !wasOpen.current;
+    wasOpen.current = open;
+    const again = unanswered(sub);
+    if (!back || again == null || !session) return;
+    save(api.send, sub, session, again);
+  }, [open, api, sub, session]);
   useEffect(() => {
     if (state !== "editing" || !session || editFor.current !== session) return;
     const t = setTimeout(() => {
-      api.send({ type: "notes_set", sub, session, text });
+      save(api.send, sub, session, text);
       editing.current = false;
       unsaved.current = null;
       setState("saved");
@@ -119,8 +178,9 @@ function Full(props: PaneProps) {
       const edit = unsaved.current;
       // only while the board still shows that session: after a switch the server
       // refuses the save, and the edit is dropped as before (review PAN-1)
-      if (edit && getSub(out.current.sub).session?.id === edit.session)
-        out.current.send({ type: "notes_set", sub: out.current.sub, ...edit });
+      if (edit && getSub(out.current.sub).session?.id === edit.session) {
+        save(out.current.send, out.current.sub, edit.session, edit.text);
+      }
     },
     [],
   );
@@ -161,9 +221,17 @@ function Full(props: PaneProps) {
       <div className="dim notes-head">
         notes · {hint("new_entry", keys)} new entry ·{" "}
         {loaded
-          ? state === "saved"
+          ? state === "saved" && text === saved
             ? "saved"
-            : "saving…"
+            : open
+              ? state === "saved" && pending?.failed != null
+                ? `not saved: ${pending.failed}`
+                : state === "saved" && pending != null && noAnswer === pending
+                  ? "not saved: no answer"
+                  : "saving…"
+              : refused
+                ? "not saved: refused"
+                : "not saved yet: disconnected"
           : noStore
             ? "notes cannot be read"
             : "loading…"}
@@ -176,8 +244,11 @@ function Full(props: PaneProps) {
         readOnly={!loaded}
         onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
-          // the board's keys skip text fields; this one is the pane's own
-          if (e.key.toLowerCase() === "n" && e.ctrlKey) {
+          // the board leaves a text field its keys; this one is the pane's own: the
+          // key set in Settings (it was always Ctrl+n, whatever the head said), when
+          // it is a chord. A plain key is typed here, and is the pane's outside
+          const key = current("new_entry", keys);
+          if (/^(Cmd|Ctrl|Alt)\+/.test(key) && keyName(e.nativeEvent) === key) {
             e.preventDefault();
             newEntry();
           }

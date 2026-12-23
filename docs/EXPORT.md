@@ -5,6 +5,30 @@ JSON (`json`) or a pull-request-style review (`review`). Redaction replaces secr
 anonymizes the home folder, user, host and e-mail addresses. It cannot promise to catch
 everything: read the export before you share it.
 
+What it knows: the key formats of known services; a password in a URL, and a secret in a
+URL's parameter; a secret given to a flag (`--db-password`, `curl -u`, `mysql -p…`,
+`sshpass -p`, `docker login -p`, `redis-cli -a`); a key or a token in a header; a
+`NAME=value` or `password: value` settings line; and what stands under a key whose name
+says secret. What stays: a password written in a sentence, a flag's bare value that has
+no digit in it, and a secret with no label at all. The secrets watcher reads with the
+same rules.
+
+Redaction also replaces: GitLab (`glpat-`), Slack app (`xapp-`) and DigitalOcean
+(`dop_v1_`) tokens; a `Cookie:` header's whole value and a `Set-Cookie:`'s first value;
+`.netrc` and `.npmrc` credentials; `name=value` inside a line when the name ends in
+password, passwd, secret, token or api_key and the value looks like a secret; a
+Kubernetes or compose `name:`/`value:` pair; `curl --proxy-user`/`-U`; `--passphrase`,
+`--secret-access-key`; `mongosh -p`; `DB_PASS=`, `MYSQL_PWD=`. A value under a name
+about a secret (`…_FILE`, `…_ENV`, `…_VERSION`) is replaced only when it looks like a
+secret itself; a count under `…_TOKENS` is not. The home folder and the user name are
+also taken out of a Windows path, however it is spelled (`C:/Users/…`, `C:\Users\…`,
+and JSON's doubled backslashes); that was not run on Windows.
+
+The review says "· tests: failed" when the output shows the build broke and the status
+does not, "· tests: result not known (no test ran)" when the summary counts no test,
+and "· tests: result not known (exit status hidden)" when no summary was read and the
+exit status is not the runner's.
+
 ## Options (`ccboard export [SESSION]`)
 
 | Option | What |
@@ -16,7 +40,7 @@ everything: read the export before you share it.
 | `--lines N` | lines kept of a long output or diff, its head and tail (default 40, at least 1) |
 | `--full` | whole outputs and diffs, not cut |
 | `--include-thinking` | Claude's thinking that has text |
-| `--redact` | redact; also writes `<FILE>.redact.txt`, the report of what was replaced (rule, line or "log", the first characters), never the secrets |
+| `--redact` | redact; also writes `<FILE>.redact.txt`, the report of what was replaced (rule, line or "log", the first characters), never the secrets; with `-o -` no report is written |
 
 One turn only (phase 9.3d) is an export from the board: its prompt, commands, diffs and
 answer, named `<id8>-turn-<N>.<format>`.

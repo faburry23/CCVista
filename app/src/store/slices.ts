@@ -1,7 +1,9 @@
 // How each slice's snapshot holds its entries, so deltas can be applied the same way
 // for every slice: keyed slices become { byKey, order, rest }; whole slices stay as
-// sent (they only ever get "set").
+// sent (they only ever get "set"); a slice in parts stays as sent too, and an upsert
+// replaces one entry of its map or its other fields.
 import type { DeltaOp, SliceName } from "./types";
+import { unknown } from "./unknown";
 
 export interface Keyed<T = Record<string, unknown>> {
   byKey: Record<string, T>;
@@ -17,7 +19,10 @@ type Shape =
       field: string;
       key: (e: Record<string, unknown>, i: number) => string;
     }
-  | { kind: "whole" };
+  | { kind: "whole" }
+  /** Kept as sent. An upsert keyed `rest` replaces every field but `field`; any other
+   * key replaces that entry of the map in `field` (PROTOCOL.md, Rules). */
+  | { kind: "parts"; field: string; rest: string };
 
 const by =
   (name: string) =>
@@ -32,7 +37,7 @@ export const SHAPES: Record<SliceName, Shape> = {
   diffs: { kind: "listIn", field: "diffs", key: by("call_id") },
   tests: { kind: "listIn", field: "runs", key: by("call_id") },
   todos: { kind: "whole" },
-  cost: { kind: "whole" },
+  cost: { kind: "parts", field: "per_turn", rest: "totals" },
   context: { kind: "whole" },
   questions: { kind: "whole" },
   background: { kind: "listIn", field: "tasks", key: by("task_id") },
@@ -62,7 +67,8 @@ function keyedFrom(
 export function fromSnapshot(name: SliceName, snapshot: unknown): SliceValue {
   const shape = SHAPES[name];
   if (snapshot == null) return null;
-  if (shape.kind === "whole") return snapshot as Record<string, unknown>;
+  if (shape.kind === "whole" || shape.kind === "parts")
+    return snapshot as Record<string, unknown>;
   const obj = { ...(snapshot as Record<string, unknown>) };
   const inner = obj[shape.field];
   delete obj[shape.field];
@@ -86,7 +92,28 @@ export function applyDelta(
   delta: DeltaOp,
 ): SliceValue {
   if (delta.op === "set") return fromSnapshot(name, delta.value);
-  if (SHAPES[name].kind === "whole") return current;
+  // an op this board does not know (a newer server's), or one without its key: left
+  // out. It used to be applied as an upsert, under the key "undefined" when it had none
+  // (the architecture review of 2026-12-23)
+  const op: unknown = delta.op;
+  if (op !== "upsert" && op !== "remove") {
+    unknown("delta op", op);
+    return current;
+  }
+  if (typeof delta.key !== "string") {
+    unknown("delta op", `${delta.op} without a key`);
+    return current;
+  }
+  const shape = SHAPES[name];
+  if (shape.kind === "whole") return current;
+  if (shape.kind === "parts") {
+    if (delta.op !== "upsert") return current;
+    const whole = (current as Record<string, unknown> | null) ?? {};
+    const map = (whole[shape.field] as Record<string, unknown>) ?? {};
+    return delta.key === shape.rest
+      ? { ...(delta.value as Record<string, unknown>), [shape.field]: map }
+      : { ...whole, [shape.field]: { ...map, [delta.key]: delta.value } };
+  }
   const keyed: Keyed = (current as Keyed) ?? { byKey: {}, order: [], rest: {} };
   if (delta.op === "remove") {
     const byKey = { ...keyed.byKey };

@@ -338,12 +338,20 @@ fixes the review of 2026-11-26 asked for):
   goes out only when it adds "a dangerous command" (the prompt was seen before its
   dangerous call's line), and none after one that said it. Without that time the rule
   is once per call. The webhook gets what the notifier gives.
-  Two processes on one data folder (the desktop app and `ccboard serve`; issue 39): the
-  one whose recorder holds a session's archive lock counts that session's hand
-  approvals and posts its notices to the webhook; when nobody holds the lock each
-  posts, and an approval is counted only with recording on. The budget alert is posted
-  by a process that holds some session's lock, or by each while no lock is held. Every
-  process still shows its own system notifications.
+  Of the long-running ccboards on one data folder (the app, `ccboard serve`, `ccboard
+  panes dev`; issue 39), the first holds `<app dir>/owner.lock` for as long as it runs
+  and is the owner. Only the owner records, applies the retention, deletes sessions,
+  counts hand approvals and posts to the webhook; for a session, the per-session rule
+  still decides among the owner's recorders (the one whose recorder holds the session's
+  archive lock counts and posts; when nobody holds it the owner does, and an approval is
+  counted only with recording on). Any other is a guest: it follows and shows sessions,
+  shows its own notifications, and writes notes, bookmarks, settings and layouts. A
+  guest tries for the lock every 2 s and becomes the owner when the owner ends.
+  `ccboard serve --no-record` never owns the folder; alone on it, it deletes and posts
+  as before. A hub records only the sessions its own boards follow, so a session only a
+  guest's board follows is not recorded (nor posted) while an owner runs. The
+  desktop app still shows its own system notifications; `ccboard serve` shows none (its
+  shell is `NoopShell`, 7.7).
   Clicking a notification brings the board to the front (the window focused last; the
   session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
 
@@ -368,7 +376,7 @@ fixes the review of 2026-11-26 asked for):
 | Shell splitting | `shlex` | 1 | The risk watcher splits commands like the reference. |
 | Processes | `sysinfo` | 0.3x | The `ps` command, the system pane. |
 | CLI parsing | `clap` | 4 | |
-| Logging | `tracing`, `tracing-subscriber` | | To a file when `CCBOARD_DEBUG=1`. |
+| Logging | `tracing`, `tracing-subscriber` | | To a file when `CCBOARD_DEBUG=1` or the flag file `<app dir>/debug-log.on` exists (Help → Debug log, `ccboard debug on`). |
 | JSON | `serde`, `serde_json` | | |
 | Errors | `thiserror` (library), `anyhow` (binaries) | | |
 | Paths | `directories` | | The app directory per OS. |
@@ -536,7 +544,7 @@ including detection of a replaced or truncated file. `LiveStatus` reads
 or unreadable, infer: a tool call without result → `working`; the last event is an
 answer (`AssistantText.final`) → `your_turn`; an open AskUserQuestion → `needs_input`;
 no process → `not_running`. The wake file's mtime change triggers an immediate read.
-`Follower` ties these together and emits `Batch{events, replay, status, state_deltas}`.
+`Follower` ties these together and emits `Batch{events, replay, reset, status, meta_changed, read, deltas}`.
 
 ### 7.3 Derived state
 One struct per slice, each with `fn apply(&mut self, e: &Event) -> Vec<Delta>` and
@@ -563,15 +571,44 @@ One struct per slice, each with `fn apply(&mut self, e: &Event) -> Vec<Delta>` a
 The reference pane files tell you what each slice must contain: everything the pane
 shows must be in the slice, because the board computes nothing from raw events.
 
+`turns`: a turn's end is its latest timestamp (a line with an earlier time never moves it
+back). `timing`: a kind's time is the time at least one call of that kind ran, so calls
+side by side count once; the model's time is the turn's length less the time any tool
+ran; the kinds can add up to more than the turn. `tests`: a run is a command whose
+program is a test runner; it passed only when the command did not end in an error and
+its summary, when one was read, shows nothing failed; with no summary the exit status
+says it, and when a pipe or `|| true` hides the runner's status nobody knows (`ok` is
+null; `state/testruns.rs` `outcome`). `cost`: a turn with tokens of a model the saved
+total has no price for has no cost, and those tokens are `unpriced_tokens`.
+
 ### 7.4 Watchers
-Pure functions `fn feed(&mut self, events: &[Event]) -> Vec<Finding>`. Port the rule
-tables **verbatim** from `ref:src/ccview/watch/risk.py` (`RULES`, `RAW_RULES`),
-`secrets.py`, `claims.py`, with their tests `ref:tests/test_risk.py`,
-`ref:tests/test_secrets_watch.py`, `ref:tests/test_claims.py`. A secret finding never
-contains the secret.
+Pure functions `fn feed(&mut self, events: &[Event]) -> Vec<Finding>`. The rule tables
+began as the reference's (`ref:src/ccview/watch/risk.py`, `secrets.py`, `claims.py`) and
+have grown since: `watch/risk.rs` and `watch/risk/families.rs` are the list,
+`crates/core/tests/risk.rs` the cases. The secrets watcher reads with the export's
+redaction rules (`export/redact.rs` `find`). A claim is backed only by a passing run
+that started after the last file change; a change to a `.md` file after the run does
+not unback it. A test run is passed when its summary says so or, with no summary, when
+the command's exit status is the runner's own (`state/testruns.rs` `status_speaks`); a
+summary that counts no test is "result not known". Of one Bash command the risk reader
+takes the first 10,000 simple commands (`SEGMENTS`) and looks 64 commands back along a
+pipe (`FEEDERS`); past that nothing is flagged and the debug log says so. A secret
+finding never contains the secret.
 
 ### 7.5 Store
-One SQLite file, WAL mode, one writer (the follower's recorder thread). Tables:
+One SQLite file, WAL mode. The database records its schema version. A ccboard that finds
+a version above its own refuses the folder: every command says "this data folder was
+written by a newer ccboard (schema N; this one knows M): update ccboard, or point
+CCBOARD_DIR at another folder" and exits 1, `ccboard serve` does not start, the hook does
+nothing, and the app runs without a store, records nothing, and says so on the strip.
+Each session's index row records the indexer version that wrote it; a row from an older
+indexer is rebuilt from its archive the next time the index is brought up to date. More than one process writes it: the app or `ccboard serve`
+while it runs (settings, layouts, notes and bookmarks; and, while recording is on, the
+index); the hook (to copy notes into a new session); the commands that search or list
+(`sessions`, `grep`, `stats`, `history`, `approvals`, `export`), which bring the index up
+to date first; `ccboard reindex`; `ccboard clean` when it removes archived sessions (their
+rows); `ccboard import-ccview`; `ccboard panes remove <id>` (that pane's settings) and
+`ccboard config import`. Tables:
 `sessions`, `turns`, `prompts` (text), `answers` (text), `calls` (command, status,
 duration, output head and tail), `files`, `file_versions`, `tests`, `findings`,
 `notes`, `bookmarks`, `layouts`, `settings`, `approvals` (the commands approved by
@@ -609,20 +646,27 @@ in crates/core/src/shell.rs (review DOC-14).
 
 ### 7.8 Hook
 `ccboard hook` reads JSON from stdin (`ref:NOTES.md` §9). On `SessionStart`: write
-`<app dir>/sessions/<session-id>.json` with `transcript_path`, `cwd`, `time`. On
-`Notification` and `Stop`: touch `<app dir>/wake`. On `SessionEnd`: write
+`<app dir>/sessions/<session-id>.json` with `transcript_path`, `session_id`, `cwd`, `source`, `time`. On
+`Notification` and `Stop`: touch `<app dir>/wake`, and write a pointer marked `late`
+(the same fields without `source`) for a session that has none (it started before the
+hook); an existing pointer is never rewritten. On `SessionEnd`: write
 `<app dir>/sessions/<session-id>.ended` (the time and the processes above the hook), so
 an `/exit`ed session reads as ended. Always exit 0. Print nothing.
+On a `SessionStart` whose `source` is `startup` or `clear`, it copies the notes of the
+previous session in the same folder into the new one, when the new one has none (under
+a first line `<!-- carried over from session <id8> -->`).
 Finish in under 50 ms. Opt-in `--carry-over`: on `SessionStart`, print the previous
 session's open to-dos to stdout (this is the only thing that is ever printed; Claude
 Code adds stdout to the model's context). Port from `ref:src/ccview/hook.py`.
-Registration for `~/.claude/settings.json`:
+Registration for `~/.claude/settings.json` (`<ccboard>` is the binary's absolute path,
+quoted when it has spaces or characters a shell reads: hooks may not have your PATH; with
+`--carry-over`, SessionStart's command ends in ` --carry-over`):
 ```json
 {"hooks": {
-  "SessionStart": [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
-  "Notification": [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
-  "Stop":         [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
-  "SessionEnd":   [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}]
+  "SessionStart": [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
+  "Notification": [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
+  "Stop":         [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
+  "SessionEnd":   [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}]
 }}
 ```
 
@@ -634,18 +678,26 @@ JSON frames over one WebSocket (Appendix B has every frame). The flow:
 
 1. Client connects to `ws://127.0.0.1:<port>/ws` and sends
    `{"type":"hello","v":1,"token":"<token>","client":"board"}`.
-2. Server answers `{"type":"welcome","v":1,"server":{"version":"0.1.0"}}` or closes
-   with code 4403 (bad token).
+2. Server answers `{"type":"welcome","v":1,"server":{"version":"<version>","pid":4242,"started":"2026-12-03T10:00:00.000Z"}}`
+   or closes with code 4403 (bad token).
 3. Client sends `{"type":"subscribe","sub":"main","project":null,"history":"all"}`.
    `project: null` means "the session the locator picks for the server's folder";
    a path means that project; `"any": true` means the newest live session anywhere.
 4. Server sends `session` (which session), then `snapshot` frames (history in chunks
-   under 1 MB, `more: true` until the last), then live `events`, `state`, `status`
+   under 1 MB, `more: true` until the last; with `history: "all"` the newest 2,000 events,
+   `FIRST_PAGE`, and the older turns come back through `history`), then live `events`, `state`, `status`
    frames as things happen.
 5. Client sends `select` when the user clicks; server broadcasts it to every other
    client on that session.
 6. Client sends `ping` every 20 s; server closes a connection silent for 60 s. Client
    reconnects with backoff (1, 2, 4, 8, 15 s) and shows "last update N s ago".
+
+A request that saves (`notes_set`, `marks_set`, `layout_put`, `layout_delete`,
+`settings_put`) may carry a `req`; the server then answers it exactly once, with its
+usual answer or with an `error`, both carrying the `req`. The board sends one with notes
+and bookmarks and says "not saved:" with the server's message as soon as the error
+arrives; with no answer in 5 s on an open connection it says "not saved: no answer"
+(docs/PROTOCOL.md, "Request ids").
 
 Rules: unknown frame types and unknown fields are ignored by both sides. Every frame
 carries `sub` when it belongs to a subscription. Events on the wire are Appendix A
@@ -665,7 +717,8 @@ with a `kind` field equal to the variant name.
   subscription in `subs` (`main`, the strip's, and `s2`, `s3`… a leaf names; owner's note
   17): a frame with a `sub` changes that subscription's only, and a pane reads its leaf's
   through `useSub`.
-- `layout/`: the tree model (section 9.3), `Split` and `Leaf` components, draggable
+- `layout/`: the tree model (section 9.3), the leaves as one flat list keyed by leaf id
+  and placed by their rectangles, each split a box holding its divider; draggable
   dividers (8 px hit area, min leaf 120×80 px), zoom.
 - `shell/`: `Strip`, `PaneFrame` (edge, title, counters, tile/full switch, error
   boundary), `Settings`, `Sessions`, `Export`, `KeysEditor`.
@@ -720,7 +773,7 @@ Rules for a pane:
   `query`: their data is in the slices.
 
 ### 9.3 Layout format
-The reference's format, unchanged, so the owner's saved layouts keep working:
+The reference's format with `id` added to leaves, so the owner's saved layouts keep working:
 ```json
 {"split": "right", "size": 0.6,
  "first": {"view": "commands"},
@@ -729,7 +782,14 @@ The reference's format, unchanged, so the owner's saved layouts keep working:
             "second": {"view": "todos", "args": {}}}}
 ```
 `split` is `right` (first on the left) or `down` (first on top); `size` is the first
-child's share. Leaves name a pane with `view`. Unknown views render an empty frame
+child's share. Leaves name a pane with `view`. A leaf also carries `id`, its name within
+the layout (`l1`, `l2`…; any 1 to 32 letters, digits, `-` or `_`): the board gives one to
+each new leaf, keeps it through a split, a close, a move and a resize, and saves it. A
+layout saved without ids, or with one missing, malformed or repeated, gets them when it
+is loaded, the same ones each time. Change pane to… makes a new leaf with a new id. The
+focus, the zoom and a pane's filter are kept by id, and a filter stays while the same
+leaf shows the same view. An older board ignores `id` and saves the layout without it.
+Unknown views render an empty frame
 titled "unknown pane: X". A leaf may name the subscription it shows, `"sub": "s2"` (`s`
 and a number; absent: `main`, the strip's session; owner's note 17); a leaf whose
 subscription the board no longer follows says "Show another session here… in the pane
@@ -936,7 +996,7 @@ doing.
 | Rust compile times | Use `cargo check` in the editor; the board's dev server does not rebuild Rust. |
 | A network feature leaks a secret from a log | Core has no network code (CI). The server binds loopback or Tailscale with identity. Notifications and webhooks carry state only (a notification's title also the project folder's name, 3.7). Exports redact by default. |
 | Memory grows over the day | Bounded buffers everywhere: hub queues, mounted entries, the event ring buffer, state histories capped by turn count with history on demand. The eight-hour measurement in 4.5. |
-| SQLite corruption | WAL mode, one writer, `PRAGMA quick_check` at start, `ccboard reindex` from the archive. |
+| SQLite corruption | WAL mode, `PRAGMA quick_check` at start, `ccboard reindex` from the archive. |
 | A pane bug takes the board down | Every pane renders inside an error boundary. The pane shows "failed", the rest keeps running. |
 | The engineer drifts from the plan | Rules 3 and 4 in section 13. Review each phase against this file before starting the next. |
 | Several sessions at once | The strip stacks up to four rows, then becomes a list. Followers close 30 s after their last subscription. |
@@ -1017,6 +1077,7 @@ CSS custom properties on `:root`; the light column under `[data-theme="light"]`.
 | `--find-claim` | unverified claim | `#FF8F4C` | `#B24F1A` |
 | `--accent` | active edge, focus ring, links | `#39C5CF` | `#0D7981` |
 | `--bg` / `--panel` / `--panel-2` / `--border` | surfaces | `#0E1116` / `#151A21` / `#1B2129` / `#2A313B` | `#F6F7F9` / `#FFFFFF` / `#EEF1F5` / `#D5DAE1` |
+| `--border-control` | the edge of a field one types in or picks from (3:1 on every surface) | `#5C6C82` | `#7C8CA2` |
 | `--fg` / `--fg-muted` / `--fg-dim` | text | `#E6E9EF` / `#A7AEBA` / `#818996` | `#14181E` / `#4C5563` / `#656D78` |
 | `--diff-add` / `--diff-del` | diff line backgrounds | `#16351F` / `#3D1A1E` | `#E3F6E8` / `#FBE4E6` |
 
@@ -1034,10 +1095,10 @@ List panes have no tile (Appendix E.9.1): they show the full view at any size.
 
 | pane | tile (3–8 lines, no scrolling) | full view |
 |---|---|---|
-| commands | none (full view at any size) | every command: first 3 lines, last 5 of output, status, duration, risk mark; expand; failures only (progress notes are in messages only; owner, 2026-11-30) |
+| commands | none (full view at any size) | every command: first 3 lines, last 5 of output, status, duration, risk mark; expand (an output over 1,000 lines opens on its last 1,000, Enter again shows all, once more closes); failures only (progress notes are in messages only; owner, 2026-11-30) |
 | questions | the first open question and its option count, or "Nothing waiting" | every question with options; the permission prompt and its detail; past answers |
 | messages | none (full view at any size) | prompts and answers as Markdown; progress notes toggle |
-| diffs | none (full view at any size) | unified diffs per file, colour by line, running state, `userModified` mark |
+| diffs | none (full view at any size) | unified diffs per file, colour by line, running state, `userModified` mark; an opened file of more than 1,000 lines shows its first 1,000, Enter again shows all, once more closes |
 | turns | none (full view at any size) | one line per turn; bookmarks starred; click selects |
 | todos | none (full view at any size) | the checklist; finished toggle; sort |
 | recap | none (full view at any size) | one card per turn |
@@ -1253,7 +1314,7 @@ below are kept as the reference's:
   entry, expanding, a selection arriving from another pane, a filter being set, `[`/`]`.
 - **Catch up** (follow again) on: `End` (the focused pane) or `f` (every paused pane), a click on the
   paused marker, 20 s without interaction (the follow-again setting; each interaction
-  restarts the countdown), or when the user scrolls **down** to the bottom (`_resume_at_
+  restarts the countdown, a scroll down that stops short of the bottom too), or when the user scrolls **down** to the bottom (`_resume_at_
   bottom`: scrolling down arms it; reaching the bottom follows). An **active filter keeps
   its pane paused** until Escape clears it: the countdown does not apply, and `f` skips
   filtered panes.

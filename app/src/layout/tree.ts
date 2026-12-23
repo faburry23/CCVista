@@ -2,12 +2,19 @@
 //   {"split": "right"|"down", "size": 0.6, "first": <node>, "second": <node>}
 //   {"view": "commands", "args": {}}
 // `right` puts first on the left, `down` first on top; `size` is the first child's share.
+// A leaf also carries `id`, its name within the layout (`l1`, `l2`…): the same through a
+// split, a close, a swap and a resize, and saved with the layout. A layout saved without
+// them (before 2026-12-23, or by a board that old) is given them when it is loaded.
 
 export interface LeafNode {
   view: string;
   args?: Record<string, unknown>;
   /** The subscription this leaf shows, `s2`, `s3`…; absent: `main`, the strip's (note 17). */
   sub?: string;
+  /** The leaf's name within its layout: what the board knows the pane by, wherever it
+   * goes. Every leaf of a loaded layout, a preset or a split has one; only a tree written
+   * by hand (a test) has none, and such a leaf is known by its path (`idOf`). */
+  id?: LeafId;
 }
 
 export interface SplitNode {
@@ -21,6 +28,12 @@ export type LayoutNode = LeafNode | SplitNode;
 
 /** A node's place: "f" and "s" steps from the root ("" is the root). */
 export type Path = string;
+
+/** A leaf's name within its layout. */
+export type LeafId = string;
+
+/** What a saved id may be; anything else is replaced when the layout is loaded. */
+const ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export const isSplit = (n: LayoutNode): n is SplitNode => "split" in n;
 
@@ -46,9 +59,16 @@ function fromCommand(run: string): LeafNode | null {
 }
 
 /** A tree from JSON, or null when it is not one. Sizes are kept between 0.05 and 0.95.
+ * Every leaf comes out with an id: its saved one, or a new one when it had none, one that
+ * is not an id, or one another leaf of the tree has already (`withIds`).
  * Leaves saved by the previous tool are converted: `{"run": "ccview <view> ..."}` becomes
  * that view; a `{"claude": true}` leaf (its terminal) is dropped with its split. */
 export function parse(raw: unknown): LayoutNode | null {
+  const tree = parseNode(raw);
+  return tree && withIds(tree);
+}
+
+function parseNode(raw: unknown): LayoutNode | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
   if (typeof o.view === "string") {
@@ -58,16 +78,18 @@ export function parse(raw: unknown): LayoutNode | null {
         : undefined;
     const sub =
       typeof o.sub === "string" && /^s\d+$/.test(o.sub) ? o.sub : undefined;
+    const id = typeof o.id === "string" && ID.test(o.id) ? o.id : undefined;
     return {
       view: o.view,
       ...(args ? { args } : {}),
       ...(sub ? { sub } : {}),
+      ...(id ? { id } : {}),
     };
   }
   if (typeof o.run === "string") return fromCommand(o.run);
   if (o.split !== "right" && o.split !== "down") return null;
-  const first = parse(o.first);
-  const second = parse(o.second);
+  const first = parseNode(o.first);
+  const second = parseNode(o.second);
   if (!first || !second) return first ?? second;
   const size =
     typeof o.size === "number" && Number.isFinite(o.size)
@@ -76,13 +98,59 @@ export function parse(raw: unknown): LayoutNode | null {
   return { split: o.split, size, first, second };
 }
 
-/** Every leaf with its path, in reading order. */
+/** What the board knows a leaf by: its id, or its path when it has none. */
+export const idOf = (leaf: LeafNode, path: Path): LeafId => leaf.id ?? path;
+
+/** Every leaf with its path and what it is known by, first parts first. */
 export function leaves(
   n: LayoutNode,
   path: Path = "",
-): { path: Path; leaf: LeafNode }[] {
-  if (!isSplit(n)) return [{ path, leaf: n }];
+): { path: Path; leaf: LeafNode; id: LeafId }[] {
+  if (!isSplit(n)) return [{ path, leaf: n, id: idOf(n, path) }];
   return [...leaves(n.first, path + "f"), ...leaves(n.second, path + "s")];
+}
+
+/** Where the leaf known by `id` is, or null when the tree has none. */
+export const pathOf = (n: LayoutNode, id: LeafId): Path | null =>
+  leaves(n).find((l) => l.id === id)?.path ?? null;
+
+/** What the leaf at `path` is known by, or null when there is no leaf there. */
+export function idAt(n: LayoutNode, path: Path): LeafId | null {
+  const at = nodeAt(n, path);
+  return at && !isSplit(at) ? idOf(at, path) : null;
+}
+
+/** An id no leaf of the tree has: `l` and one more than the highest number in use. It
+ * depends on the tree alone, so the same layout loaded twice gets the same ids. */
+export function nextId(n: LayoutNode): LeafId {
+  let max = 0;
+  for (const { leaf } of leaves(n)) {
+    const m = /^l(\d+)$/.exec(leaf.id ?? "");
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `l${max + 1}`;
+}
+
+/** The tree with an id on every leaf, each one once: a leaf without one, or with one an
+ * earlier leaf has, gets the next free one (`l1`, `l2`… in the order of `leaves` for a
+ * tree that had none). The same tree when there was nothing to do. */
+export function withIds(n: LayoutNode): LayoutNode {
+  const seen = new Set<LeafId>();
+  const lacking: Path[] = [];
+  for (const { path, leaf } of leaves(n)) {
+    if (leaf.id == null || seen.has(leaf.id)) lacking.push(path);
+    else seen.add(leaf.id);
+  }
+  let tree = n;
+  for (const path of lacking) {
+    const old = nodeAt(tree, path) as LeafNode;
+    // the leaf's own id is out of the way first: a second `l2` must not count as taken
+    const { id: _was, ...rest } = old;
+    void _was;
+    const bare = replaceAt(tree, path, rest);
+    tree = replaceAt(bare, path, { ...rest, id: nextId(bare) });
+  }
+  return tree;
 }
 
 export function nodeAt(n: LayoutNode, path: Path): LayoutNode | null {
@@ -158,8 +226,7 @@ const split = (
   second: LayoutNode,
 ): LayoutNode => ({ split: direction, size, first, second });
 
-/** The layouts that ship with the board. */
-export const PRESETS: Record<string, LayoutNode> = {
+const SHIPPED: Record<string, LayoutNode> = {
   one: leaf("commands"),
   two: row(["commands", "diffs"]),
   four: rows([
@@ -214,6 +281,12 @@ export const PRESETS: Record<string, LayoutNode> = {
   ]),
 };
 
+/** The layouts that ship with the board, their leaves `l1`, `l2`… in the order of
+ * `leaves`. */
+export const PRESETS: Record<string, LayoutNode> = Object.fromEntries(
+  Object.entries(SHIPPED).map(([name, tree]) => [name, withIds(tree)]),
+);
+
 /** Whether `name` is a preset: one of its own keys, not "constructor" or "__proto__",
  * which `in` also finds (review BRD-14: `#layout/constructor` broke the board). */
 export const isPreset = (name: string): boolean =>
@@ -247,6 +320,43 @@ export function rects(
     ...rects(n.first, a, path + "f"),
     ...rects(n.second, b, path + "s"),
   ]);
+}
+
+/** Each split's rectangle in a unit square, with its direction and its first part's
+ * share: where its divider is drawn. */
+export function splitRects(
+  n: LayoutNode,
+  r: Rect = { x: 0, y: 0, w: 1, h: 1 },
+  path: Path = "",
+): { path: Path; rect: Rect; split: "right" | "down"; size: number }[] {
+  if (!isSplit(n)) return [];
+  const [a, b]: [Rect, Rect] =
+    n.split === "right"
+      ? [
+          { ...r, w: r.w * n.size },
+          { ...r, x: r.x + r.w * n.size, w: r.w * (1 - n.size) },
+        ]
+      : [
+          { ...r, h: r.h * n.size },
+          { ...r, y: r.y + r.h * n.size, h: r.h * (1 - n.size) },
+        ];
+  return [
+    { path, rect: r, split: n.split, size: n.size },
+    ...splitRects(n.first, a, path + "f"),
+    ...splitRects(n.second, b, path + "s"),
+  ];
+}
+
+/** Ids in an order that depends on nothing but the ids: `l1`, `l2`… by number, any other
+ * after them by name. The board lists its leaves in it, so a leaf that stays is never
+ * taken out of the page and put back when another moves. */
+export function byId(a: LeafId, b: LeafId): number {
+  const n = (id: LeafId) => {
+    const m = /^l(\d+)$/.exec(id);
+    return m ? Number(m[1]) : Infinity;
+  };
+  const [x, y] = [n(a), n(b)];
+  return x !== y ? (x < y ? -1 : 1) : a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Every leaf in reading order: row by row from the top, left to right. */
@@ -323,21 +433,27 @@ export function replaceAt(
 }
 
 /** Halve the leaf at `path`: a new pane with `view` goes on `side` of it (the reference's
- * `split_leaf`). Returns the tree and the new leaf's path. */
+ * `split_leaf`). Returns the tree and the new leaf's path and id; the leaf that was
+ * there keeps its own. */
 export function splitLeaf(
   n: LayoutNode,
   path: Path,
   side: Side,
   view: string,
-): { tree: LayoutNode; path: Path } {
+): { tree: LayoutNode; path: Path; id: LeafId } {
   const old = nodeAt(n, path);
-  if (!old || isSplit(old)) return { tree: n, path };
+  if (!old || isSplit(old)) return { tree: n, path, id: path };
+  const fresh: LeafNode = { view, id: nextId(n) };
   const split = side === "left" || side === "right" ? "right" : "down";
   const before = side === "left" || side === "up";
   const node: SplitNode = before
-    ? { split, size: 0.5, first: { view }, second: old }
-    : { split, size: 0.5, first: old, second: { view } };
-  return { tree: replaceAt(n, path, node), path: path + (before ? "f" : "s") };
+    ? { split, size: 0.5, first: fresh, second: old }
+    : { split, size: 0.5, first: old, second: fresh };
+  return {
+    tree: replaceAt(n, path, node),
+    path: path + (before ? "f" : "s"),
+    id: fresh.id!,
+  };
 }
 
 /** The tree without the leaf at `path`: its sibling takes the split's place (the
@@ -360,7 +476,8 @@ export function setLeafSub(n: LayoutNode, path: Path, sub: string): LayoutNode {
   return replaceAt(n, path, sub === "main" ? rest : { ...rest, sub });
 }
 
-/** The leaf at `path` showing another view, its options starting fresh. */
+/** The leaf at `path` showing another view, its options starting fresh: it is another
+ * pane, so it gets a new id, and nothing kept for the old one (a filter) comes along. */
 export function changeView(
   n: LayoutNode,
   path: Path,
@@ -369,10 +486,15 @@ export function changeView(
   const old = nodeAt(n, path);
   if (!old || isSplit(old)) return n;
   // the leaf keeps the session it shows (note 17)
-  return replaceAt(n, path, old.sub ? { view, sub: old.sub } : { view });
+  const id = nextId(n);
+  return replaceAt(
+    n,
+    path,
+    old.sub ? { view, sub: old.sub, id } : { view, id },
+  );
 }
 
-/** The two leaves exchanged (the reference's `swap`). */
+/** The two leaves exchanged, each whole, its id with it (the reference's `swap`). */
 export function swapLeaves(n: LayoutNode, a: Path, b: Path): LayoutNode {
   const la = nodeAt(n, a);
   const lb = nodeAt(n, b);

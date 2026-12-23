@@ -8,10 +8,12 @@
 //                  {ccboard: 1, type: "slice", name, value}      the slice whenever it changes
 //                  {ccboard: 1, type: "events", events}          new events
 //                  {ccboard: 1, type: "status", status}
-//                  {ccboard: 1, type: "reply", req, value?, error?}
+//                  {ccboard: 1, type: "reply", req, value?, error?, limit?}
+//                    `limit`: the error is one of LIMITS, named by its message
 //                  {ccboard: 1, type: "ping"}
 //   pane → board   {ccboard: 1, type: "hello"}
-//                  {ccboard: 1, type: "select", sel} · "copy" {text} · "pong"
+//                  {ccboard: 1, type: "select", sel} · "pong"
+//                  {ccboard: 1, type: "copy", req?, text}   answered when it has a `req`
 //                  {ccboard: 1, type: "found", found: {index, total} | null}  (9.9b)
 //                  {ccboard: 1, type: "history", req, turn}
 //                  {ccboard: 1, type: "query", req, sql, params?, limit?}
@@ -30,9 +32,60 @@ import { useBoard, type SubState } from "../store/store";
 import { getSub, subOf, useSubName } from "../store/sub";
 import type { BoardEvent, SliceName, UserPaneInfo } from "../store/types";
 
+/**
+ * What one frame may ask of the board, in one place (issue 39). A frame the board made
+ * anew (a reload, an active pane shown again) starts its own count. docs/USER_PANES.md
+ * ("The board limits what one frame may ask") and the SDK's comments repeat these
+ * numbers.
+ *
+ * `perSecond`: how many of the message are taken in one second. `open`: how many
+ * requests may wait for their answer at once. Past either, a message with a `req` is
+ * answered with an error that names the limit (`limit` in the reply: the SDK's
+ * `LimitError`); one without a `req` (hello, select, found) is left out.
+ */
+export const LIMITS = {
+  /** Each answer is an `init`: every kept event and slice. The SDK sends one. */
+  hello: { perSecond: 2 },
+  /** Each changes the board's selection and is a frame to the server and to every
+   * board on the session; a key held down repeats about thirty times a second.
+   * `chars`: the most a `call` or a `file` may carry, or it is left out. */
+  select: { perSecond: 50, chars: 4096 },
+  /** Each redraws the filter box's counter; a pane sends one per draw. */
+  found: { perSecond: 50 },
+  /** Each puts the pane's text over whatever the user had on the clipboard. `chars`:
+   * far past anything a person copies from a pane, and the clipboard is not handed
+   * 64 MB. */
+  copy: { perSecond: 3, chars: 1024 * 1024 },
+  /** Each costs the server a thread and a read of the log. */
+  history: { open: 4 },
+  /** Each is a query of up to 5 s on a thread of the server. `waitMs`: an open query
+   * the server has not answered for this long no longer counts (one sent while the
+   * board was disconnected never is), or four of them would refuse the pane's queries
+   * until it is reloaded. */
+  query: { open: 4, waitMs: 30_000 },
+  /** Each answer is all of the pane's settings, up to 64 KB; the examples ask once,
+   * when they start. */
+  "settings.get": { perSecond: 20 },
+  /** Each is a store update and a frame of up to 64 KB to the server. `bytes`: the
+   * most a pane's settings may hold (the server refuses more too). */
+  "settings.set": { perSecond: 10, bytes: 64 * 1024 },
+  /** The errors a frame is sent, whatever they are for: a refusal for each of 10,000
+   * messages would be 10,000 messages. A call past it gets no answer (the SDK rejects
+   * it after its 30 s). */
+  errors: { perSecond: 20 },
+} as const;
+/** The messages counted by the second. */
+type Counted = {
+  [K in keyof typeof LIMITS]: (typeof LIMITS)[K] extends { perSecond: number }
+    ? K
+    : never;
+}[keyof typeof LIMITS];
+/** A limit a reply can name: the message it is a limit of. */
+export type Limit = Exclude<keyof typeof LIMITS, "hello" | "errors">;
+
 /** The most characters a pane's selection may carry in `call` or in `file`: it goes to
  * the server and to every board on the session (issue 39). */
-export const SELECT_TEXT_MAX = 4096;
+export const SELECT_TEXT_MAX = LIMITS.select.chars;
 
 /** What a pane may select: a turn, with a log line, a call and a file. Anything else in
  * the pane's message is left out, and a value of the wrong kind or a string too long
@@ -61,43 +114,30 @@ export function paneSelection(
 
 export const PING_MS = 5000;
 export const DEAD_MS = 10_000;
-/** The most a pane's settings may hold (the server refuses more too). */
-export const SETTINGS_MAX = 64 * 1024;
-
-/** How many `history` requests, and how many `query` requests, one frame may have open:
- * a further one is answered at once with an error. Each costs the server a thread and a
- * read of the log, or a query of up to 5 s that holds the window's other frames
- * (issue 39). */
-export const OPEN_MAX = 4;
-/** An open query the server has not answered for this long no longer counts (one sent
- * while the board was disconnected never is), or four of them would refuse the pane's
- * queries until it is reloaded. */
-export const QUERY_WAIT_MS = 30_000;
-/** How many `settings.set` messages a frame may send in one second: each is a store
- * update and a frame of up to 64 KB to the server. */
-export const SETTINGS_SET_PER_SECOND = 10;
-/** How many `hello` messages a frame is answered in one second: each answer is an
- * `init`, every kept event and slice. */
-export const HELLO_PER_SECOND = 2;
 
 /** One second's count of a message. */
 type Rate = { at: number; n: number };
-/** Count one more message at `now`; false when the second already holds `max`. */
-function within(rate: Rate, max: number, now: number): boolean {
+/** What one frame has open and has sent of late. */
+const noUse = (el: HTMLIFrameElement | null) => ({
+  el,
+  history: 0,
+  rates: {} as Partial<Record<Counted, Rate>>,
+});
+/** Count one more `name` message of a frame; false when this second already holds as
+ * many as LIMITS allows. */
+function within(
+  use: ReturnType<typeof noUse>,
+  name: Counted,
+  now = Date.now(),
+): boolean {
+  const rate = (use.rates[name] ??= { at: 0, n: 0 });
   if (now - rate.at >= 1000) {
     rate.at = now;
     rate.n = 0;
   }
   rate.n += 1;
-  return rate.n <= max;
+  return rate.n <= LIMITS[name].perSecond;
 }
-/** What one frame has open and has sent of late. */
-const noUse = (el: HTMLIFrameElement | null) => ({
-  el,
-  history: 0,
-  hello: { at: 0, n: 0 } as Rate,
-  set: { at: 0, n: 0 } as Rate,
-});
 
 /** The settings key a pane's own settings live under. */
 export const settingsKey = (id: string) => `pane:${id}`;
@@ -222,8 +262,17 @@ export function useBridge(
 
   // pane → board
   useEffect(() => {
-    const reply = (req: unknown, value?: unknown, error?: string) =>
-      postRef.current({ type: "reply", req, value, error });
+    const reply = (
+      req: unknown,
+      value?: unknown,
+      error?: string,
+      limit?: Limit,
+    ) => {
+      // an error for every message of a flood would be a flood: the first of a second
+      // are sent, the calls after them get no answer
+      if (error !== undefined && !within(use.current, "errors")) return;
+      postRef.current({ type: "reply", req, value, error, limit });
+    };
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       if (left.current) return;
@@ -237,12 +286,14 @@ export function useBridge(
       switch (m.type) {
         case "hello": {
           // no `req` to answer: a hello over the limit is left out
-          if (!within(mine.hello, HELLO_PER_SECOND, Date.now())) break;
+          if (!within(mine, "hello")) break;
           ready.current = true;
           initRef.current();
           break;
         }
         case "select": {
+          // no `req` to answer: a select over the limit is left out
+          if (!within(mine, "select")) break;
           // only what a selection is made of, each of its own kind: the object went on
           // whole and was spread into the frame after its type, so a pane with no
           // permissions could send any client frame (issue 39)
@@ -250,10 +301,52 @@ export function useBridge(
           if (sel) propsRef.current.select(sel);
           break;
         }
-        case "copy":
-          if (typeof m.text === "string") propsRef.current.copy(m.text);
+        case "copy": {
+          // a `copy` without a `req` (a pane built before the SDK's copy asked) is held
+          // to the same limits and gets no answer, as before
+          const refuse = (error: string, limit?: Limit) => {
+            if (m.req !== undefined) reply(m.req, undefined, error, limit);
+          };
+          if (typeof m.text !== "string") {
+            refuse("copy needs a text");
+            break;
+          }
+          if (m.text.length > LIMITS.copy.chars) {
+            refuse(
+              `copy takes ${LIMITS.copy.chars.toLocaleString("en-US")} characters at most`,
+              "copy",
+            );
+            break;
+          }
+          // a pane the user is not in does not write the clipboard by itself. The
+          // board cannot see a click inside the frame (the frame is another origin):
+          // it knows which pane is focused on the board, and whether this frame is
+          // the document's active element, which a click inside it makes it
+          if (
+            !propsRef.current.focused &&
+            document.activeElement !== frame.current
+          ) {
+            refuse(
+              "copy is taken only from the focused pane (click in the pane first)",
+            );
+            break;
+          }
+          if (!within(mine, "copy")) {
+            refuse(
+              `too many copy in one second (${LIMITS.copy.perSecond} at most)`,
+              "copy",
+            );
+            break;
+          }
+          propsRef.current.copy(m.text);
+          // taken by the board: whether the clipboard took it, the board's notice
+          // tells the user ("not copied"), not the pane
+          if (m.req !== undefined) reply(m.req, true);
           break;
+        }
         case "found": {
+          // no `req` to answer: a found over the limit is left out
+          if (!within(mine, "found")) break;
           // the filter box's counter; a user pane counts, it does not step (9.9b)
           const f = m.found as { index?: unknown; total?: unknown } | null;
           const total = Number(f?.total);
@@ -275,11 +368,12 @@ export function useBridge(
           // active pane hidden and shown) numbers its requests from 1 again, and its
           // own request of this number would be settled with these events (issue 39)
           const from = frame.current;
-          if (mine.history >= OPEN_MAX) {
+          if (mine.history >= LIMITS.history.open) {
             reply(
               m.req,
               undefined,
-              `too many history requests at once (${OPEN_MAX} at most)`,
+              `too many history requests at once (${LIMITS.history.open} at most)`,
+              "history",
             );
             break;
           }
@@ -310,16 +404,17 @@ export function useBridge(
           }
           const now = Date.now();
           for (const [wire, q] of asked.current)
-            if (now - q.at >= QUERY_WAIT_MS || q.el !== frame.current) {
+            if (now - q.at >= LIMITS.query.waitMs || q.el !== frame.current) {
               // nobody waits for it any more: its answer, if one comes, is dropped
               asked.current.delete(wire);
               waiting.delete(wire);
             }
-          if (asked.current.size >= OPEN_MAX) {
+          if (asked.current.size >= LIMITS.query.open) {
             reply(
               m.req,
               undefined,
-              `too many queries at once (${OPEN_MAX} at most)`,
+              `too many queries at once (${LIMITS.query.open} at most)`,
+              "query",
             );
             break;
           }
@@ -347,6 +442,15 @@ export function useBridge(
           break;
         }
         case "settings.get": {
+          if (!within(mine, "settings.get")) {
+            reply(
+              m.req,
+              undefined,
+              `too many settings.get in one second (${LIMITS["settings.get"].perSecond} at most)`,
+              "settings.get",
+            );
+            break;
+          }
           const all = (s.settings[settingsKey(id)] ?? {}) as Record<
             string,
             unknown
@@ -366,11 +470,12 @@ export function useBridge(
             reply(m.req, undefined, "settings.set needs a key");
             break;
           }
-          if (!within(mine.set, SETTINGS_SET_PER_SECOND, Date.now())) {
+          if (!within(mine, "settings.set")) {
             reply(
               m.req,
               undefined,
-              `too many settings.set in one second (${SETTINGS_SET_PER_SECOND} at most)`,
+              `too many settings.set in one second (${LIMITS["settings.set"].perSecond} at most)`,
+              "settings.set",
             );
             break;
           }
@@ -389,8 +494,13 @@ export function useBridge(
             break;
           }
           const size = new TextEncoder().encode(text).length;
-          if (size > SETTINGS_MAX) {
-            reply(m.req, undefined, "a pane's settings hold 64 KB at most");
+          if (size > LIMITS["settings.set"].bytes) {
+            reply(
+              m.req,
+              undefined,
+              "a pane's settings hold 64 KB at most",
+              "settings.set",
+            );
             break;
           }
           useBoard.setState({
@@ -601,6 +711,8 @@ export function registerUserPanes(list: UserPaneInfo[]): string[] {
         // `timeline: false` in its manifest says it shows one current state (changes.md
         // B9, 2026-12-11: every user pane was unlinked, though the SDK hands it `atLatest`)
         timeline: m.timeline !== false,
+        // a user pane is handed the filter's text and may count its matches (9.9b)
+        filter: true,
       },
       Tile: View,
       Full: View,

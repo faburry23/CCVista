@@ -1845,3 +1845,266 @@ fn an_archive_is_indexed_a_chunk_at_a_time() {
         "current"
     );
 }
+
+#[test]
+fn the_retention_never_empties_the_archive_for_a_file_named_dot_dot_jsonl() {
+    // the retention's removal had not the floor `delete_session` has (`Refused::NotAnId`).
+    // A file `..jsonl` in the archive folder (its stem is `.`) was listed as a session;
+    // once it was old, the retention removed "its folder", `archive/.`: every session,
+    // the kept ones and the one recorded a minute ago too
+    use ccboard_core::store::archive::set_kept;
+    let tmp = TempDir::new();
+    let archive = tmp.join("archive");
+    std::fs::create_dir_all(archive.join("recent/tool-results")).unwrap();
+    let now = 1_767_225_600.0; // 2026-01-01 00:00 UTC
+    for id in ["kept", "recent"] {
+        let log = archive.join(format!("{id}.jsonl"));
+        std::fs::write(&log, "{\"type\": \"user\"}\n").unwrap();
+        set_mtime(&log, now - 60.0);
+    }
+    std::fs::write(archive.join("recent/tool-results/out.txt"), "made up").unwrap();
+    set_kept(&archive, "kept", true).unwrap();
+    let odd = archive.join("..jsonl");
+    std::fs::write(&odd, "{\"type\": \"user\"}\n").unwrap();
+    set_mtime(&odd, now - 200.0 * 86_400.0);
+    let gone: Vec<String> = clean_archive(&archive, None, Some(90.0), None, &[], false, now)
+        .into_iter()
+        .map(|a| a.session_id)
+        .collect();
+    let left = |name: &str| archive.join(name).exists();
+    assert_eq!(
+        (
+            left("kept.jsonl"),
+            left("kept.keep"),
+            left("recent.jsonl"),
+            left("recent/tool-results/out.txt")
+        ),
+        (true, true, true, true),
+        "removed as {gone:?}: the kept session's log, its marker, the recent log, its folder"
+    );
+}
+
+#[test]
+fn the_recorder_refuses_a_session_id_that_leaves_the_archive() {
+    // the id is what Claude Code's live file (`sessionId`) or a pointer file says: one
+    // like `../../escaped` joined to the archive folder is a file outside it, and the
+    // recorder made its lock there and copied the log there
+    let tmp = TempDir::new();
+    let archive = tmp.join("app").join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    let log = tmp.join("log.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "../../escaped", &archive);
+    let owner = r.take_over(None);
+    let copied = r.poll(None);
+    let outside = ["jsonl", "lock", "meta.json"].map(|ext| tmp.join(&format!("escaped.{ext}")));
+    let written: Vec<_> = outside.iter().filter(|p| p.exists()).collect();
+    assert!(
+        written.is_empty(),
+        "written outside the archive: {written:?}"
+    );
+    assert_eq!((owner, copied), (false, 0));
+    assert_eq!(r.stopped.as_deref(), Some("not a session id"));
+    assert!(!r.may_take_over());
+}
+
+#[test]
+fn deleting_a_session_holds_its_lock_until_its_files_are_gone() {
+    // the delete asked whether a recorder held the lock, let it go, and then removed the
+    // rows and the files: a recorder that took the lock in between (the session resumed
+    // at that moment; here as the rows' removal is committed) lost its archive and its
+    // lock file under it, and went on as the owner of a session that was gone
+    use ccboard_core::store::archive::delete_session;
+    use std::sync::{Arc, Mutex};
+    let mut s = store();
+    let log = s._tmp.join("old.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let archived = s.archive.join("old.jsonl");
+    std::fs::copy(&log, &archived).unwrap();
+    assert_eq!(index::ensure(&s.conn, &s.archive).unwrap(), 1);
+    let resumed = Arc::new(Mutex::new(None));
+    let (slot, dir) = (resumed.clone(), s.archive.clone());
+    let _ = s.conn.commit_hook(Some(move || {
+        let mut r = Recorder::new(&log, "old", &dir);
+        r.poll(None);
+        *slot.lock().unwrap() = Some(r);
+        false
+    }));
+    let deleted = delete_session(&s.archive, &s.conn, "old", false);
+    let _ = s.conn.commit_hook(None::<fn() -> bool>);
+    let owner = resumed.lock().unwrap().as_ref().map(|r| r.owner);
+    assert_eq!(
+        (deleted, archived.exists(), owner),
+        (Ok(()), false, Some(false)),
+        "deleted, its log gone, and no recorder owns it"
+    );
+}
+
+#[test]
+fn a_log_rewritten_with_other_content_stops_the_recorder_and_the_archive_stays() {
+    // the archive must stay a prefix of the log: a log replaced by one as long or longer
+    // has other bytes where the archive ends, and appending its tail would mix two logs
+    let s = store();
+    let log = s._tmp.join("live.jsonl");
+    let first = prompt_line("one", 1) + &prompt_line("two", 2);
+    std::fs::write(&log, &first).unwrap();
+
+    // longer, with other content
+    let mut r = Recorder::new(&log, "longer", &s.archive);
+    assert!(r.poll(None) > 0);
+    assert_eq!(std::fs::read_to_string(r.archive()).unwrap(), first);
+    let other = prompt_line("eno", 1) + &prompt_line("owt", 2) + &prompt_line("three", 3);
+    std::fs::write(&log, &other).unwrap();
+    assert_eq!(r.poll(None), 0);
+    assert_eq!(
+        r.stopped.as_deref(),
+        Some("the log no longer matches the archive")
+    );
+    assert_eq!(
+        std::fs::read_to_string(r.archive()).unwrap(),
+        first,
+        "nothing of the other log is appended"
+    );
+    // stopped for good: a later line is not archived either
+    common::append(&log, prompt_line("four", 4).as_bytes());
+    assert_eq!(r.poll(None), 0);
+    assert_eq!(std::fs::read_to_string(r.archive()).unwrap(), first);
+
+    // the same length, with other content: nothing to copy yet, and the next line of the
+    // other log is refused
+    std::fs::write(&log, &first).unwrap();
+    let mut r = Recorder::new(&log, "same", &s.archive);
+    assert!(r.poll(None) > 0);
+    let other = prompt_line("eno", 1) + &prompt_line("owt", 2);
+    assert_eq!(other.len(), first.len());
+    std::fs::write(&log, &other).unwrap();
+    assert_eq!(r.poll(None), 0);
+    assert_eq!(std::fs::read_to_string(r.archive()).unwrap(), first);
+    common::append(&log, prompt_line("three", 3).as_bytes());
+    assert_eq!(r.poll(None), 0);
+    assert_eq!(
+        r.stopped.as_deref(),
+        Some("the log no longer matches the archive")
+    );
+    assert_eq!(
+        std::fs::read_to_string(r.archive()).unwrap(),
+        first,
+        "nothing of the other log is appended"
+    );
+}
+
+#[test]
+fn a_turns_failed_test_count_is_written_for_a_failing_run_only() {
+    // claims.jsonl: turn 1 runs no tests, turn 2's run fails ("3 failed, 5 passed"),
+    // turn 3's passes ("8 passed"), turn 4 runs none
+    let s = store();
+    let path = s.add("claims.jsonl", "claims");
+    assert!(index::index_file(&s.conn, &path, "claims").unwrap());
+    let mut stmt = s
+        .conn
+        .prepare(
+            "SELECT turn, tests_ok, tests_failed FROM turns WHERE session_id = 'claims' ORDER BY turn",
+        )
+        .unwrap();
+    let rows: Vec<(i64, Option<bool>, Option<i64>)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (1, None, None),
+            (2, Some(false), Some(3)),
+            (3, Some(true), None),
+            (4, None, None),
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_session_whose_files_cannot_be_removed_is_not_reported_deleted_and_keeps_its_rows() {
+    // read-through of 2026-12-23, W31: the rows went first, every file error was
+    // dropped and the delete said done. On Windows a log another program holds cannot be
+    // removed; here the same is made with a folder nothing can be removed from
+    use ccboard_core::store::archive::{Refused, clean_archive, delete_session};
+    use std::os::unix::fs::PermissionsExt;
+    let s = store();
+    let log = s.add("mixed.jsonl", MIXED);
+    let old = s.add("tasks.jsonl", TASKS);
+    set_mtime(&old, LATER - 90.0 * 86400.0);
+    index::ensure(&s.conn, &s.archive).unwrap();
+    // the lock files are there as after a recording (none can be made in such a folder)
+    for id in [MIXED, TASKS] {
+        std::fs::write(s.archive.join(format!("{id}.lock")), "").unwrap();
+    }
+    let rows = |id: &str| s.count(&format!("SELECT count(*) FROM sessions WHERE id = '{id}'"));
+    assert_eq!((rows(MIXED), rows(TASKS)), (1, 1));
+    let mode =
+        |m: u32| std::fs::set_permissions(&s.archive, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o500);
+    let deleted = delete_session(&s.archive, &s.conn, MIXED, false);
+    let cleaned = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        false,
+        LATER,
+    );
+    mode(0o700);
+    assert_eq!(
+        deleted,
+        Err(Refused::Left(vec![format!("{MIXED}.jsonl")])),
+        "the delete says what stayed"
+    );
+    assert!(log.exists());
+    assert_eq!(rows(MIXED), 1, "its rows stay with its log");
+    assert_eq!(
+        (cleaned.len(), old.exists(), rows(TASKS)),
+        (0, true, 1),
+        "the retention reports nothing removed, and the rows stay with the log"
+    );
+    // once the files can go, both do what they say
+    assert_eq!(delete_session(&s.archive, &s.conn, MIXED, false), Ok(()));
+    assert!(!log.exists());
+    assert_eq!(rows(MIXED), 0);
+    let cleaned = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        false,
+        LATER,
+    );
+    assert_eq!((cleaned.len(), old.exists(), rows(TASKS)), (1, false, 0));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refused_delete_stops_at_the_first_file_that_stays() {
+    // the log is tried first: when it stays, the meta and the keep marker are not taken
+    // from a session that is still listed. A log that cannot be removed while the rest
+    // could is made here with a folder at its name (`remove_file` refuses a folder)
+    use ccboard_core::store::archive::{Refused, delete_session, set_kept};
+    let s = store();
+    let held = s.archive.join("held.jsonl");
+    std::fs::create_dir_all(&held).unwrap();
+    std::fs::write(s.archive.join("held.meta.json"), "{}").unwrap();
+    set_kept(&s.archive, "held", true).unwrap();
+    assert_eq!(
+        delete_session(&s.archive, &s.conn, "held", false),
+        Err(Refused::Left(vec!["held.jsonl".into()]))
+    );
+    for stays in ["held.jsonl", "held.meta.json", "held.keep"] {
+        assert!(s.archive.join(stays).exists(), "{stays}");
+    }
+    std::fs::remove_dir(&held).unwrap();
+    assert_eq!(delete_session(&s.archive, &s.conn, "held", false), Ok(()));
+    for gone in ["held.meta.json", "held.keep", "held.lock"] {
+        assert!(!s.archive.join(gone).exists(), "{gone}");
+    }
+}

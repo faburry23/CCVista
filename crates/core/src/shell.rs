@@ -39,8 +39,9 @@ pub enum PageOp {
 /// the session. The server posts it; the core has no network code.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Alert {
-    /// `approval`, `question`, `finished`, `finding`, `idle` or `task` (the quiet hours'
-    /// `away` summary is a system notification only, never posted; review SYS-27).
+    /// `approval`, `question`, `finished`, `finding`, `idle`, `task`, `budget` or
+    /// `compaction` (the quiet hours' `away` summary is a system notification only, never
+    /// posted; review SYS-27).
     pub event: &'static str,
     /// The session's id.
     pub session: String,

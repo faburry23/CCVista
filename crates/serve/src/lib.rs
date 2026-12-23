@@ -44,6 +44,14 @@ pub struct ServeConfig {
     /// for `ccboard serve` and `panes dev`: a browser tab's web page pane frames other
     /// sites.
     pub frames_own_only: bool,
+    /// This machine's tailnet name, when the server is put behind `tailscale serve`
+    /// (`ccboard serve --tailscale`): a request may then name that host too. `None`: only
+    /// this machine's own names are the server's (`127.0.0.1`, `localhost`, `[::1]`).
+    pub tailnet_name: Option<String>,
+    /// More hosts a request may name (`ccboard serve --allow-host`): a proxy or a tunnel
+    /// the user runs, a container's name for this machine. Each is a name (then at any
+    /// port) or a name with its port.
+    pub allow_hosts: Vec<String>,
 }
 
 /// A socket that has not said `hello` by then is closed with 4408 (review.md B.9).
@@ -246,7 +254,8 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
     let addr = listener.local_addr()?;
     let state = routes::AppState::new(hub, token.clone(), cfg.allow, cfg.dirs.clone())
         .with_hello_timeout(cfg.hello_timeout)
-        .with_frames_own_only(cfg.frames_own_only);
+        .with_frames_own_only(cfg.frames_own_only)
+        .with_hosts(cfg.tailnet_name, cfg.allow_hosts);
     let (stop, stop_rx) = tokio::sync::oneshot::channel::<()>();
     let thread = std::thread::spawn(move || {
         runtime.block_on(async move {
@@ -264,8 +273,8 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
         runtime.shutdown_timeout(std::time::Duration::from_millis(500));
     });
     let info = cfg.dirs.app.join("server.json");
-    let _ = std::fs::create_dir_all(&cfg.dirs.app);
-    let _ = std::fs::write(
+    let _ = ccboard_core::paths::make_app_dir(&cfg.dirs.app);
+    let _ = write_private(
         &info,
         serde_json::json!({"port": addr.port(), "pid": std::process::id()}).to_string(),
     );
@@ -278,6 +287,26 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
         hub_stop: Some(hub_stop),
         thread: Some(thread),
     })
+}
+
+/// Write `server.json`, for its user only (0600 on Unix): also one an earlier server
+/// left with another mode, since the file is ccboard's own.
+fn write_private(path: &std::path::Path, text: String) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.mode(0o600);
+    }
+    let mut file = open.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(text.as_bytes())
 }
 
 /// The port of a server running on this machine for this app folder, if one says so.

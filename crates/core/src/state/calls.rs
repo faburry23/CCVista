@@ -8,8 +8,6 @@ use super::status::{CallStatus, result_status};
 use super::{Delta, MAX_ENTRIES, Slice, removed, upsert};
 use crate::model::{Event, EventBody, FindingKind, FindingLevel};
 
-/// Command lines kept in the collapsed view.
-pub const COMMAND_LINES: usize = 3;
 /// Output lines kept from the start and from the end.
 pub const OUTPUT_HEAD: usize = 3;
 /// Output lines kept from the end.

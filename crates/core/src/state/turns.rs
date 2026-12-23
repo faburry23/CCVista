@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 
-use super::cost::{TokenSums, since_saved};
+use super::cost::{Rates, TokenSums};
 use super::diff::{diffs_for, is_file_change};
 use super::status::{CallStatus, result_status};
-use super::testruns::{detect, parse_output};
+use super::testruns::{detect, launched, outcome, status_speaks};
 use super::{Delta, Slice, upsert};
-use crate::adapter::claude::time::duration_ms;
-use crate::model::{CostState, Event, EventBody, ToolCall};
+use crate::adapter::claude::time::{duration_ms, parse_ms};
+use crate::model::{Event, EventBody, ToolCall};
 
 /// Characters of a prompt the slice keeps: it goes out with every change of its turn,
 /// and the messages pane has the whole text (review STA-6).
@@ -31,6 +31,11 @@ fn cut(text: &str, max: usize) -> String {
         .map_or(text.len(), |(i, _)| i);
     format!("{}…", &text[..end])
 }
+
+/// How far a model's price per token moves before the turns are costed again: half a
+/// percent. Every `cost-state` line gives a slightly different price (a running average),
+/// and each one sent every turn again, prompt and all.
+pub const REPRICE_SHARE: f64 = 0.005;
 
 /// Tools counted as edits.
 pub const EDIT_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
@@ -64,9 +69,11 @@ pub struct TurnStats {
     pub running: u32,
     /// Lines added and removed per file.
     pub files: BTreeMap<String, [u64; 2]>,
-    /// The last test run: "12 passed", "3 failed" or "ran".
+    /// The last test run: "12 passed", "3 failed", "ran" or "failed" (no counts), or
+    /// "result not known".
     pub tests: Option<String>,
-    /// The last test run passed.
+    /// The last test run passed. `None` with `tests` set: it ran and nobody knows (no
+    /// summary, and a pipe or `|| true` hid the runner's exit status).
     pub tests_ok: Option<bool>,
     /// AskUserQuestion calls.
     pub questions: u32,
@@ -75,7 +82,8 @@ pub struct TurnStats {
     /// Findings about this turn.
     pub flags: u32,
     /// Estimated cost in US dollars at the session's own rates (none before the first
-    /// saved total).
+    /// saved total, and none while the turn has tokens of a model the saved total has no
+    /// price for).
     pub cost_usd: Option<f64>,
     #[serde(skip)]
     usage: TokenSums,
@@ -85,8 +93,10 @@ pub struct TurnStats {
 #[derive(Debug, Default, Serialize)]
 pub struct Turns {
     turns: BTreeMap<u32, TurnStats>,
+    /// The prices the turns are costed at: those of the first saved total, replaced by
+    /// a later one's when one of them moved by [`REPRICE_SHARE`].
     #[serde(skip)]
-    state: Option<CostState>,
+    rates: Option<Rates>,
     #[serde(skip)]
     calls: HashMap<String, (ToolCall, u32)>,
 }
@@ -111,27 +121,25 @@ impl Turns {
         self.turns.keys().next_back().copied()
     }
 
-    fn changed(&self, turn: u32) -> Vec<Delta> {
-        self.turns
-            .get(&turn)
-            .map(|t| upsert(Self::NAME, turn, t))
-            .into_iter()
-            .collect()
-    }
-
-    fn reprice(&mut self) -> Vec<Delta> {
-        let state = self.state.clone();
+    /// A new saved total: the turns whose cost it changed. None while every model's
+    /// price stays within [`REPRICE_SHARE`] of the one in use.
+    fn reprice(&mut self, newer: Rates) -> Vec<u32> {
+        if self
+            .rates
+            .as_ref()
+            .is_some_and(|r| !r.moved(&newer, REPRICE_SHARE))
+        {
+            return Vec::new();
+        }
         let mut out = Vec::new();
         for t in self.turns.values_mut() {
-            let cost = state
-                .as_ref()
-                .filter(|_| !t.usage.is_empty())
-                .map(|s| since_saved(s, &t.usage));
+            let cost = newer.turn_cost(&t.usage);
             if cost != t.cost_usd {
                 t.cost_usd = cost;
-                out.push(upsert(Self::NAME, t.turn, &*t));
+                out.push(t.turn);
             }
         }
+        self.rates = Some(newer);
         out
     }
 
@@ -155,21 +163,11 @@ impl Turns {
             .get("command")
             .and_then(|c| c.as_str())
             .unwrap_or("");
-        if let Some(framework) = detect(command).filter(|_| call.name == "Bash") {
-            let run = parse_output(framework, &r.content);
-            (t.tests_ok, t.tests) = if run.parsed {
-                let label = if run.ok() {
-                    format!("{} passed", run.passed)
-                } else {
-                    format!("{} failed", run.failed + run.errors)
-                };
-                (Some(run.ok()), Some(label))
-            } else {
-                (
-                    Some(!r.is_error),
-                    Some(if r.is_error { "failed" } else { "ran" }.to_string()),
-                )
-            };
+        // a run sent to the background has no result yet: it says nothing about the tests
+        let ran = call.name == "Bash" && launched(r).is_none();
+        if let Some(framework) = detect(command).filter(|_| ran) {
+            let outcome = outcome(framework, r, status_speaks(command));
+            (t.tests_ok, t.tests) = (outcome.ok, Some(outcome.label()));
         }
         extend_end(t, event);
         Some(turn)
@@ -211,7 +209,12 @@ fn extend_end(t: &mut TurnStats, event: &Event) {
         event.body,
         EventBody::ToolCall(_) | EventBody::ToolResult(_) | EventBody::AssistantText(_)
     );
-    if counts && event.ts.is_some() {
+    // a line written late with an older time never moves the end back
+    let earlier = |ts: &str| {
+        let old = t.end.as_deref().and_then(parse_ms);
+        parse_ms(ts).zip(old).is_some_and(|(new, old)| new < old)
+    };
+    if counts && event.ts.as_deref().is_some_and(|ts| !earlier(ts)) {
         t.end = event.ts.clone();
         t.duration_ms = duration_ms(t.start.as_deref(), t.end.as_deref());
     }
@@ -241,10 +244,9 @@ pub fn normalize(path: &str) -> String {
     }
 }
 
-impl Slice for Turns {
-    const NAME: &'static str = "turns";
-
-    fn apply(&mut self, event: &Event) -> Vec<Delta> {
+impl Turns {
+    /// Take one event in; the turns it changed, in the order their deltas go out.
+    fn take(&mut self, event: &Event) -> Vec<u32> {
         let changed = match &event.body {
             EventBody::UserPrompt(p) => {
                 // a call of an earlier turn with no result yet never will run on: the calls
@@ -254,7 +256,7 @@ impl Slice for Turns {
                     .retain(|_, (_, t)| super::still_pending(*t, event.turn));
                 for t in self.turns.values_mut().filter(|t| t.running > 0) {
                     t.running = 0;
-                    out.push(upsert(Self::NAME, t.turn, &*t));
+                    out.push(t.turn);
                 }
                 let stats = TurnStats {
                     turn: event.turn,
@@ -264,12 +266,11 @@ impl Slice for Turns {
                     ..TurnStats::default()
                 };
                 self.turns.insert(event.turn, stats);
-                out.extend(self.changed(event.turn));
+                out.push(event.turn);
                 return out;
             }
             EventBody::CostState(c) => {
-                self.state = Some(c.clone());
-                return self.reprice();
+                return self.reprice(Rates::of(c));
             }
             EventBody::ToolResult(r) => self.result(event, r),
             EventBody::Finding(f) if f.text == crate::model::AWAITING_APPROVAL => None,
@@ -284,12 +285,28 @@ impl Slice for Turns {
         let Some(turn) = changed else {
             return Vec::new();
         };
-        if matches!(event.body, EventBody::Usage(_)) && self.state.is_some() {
-            let state = self.state.clone().unwrap();
-            if let Some(t) = self.turns.get_mut(&turn) {
-                t.cost_usd = Some(since_saved(&state, &t.usage));
-            }
+        if matches!(event.body, EventBody::Usage(_))
+            && let Some(rates) = &self.rates
+            && let Some(t) = self.turns.get_mut(&turn)
+        {
+            t.cost_usd = rates.turn_cost(&t.usage);
         }
-        self.changed(turn)
+        vec![turn]
+    }
+}
+
+impl Slice for Turns {
+    const NAME: &'static str = "turns";
+
+    fn apply(&mut self, event: &Event) -> Vec<Delta> {
+        self.take(event)
+            .into_iter()
+            .filter_map(|n| self.turns.get(&n).map(|t| upsert(Self::NAME, n, t)))
+            .collect()
+    }
+
+    /// The same change with no delta built: each one carries its turn's prompt.
+    fn absorb(&mut self, event: &Event) {
+        self.take(event);
     }
 }

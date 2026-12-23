@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::model::{Event, EventBody, Finding, FindingKind, FindingLevel, ToolResult};
-use crate::state::testruns::{detect, parse_output};
+use crate::state::testruns::{detect, outcome};
 
 /// Failures of the same command in a row that make a loop.
 pub const SAME_FAILURES: u32 = 3;
@@ -99,9 +99,10 @@ impl LoopsWatch {
         }
         // the same test command, never passing this turn
         if let Some(fw) = framework {
-            let run = parse_output(fw, &r.content);
-            if run.parsed {
-                failed = !run.ok();
+            // with no summary the exit status says it, as for any command
+            let outcome = outcome(fw, r, true);
+            if outcome.run.parsed {
+                failed = outcome.ok != Some(true);
             }
             let entry = self.tests.entry(command.clone()).or_default();
             entry.0 += 1;

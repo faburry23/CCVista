@@ -4,6 +4,7 @@
 // their part out. 40 lines at most.
 import { WORDS, elapsed } from "../shell/Strip";
 import { GLYPH, type Call } from "../panes/commands/data";
+import { wordingText, type Run } from "../panes/tests/data";
 import { entries } from "../store/slices";
 import type { BoardState } from "../store/store";
 import { duration, money } from "./format";
@@ -77,18 +78,12 @@ export function boardText(s: BoardState, now: number): string {
     if (files.length > 10) out.push(`  … ${files.length - 10} more`);
   }
 
-  const runs = entries<{
-    passed: number;
-    failed: number;
-    errors: number;
-    framework: string;
-  }>(s.subs.main.slices.tests ?? null);
+  // the last run in the tests pane's words: a run that stopped, one with no counts and
+  // one nobody knows the result of are not "N passed, 0 failed"
+  const runs = entries<Run>(s.subs.main.slices.tests ?? null);
   const last = runs[runs.length - 1];
   if (last)
-    out.push(
-      "",
-      `Tests (last run, ${last.framework}): ${last.passed} passed, ${last.failed + last.errors} failed`,
-    );
+    out.push("", `Tests (last run, ${last.framework}): ${wordingText(last)}`);
 
   const cost = (s.subs.main.slices.cost ?? null) as {
     total_usd?: number;

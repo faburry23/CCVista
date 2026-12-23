@@ -2749,8 +2749,9 @@ fn of_two_processes_on_one_data_folder_the_one_that_records_counts_and_posts() {
     // issue 39 (sweep 4, finding 1): the desktop app and `ccboard serve` side by side,
     // each with a hub of its own on the same data folder (here two hubs in one process;
     // the archive's lock is per open file, so the second does not get it). Every hand
-    // approval was two rows and every notice went to the webhook twice. Each process
-    // still shows its own system notification. A third with Recording off posts nothing
+    // approval was two rows and every notice went to the webhook twice. The system
+    // notification is each process's shell's: the app shows its own, `ccboard serve`
+    // shows none (its shell's `notify` does nothing). A third with Recording off posts nothing
     // either while another records the session
     use ccboard_core::store::{db, db_path, settings};
     let s = setup();
@@ -4991,4 +4992,209 @@ fn a_status_word_this_build_does_not_know_is_read_from_the_log_in_the_running_li
     );
     let row = row(&frames).unwrap();
     assert_eq!(row["state"], "working", "{row}");
+}
+
+#[cfg(unix)] // a named pipe stands for an archive that is slow to read
+#[test]
+fn a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted() {
+    // `speaks_for` is `records(path) || !held(lock)`. While a recorder takes the archive
+    // over it is out of the entry, on a worker that holds the lock while it re-reads and
+    // re-indexes the archive. For that time `records` was false (no recorder in the
+    // entry) and `held` true (this very process's worker), so the only hub there is
+    // posted nothing; the notifier has said the prompt once and never says it again.
+    // Here: one hub, alone on its data folder; Recording is turned on (the tray), and
+    // the worker's re-read of the archive waits on a named pipe the test holds open,
+    // for as long as the test says: nothing here depends on how long anything takes.
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    let log = s.logs().join("s1.jsonl");
+    let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a1", "name": "Bash", "input": {"command": "npm test -- --watch=false"}}]}});
+    std::fs::write(&log, format!("{prompt}\n{call}\n")).unwrap();
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let url = json!("https://hooks.example.com/x");
+    settings::put(&conn, &[("webhook_url".to_string(), url)].into()).unwrap();
+    let touches = std::cell::Cell::new(0.0);
+    live_since(&s, &touches, "busy", false, 1_764_000_000_000);
+    let (hub, notes) = noting_hub(&s, false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let mut working = false;
+    wait_until(
+        || {
+            hub.tick();
+            working |= drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "status" && f["state"] == "working");
+            working
+        },
+        Duration::from_secs(10),
+        "working",
+    );
+    // the archive, as a pipe: the worker takes the lock, then opens the archive to read
+    // it again, which a pipe lets it do only once a writer has opened it too; the
+    // writer's own open returns at that moment, so the test knows the lock is held
+    let archive = s.dirs.app.join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    let pipe = archive.join("s1.jsonl");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success(), "mkfifo");
+    let (tx, opened) = std::sync::mpsc::channel();
+    let path = pipe.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(std::fs::OpenOptions::new().write(true).open(path));
+    });
+    hub.set_recording(true);
+    let mut writer = None;
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx);
+            writer = opened.try_recv().ok();
+            writer.is_some()
+        },
+        Duration::from_secs(10),
+        "the worker holds the lock and reads the archive",
+    );
+    // the worker now waits for the pipe's end: the lock is held, the recorder is out
+    live_since(&s, &touches, "waiting", true, 1_764_000_010_000);
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx);
+            !notes.0.lock().unwrap().is_empty()
+        },
+        Duration::from_secs(10),
+        "the prompt's notification",
+    );
+    assert_eq!(bodies_shown(&notes), ["Needs approval (questions pane)"]);
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(
+        alerts_posted(&notes),
+        [approval],
+        "the only process there is never posted the approval to the webhook"
+    );
+    // the pipe ends (its name goes first: the recorder then makes the archive's file),
+    // and the recorder comes back and owns the session
+    std::fs::remove_file(&pipe).unwrap();
+    drop(writer);
+    let mut on = false;
+    wait_until(
+        || {
+            hub.tick();
+            on |= drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "recorder" && f["on"] == true);
+            on
+        },
+        Duration::from_secs(10),
+        "the recorder owns the session",
+    );
+    assert_eq!(alerts_posted(&notes).len(), 1, "posted once");
+}
+
+#[test]
+fn a_process_trying_for_a_lock_another_holds_posts_nothing() {
+    // the other side of the test above: a hub whose recorder is out on a worker trying
+    // for a lock another process holds (every two seconds) does not record the session,
+    // and posts nothing beside the one that does
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    let log = s.logs().join("s1.jsonl");
+    let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a1", "name": "Bash", "input": {"command": "npm test -- --watch=false"}}]}});
+    std::fs::write(&log, format!("{prompt}\n{call}\n")).unwrap();
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let url = json!("https://hooks.example.com/x");
+    settings::put(&conn, &[("webhook_url".to_string(), url)].into()).unwrap();
+    let touches = std::cell::Cell::new(0.0);
+    live_since(&s, &touches, "busy", false, 1_764_000_000_000);
+    let (app, _app_notes) = noting_hub(&s, true);
+    let (serve, serve_notes) = noting_hub(&s, true);
+    let (_a, _rxa) = follow_recording(&app, true);
+    let (_b, rxb) = follow_recording(&serve, false);
+    // a new recorder in `serve`: its next tick sends it to a worker to try for the lock
+    serve.set_recording(false);
+    serve.set_recording(true);
+    live_since(&s, &touches, "waiting", true, 1_764_000_010_000);
+    wait_until(
+        || {
+            serve.tick();
+            drain(&rxb);
+            !serve_notes.0.lock().unwrap().is_empty()
+        },
+        Duration::from_secs(10),
+        "the prompt's notification",
+    );
+    assert_eq!(
+        bodies_shown(&serve_notes),
+        ["Needs approval (questions pane)"]
+    );
+    assert_eq!(
+        alerts_posted(&serve_notes),
+        [],
+        "posted beside the recorder"
+    );
+}
+
+#[test]
+fn system_off_stops_the_samples_of_the_client_that_sent_it_only() {
+    // samples go out once a second at most, so a tick right after `system_off` sends
+    // none either way: the ticks here are two seconds apart, and a second client that
+    // still asks shows a sample was due
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(false);
+    let (a, rx_a) = hub.connect();
+    let (b, rx_b) = hub.connect();
+    subscribe(&hub, a, "main");
+    subscribe(&hub, b, "main");
+    hub.receive(a, r#"{"type": "system_on", "sub": "main"}"#);
+    hub.receive(b, r#"{"type": "system_on", "sub": "main"}"#);
+    drain(&rx_a);
+    drain(&rx_b);
+    let samples =
+        |rx: &Receiver<String>| drain(rx).iter().filter(|f| f["type"] == "system").count();
+    let t0 = Instant::now();
+    hub.tick_at(t0);
+    assert_eq!((samples(&rx_a), samples(&rx_b)), (1, 1), "both asked");
+    hub.receive(a, r#"{"type": "system_off", "sub": "main"}"#);
+    hub.tick_at(t0 + Duration::from_secs(2));
+    assert_eq!(
+        (samples(&rx_a), samples(&rx_b)),
+        (0, 1),
+        "one turned it off"
+    );
+    hub.receive(b, r#"{"type": "system_off", "sub": "main"}"#);
+    hub.tick_at(t0 + Duration::from_secs(4));
+    assert_eq!((samples(&rx_a), samples(&rx_b)), (0, 0), "nobody asks");
+    // and on again
+    hub.receive(a, r#"{"type": "system_on", "sub": "main"}"#);
+    hub.tick_at(t0 + Duration::from_secs(6));
+    assert_eq!((samples(&rx_a), samples(&rx_b)), (1, 0), "asked again");
+}
+
+#[test]
+fn an_unchanged_status_is_sent_again_after_five_seconds_and_not_a_millisecond_before() {
+    // the period is written out here, not read from the hub's constant: the test must
+    // fail when the constant changes
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(false);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    let t0 = Instant::now();
+    // every tick so far is at t0, so the last status sent was sent at t0
+    tick_until(&hub, &rx, t0, "status");
+    hub.tick_at(t0);
+    drain(&rx);
+    let statuses = |at: Duration| {
+        hub.tick_at(t0 + at);
+        drain(&rx).iter().filter(|f| f["type"] == "status").count()
+    };
+    assert_eq!(statuses(Duration::from_millis(4_999)), 0, "not due yet");
+    assert_eq!(statuses(Duration::from_millis(5_000)), 1, "due");
+    // and counted from that one, not from the first
+    assert_eq!(statuses(Duration::from_millis(9_999)), 0, "not due yet");
+    assert_eq!(statuses(Duration::from_millis(10_000)), 1, "due again");
 }

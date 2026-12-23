@@ -14,6 +14,19 @@
   white-space: nowrap;
   overflow: hidden;
 }
+/* The strip is one line. What Claude is doing now (a command's first line) can be as
+   long as it likes: it is the one part that gives way, ending in "…", and everything
+   else keeps its width, so the controls after it (the pause, the pin's countdown, the
+   new-session question, the pin) stay inside the strip, where they were clipped. */
+.strip > * {
+  flex: 0 0 auto;
+}
+.strip > .strip-doing {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .strip-state {
   font-weight: 700;
 }
@@ -182,16 +195,16 @@
 }
 .strip-question + .strip-notice,
 .strip-question + .strip-where,
-.strip-notice + /* the window's lock (FLW-4): plain, clickable to let go */
+.strip-notice + .strip-where {
+  margin-left: 12px;
+}
+/* the window's lock (FLW-4): plain, clickable to let go */
 .strip-lock {
   font: inherit;
   background: none;
   border: none;
   padding: 0 4px 0 0;
   cursor: pointer;
-}
-.strip-where {
-  margin-left: 12px;
 }
 .strip-where {
   margin-left: auto;
@@ -203,40 +216,36 @@
   min-height: 0;
   display: flex;
 }
-.board > .split,
+/* the leaves are one flat list, each placed by the rectangle the layout gives it
+   (Board.tsx); a split is only the box its divider moves in, and takes no clicks */
+.board {
+  position: relative;
+  overflow: hidden; /* a divider's hit area reaches past its split's edge */
+}
 .board > .leaf {
-  flex: 1 1 auto;
+  position: absolute;
 }
-.split {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-}
-.split-down {
-  flex-direction: column;
-}
-.split-part {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-}
-.split-part > * {
-  flex: 1 1 auto;
+.split-box {
+  position: absolute;
+  pointer-events: none;
 }
 .divider {
-  flex: 0 0 8px;
-  margin: -3px;
+  position: absolute;
+  pointer-events: auto;
   z-index: 1;
 }
-.board {
-  overflow: hidden; /* the dividers' hit area reaches 3 px past the edge */
-}
 .divider-right {
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  margin-left: -4px;
   cursor: col-resize;
 }
 .divider-down {
+  left: 0;
+  right: 0;
+  height: 8px;
+  margin-top: -4px;
   cursor: row-resize;
 }
 .leaf {
@@ -892,6 +901,19 @@ a {
 .shell {
   position: relative;
 }
+/* On the page for a screen reader, not on the screen: what the board says
+   (Announcer.tsx). Not display: none, which takes it from the screen reader too. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 .screen {
   position: absolute;
   inset: 48px 24px 24px;
@@ -901,6 +923,13 @@ a {
   background: var(--panel);
   border: 1px solid var(--border);
   box-shadow: 0 8px 32px rgb(0 0 0 / 40%);
+}
+/* the screen and the pane menu take the focus themselves when no field of theirs does,
+   and the sessions table after a delete: no ring around the whole of it */
+.screen:focus,
+.sessions-table:focus,
+.menu:focus {
+  outline: none;
 }
 .screen-title {
   display: flex;
@@ -967,7 +996,7 @@ a {
 .sessions-confirm {
   margin-top: 8px;
   padding: 4px 8px;
-  border: 1px solid var(--state-error, var(--accent));
+  border: 1px solid var(--find-danger);
 }
 .sessions-total {
   margin-top: 6px;
@@ -1177,7 +1206,7 @@ a {
   user-select: none;
 }
 .game:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .game-score {
   font-family: var(--font-mono);
@@ -1424,7 +1453,7 @@ mark.match.current {
 }
 
 /* Home: every session as a card, in place of the panes (owner's note 35) */
-.board.home-on > .split,
+.board.home-on > .split-box,
 .board.home-on > .leaf {
   display: none;
 }
@@ -1487,4 +1516,74 @@ button.home-card {
 .home-block input {
   font: inherit;
   margin-bottom: 8px;
+}
+
+/* the hint in an empty field: the browsers' own grey is 2.07:1 (WebKit) or 4.07:1
+   (Chromium) on the light theme's --panel-2; --fg-dim is 4.5:1 or more on --bg, --panel and --panel-2.
+   Not on a selected row (3.47:1 dark, 4.13:1 light): no rule puts it there */
+.screen input::placeholder,
+.menu-filter::placeholder,
+.page-bar input::placeholder,
+.filter-box::placeholder {
+  color: var(--fg-dim);
+  opacity: 1;
+}
+
+/* a field's edge is what says "type here" or "pick here": 3:1 against the surface around
+   it and against its own fill (--border is 1.24:1 to 1.44:1; it stays for the rules
+   between things and for buttons, whose words say what they are) */
+.screen select,
+.screen input,
+.menu-filter,
+.page-bar input,
+.pane-zoom-pick,
+.plot-full select,
+.notes-editor {
+  border-color: var(--border-control);
+}
+
+/* a control that cannot be used looks it: the rules above set the colour themselves, so
+   the browser's own grey for a disabled control never showed */
+.screen button:disabled,
+.screen select:disabled,
+.screen input:disabled,
+.pane-tools button:disabled {
+  color: var(--fg-dim);
+  cursor: default;
+}
+
+/* a pointer target of at least 24 by 24 px (WCAG 2.5.8) where the button is smaller: the
+   button's box stays as it is, an unseen area centred on it takes the click. Not for the
+   buttons in a table's rows (the area would reach into the next row) nor the strip's. */
+.pane-tools button,
+.find-step,
+.page-bar button,
+.screen-close,
+.replay-controls button {
+  position: relative;
+}
+.pane-tools button::after,
+.find-step::after,
+.page-bar button::after,
+.screen-close::after,
+.replay-controls button::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 24px);
+  height: max(100%, 24px);
+  transform: translate(-50%, -50%);
+}
+/* centred, the area passed the button by 3 px above and below, and .pane-tools keeps
+   2 px under it: 1 px of the list's first row took the button's clicks. Its bottom is
+   held 2 px under the button's edge (3 px under its padding box) and the rest grows
+   upwards. Where the row is the first thing in a full pane, the pane's scrolling box
+   (overflow: auto) cuts what is above the row, as it did before: the area is then the
+   row and the 2 px under it, less than 24 px. Computed from these rules, not seen in a
+   window */
+.pane-tools button::after {
+  top: auto;
+  bottom: -3px;
+  transform: translateX(-50%);
 }

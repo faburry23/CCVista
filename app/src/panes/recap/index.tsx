@@ -48,6 +48,7 @@ const FLAG_ICON: Record<string, string> = {
 };
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "recap",
   title: "Recap",
   kind: "passive",
@@ -124,7 +125,13 @@ function Card({
     );
   if (t.tests)
     bits.push(
-      <span key="t" className={t.tests_ok ? "diff-plus" : "status-error"}>
+      // null: it ran and nobody knows how it went (a pipe hid the exit status)
+      <span
+        key="t"
+        className={
+          t.tests_ok == null ? "dim" : t.tests_ok ? "diff-plus" : "status-error"
+        }
+      >
         tests: {t.tests}
       </span>,
     );

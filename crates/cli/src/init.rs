@@ -1,5 +1,6 @@
 //! `ccboard init`: show the hook registration for Claude Code's `settings.json`, ask,
-//! and add it on "y". This is the only time ccboard writes under Claude Code's folder.
+//! and add it on "y" (or without asking, with `--yes`). This is the only time ccboard
+//! writes under Claude Code's folder.
 
 use std::io::{BufRead, Write};
 
@@ -16,6 +17,9 @@ pub struct Args {
     /// Only print the snippet; do not ask.
     #[arg(long)]
     print: bool,
+    /// Do not ask: add it (the answer `y` to the question).
+    #[arg(long, conflicts_with = "print")]
+    yes: bool,
 }
 
 /// The command hooks run: this program's absolute path (hooks may not have your PATH).
@@ -37,33 +41,34 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
     if args.print {
         return Ok(0);
     }
-    // read before asking, so an install missing an event is asked about by name; an
-    // error is reported after the answer, as before, and leaves the file alone
-    let current = read_settings(&path);
-    let missing = current
-        .as_ref()
-        .ok()
-        .and_then(hook_setup::registered)
-        .map(|h| h.missing)
-        .unwrap_or_default();
-    if missing.is_empty() {
-        print!("Add it now? [y/N] ");
-    } else {
-        print!(
-            "The hook is registered, but without {}: add it? [y/N] ",
-            missing.join(", ")
-        );
+    if !args.yes {
+        // read before asking, so an install missing an event is asked about by name; an
+        // error is reported after the answer, as before, and leaves the file alone
+        let current = read_settings(&path);
+        let missing = current
+            .as_ref()
+            .ok()
+            .and_then(hook_setup::registered)
+            .map(|h| h.missing)
+            .unwrap_or_default();
+        if missing.is_empty() {
+            print!("Add it now? [y/N] ");
+        } else {
+            print!(
+                "The hook is registered, but without {}: add it? [y/N] ",
+                missing.join(", ")
+            );
+        }
+        std::io::stdout().flush()?;
+        let mut answer = String::new();
+        std::io::stdin().lock().read_line(&mut answer)?;
+        if !crate::answer::is_yes(&answer) {
+            println!("Nothing changed.");
+            return Ok(0);
+        }
     }
-    std::io::stdout().flush()?;
-    let mut answer = String::new();
-    std::io::stdin().lock().read_line(&mut answer)?;
-    if !answer.trim().eq_ignore_ascii_case("y") {
-        println!("Nothing changed.");
-        return Ok(0);
-    }
-    // read again: what Claude Code or the user saved while the question was open must
-    // not be overwritten by the copy read before it (issue 30)
-    drop(current);
+    // read (again, when it asked): what Claude Code or the user saved while the question
+    // was open must not be overwritten by the copy read before it (issue 30)
     let current = read_settings(&path)?;
     // a root or a `hooks` that is not an object would be replaced whole by `merge`:
     // refused, the file left as it is

@@ -58,6 +58,26 @@ fn app_server() -> Server {
 }
 
 fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool) -> Server {
+    server_named(allow, hello, frames_own_only, None, &[])
+}
+
+/// A server started as `ccboard serve --tailscale` on a machine with that tailnet name.
+fn server_behind(allow: &[&str], tailnet_name: &str) -> Server {
+    server_named(allow, HELLO, false, Some(tailnet_name), &[])
+}
+
+/// A server started as `ccboard serve --allow-host <name>`, once per name.
+fn server_also_named(allow: &[&str], allow_hosts: &[&str]) -> Server {
+    server_named(allow, HELLO, false, None, allow_hosts)
+}
+
+fn server_named(
+    allow: &[&str],
+    hello: std::time::Duration,
+    frames_own_only: bool,
+    tailnet_name: Option<&str>,
+    allow_hosts: &[&str],
+) -> Server {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let root = std::env::temp_dir().join(format!(
@@ -84,6 +104,8 @@ fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool
         shell: Arc::new(NoopShell),
         hello_timeout: hello,
         frames_own_only,
+        tailnet_name: tailnet_name.map(str::to_string),
+        allow_hosts: allow_hosts.iter().map(|h| h.to_string()).collect(),
     };
     Server {
         running: Some(start(cfg).unwrap()),
@@ -93,16 +115,35 @@ fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool
 
 /// A raw HTTP/1.1 GET: (status, headers and body as text).
 fn get(port: u16, path: &str, headers: &[(&str, &str)]) -> (u16, String) {
+    get_as(port, Some(&format!("127.0.0.1:{port}")), path, headers)
+}
+
+/// The same, with the `Host` the request names (`None`: no such header, HTTP/1.0).
+fn get_as(port: u16, host: Option<&str>, path: &str, headers: &[(&str, &str)]) -> (u16, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let mut request =
-        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+    let mut request = match host {
+        Some(host) => format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n"),
+        None => format!("GET {path} HTTP/1.0\r\n"),
+    };
+    let upgrade = headers.iter().any(|(k, _)| *k == "Upgrade");
+    if !upgrade {
+        request += "Connection: close\r\n";
+    }
     for (k, v) in headers {
         request += &format!("{k}: {v}\r\n");
     }
     request += "\r\n";
     stream.write_all(request.as_bytes()).unwrap();
+    // to the end; an upgrade's connection stays open, so only the answer's head is read
     let mut response = String::new();
-    stream.read_to_string(&mut response).unwrap();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let n = stream.read(&mut chunk).unwrap();
+        response += &String::from_utf8_lossy(&chunk[..n]);
+        if n == 0 || (upgrade && response.contains("\r\n\r\n")) {
+            break;
+        }
+    }
     let status = response
         .split_whitespace()
         .nth(1)
@@ -247,6 +288,259 @@ fn a_foreign_origin_is_refused() {
             Some(403)
         );
     });
+}
+
+const UPGRADE: [(&str, &str); 4] = [
+    ("Connection", "Upgrade"),
+    ("Upgrade", "websocket"),
+    ("Sec-WebSocket-Version", "13"),
+    ("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="),
+];
+
+#[test]
+fn a_forwarded_host_makes_no_foreign_origin_the_boards() {
+    // the second security review of 2026-12-23: the Origin check took `X-Forwarded-Host`
+    // before `Host` from any client, so the upgrade with a foreign Origin and that
+    // header of the same name was accepted on a server with no proxy in front
+    let upgrade = |port: u16, host: &str, more: &[(&str, &str)]| {
+        let headers: Vec<(&str, &str)> = UPGRADE.iter().chain(more).copied().collect();
+        get_as(port, Some(host), "/ws", &headers).0
+    };
+    let foreign = [
+        ("Origin", "https://evil.example"),
+        ("X-Forwarded-Host", "evil.example"),
+    ];
+    let s = server(&[]);
+    let local = format!("127.0.0.1:{}", s.port());
+    assert_eq!(
+        upgrade(s.port(), &local, &foreign[..1]),
+        403,
+        "a foreign Origin"
+    );
+    assert_eq!(
+        upgrade(s.port(), &local, &foreign),
+        403,
+        "with its forwarded host"
+    );
+    let own = format!("http://{local}");
+    assert_eq!(upgrade(s.port(), &local, &[("Origin", &own)]), 101);
+    // behind `tailscale serve` the forwarded host counts when it is the tailnet name,
+    // whichever Host the proxy hands on; no other forwarded name does
+    let s = server_behind(&[], "mac.made-up.ts.net");
+    let local = format!("127.0.0.1:{}", s.port());
+    let me = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("Tailscale-User-Login", "me@example.com"),
+        ("Origin", "https://mac.made-up.ts.net"),
+        ("X-Forwarded-Host", "mac.made-up.ts.net"),
+    ];
+    assert_eq!(upgrade(s.port(), &local, &me), 101);
+    assert_eq!(upgrade(s.port(), "mac.made-up.ts.net", &me[..3]), 101);
+    let other = [me[0], me[1], foreign[0], foreign[1]];
+    assert_eq!(upgrade(s.port(), &local, &other), 403);
+    // and so a name of `--allow-host`
+    let s = server_also_named(&[], &["board.example"]);
+    let local = format!("127.0.0.1:{}", s.port());
+    let proxied = [
+        ("Origin", "https://board.example"),
+        ("X-Forwarded-Host", "board.example"),
+    ];
+    assert_eq!(upgrade(s.port(), &local, &proxied), 101);
+    assert_eq!(upgrade(s.port(), &local, &foreign), 403);
+}
+
+#[test]
+fn a_request_for_another_host_is_refused_on_every_route() {
+    // security review, 2026-12-23: a page on a made-up name that resolves to 127.0.0.1
+    // (DNS rebinding) reaches the server as its own origin; its requests name that host
+    let s = server(&[]);
+    install_letters(&s);
+    let port = s.port();
+    let foreign = [
+        "evil.example:9".to_string(),
+        format!("evil.example:{port}"),
+        "127.0.0.1:".to_string(),
+        "127.0.0.1:+9".to_string(),
+        "127.0.0.1:99999".to_string(),
+        "127.0.0.1.".to_string(),
+        format!("host.docker.internal:{port}"),
+        format!("127.0.0.1.evil.example:{port}"),
+        format!("localhost.evil.example:{port}"),
+        format!("user@127.0.0.1:{port}"),
+        String::new(),
+    ];
+    for host in &foreign {
+        for path in [
+            "/",
+            "/api/health",
+            "/panes/letters/index.html",
+            "/assets/x.js",
+        ] {
+            let (status, text) = get_as(port, Some(host), path, &[]);
+            assert_eq!(status, 403, "{path} as {host:?}: {text}");
+            assert!(
+                !text.contains("letters") && !text.contains("\"ok\""),
+                "{text}"
+            );
+        }
+        let (status, text) = get_as(port, Some(host), "/ws", &UPGRADE);
+        assert_eq!(status, 403, "the upgrade as {host:?}: {text}");
+    }
+    // no Host at all (HTTP/1.0)
+    assert_eq!(get_as(port, None, "/api/health", &[]).0, 403);
+    // the headers `tailscale serve` adds do not make a foreign host the proxy's: this
+    // server was not started behind it
+    let proxied = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("X-Forwarded-Host", "evil.example"),
+        ("Tailscale-User-Login", "me@example.com"),
+    ];
+    assert_eq!(get_as(port, Some("evil.example"), "/", &proxied).0, 403);
+}
+
+#[test]
+fn the_three_local_names_are_this_server() {
+    let s = server(&[]);
+    install_letters(&s);
+    let port = s.port();
+    for host in [
+        format!("127.0.0.1:{port}"),
+        format!("localhost:{port}"),
+        format!("LOCALHOST:{port}"),
+        format!("[::1]:{port}"),
+    ] {
+        for path in ["/", "/api/health", "/panes/letters/index.html"] {
+            let (status, text) = get_as(port, Some(&host), path, &[]);
+            assert_eq!(status, 200, "{path} as {host}: {text}");
+        }
+        let (status, text) = get_as(port, Some(&host), "/ws", &UPGRADE);
+        assert_eq!(status, 101, "the upgrade as {host}: {text}");
+    }
+}
+
+#[test]
+fn a_local_name_is_this_server_at_any_port() {
+    // the second review of 2026-12-23: the port in `Host` is the one the browser asked
+    // for, which is not the server's behind `ssh -L 9000:127.0.0.1:<port>`; the name
+    // must still be this machine's own, so a page on a made-up name is refused as before
+    let s = server(&[]);
+    let port = s.port();
+    let other = if port == 9000 { 9001 } else { 9000 };
+    for host in [
+        format!("localhost:{other}"),
+        format!("127.0.0.1:{other}"),
+        format!("[::1]:{other}"),
+        "localhost".to_string(),
+        "127.0.0.1".to_string(),
+    ] {
+        assert_eq!(
+            get_as(port, Some(&host), "/api/health", &[]).0,
+            200,
+            "{host}"
+        );
+        let (status, text) = get_as(port, Some(&host), "/ws", &UPGRADE);
+        assert_eq!(status, 101, "the upgrade as {host}: {text}");
+    }
+    for host in [
+        format!("localhost.evil.example:{other}"),
+        format!("evil.example:{other}"),
+    ] {
+        assert_eq!(
+            get_as(port, Some(&host), "/api/health", &[]).0,
+            403,
+            "{host}"
+        );
+    }
+}
+
+#[test]
+fn a_name_given_with_allow_host_is_this_server_too() {
+    // the second review of 2026-12-23: a `tailscale serve` or a reverse proxy started
+    // by hand, and a container reaching this machine, name the server otherwise; with
+    // no setting each was answered 403
+    let me = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("Tailscale-User-Login", "me@example.com"),
+    ];
+    let s = server_also_named(
+        &["me@example.com"],
+        &[
+            "Mac.made-up.ts.net",
+            "host.docker.internal",
+            "board.example:8443",
+        ],
+    );
+    let port = s.port();
+    for (host, headers) in [
+        ("mac.made-up.ts.net".to_string(), &me[..]),
+        ("mac.made-up.ts.net:443".to_string(), &me[..]),
+        (format!("host.docker.internal:{port}"), &[][..]),
+        ("HOST.docker.internal".to_string(), &[][..]),
+        ("board.example:8443".to_string(), &[][..]),
+    ] {
+        let (status, text) = get_as(port, Some(&host), "/api/health", headers);
+        assert_eq!(status, 200, "{host}: {text}");
+    }
+    // a name with a port is that address only; no other name is let in with them
+    for host in [
+        "board.example",
+        "board.example:9",
+        "x.host.docker.internal",
+        "host.docker.internal.evil.example",
+        "host.docker.internal:",
+        "evil.example",
+    ] {
+        assert_eq!(
+            get_as(port, Some(host), "/api/health", &[]).0,
+            403,
+            "{host}"
+        );
+    }
+    // the logins allowed are still asked of a proxied request
+    let you = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("Tailscale-User-Login", "you@example.com"),
+    ];
+    assert_eq!(
+        get_as(port, Some("mac.made-up.ts.net"), "/api/health", &you).0,
+        403
+    );
+    // without the flag the same names are refused, and the answer names the flag
+    let plain = server(&[]);
+    let (status, text) = get_as(
+        plain.port(),
+        Some(&format!("host.docker.internal:{}", plain.port())),
+        "/api/health",
+        &[],
+    );
+    assert_eq!(status, 403);
+    assert!(text.contains("--allow-host"), "{text}");
+}
+
+#[test]
+fn behind_tailscale_the_tailnet_name_is_this_server_too() {
+    // `ccboard serve --tailscale`: `tailscale serve` hands the request on with the
+    // name the visitor asked for
+    let s = server_behind(&[], "Mac.made-up.ts.net");
+    let port = s.port();
+    let me = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("Tailscale-User-Login", "me@example.com"),
+    ];
+    for host in ["mac.made-up.ts.net", "mac.made-up.ts.net:443"] {
+        assert_eq!(get_as(port, Some(host), "/", &me).0, 200, "{host}");
+    }
+    assert_eq!(
+        get_as(port, Some(&format!("localhost:{port}")), "/", &[]).0,
+        200
+    );
+    for host in [
+        "evil.example",
+        "mac.made-up.ts.net.evil.example",
+        "mac.made-up.ts.net:9",
+    ] {
+        assert_eq!(get_as(port, Some(host), "/", &me).0, 403, "{host}");
+    }
 }
 
 #[test]
@@ -498,6 +792,43 @@ fn user_pane_files_are_served_under_their_csp() {
 }
 
 #[test]
+fn a_panes_install_record_is_not_served_under_another_spelling() {
+    // security review, 2026-12-23: on a file system that ignores case (macOS, Windows)
+    // `CCBOARD-INSTALL.JSON` is the install record too, and was served (200). `ſ`
+    // (U+017F) folds to `s` on APFS; `%2E` is a dot.
+    let s = server(&[]);
+    let folder = s.root.join("pane-case");
+    std::fs::create_dir_all(folder.join("sub")).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>letters</p>").unwrap();
+    std::fs::write(folder.join("sub/Notes.txt"), "notes").unwrap();
+    std::fs::write(
+        folder.join("manifest.json"),
+        r#"{"id": "letters", "title": "Letters"}"#,
+    )
+    .unwrap();
+    let app = s.root.join("app");
+    ccboard_core::panes::install(&app, &folder, &ccboard_core::panes::Accepted::default()).unwrap();
+    // a hidden file in the installed folder (the install copies none)
+    std::fs::write(app.join("panes/letters/.Secret"), "hidden").unwrap();
+    assert_eq!(get(s.port(), "/panes/letters/index.html", &[]).0, 200);
+    assert_eq!(get(s.port(), "/panes/letters/sub/Notes.txt", &[]).0, 200);
+    for refused in [
+        "/panes/letters/ccboard-install.json",
+        "/panes/letters/CCBOARD-INSTALL.JSON",
+        "/panes/letters/Ccboard-Install.Json",
+        "/panes/letters/ccboard-in%C5%BFtall.json",
+        "/panes/letters/sub/../ccboard-INSTALL.json",
+        "/panes/letters/sub/%2E%2E/CCBOARD-install.json",
+        "/panes/letters/.Secret",
+        "/panes/letters/.SECRET",
+        "/panes/letters/%2ESecret",
+    ] {
+        let (status, text) = get(s.port(), refused, &[]);
+        assert_eq!(status, 404, "{refused}: {text}");
+    }
+}
+
+#[test]
 fn a_user_panes_files_are_served_as_what_they_are() {
     // issue 39 (sweep 3, finding 8): with `nosniff`, a page named `index.htm` or a
     // `.wasm` module served as `application/octet-stream` is not drawn or not loaded
@@ -542,6 +873,56 @@ fn a_user_panes_files_are_served_as_what_they_are() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn the_data_folder_and_the_servers_file_are_their_users_only() {
+    // security review, 2026-12-23: a server that made the data folder made it 0755, and
+    // server.json 0644
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let root = std::env::temp_dir().join(format!("ccboard-serve-mode-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("proj")).unwrap();
+    let config = |app: &str| ServeConfig {
+        dirs: Dirs {
+            claude: root.join("claude"),
+            app: root.join(app),
+        },
+        project: root.join("proj"),
+        record: false,
+        forced_off: false,
+        port: 0,
+        allow: Vec::new(),
+        shell: Arc::new(NoopShell),
+        hello_timeout: HELLO,
+        frames_own_only: false,
+        tailnet_name: None,
+        allow_hosts: Vec::new(),
+    };
+    // no folder yet
+    let new = start(config("new")).unwrap();
+    // a folder the user made, with a file an earlier server left
+    let theirs = root.join("theirs");
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(theirs.join("server.json"), "{}").unwrap();
+    std::fs::set_permissions(
+        theirs.join("server.json"),
+        std::fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+    let old = start(config("theirs")).unwrap();
+    let got = [
+        mode(&root.join("new")),
+        mode(&root.join("new/server.json")),
+        mode(&theirs),
+        mode(&theirs.join("server.json")),
+    ];
+    drop((new, old));
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(got.map(|m| format!("{m:o}")), ["700", "600", "755", "600"]);
+}
+
 #[test]
 fn a_server_that_stops_leaves_the_running_ones_file() {
     // review SYS-20: each server writes <app dir>/server.json and whichever stopped first
@@ -565,6 +946,8 @@ fn a_server_that_stops_leaves_the_running_ones_file() {
         shell: Arc::new(NoopShell),
         hello_timeout: HELLO,
         frames_own_only: false,
+        tailnet_name: None,
+        allow_hosts: Vec::new(),
     };
     let first = start(config()).unwrap();
     let second = start(config()).unwrap();

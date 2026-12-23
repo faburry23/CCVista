@@ -182,6 +182,49 @@ test("entries that arrive while the window is in the background go under the div
   expect(document.querySelector(".new-divider")).not.toBeNull();
 });
 
+test("a paused board does not catch up while the user scrolls down through what they read", () => {
+  vi.useFakeTimers();
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "messages" },
+      second: { view: "turns" },
+    },
+    focused: "f",
+  });
+  const size = { w: 600, h: 500 };
+  render(<Shell sizes={{ "": size, f: size, s: size }} />);
+  const list = document.querySelector<HTMLElement>(
+    '.leaf[data-path="f"] .vlist',
+  )!;
+  Object.defineProperty(list, "scrollHeight", { value: 5000 });
+  Object.defineProperty(list, "clientHeight", { value: 400 });
+  const scrollTo = (top: number) =>
+    act(() => {
+      fireEvent.wheel(list);
+      list.scrollTop = top;
+      fireEvent.scroll(list);
+    });
+  const paused = () => useUi.getState().follow.main?.paused;
+  scrollTo(3000);
+  scrollTo(1000); // up: the board pauses, 20 s to go
+  expect(paused()).toBe(true);
+  // reading on, downward, a wheel every 5 s, never reaching the bottom
+  for (const top of [1100, 1200, 1300, 1400, 1500]) {
+    act(() => void vi.advanceTimersByTime(5000));
+    scrollTo(top);
+  }
+  // 25 s after the scroll up, 0 s after the last scroll: still paused, 20 s to go
+  expect(useUi.getState().follow.main).toEqual({ paused: true, left: 20 });
+  // left alone for the 20 s, it catches up by itself as before
+  act(() => void vi.advanceTimersByTime(20_000));
+  expect(paused()).toBe(false);
+});
+
 // Note 30: the app's window subscribes nothing until the hub's first list of running
 // sessions and the settings have come, then once, by id; `any` only when nothing runs.
 function appWindow() {
@@ -218,6 +261,37 @@ test("the_app_window_subscribes_nothing_before_the_list_and_the_settings", () =>
   const { t, subs } = appWindow();
   expect(subs()).toEqual([]);
   act(() => t.push(twoRunning));
+  expect(subs()).toEqual([]);
+});
+
+test("with no database the app's window still subscribes: the no_store answer counts as settings that came, empty", () => {
+  const { t, sent, subs } = appWindow();
+  act(() => t.push(twoRunning));
+  expect(sent.some((f) => f.type === "settings_get")).toBe(true);
+  expect(subs()).toEqual([]);
+  // what the hub answers to settings_get (and layout_get) when it has no database
+  act(() =>
+    t.push({
+      type: "error",
+      code: "no_store",
+      message: "the database could not be opened (see the debug log)",
+    } as ServerFrame),
+  );
+  // nothing saved to go back to: the running session started last
+  expect(subs()).toMatchObject([{ session: "B" }]);
+  // once per connection: the answer to layout_get, the same error, asks nothing more
+  act(() =>
+    t.push({ type: "error", code: "no_store", message: "…" } as ServerFrame),
+  );
+  expect(subs()).toHaveLength(1);
+});
+
+test("another error is not the settings: the app's window goes on waiting for them", () => {
+  const { t, subs } = appWindow();
+  act(() => t.push(twoRunning));
+  act(() =>
+    t.push({ type: "error", code: "bad_frame", message: "…" } as ServerFrame),
+  );
   expect(subs()).toEqual([]);
 });
 

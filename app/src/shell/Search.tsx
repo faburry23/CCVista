@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 
 import { localDay, parseTs } from "../lib/format";
+import { composing } from "../lib/keys";
 import { notify, whenCopied } from "../lib/notice";
 import { replayLabel, startReplay } from "../lib/replay";
 import { useBoard } from "../store/store";
@@ -125,6 +126,7 @@ export function Search() {
     whenCopied(api.copy(h.line), () => notify("copied the line"));
   };
   const onKey = (e: React.KeyboardEvent) => {
+    if (composing(e.nativeEvent)) return; // the input method's key
     if (e.key === "Escape") return; // the board closes the screen
     e.stopPropagation();
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {

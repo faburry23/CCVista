@@ -45,16 +45,14 @@ pub fn files(root: &Path) -> (Vec<String>, bool) {
 }
 
 fn git_files(root: &Path) -> Option<Vec<String>> {
-    let out = crate::state::git::command(root)
-        .args([
-            "ls-files",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "-z",
-        ])
-        .output()
-        .ok()?;
+    let args = [
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+    ];
+    let out = crate::state::git::command(root, &args)?.output().ok()?;
     out.status.success().then(|| {
         String::from_utf8_lossy(&out.stdout)
             .split('\0')
@@ -113,8 +111,8 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
 /// Nothing under a folder in `never` either, nor a file named there (Claude Code's own
 /// and ccboard's own: a session started in the home folder has both inside its project
 /// folder, with the credentials file and the server's token; issue 39), and no hidden file
-/// of `home` nor anything in a hidden folder of it when the project folder is the home
-/// folder or one above it.
+/// of `home` nor anything in a hidden folder of it, nor in one of its application data
+/// folders, wherever the project folder is (`home_hidden`, `home_app_data`).
 pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>) -> Preview {
     let none = |note: &str| Preview {
         content: None,
@@ -126,12 +124,16 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>)
     let Some(real) = inside(root, path) else {
         return none("outside the project folder: not read");
     };
-    let own = |dir: &PathBuf| dir.canonicalize().is_ok_and(|d| real.starts_with(d));
-    if never.iter().any(own) {
+    if never.iter().any(|dir| below(&real, dir).is_some()) {
         return none("Claude Code's or ccboard's own folder: not read");
     }
-    if home.is_some_and(|h| home_hidden(root, &real, h)) {
-        return none("a hidden file or folder of your home folder: not read");
+    if let Some(rest) = home.and_then(|h| below(&real, h)) {
+        if home_hidden(&rest) {
+            return none("a hidden file or folder of your home folder: not read");
+        }
+        if home_app_data(&rest) {
+            return none("an application data folder of your home folder: not read");
+        }
     }
     // only a regular file is opened: opening a named pipe waits for a writer, for ever,
     // and the hub with it (issue 38)
@@ -174,24 +176,85 @@ pub fn never_previewed(claude: &Path, app: &Path, home: Option<&Path>) -> Vec<Pa
     never
 }
 
-/// True when the project folder is the home folder or one above it (`/Users`, `/`) and
-/// `real` (a file inside it, links resolved) is a hidden file of the home folder or lies
-/// in one of its hidden folders: `~/.ssh`, `~/.aws`, `~/.config` hold keys and tokens, so
-/// do `~/.netrc`, `~/.git-credentials`, `~/.npmrc`, `~/.pgpass`, `~/.zsh_history`, and a
-/// session started there has them all inside its project (issue 39, the owner's choices
-/// of 2026-12-22). A project's own hidden files and folders, further down, are read.
-fn home_hidden(root: &Path, real: &Path, home: &Path) -> bool {
-    let (Ok(root), Ok(home)) = (root.canonicalize(), home.canonicalize()) else {
-        return false;
-    };
-    if !home.starts_with(&root) {
-        return false;
+/// `real` (a file inside the project folder, links resolved) from `dir` on, when it is
+/// `dir` or lies in it; None outside it. By the path as written and, on Unix, by what
+/// the folders are: a folder above `real` that is the same one as `dir` (device and
+/// inode) is `dir` under another name. On macOS every file of the data volume has a
+/// second path that is no link and that `canonicalize` leaves as asked
+/// (`/System/Volumes/Data/Users/x` is `/Users/x`): a session started in
+/// `/System/Volumes/Data` or below it had `~/.ssh`, `~/.claude` and the application
+/// data read by that path (the second reviews of 2026-12-23).
+fn below(real: &Path, dir: &Path) -> Option<PathBuf> {
+    let dir = dir.canonicalize().ok()?;
+    if let Ok(rest) = real.strip_prefix(&dir) {
+        return Some(rest.to_path_buf());
     }
-    let Ok(rest) = real.strip_prefix(&home) else {
-        return false;
-    };
+    let above = real.ancestors().find(|a| same_place(a, &dir))?;
+    real.strip_prefix(above).ok().map(Path::to_path_buf)
+}
+
+/// The two paths are one file or folder (the same device and inode).
+#[cfg(unix)]
+fn same_place(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_place(_: &Path, _: &Path) -> bool {
+    false
+}
+
+/// True when `rest` (a file's path from the home folder on, [`below`]) is a hidden
+/// file of the home folder or lies in one of its hidden folders: `~/.ssh`, `~/.aws`,
+/// `~/.config`, `~/.gnupg`, `~/.kube`, `~/.docker` hold keys and tokens, so do `~/.netrc`,
+/// `~/.git-credentials`, `~/.npmrc`, `~/.pgpass`, `~/.zsh_history` (issue 39, the owner's
+/// choices of 2026-12-22). Wherever the project folder is: the home folder, one above it
+/// (`/Users`, `/`), or the hidden folder itself or one inside it (a session started in
+/// `~/.ssh` or `~/.config/gh`; the review of 2026-12-23). A project's own hidden files and
+/// folders, further down in a folder of home that is not hidden, are read.
+fn home_hidden(rest: &Path) -> bool {
     let first = rest.components().next();
     first.is_some_and(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+}
+
+/// The folders of `~/Library` (macOS) no file is previewed in: where applications keep
+/// their keys, tokens and private data. The rest of `~/Library` is read: projects do live
+/// there (`Developer`, `Mobile Documents` for iCloud Drive, `CloudStorage` for the other
+/// drives).
+const LIBRARY_DATA: [&str; 7] = [
+    "Application Support",
+    "Keychains",
+    "Cookies",
+    "Mail",
+    "Messages",
+    "Containers",
+    "Group Containers",
+];
+
+/// True when `rest` (a file's path from the home folder on, [`below`]) lies in an
+/// application data folder of the home folder: one of [`LIBRARY_DATA`] under `~/Library`
+/// (macOS), or `~/AppData` (Windows) outside `AppData/Local/Temp`, the system's temp
+/// folder there (the temp folder is read on the other systems too, and scratch projects
+/// live in it). These are not hidden by a dot as Linux's `~/.config` and `~/.local/share`
+/// are, and hold the same things: the desktop app's MCP servers' keys, other tools' keys,
+/// the keychains, cookies, mail (the review of 2026-12-23). Wherever the project folder
+/// is, as for [`home_hidden`]; on every system (the names mean nothing else in a home
+/// folder); whole names, in any letter case (macOS and Windows take `~/library`).
+fn home_app_data(rest: &Path) -> bool {
+    let names: Vec<_> = rest
+        .components()
+        .take(3)
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let is = |i: usize, name: &str| names.get(i).is_some_and(|n| n.eq_ignore_ascii_case(name));
+    if is(0, "AppData") {
+        return !(is(1, "Local") && is(2, "Temp"));
+    }
+    is(0, "Library") && LIBRARY_DATA.iter().any(|d| is(1, d))
 }
 
 #[cfg(test)]
@@ -357,6 +420,296 @@ mod tests {
             assert!(read(path).content.is_some(), "{path}");
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A made-up home folder with `files` in it, each holding "made-up secret".
+    fn home_with(name: &str, files: &[&str]) -> (PathBuf, PathBuf) {
+        let d = scratch(name);
+        let home = d.join("home");
+        for f in files {
+            let path = home.join(f);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "made-up secret").unwrap();
+        }
+        (d, home)
+    }
+
+    const HIDDEN: &str = "a hidden file or folder of your home folder: not read";
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_never_previewed_is_not_read_under_another_name_of_it() {
+        // the refusals go by what a file is, not only by how its path is written: a
+        // second name of Claude Code's own file (a hard link, made-up) is that file
+        let (d, home) = home_with("othername", &[".claude.json", "code/notes.txt"]);
+        let home = home.canonicalize().unwrap();
+        std::fs::hard_link(home.join(".claude.json"), home.join("code/linked.json")).unwrap();
+        std::fs::write(home.join("code/copy.json"), "made-up secret").unwrap();
+        let never = never_previewed(&home.join(".claude"), &home.join("data"), Some(&home));
+        let read = |file: &str| preview(&home.join("code"), &home.join(file), &never, Some(&home));
+        assert_eq!(read("code/linked.json").content, None);
+        assert_eq!(
+            read("code/linked.json").note,
+            "Claude Code's or ccboard's own folder: not read"
+        );
+        // another file with the same text is another file
+        assert!(read("code/copy.json").content.is_some());
+        assert!(read("code/notes.txt").content.is_some());
+        // the path function alone: by the path as written, and nothing outside
+        assert_eq!(
+            below(&home.join("code/notes.txt"), &home),
+            Some(PathBuf::from("code/notes.txt"))
+        );
+        assert_eq!(
+            below(&home.join("code/notes.txt"), &home.join("data")),
+            None
+        );
+        assert_eq!(below(&d, &home), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn what_is_never_previewed_is_not_read_by_the_data_volumes_second_path() {
+        // the second review of 2026-12-23: a session started in `/System/Volumes/Data`
+        // or below it read `~/.ssh`, `~/.claude.json`, Claude Code's logs and the
+        // application data by that path (made-up files in the temp folder)
+        let files = [
+            ".ssh/id_made_up",
+            ".claude.json",
+            ".claude/projects/x/s.jsonl",
+            "Library/Application Support/made-up/keys.json",
+        ];
+        let (d, home) = home_with("secondpath", &files);
+        let home = home.canonicalize().unwrap();
+        std::fs::write(home.join("notes.txt"), "made-up text").unwrap();
+        let never = never_previewed(&home.join(".claude"), &home.join("data"), Some(&home));
+        let other = Path::new("/System/Volumes/Data").join(home.strip_prefix("/").unwrap());
+        assert!(
+            other.join(files[0]).exists(),
+            "{} is there",
+            other.display()
+        );
+        // the home folder itself may be given by either path
+        for asked_home in [&home, &other] {
+            for root in [other.as_path(), Path::new("/System/Volumes/Data")] {
+                for f in files {
+                    let p = preview(root, &other.join(f), &never, Some(asked_home));
+                    assert_eq!(p.content, None, "{f} below {}", root.display());
+                }
+            }
+        }
+        // an ordinary file is read by that path as by the first
+        let p = preview(&other, &other.join("notes.txt"), &never, Some(&home));
+        assert_eq!(p.content.as_deref(), Some("made-up text"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_project_in_a_hidden_folder_of_home_is_listed_and_never_previewed() {
+        // the review of 2026-12-23: a session started in `~/.ssh` or `~/.config` (to edit
+        // a dotfile) has the keys inside its project folder, and they were read
+        let (d, home) = home_with(
+            "inhidden",
+            &[
+                ".config/gh/hosts.yml",
+                ".ssh/id_made_up",
+                ".aws/credentials",
+                ".gnupg/deep/key",
+                "code/app/.env",
+                "code/app/.github/ci.yml",
+                "code/app/.gitignore",
+                "code/app/main.rs",
+            ],
+        );
+        let never = never_previewed(&home.join(".claude"), &home.join("data"), Some(&home));
+        let read = |root: &str, file: &str| {
+            preview(&home.join(root), &home.join(file), &never, Some(&home))
+        };
+        for (root, file) in [
+            (".config", ".config/gh/hosts.yml"),
+            // the project folder lies deeper in the hidden folder
+            (".config/gh", ".config/gh/hosts.yml"),
+            (".ssh", ".ssh/id_made_up"),
+            (".aws", ".aws/credentials"),
+            (".gnupg", ".gnupg/deep/key"),
+            (".gnupg/deep", ".gnupg/deep/key"),
+            // with `..` in the root and in the path
+            ("code/../.ssh", "code/../.ssh/id_made_up"),
+            (".ssh", ".ssh/../.ssh/id_made_up"),
+        ] {
+            let p = read(root, file);
+            assert_eq!(
+                (p.content, p.note.as_str()),
+                (None, HIDDEN),
+                "{root}: {file}"
+            );
+        }
+        // the project folder is a link to the hidden folder, or has a link into it
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(home.join(".ssh"), home.join("keys")).unwrap();
+            std::os::unix::fs::symlink(home.join(".aws"), home.join("code/app/aws")).unwrap();
+            let p = read("keys", "keys/id_made_up");
+            assert_eq!((p.content, p.note.as_str()), (None, HIDDEN));
+            // (out of the project folder: the older refusal answers first)
+            assert_eq!(read("code/app", "code/app/aws/credentials").content, None);
+        }
+        // the names are listed, as the home folder's hidden files are in a session
+        // started there: only the text is withheld
+        let (paths, _) = files(&home.join(".ssh"));
+        assert!(
+            paths.iter().any(|p| p.ends_with("/id_made_up")),
+            "{paths:?}"
+        );
+        // an ordinary project under home keeps its own hidden files and folders
+        for file in [".env", ".github/ci.yml", ".gitignore", "main.rs"] {
+            let p = read("code/app", &format!("code/app/{file}"));
+            assert_eq!(p.content.as_deref(), Some("made-up secret"), "{file}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_home_folders_application_data_is_never_previewed() {
+        // the review of 2026-12-23: `~/.claude.json` is not read because it can hold MCP
+        // servers' keys; on macOS the desktop app's are in a folder that is not hidden,
+        // with other tools' keys, the keychains, cookies, mail and messages, and on
+        // Windows nothing under AppData is hidden by a dot
+        const DATA: &str = "an application data folder of your home folder: not read";
+        let refused = [
+            "Library/Application Support/Claude/claude_desktop_config.json",
+            "Library/Application Support/io.datasette.llm/keys.json",
+            "Library/Keychains/login.keychain-db",
+            "Library/Cookies/Cookies.txt",
+            "Library/Mail/V10/x.emlx",
+            "Library/Messages/chat.txt",
+            "Library/Containers/com.made-up.app/Data/x.txt",
+            "Library/Group Containers/group.made-up/x.txt",
+            "AppData/Roaming/Claude/claude_desktop_config.json",
+            "AppData/Local/made-up/keys.json",
+            "AppData/LocalLow/made-up/x.txt",
+        ];
+        let read_still = [
+            // a project in a folder of `Library` that is not on the list
+            "Library/Developer/app/main.rs",
+            "Library/Mobile Documents/notes/a.txt",
+            "Library/CloudStorage/Drive/code/a.txt",
+            // the whole name counts, not its beginning
+            "Library/Application Support Backup/a.txt",
+            "Library/Mailboxes.txt",
+            "AppData.txt",
+            // the same names further down are a project's own
+            "code/Library/Application Support/a.txt",
+            "code/AppData/Roaming/a.txt",
+            // the system's temp folder on Windows
+            "AppData/Local/Temp/project/a.txt",
+        ];
+        let (d, home) = home_with("appdata", &[&refused[..], &read_still[..]].concat());
+        let never = never_previewed(&home.join(".claude"), &home.join("data"), Some(&home));
+        let read = |root: &Path, file: &str| preview(root, &home.join(file), &never, Some(&home));
+        // the session's folder is the home folder, or one above it
+        for root in [&home, &d] {
+            for file in refused {
+                let p = read(root, file);
+                assert_eq!((p.content, p.note.as_str()), (None, DATA), "{file}");
+            }
+            for file in read_still {
+                let p = read(root, file);
+                assert_eq!(p.content.as_deref(), Some("made-up secret"), "{file}");
+            }
+        }
+        // the session's folder is `Library`, the data folder or one inside it
+        for (root, file) in [
+            ("Library", refused[0]),
+            ("Library/Application Support", refused[0]),
+            ("Library/Application Support/Claude", refused[0]),
+            ("Library/Mail/V10", refused[4]),
+            ("AppData", refused[8]),
+            ("AppData/Roaming/Claude", refused[8]),
+            ("AppData/Local", refused[9]),
+            // with `..`
+            ("code/../Library/Keychains", refused[2]),
+        ] {
+            let p = read(&home.join(root), file);
+            assert_eq!((p.content, p.note.as_str()), (None, DATA), "{root}: {file}");
+        }
+        // a scratch project in Windows's temp folder is read, also from inside it
+        for (root, file) in [
+            ("AppData/Local/Temp/project", read_still[8]),
+            ("AppData/Local/Temp", read_still[8]),
+        ] {
+            let p = read(&home.join(root), file);
+            assert_eq!(
+                p.content.as_deref(),
+                Some("made-up secret"),
+                "{root}: {file}"
+            );
+        }
+        let p = read(
+            &home,
+            "code/../Library/Application Support/Claude/../Claude/claude_desktop_config.json",
+        );
+        assert_eq!((p.content, p.note.as_str()), (None, DATA));
+        // another case of the names (one folder on macOS and Windows, none elsewhere):
+        // no text either way
+        for file in [
+            "library/application support/Claude/claude_desktop_config.json",
+            "LIBRARY/KEYCHAINS/login.keychain-db",
+            "appdata/roaming/Claude/claude_desktop_config.json",
+        ] {
+            assert_eq!(read(&home, file).content, None, "{file}");
+        }
+        // and where the folders themselves are spelled in another case
+        let (d2, home2) = home_with(
+            "appdatacase",
+            &[
+                "library/application support/x.json",
+                "APPDATA/Roaming/x.json",
+                "appdata/local/temp/a.txt",
+            ],
+        );
+        for file in [
+            "library/application support/x.json",
+            "APPDATA/Roaming/x.json",
+        ] {
+            let p = preview(&home2, &home2.join(file), &[], Some(&home2));
+            assert_eq!((p.content, p.note.as_str()), (None, DATA), "{file}");
+        }
+        let p = preview(
+            &home2,
+            &home2.join("appdata/local/temp/a.txt"),
+            &[],
+            Some(&home2),
+        );
+        assert!(p.content.is_some());
+        // a link with a plain name into a data folder
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(
+                home.join("Library/Application Support"),
+                home.join("stuff"),
+            )
+            .unwrap();
+            std::os::unix::fs::symlink(home.join("Library/Keychains"), home.join("code/k"))
+                .unwrap();
+            let p = read(&home, "stuff/io.datasette.llm/keys.json");
+            assert_eq!((p.content, p.note.as_str()), (None, DATA));
+            let p = read(&home, "code/k/login.keychain-db");
+            assert_eq!((p.content, p.note.as_str()), (None, DATA));
+            // the project folder is a link to the data folder
+            let p = read(&home.join("stuff"), "stuff/io.datasette.llm/keys.json");
+            assert_eq!((p.content, p.note.as_str()), (None, DATA));
+        }
+        // the names are listed
+        let (paths, _) = files(&home.join("Library/Keychains"));
+        assert!(
+            paths.iter().any(|p| p.ends_with("/login.keychain-db")),
+            "{paths:?}"
+        );
+        for d in [d, d2] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 
     #[test]

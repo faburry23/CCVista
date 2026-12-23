@@ -6,6 +6,7 @@
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+mod answer;
 mod audit;
 mod config;
 mod debug;
@@ -29,6 +30,13 @@ use clap::{Parser, Subcommand};
 /// A live monitor for Claude Code sessions.
 #[derive(Parser)]
 #[command(name = "ccboard", version)]
+#[command(after_help = "Examples:\n\
+    \x20 ccboard status\n\
+    \x20     Claude's state in this folder's session, in one line\n\
+    \x20 ccboard grep \"cargo test\"\n\
+    \x20     search every archived session\n\
+    \x20 ccboard serve\n\
+    \x20     serve the board and print its address")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -52,47 +60,100 @@ pub struct Which {
 enum Command {
     /// Claude's state in one line; the exit code is the state (0 working, 1 your turn,
     /// 2 needs approval, 3 needs input, 4 not running, 5 no session, 6 an error).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard status\n\
+        \x20 ccboard status --any --json")]
     Status(status::Args),
     /// Archived sessions.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard sessions\n\
+        \x20 ccboard sessions parser --limit 5")]
     Sessions(queries::SessionsArgs),
     /// Search every archived session: commands, files, prompts, answers, notes.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard grep \"cargo test\" --in commands --since 7\n\
+        \x20 ccboard grep -i timeout --project ~/code/app")]
     Grep(queries::GrepArgs),
     /// Per day and project: turns, cost, working and waiting time, failures, tests.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard stats\n\
+        \x20 ccboard stats --all --days 30 --format json")]
     Stats(queries::StatsArgs),
     /// Earlier sessions that changed a file.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard history src/main.rs\n\
+        \x20 ccboard history README.md --limit 10")]
     History(queries::HistoryArgs),
     /// Commands you approved by hand, and the allow rules to paste.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard approvals\n\
+        \x20 ccboard approvals --days 30")]
     Approvals(queries::ApprovalsArgs),
     /// Export a session as Markdown, HTML, JSON or a review.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard export -o -\n\
+        \x20 ccboard export 1a2b3c4d --format html --redact -o session.html")]
     Export(queries::ExportArgs),
     /// Remove stale lock files, and old archived sessions when asked.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard clean\n\
+        \x20 ccboard clean --dry-run --archive-days 90")]
     Clean(queries::CleanArgs),
     /// Serve the board on this machine (and, with --tailscale, your tailnet).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard serve\n\
+        \x20 ccboard serve --tailscale --allow you@example.com\n\
+        \x20 ccboard serve --port 4000 --allow-host host.docker.internal")]
     Serve(serve::Args),
     /// Rebuild the database from the archive.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard reindex")]
     Reindex,
     /// Run a read-only SQL query on the database (see docs/SCHEMA.md).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard query \"select count(*) from sessions\"\n\
+        \x20 ccboard query \"select project, sum(turns) from sessions group by project\" --json")]
     Query(queries::QueryArgs),
     /// The ccboard processes running on this machine (and stopping them).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard ps\n\
+        \x20 ccboard ps --kill 4242")]
     Ps(ps::Args),
-    /// The hook Claude Code runs (reads JSON on stdin, prints nothing, exits 0).
+    /// The hook Claude Code runs (reads JSON on stdin, exits 0; prints only with --carry-over).
     Hook(hook::Args),
     /// Show the hook registration for Claude Code's settings, and add it if you say so.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard init --print\n\
+        \x20 ccboard init --carry-over --yes")]
     Init(init::Args),
     /// Everything ccboard reads, writes and listens on, with the real paths.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard audit")]
     Audit,
     /// Copy the previous tool's archive, notes, bookmarks, layouts and keys (asks first).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard import-ccview\n\
+        \x20 ccboard import-ccview --yes")]
     ImportCcview(import::Args),
     /// Install, list and remove your own panes; `dev` while you write one.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes list\n\
+        \x20 ccboard panes install ./letter-count")]
     #[command(subcommand, alias = "pane")]
     Panes(panes::Panes),
     /// Sample CPU and memory of every ccboard process (and Claude Code) for a while.
     Measure(measure::Args),
     /// Settings and saved layouts as a file: `config export <file>`, `config import <file>`.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard config export ccboard-settings.json\n\
+        \x20 ccboard config import ccboard-settings.json")]
     #[command(subcommand)]
     Config(config::Config),
     /// The debug log: `debug on`, `debug off` (from the next start), `debug send` (the logs
     /// in one file on the Desktop, to send with a report).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard debug on\n\
+        \x20 ccboard debug send")]
     #[command(subcommand)]
     Debug(debug::Debug),
     /// The frames a board gets for a log, as JSON (for the board's tests).
@@ -171,4 +232,85 @@ fn main() -> ExitCode {
         ccboard_core::diag::close_run(&ccboard_core::paths::app_dir());
     }
     code
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::Cli;
+
+    /// Every command a user can find in `--help`, with its full name ("ccboard panes
+    /// install"): hidden ones and clap's own `help` are left out.
+    fn visible(cmd: &clap::Command, name: &str, out: &mut Vec<(String, clap::Command)>) {
+        out.push((name.to_string(), cmd.clone()));
+        for sub in cmd.get_subcommands() {
+            if !sub.is_hide_set() && sub.get_name() != "help" {
+                visible(sub, &format!("{name} {}", sub.get_name()), out);
+            }
+        }
+    }
+
+    /// A command line as a shell splits it, with "double quotes" only.
+    fn words(line: &str) -> Vec<String> {
+        let (mut all, mut word, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
+        for c in line.chars() {
+            match c {
+                '"' => (quoted, any) = (!quoted, true),
+                ' ' if !quoted => {
+                    if any {
+                        all.push(std::mem::take(&mut word));
+                    }
+                    any = false;
+                }
+                c => {
+                    word.push(c);
+                    any = true;
+                }
+            }
+        }
+        if any {
+            all.push(word);
+        }
+        all
+    }
+
+    #[test]
+    fn every_visible_commands_help_ends_with_examples_that_parse() {
+        // a new command without examples fails here, and so does an example whose flag
+        // was renamed: each line that starts "  ccboard " is parsed as a command line
+        let mut all = Vec::new();
+        visible(&Cli::command(), "ccboard", &mut all);
+        assert!(all.len() > 20, "{} commands", all.len());
+        for (name, mut cmd) in all {
+            let help = cmd.render_long_help().to_string();
+            let Some((_, examples)) = help.split_once("\nExamples:\n") else {
+                panic!("`{name} --help` has no \"Examples:\"\n{help}");
+            };
+            let lines: Vec<&str> = examples
+                .lines()
+                .filter(|l| l.starts_with("  ccboard "))
+                .collect();
+            assert!(!lines.is_empty(), "`{name} --help` has no example\n{help}");
+            for line in lines {
+                assert!(
+                    line.trim().starts_with(&name),
+                    "`{name} --help` shows another command: {line}"
+                );
+                if let Err(e) = Cli::command().try_get_matches_from(words(line.trim())) {
+                    panic!("`{name} --help`: the example does not parse: {line}\n{e}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_hidden_commands_are_the_internal_ones() {
+        let hidden: Vec<String> = Cli::command()
+            .get_subcommands()
+            .filter(|c| c.is_hide_set())
+            .map(|c| c.get_name().to_string())
+            .collect();
+        assert_eq!(hidden, ["hook", "measure", "dump-frames", "follow"]);
+    }
 }

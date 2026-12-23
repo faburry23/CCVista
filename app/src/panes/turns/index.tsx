@@ -32,6 +32,7 @@ export interface Turn {
 }
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "turns",
   title: "Turns",
   kind: "passive",
@@ -93,7 +94,8 @@ function Line({
       {t.duration_ms ? (
         <span className="dim">{duration(t.duration_ms)} </span>
       ) : null}
-      <em>
+      {/* the line is cut with "…" where the pane ends: the whole of it on hover */}
+      <em title={t.preview}>
         <Marked text={t.preview} />
       </em>
       {costly != null && t.cost_usd != null ? (

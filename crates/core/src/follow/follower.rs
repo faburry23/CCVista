@@ -235,7 +235,7 @@ impl Follower {
             events.extend(self.feed(line, at));
             at += line.len() as u64;
         }
-        self.state.apply_all(&events);
+        self.state.absorb_all(&events);
         self.remember(&events);
     }
 
@@ -293,10 +293,12 @@ impl Follower {
             if !new.is_empty() {
                 any = true;
                 self.remember(&new);
-                let changed = self.state.apply_all(&new);
+                // catching up, nobody reads the deltas: none is built
                 if keep {
+                    deltas.extend(self.state.apply_all(&new));
                     events.extend(new);
-                    deltas.extend(changed);
+                } else {
+                    self.state.absorb_all(&new);
                 }
             }
             if !self.tailer.more || batch.read > MAX_READ_PER_POLL {
@@ -312,10 +314,11 @@ impl Follower {
         if let Some(finding) = self.awaiting() {
             any = true;
             self.remember(std::slice::from_ref(&finding));
-            let changed = self.state.apply_all(std::slice::from_ref(&finding));
             if keep {
+                deltas.extend(self.state.apply_all(std::slice::from_ref(&finding)));
                 events.push(finding);
-                deltas.extend(changed);
+            } else {
+                self.state.absorb_all(std::slice::from_ref(&finding));
             }
         }
         if any {

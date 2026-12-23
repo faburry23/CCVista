@@ -6,9 +6,40 @@
 /** The events a pane keeps, the newest first to go: as many as the board keeps. */
 export const EVENTS_MAX = 5000;
 
-/** How long a call (history, query, settings) waits for the board's answer before its
- * promise is rejected, in ms. */
+/** How long a call (history, query, settings, copy) waits for the board's answer before
+ * its promise is rejected, in ms. */
 export const ASK_MS = 30_000;
+
+/**
+ * The board's limits on what one frame may ask, so a pane cannot flood it. A frame the
+ * board made anew (a reload) starts its own count.
+ *
+ * | Call | Limit | Past it |
+ * |---|---|---|
+ * | `select` | 50 a second | left out: no error, nothing is told |
+ * | `found` | 50 a second | left out: no error, nothing is told |
+ * | `copy` | 3 a second; 1,048,576 characters | rejects with a `LimitError`, `limit: "copy"` |
+ * | `history` | 4 open at once | rejects with a `LimitError`, `limit: "history"` |
+ * | `query` | 4 open at once | rejects with a `LimitError`, `limit: "query"` |
+ * | `settings.get`, `settings.all` | 20 a second together | rejects with a `LimitError`, `limit: "settings.get"` |
+ * | `settings.set` | 10 a second; 64 KB in all | rejects with a `LimitError`, `limit: "settings.set"` |
+ *
+ * The board sends one frame 20 errors a second at most: a call refused after those gets
+ * no answer, and rejects after ASK_MS with "no answer from the board" (a plain Error).
+ */
+export type Limit = "copy" | "history" | "query" | "settings.get" | "settings.set";
+
+/** A call the board refused for one of its limits (the table at `Limit`): `name` is
+ * "LimitError", `limit` the call the limit is of, `message` the board's sentence, such
+ * as "too many copy in one second (3 at most)". Any other refusal is a plain Error. */
+export class LimitError extends Error {
+  readonly limit: Limit;
+  constructor(message: string, limit: Limit) {
+    super(message);
+    this.name = "LimitError";
+    this.limit = limit;
+  }
+}
 
 /** Claude's state (PLAN Appendix B). */
 export type LiveState =
@@ -141,25 +172,44 @@ export interface Pane {
   onChange(cb: () => void): () => void;
   /** Select something in every pane: a turn, and maybe the entry in it (`seq`, a log
    * line; `call`, a tool call's id; `file`, a path). The board passes on these four and
-   * nothing else. */
+   * nothing else. It takes 50 a second: a further one is left out, and nothing says
+   * so. */
   select(sel: Selected): void;
-  copy(text: string): void;
+  /** Ask the board to copy the text to the clipboard. Resolves when the board took the
+   * text (whether the clipboard did, the board's notice tells the user, not the pane).
+   * Rejects when the board refused it. With a `LimitError` (`limit: "copy"`): a text
+   * over 1,048,576 characters ("copy takes 1,048,576 characters at most"), a fourth
+   * copy in one second ("too many copy in one second (3 at most)"). With a plain Error:
+   * a pane the user is not in ("copy is taken only from the focused pane (click in the
+   * pane first)"): the board takes a copy from the pane focused on the board, or from
+   * a frame that has the keyboard focus (a click inside the pane gives it). `copy`
+   * returned nothing before it returned a promise: a call whose promise nobody
+   * catches is an unhandled rejection when it is refused. A board from before these
+   * limits (ccboard 0.2.0) never answers a copy: the promise rejects with "no answer
+   * from the board" although the text was copied. */
+  copy(text: string): Promise<void>;
   /** What the filter box's counter shows: the match you show as current (0-based, -1 for
-   * none) of how many your pane holds for `props.filter`; null for no counter. */
+   * none) of how many your pane holds for `props.filter`; null for no counter. The
+   * board takes 50 a second: a further one is left out, and nothing says so. */
   found(found: { index: number; total: number } | null): void;
-  /** The events of an older turn. */
+  /** The events of an older turn. Four may be open at once: a fifth rejects with a
+   * `LimitError` (`limit: "history"`). */
   history(turn: number): Promise<BoardEvent[]>;
   /** Read-only SQL on the database (needs `permissions.query`, accepted at install).
    * Every parameter is bound as text, a number too. Compared with a column of numbers
    * (`turn = ?`) SQLite reads it as a number; against an expression it stays text, and
    * no number is greater than text, so `length(text) > ?` is never true: write
-   * `CAST(? AS INTEGER)` there. */
+   * `CAST(? AS INTEGER)` there. Four may be open at once: a fifth rejects with a
+   * `LimitError` (`limit: "query"`). */
   query(
     sql: string,
     params?: (string | number)[],
     limit?: number,
   ): Promise<Rows>;
-  /** This pane's own settings, 64 KB in all. */
+  /** This pane's own settings, 64 KB in all. `get` and `all` are answered 20 times a
+   * second together, `set` is taken 10 times a second: a further one, and a `set` that
+   * would pass the 64 KB, rejects with a `LimitError` (`limit: "settings.get"` or
+   * `"settings.set"`). */
   settings: {
     get<T = unknown>(key: string): Promise<T | undefined>;
     all(): Promise<Record<string, unknown>>;
@@ -307,7 +357,12 @@ export function connect(
           if (!w) return;
           waiting.delete(Number(m.req));
           clearTimeout(w.timer);
-          if (m.error) w.fail(new Error(String(m.error)));
+          if (m.error)
+            w.fail(
+              typeof m.limit === "string"
+                ? new LimitError(String(m.error), m.limit as Limit)
+                : new Error(String(m.error)),
+            );
           else w.ok(m.value);
           return;
         }
@@ -350,7 +405,7 @@ export function connect(
           return on(set as Set<Handler<T | null>>, cb);
         },
         select: (sel: Selected) => send({ type: "select", sel }),
-        copy: (text: string) => send({ type: "copy", text }),
+        copy: (text: string) => ask<boolean>({ type: "copy", text }).then(() => undefined),
         found: (found: { index: number; total: number } | null) =>
           send({ type: "found", found }),
         history: (turn: number) => ask<BoardEvent[]>({ type: "history", turn }),

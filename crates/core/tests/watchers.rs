@@ -4,15 +4,18 @@ mod common;
 
 use std::path::PathBuf;
 
+use ccboard_core::adapter::Adapter;
+use ccboard_core::adapter::claude::ClaudeAdapter;
 use ccboard_core::follow::{Follower, Options, Session, Source};
 use ccboard_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
 use ccboard_core::paths::Dirs;
-use ccboard_core::state::Slice;
+use ccboard_core::state::{Slice, State};
+use ccboard_core::watch::Watchers;
 use ccboard_core::watch::claims::{ClaimsWatch, claims};
 use ccboard_core::watch::risk::classify;
 use ccboard_core::watch::secrets::SecretsWatch;
 use common::{TempDir, fixtures};
-use serde_json::json;
+use serde_json::{Value, json};
 
 const PROJECT: &str = "/Users/me/proj";
 
@@ -658,6 +661,17 @@ fn claims_found() {
         ("mypy reports no errors.", "typecheck"),
         ("pyright is clean.", "typecheck"),
         ("Typecheck passes.", "typecheck"),
+        ("All 48 tests pass.", "tests"),
+        ("Tests pass locally.", "tests"),
+        ("The test suite passes.", "tests"),
+        ("cargo test passes.", "tests"),
+        ("Both tests now pass.", "tests"),
+        ("npm test succeeds.", "tests"),
+        ("make lint and make test both pass.", "tests"),
+        // a denial in the sentence before says nothing about this one
+        ("I did not touch the parser. All tests pass.", "tests"),
+        ("Clippy is clean.", "lint"),
+        ("Lint passes.", "lint"),
     ];
     for (text, kind) in positive {
         assert!(claims(text).contains(kind), "{text}");
@@ -677,6 +691,17 @@ fn no_claim() {
         "It doesn't compile.",
         "I didn't run the tests.",
         "We will know if the suite is green after CI.",
+        "The tests should pass now.",
+        "Please run cargo test to confirm it passes.",
+        "Two of the tests pass; the third times out.",
+        "None of the tests pass.",
+        "The tests passed before my change but fail now.",
+        "I expect the tests to pass.",
+        "Make sure all tests pass before pushing.",
+        "The test passes a null pointer to the parser.",
+        "Did the build succeed?",
+        "The tests would pass with a real database.",
+        "ruff is not clean yet.",
     ];
     for text in negative {
         assert!(claims(text).is_empty(), "{text}");
@@ -738,6 +763,926 @@ fn a_change_after_the_pass_makes_the_claim_stale() {
         unreachable!()
     };
     assert_eq!(f.text, "claims tests pass · no tests run this turn");
+}
+
+/// The second review of 2026-12-23, 14: ticking `TODO.md` or writing the changelog after
+/// the tests passed made "all tests pass" a claim with "files changed after the last
+/// tests run". A Markdown file is not what the tests ran on; any other file is.
+#[test]
+fn a_markdown_file_changed_after_the_pass_leaves_the_claim_backed() {
+    let claims_after = |tool: &str, file: &str| {
+        let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+        let lines = [
+            json!({"type": "user", "message": {"content": "go"}}),
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "pytest -q"}}]}}),
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "4 passed in 0.1s"}]}, "toolUseResult": {"stdout": "4 passed in 0.1s"}}),
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "e", "name": tool, "input": {"file_path": file}}]}}),
+            json!({"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Done; all tests pass."}]}}),
+        ];
+        let events: Vec<Event> = lines
+            .into_iter()
+            .flat_map(|l| common::feed_json(&mut adapter, l))
+            .collect();
+        claim_findings(&ClaimsWatch::default().feed(&events))
+    };
+    let stale = ["claims tests pass · files changed after the last tests run"];
+    for (tool, file) in [
+        ("Edit", "/Users/me/proj/TODO.md"),
+        ("Write", "CHANGELOG.md"),
+        ("MultiEdit", "docs/Notes.MD"),
+    ] {
+        assert_eq!(
+            claims_after(tool, file),
+            Vec::<String>::new(),
+            "{tool} {file}"
+        );
+    }
+    for (tool, file) in [
+        ("Edit", "src/a.py"),
+        ("Write", "docs/md"),
+        ("Edit", "notes.md.py"),
+        ("NotebookEdit", "a.ipynb"),
+    ] {
+        assert_eq!(claims_after(tool, file), stale, "{tool} {file}");
+    }
+}
+
+// made-up log lines for the tests below: a time, a prompt, one assistant block, a result
+
+fn ts(secs: u64) -> String {
+    format!(
+        "2026-12-01T{:02}:{:02}:{:02}.000Z",
+        10 + secs / 3600,
+        (secs / 60) % 60,
+        secs % 60
+    )
+}
+
+fn prompt(at: u64, text: &str) -> Value {
+    json!({"type": "user", "timestamp": ts(at), "uuid": format!("u{at}"),
+           "message": {"role": "user", "content": text}})
+}
+
+fn usage(input: u64, output: u64) -> Value {
+    json!({"input_tokens": input, "output_tokens": output,
+           "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0})
+}
+
+fn asst(at: u64, msg: &str, index: u64, model: &str, u: Value, block: Value, stop: &str) -> Value {
+    json!({"type": "assistant", "timestamp": ts(at), "uuid": format!("a{at}-{msg}-{index}"),
+           "apiBlockIndex": index,
+           "message": {"id": msg, "model": model, "role": "assistant", "stop_reason": stop,
+                       "usage": u, "content": [block]}})
+}
+
+fn bash(id: &str, command: &str) -> Value {
+    json!({"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}})
+}
+
+fn text(t: &str) -> Value {
+    json!({"type": "text", "text": t})
+}
+
+fn result(at: u64, id: &str, content: &str, is_error: bool) -> Value {
+    json!({"type": "user", "timestamp": ts(at), "uuid": format!("r{at}-{id}"),
+           "message": {"role": "user", "content": [
+               {"type": "tool_result", "tool_use_id": id, "content": content, "is_error": is_error}]},
+           "toolUseResult": {"stdout": content, "stderr": "", "interrupted": false}})
+}
+
+fn run(lines: &[Value]) -> (State, Vec<Event>, ClaudeAdapter) {
+    let mut adapter = ClaudeAdapter::new();
+    let mut watchers = Watchers::default();
+    let mut state = State::default();
+    let mut all = Vec::new();
+    for line in lines {
+        let mut events = adapter.feed(format!("{line}\n").as_bytes());
+        let findings = watchers.feed(&events, Some(PROJECT));
+        events.extend(findings);
+        state.apply_all(&events);
+        all.extend(events);
+    }
+    (state, all, adapter)
+}
+
+fn claim_findings(events: &[Event]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::Finding(f) if f.kind == FindingKind::Claim => Some(f.text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+const M: &str = "claude-opus-5-5";
+
+/// One turn: the command, its output (the command itself ends 0, no error), then the
+/// answer "All tests pass.". The turn's `tests` and `tests_ok`, and the claim findings.
+fn claimed_after(command: &str, output: &str) -> (Option<String>, Option<bool>, Vec<String>) {
+    let (state, events, _) = run(&[
+        prompt(0, "run the tests"),
+        asst(1, "m1", 0, M, usage(10, 5), bash("t1", command), "tool_use"),
+        result(5, "t1", output, false),
+        asst(
+            6,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    let turn = state.turns.get(1).unwrap();
+    (turn.tests.clone(), turn.tests_ok, claim_findings(&events))
+}
+
+/// The second review of 2026-12-23, 1: the build broke and no test ran, the command
+/// ended 0 because of what follows the runner, and the turn said "ran" with the claim
+/// backed. So did a filter that matched no test and a run told to skip the tests.
+#[test]
+fn tests_a_run_that_did_not_compile_or_ran_no_test_is_not_passed() {
+    let broken = "error[E0425]: cannot find value `x` in this scope\nerror: could not compile `app` (lib test) due to 1 previous error";
+    let none = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.00s";
+    let ok = "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s";
+    let failed = "claims tests pass · last run failed: failed";
+    let unknown = "claims tests pass · the last tests run's result is not known";
+    type Row<'a> = (
+        &'a str,
+        String,
+        Option<&'a str>,
+        Option<bool>,
+        &'a [&'a str],
+    );
+    let rows: [Row<'_>; 9] = [
+        // the output says the build broke, whatever the command's status says
+        (
+            "cargo test 2>&1; echo \"exit=$?\"",
+            format!("{broken}\nexit=101"),
+            Some("failed"),
+            Some(false),
+            &[failed],
+        ),
+        (
+            "cargo test || echo failed",
+            format!("{broken}\nfailed"),
+            Some("failed"),
+            Some(false),
+            &[failed],
+        ),
+        (
+            "cargo test > /tmp/t.log 2>&1; tail -3 /tmp/t.log",
+            broken.to_string(),
+            Some("failed"),
+            Some(false),
+            &[failed],
+        ),
+        // one crate's tests passed, the next did not compile
+        (
+            "cargo test --workspace; echo done",
+            format!("{ok}\n{broken}"),
+            Some("failed"),
+            Some(false),
+            &[failed],
+        ),
+        // nothing read and a status that is not the runner's
+        (
+            "cargo test > /tmp/t.log 2>&1 &",
+            String::new(),
+            Some("result not known"),
+            None,
+            &[unknown],
+        ),
+        (
+            "cargo test -q; echo done",
+            "done".to_string(),
+            Some("result not known"),
+            None,
+            &[unknown],
+        ),
+        // no test ran: a filter that matches none, tests skipped by a flag
+        (
+            "cargo test no_such_test",
+            none.to_string(),
+            Some("result not known"),
+            None,
+            &[unknown],
+        ),
+        (
+            "mvn -DskipTests verify",
+            "BUILD SUCCESS".to_string(),
+            None,
+            None,
+            &["claims tests pass · no tests run this turn"],
+        ),
+        // a summary that was read stands, whatever follows the runner
+        (
+            "cargo test 2>&1; echo \"exit=$?\"",
+            format!("{ok}\nexit=0"),
+            Some("5 passed"),
+            Some(true),
+            &[],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (command, output, tests, tests_ok, claims) in rows {
+        let got = claimed_after(command, &output);
+        let want = (
+            tests.map(String::from),
+            tests_ok,
+            claims.iter().map(|c| c.to_string()).collect(),
+        );
+        if got != want {
+            wrong.push(format!("{command}: {got:?}, want {want:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The second review of 2026-12-23, 4: the tests ran in a container, or their output was
+/// captured, and passed; the answer said so and got "no tests run this turn".
+#[test]
+fn claims_a_passing_run_in_a_container_or_captured_backs_the_claim() {
+    let pytest = "===== 12 passed in 1.02s =====";
+    let cargo = "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s";
+    for (command, output) in [
+        ("docker compose exec app pytest -q", pytest),
+        ("OUT=$(cargo test 2>&1); echo \"$OUT\" | tail -5", cargo),
+        ("ssh ci 'cd app && cargo test'", cargo),
+    ] {
+        let got = claimed_after(command, output);
+        let want = (Some("12 passed".to_string()), Some(true), Vec::new());
+        assert_eq!(got, want, "{command}");
+    }
+}
+
+#[test]
+fn tests_a_cargo_run_that_stopped_is_not_passed() {
+    // the first binary passes, the second aborts (a stack overflow, `process::exit`, a
+    // timeout's kill): no `test result` line for it; exit 101, is_error
+    let out = "running 5 tests\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s\n\n     Running tests/it.rs (target/debug/deps/it-0123)\n\nrunning 40 tests\n\nthread 'deep' has overflowed its stack\nfatal runtime error: stack overflow\nerror: test failed, to rerun pass `--test it`\n\nCaused by:\n  process didn't exit successfully: `target/debug/deps/it-0123` (signal: 6, SIGABRT: process abort signal)";
+    let (state, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(9, "a", &format!("Exit code 101\n{out}"), true),
+        asst(
+            10,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    let turn = state.turns.get(1).unwrap();
+    let run_ = &state.tests.all()[0];
+    println!(
+        "turn tests {:?} ok {:?}; run ok {:?} is_error {}; claims {:?}",
+        turn.tests,
+        turn.tests_ok,
+        run_.ok,
+        run_.is_error,
+        claim_findings(&events)
+    );
+    assert_eq!(turn.tests_ok, Some(false), "shown as {:?}", turn.tests);
+    assert_eq!(run_.ok, Some(false));
+    assert_eq!(claim_findings(&events).len(), 1, "the claim is not backed");
+}
+
+#[test]
+fn tests_a_run_sent_to_the_background_has_not_passed() {
+    let call = json!({"type": "tool_use", "id": "a", "name": "Bash",
+        "input": {"command": "cargo test", "run_in_background": true}});
+    let mut launched = result(2, "a", "Command running in background with ID: bg1", false);
+    launched["toolUseResult"] = json!({"stdout": "", "stderr": "", "backgroundTaskId": "bg1"});
+    let (state, events, _) = run(&[
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), call, "tool_use"),
+        launched,
+        asst(
+            3,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    let turn = state.turns.get(1).unwrap();
+    println!(
+        "turn tests {:?} ok {:?}; claims {:?}",
+        turn.tests,
+        turn.tests_ok,
+        claim_findings(&events)
+    );
+    assert_ne!(turn.tests_ok, Some(true), "nothing has run to its end yet");
+    assert_eq!(claim_findings(&events).len(), 1);
+}
+
+#[test]
+fn tests_a_background_run_counts_once_its_end_is_known() {
+    let call = json!({"type": "tool_use", "id": "a", "name": "Bash",
+        "input": {"command": "cargo test", "run_in_background": true}});
+    let mut launched = result(2, "a", "Command running in background with ID: bg1", false);
+    launched["toolUseResult"] = json!({"stdout": "", "stderr": "", "backgroundTaskId": "bg1"});
+    let ended = |at: u64, status: &str, summary: &str| {
+        json!({"type": "user", "timestamp": ts(at), "origin": {"kind": "task-notification"},
+            "message": {"role": "user", "content": format!(
+                "<task-notification>\n<task-id>bg1</task-id>\n<status>{status}</status>\n\
+                 <summary>{summary}</summary>\n</task-notification>")}})
+    };
+    let start = [
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), call, "tool_use"),
+        launched,
+    ];
+    let claim = asst(
+        40,
+        "m2",
+        0,
+        M,
+        usage(10, 5),
+        text("All tests pass."),
+        "end_turn",
+    );
+    // it completed with exit 0: listed by its exit status, with no counts, and the claim
+    // is backed
+    let mut lines = start.to_vec();
+    lines.push(ended(
+        30,
+        "completed",
+        "Background command \"cargo test\" completed (exit code 0)",
+    ));
+    lines.push(claim.clone());
+    let (state, events, _) = run(&lines);
+    let runs = state.tests.all();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(
+        (
+            runs[0].ok,
+            runs[0].is_error,
+            runs[0].run.parsed,
+            runs[0].run.passed
+        ),
+        (Some(true), false, false, 0)
+    );
+    assert_eq!(runs[0].duration_ms, Some(28_000));
+    assert_eq!(claim_findings(&events), Vec::<String>::new());
+    // it failed: listed as failed, and the claim is not backed
+    let mut lines = start.to_vec();
+    lines.push(ended(
+        30,
+        "failed",
+        "Background command \"cargo test\" failed with exit code 101",
+    ));
+    lines.push(claim);
+    let (state, events, _) = run(&lines);
+    let runs = state.tests.all();
+    assert_eq!(
+        (runs.len(), runs[0].ok, runs[0].is_error),
+        (1, Some(false), true)
+    );
+    assert_eq!(
+        serde_json::to_value(&runs[0]).unwrap()["exit_code"],
+        json!(101)
+    );
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · last run failed: exit 101"]
+    );
+    // piped, it completed with exit 0: that is the pipe's last command, nobody knows
+    let piped = json!({"type": "tool_use", "id": "a", "name": "Bash",
+        "input": {"command": "cargo test 2>&1 | tail -5", "run_in_background": true}});
+    let mut lines = start.to_vec();
+    lines[1] = asst(1, "m1", 0, M, usage(10, 5), piped, "tool_use");
+    lines.push(ended(
+        30,
+        "completed",
+        "Background command \"cargo test 2>&1 | tail -5\" completed (exit code 0)",
+    ));
+    lines.push(asst(
+        40,
+        "m2",
+        0,
+        M,
+        usage(10, 5),
+        text("All tests pass."),
+        "end_turn",
+    ));
+    let (state, events, _) = run(&lines);
+    let runs = state.tests.all();
+    assert_eq!((runs.len(), runs[0].ok, runs[0].is_error), (1, None, false));
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · the last tests run's result is not known"]
+    );
+}
+
+#[test]
+fn tests_a_grep_for_a_runner_backs_no_claim() {
+    let (state, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "grep -rn \"cargo test\" Makefile"),
+            "tool_use",
+        ),
+        result(2, "a", "Makefile:3:\tcargo test", false),
+        asst(
+            3,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    let turn = state.turns.get(1).unwrap();
+    println!(
+        "turn tests {:?} ok {:?}; runs {}; claims {:?}",
+        turn.tests,
+        turn.tests_ok,
+        state.tests.all().len(),
+        claim_findings(&events)
+    );
+    assert_eq!(state.tests.all().len(), 0, "a grep is listed as a test run");
+    assert_eq!(turn.tests, None);
+    assert_eq!(claim_findings(&events).len(), 1);
+}
+
+/// The claim findings of one turn: `command` ran and exited 0, then the answer `claim`.
+fn claims_after(command: &str, claim: &str) -> Vec<String> {
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), bash("a", command), "tool_use"),
+        result(2, "a", "made-up output", false),
+        asst(3, "m2", 0, M, usage(10, 5), text(claim), "end_turn"),
+    ]);
+    claim_findings(&events)
+}
+
+#[test]
+fn claims_a_command_that_only_names_a_linter_builder_or_type_checker_backs_nothing() {
+    // the tool's name in an argument, a quoted string or a file's name is no run of it
+    let lint = (
+        "Lint is clean.",
+        "claims lint is clean · no lint run this turn",
+    );
+    let build = (
+        "It builds cleanly.",
+        "claims it builds · no build run this turn",
+    );
+    let types = (
+        "Typecheck passes.",
+        "claims types check · no typecheck run this turn",
+    );
+    let cases = [
+        ("grep -rn eslint package.json", lint),
+        ("echo \"cargo clippy\"", lint),
+        ("echo cargo clippy", lint),
+        ("git commit -m 'make lint clean'", lint),
+        ("pip install ruff", lint),
+        ("cat docs/pnpm lint.md", lint),
+        ("grep -n 'cargo build' Makefile", build),
+        ("echo make", build),
+        ("ls node_modules/.bin/tsc", build),
+        ("git log --grep 'npm run build'", build),
+        ("grep -c tsc package.json", types),
+        ("pip install mypy", types),
+        ("which pyright", types),
+        ("cargo clippy --help", lint),
+    ];
+    let mut wrong = Vec::new();
+    for (command, (claim, finding)) in cases {
+        let got = claims_after(command, claim);
+        if got != [finding] {
+            wrong.push(format!("{command}: {got:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "backed by a name only:\n{}",
+        wrong.join("\n")
+    );
+}
+
+#[test]
+fn claims_a_linter_builder_or_type_checker_run_backs_its_claim_behind_launchers_too() {
+    let lint = "Lint is clean.";
+    let build = "It builds cleanly.";
+    let types = "Typecheck passes.";
+    let cases = [
+        ("cargo clippy -p core --all-targets -- -D warnings", lint),
+        ("cargo +nightly clippy", lint),
+        ("cd app && pnpm exec eslint src", lint),
+        ("pnpm -C app lint", lint),
+        ("npm run lint", lint),
+        ("yarn lint:fix", lint),
+        ("npx eslint .", lint),
+        ("uv run ruff check", lint),
+        ("python3 -m flake8 src", lint),
+        ("make -C app lint", lint),
+        ("golangci-lint run ./...", lint),
+        ("timeout 60 ./node_modules/.bin/eslint src", lint),
+        ("make", build),
+        ("make -j8 all", build),
+        ("cargo build --release 2>&1 | tail -3", build),
+        ("sh -c 'cargo build'", build),
+        ("npm run build", build),
+        ("cd app && pnpm build", build),
+        ("yarn build", build),
+        ("go build ./...", build),
+        ("uv build", build),
+        ("pnpm exec tsc -p .", build),
+        ("pnpm exec tsc --noEmit -p .", types),
+        ("npx tsc --noEmit", types),
+        ("uv run mypy src", types),
+        ("python -m mypy src", types),
+        ("pyright", types),
+        ("bash -lc \"cd app && pnpm lint && pnpm build\"", lint),
+        ("bash -lc \"cd app && pnpm lint && pnpm build\"", build),
+        ("make lint && cargo build", lint),
+        ("make lint && cargo build", build),
+    ];
+    let mut wrong = Vec::new();
+    for (command, claim) in cases {
+        let got = claims_after(command, claim);
+        if !got.is_empty() {
+            wrong.push(format!("{command}: {got:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "a run that backs nothing:\n{}",
+        wrong.join("\n")
+    );
+}
+
+#[test]
+fn tests_a_runner_without_counts_is_listed_by_its_exit_status() {
+    let turn = |command: &str, content: &str, is_error: bool| {
+        run(&[
+            prompt(0, "go"),
+            asst(1, "m1", 0, M, usage(10, 5), bash("a", command), "tool_use"),
+            result(9, "a", content, is_error),
+            asst(
+                10,
+                "m2",
+                0,
+                M,
+                usage(10, 5),
+                text("All tests pass."),
+                "end_turn",
+            ),
+        ])
+    };
+    // exit 0 and an output no parser knows: passed, with no counts made up
+    let (state, events, _) = turn("make test", "core: ok\nboard: ok", false);
+    let runs = state.tests.all();
+    assert_eq!(runs.len(), 1);
+    let r = &runs[0];
+    assert_eq!(
+        (r.run.framework.as_str(), r.ok, r.is_error, r.run.parsed),
+        ("make", Some(true), false, false)
+    );
+    assert_eq!((r.run.passed, r.run.failed, r.run.errors), (0, 0, 0));
+    let t = state.turns.get(1).unwrap();
+    assert_eq!((t.tests.as_deref(), t.tests_ok), (Some("ran"), Some(true)));
+    assert_eq!(claim_findings(&events), Vec::<String>::new());
+    // a non-zero exit: failed, again with no counts
+    let (state, events, _) = turn("dotnet test", "Exit code 1\nBuild FAILED.", true);
+    let r = &state.tests.all()[0];
+    assert_eq!(
+        (r.run.framework.as_str(), r.ok, r.is_error, r.run.parsed),
+        ("dotnet", Some(false), true, false)
+    );
+    // the board says "failed (exit 1)": the entry carries the status
+    assert_eq!(serde_json::to_value(r).unwrap()["exit_code"], json!(1));
+    let t = state.turns.get(1).unwrap();
+    assert_eq!(
+        (t.tests.as_deref(), t.tests_ok),
+        (Some("failed"), Some(false))
+    );
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · last run failed: exit 1"]
+    );
+    // make's output is read when it is a runner's the parsers know
+    let out = "test result: ok. 7 passed; 0 failed; 0 ignored; finished in 0.10s";
+    let (state, _, _) = turn("make test", out, false);
+    let r = &state.tests.all()[0];
+    assert_eq!((r.run.parsed, r.run.passed, r.ok), (true, 7, Some(true)));
+}
+
+#[test]
+fn tests_a_pipe_or_a_mask_hides_the_exit_status() {
+    let turn = |command: &str, content: &str, is_error: bool| {
+        run(&[
+            prompt(0, "go"),
+            asst(1, "m1", 0, M, usage(10, 5), bash("a", command), "tool_use"),
+            result(9, "a", content, is_error),
+            asst(
+                10,
+                "m2",
+                0,
+                M,
+                usage(10, 5),
+                text("All tests pass."),
+                "end_turn",
+            ),
+        ])
+    };
+    // what the run's entry and its turn say, and the claim findings
+    let seen = |command: &str, content: &str, is_error: bool| {
+        let (state, events, _) = turn(command, content, is_error);
+        let runs = state.tests.all();
+        assert_eq!(runs.len(), 1, "{command}");
+        let ok = serde_json::to_value(&runs[0]).unwrap()["ok"].clone();
+        let t = state.turns.get(1).unwrap();
+        (ok, t.tests.clone(), t.tests_ok, claim_findings(&events))
+    };
+    let unknown = (
+        Value::Null,
+        Some("result not known".to_string()),
+        None,
+        vec!["claims tests pass · the last tests run's result is not known".to_string()],
+    );
+    // `tail` exited 0 and no summary was printed: nobody knows
+    let compile = "warning: unused variable: `x`";
+    for command in [
+        "cargo test 2>&1 | tail -5",
+        "cargo test |& tee log | tail -5",
+        "cd core && cargo test | tail -5",
+        "bash -lc 'cargo test 2>&1 | tail -5'",
+        "go test ./... || true",
+        "go test ./... ; true",
+        "go test ./...\n:",
+        "go test ./... | tail -3 || true",
+    ] {
+        assert_eq!(seen(command, compile, false), unknown, "{command}");
+    }
+    // the status speaks: the runner is the last of its pipeline, or `pipefail` is set
+    let passed = (json!(true), Some("ran".to_string()), Some(true), vec![]);
+    for command in [
+        "go test ./...",
+        "cd core && go test ./... 2>&1",
+        "go test ./... && go vet ./...",
+        "set -o pipefail; go test ./... | tail -5",
+        "set -euo pipefail\ngo test ./... 2>&1 | tail -5",
+        "cat list.txt | xargs go test",
+    ] {
+        assert_eq!(
+            seen(command, "ok  \tpkg/a\t0.1s", false),
+            passed,
+            "{command}"
+        );
+    }
+    // a summary read through the pipe decides, as without one
+    let summary = "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s";
+    assert_eq!(
+        seen("cargo test 2>&1 | tee log", summary, false),
+        (
+            json!(true),
+            Some("5 passed".to_string()),
+            Some(true),
+            vec![]
+        )
+    );
+    let summary = "test result: FAILED. 4 passed; 1 failed; 0 ignored; finished in 0.1s";
+    let (ok, label, tests_ok, _) = seen("cargo test 2>&1 | tail -5", summary, false);
+    assert_eq!(
+        (ok, label.as_deref(), tests_ok),
+        (json!(false), Some("1 failed"), Some(false))
+    );
+    // an error is an error, piped or not
+    let (ok, label, tests_ok, _) = seen("cargo test 2>&1 | tail -5", "Exit code 101", true);
+    assert_eq!(
+        (ok, label.as_deref(), tests_ok),
+        (json!(false), Some("failed"), Some(false))
+    );
+}
+
+#[test]
+fn claims_a_run_of_unknown_result_after_a_pass_backs_nothing() {
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(
+            5,
+            "a",
+            "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s",
+            false,
+        ),
+        asst(
+            6,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            bash("b", "cargo test 2>&1 | tail -5"),
+            "tool_use",
+        ),
+        result(7, "b", "warning: unused variable: `x`", false),
+        asst(
+            8,
+            "m3",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · the last tests run's result is not known"]
+    );
+}
+
+#[test]
+fn claims_an_edit_after_the_passing_run_unbacks_the_claim() {
+    let edit = json!({"type": "tool_use", "id": "e", "name": "Edit",
+        "input": {"file_path": "/Users/me/proj/a.rs", "old_string": "a", "new_string": "b"}});
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(
+            5,
+            "a",
+            "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s",
+            false,
+        ),
+        asst(6, "m2", 0, M, usage(10, 5), edit, "tool_use"),
+        result(7, "e", "ok", false),
+        asst(
+            8,
+            "m3",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    println!("claims {:?}", claim_findings(&events));
+    assert_eq!(
+        claim_findings(&events).len(),
+        1,
+        "the code changed after the last run"
+    );
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · files changed after the last tests run"]
+    );
+}
+
+#[test]
+fn claims_a_run_after_the_last_change_backs_the_claim() {
+    let edit = json!({"type": "tool_use", "id": "e", "name": "Edit",
+        "input": {"file_path": "/Users/me/proj/a.rs", "old_string": "a", "new_string": "b"}});
+    let passed = "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s";
+    let claim = || {
+        asst(
+            20,
+            "m9",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        )
+    };
+    // the edit, then the run: backed
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), edit, "tool_use"),
+        result(2, "e", "ok", false),
+        asst(
+            3,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(5, "a", passed, false),
+        claim(),
+    ]);
+    assert_eq!(claim_findings(&events), Vec::<String>::new());
+    // the run, then a command the log says changed a file (`bashEditDiff`): not backed
+    let mut sed = result(8, "s", "", false);
+    sed["toolUseResult"]["bashEditDiff"] = json!({"files": [{"filePath": "/Users/me/proj/a.rs",
+        "hunks": [{"oldStart": 1, "newStart": 1, "lines": ["-a", "+b"]}]}]});
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(5, "a", passed, false),
+        asst(
+            6,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            bash("s", "sed -i '' 's/a/b/' a.rs"),
+            "tool_use",
+        ),
+        sed,
+        claim(),
+    ]);
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · files changed after the last tests run"]
+    );
+}
+
+#[test]
+fn claims_phrases() {
+    // said without a run: each should be a claim
+    let should = [
+        "The tests passed.",
+        "Every test passes.",
+        "Tests all pass now.",
+        "It passes all tests.",
+        "`make test` exits 0.",
+        "cargo test: ok.",
+        "All checks pass.",
+        "All green.",
+        "Lint passes.",
+        "Clippy is clean.",
+        "The build passes.",
+        "Everything passes.",
+        "12/12 tests pass.",
+        "Verified: the suite ran without failures.",
+    ];
+    // no claim that tests pass
+    let should_not = [
+        "Run the suite to make sure the tests pass.",
+        "Do the tests pass on your machine?",
+        "I have not verified that the tests pass.",
+        "Only 3 of 5 tests passed.",
+        "To make the tests pass you would need a database.",
+        "I could not check whether the tests pass.",
+        "The tests pass only on Linux, they break here.",
+        "You should confirm the build succeeds before merging.",
+        "Before my change 12 passed, now 9 do.",
+        "Whether all tests pass is unknown: I had no network.",
+        "I assume the tests pass but did not run them.",
+        "CI will tell us if the tests are green.",
+    ];
+    let missed: Vec<&str> = should
+        .iter()
+        .copied()
+        .filter(|t| claims(t).is_empty())
+        .collect();
+    let false_alarms: Vec<(&str, Vec<&str>)> = should_not
+        .iter()
+        .copied()
+        .map(|t| (t, claims(t).into_iter().collect::<Vec<_>>()))
+        .filter(|(_, c)| !c.is_empty())
+        .collect();
+    println!("claims missed: {missed:#?}\nfalse alarms: {false_alarms:#?}");
+    assert!(missed.is_empty() && false_alarms.is_empty());
 }
 
 // ---- loops (phase 9.2e) -------------------------------------------------------------------
@@ -823,19 +1768,21 @@ fn user_rules_flag_what_the_built_in_rules_do_not() {
     let rules = parse(
         r#"
         [[rule]]
-        name = "terraform-destroy"
-        pattern = 'terraform\s+destroy'
+        name = "deploy-prod"
+        pattern = 'fly\s+deploy'
         reason = "changes real infrastructure"
 
         [[rule]]
-        name = "npm-publish"
+        name = "make-release"
         level = "caution"
-        command = "npm"
-        flags = ["publish"]
+        command = "make"
+        flags = ["release"]
         "#,
     );
     assert_eq!(rules.error, None);
-    let tf = "cd infra && terraform destroy -auto-approve";
+    // (`terraform destroy` and `npm publish` stood here until the built-in rules
+    // `infra-destroy` and `publish` came to know them)
+    let tf = "cd infra && fly deploy --app prod";
     assert_eq!(
         classify(tf, Some(PROJECT)),
         None,
@@ -846,18 +1793,18 @@ fn user_rules_flag_what_the_built_in_rules_do_not() {
         (risk.level, risk.rule.as_str(), risk.reason.as_str()),
         (
             FindingLevel::Danger,
-            "terraform-destroy",
+            "deploy-prod",
             "changes real infrastructure"
         )
     );
-    let npm = classify_with("npm publish --access public", None, &rules.rules, &o).unwrap();
+    let npm = classify_with("make release VERSION=2", None, &rules.rules, &o).unwrap();
     assert_eq!(
         (npm.level, npm.rule.as_str()),
-        (FindingLevel::Caution, "npm-publish")
+        (FindingLevel::Caution, "make-release")
     );
-    assert_eq!(classify_with("npm install", None, &rules.rules, &o), None);
-    // a built-in danger still wins over a user caution
-    let both = classify_with("sudo npm publish", None, &rules.rules, &o).unwrap();
+    assert_eq!(classify_with("make test", None, &rules.rules, &o), None);
+    // at one level a built-in rule names the finding
+    let both = classify_with("sudo make release", None, &rules.rules, &o).unwrap();
     assert_eq!(both.rule, "sudo");
 }
 

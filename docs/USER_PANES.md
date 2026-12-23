@@ -446,7 +446,7 @@ pane.onStatus((status) => ...);
 pane.onChange(() => ...);         // after any of those
 
 pane.select({ turn: 3 });         // select in every pane
-pane.copy("text");
+await pane.copy("text");          // resolves when the board took the text
 pane.found({ index: -1, total: 3 }); // the filter box's counter for props.filter; null: none
 await pane.history(2);            // an older turn's events
 await pane.query("SELECT ...", ["param"], 50); // {columns, rows}; 50 rows unless you say more
@@ -464,11 +464,11 @@ answer, a timer). The one draw per burst was checked with fake timers, not in a
 browser. With React, call
 `createRoot(el).render(...)` from these. The types (`Pane`, `Props`, `Selection`,
 `Selected`, `BoardEvent`, `Status`, `SessionInfo`, `ListSlice`, `Rows`, `Channel`,
-`Views`, `Rendering`, `ConnectOptions`) are exported; `connect(channel)` takes a fake
+`Views`, `Rendering`, `ConnectOptions`, `Limit`) and the class `LimitError` are exported; `connect(channel)` takes a fake
 channel in tests.
 
-**A call the board does not answer is rejected.** `history`, `query` and the three
-`settings` calls each wait 30 s for the board's answer (`ASK_MS`, exported, 30,000 ms)
+**A call the board does not answer is rejected.** `copy`, `history`, `query` and the
+three `settings` calls each wait 30 s for the board's answer (`ASK_MS`, exported, 30,000 ms)
 and then reject with "no answer from the board after 30 s". An answer that comes later
 is ignored. `connect(channel, { timeout })` sets another wait, in ms, for all of that
 pane's calls; to keep the page's own channel, write `connect(undefined, { timeout:
@@ -488,10 +488,24 @@ board made anew (a reload, an active pane shown again) starts its own count.
 - Four `query` requests open at once. A fifth: "too many queries at once (4 at most)".
   A query the server has not answered for 30 s no longer counts (one sent while the
   board was disconnected is never answered).
+- Three `copy` in one second, each 1,048,576 characters at most. A fourth: "too many
+  copy in one second (3 at most)"; a longer text: "copy takes 1,048,576 characters at
+  most".
+- Twenty `settings.get` in one second (`get` and `all` together). One more: "too many
+  settings.get in one second (20 at most)".
 - Ten `settings.set` in one second. An eleventh: "too many settings.set in one second
   (10 at most)".
+- Fifty `select` and fifty `found` in one second, each. A further one is left out: no
+  error, nothing is told.
 - Two `hello` in one second. A third is left out: it gets no `init` and no error. The
   SDK sends one.
+- Twenty errors a second are sent to one frame. A call refused after those gets no
+  answer, and rejects after the SDK's 30 s with "no answer from the board".
+
+A call refused for one of these limits rejects with a `LimitError`: an `Error` whose
+`name` is "LimitError", whose `limit` names the call the limit is of (`"copy"`,
+`"history"`, `"query"`, `"settings.get"` or `"settings.set"`) and whose `message` is the
+board's sentence. Any other refusal is a plain `Error`.
 
 What each part gives, as the code sends it today:
 
@@ -519,12 +533,21 @@ What each part gives, as the code sends it today:
   (`Selected`) has only those four. `turn` must be a
   whole number, 0 or more, or the whole call is dropped. A `call` or a `file` longer
   than 4,096 characters is left out, as a value of the wrong kind is; the turn is still
-  selected. Nothing is returned either way.
-- **`copy(text)`.** The board asks the browser's clipboard to take the text. Nothing is
-  returned, and no message comes back: the pane is not told whether it worked. The user
-  is: the board's notice reads "copied N lines" when the clipboard took the text and
-  "not copied" when it refused. A browser refuses a write when the window is not
-  focused or no user action came first, as when a pane calls `copy` by itself.
+  selected. Nothing is returned either way. Fifty a second are taken; a further one
+  is left out.
+- **`copy(text)`.** Returns a promise. It resolves when the board took the text and
+  asked the browser's clipboard to take it. Whether the clipboard did, the pane is not
+  told. The user is: the board's notice reads "copied N lines" when the clipboard took
+  the text and "not copied" when it refused (a browser refuses a write when the window
+  is not focused). The promise rejects when the board refused the copy: with a
+  `LimitError` for the two limits above, and with a plain `Error` for "copy is taken
+  only from the focused pane (click in the pane first)": the board takes a copy only
+  from the pane focused on the board, or from a frame that has the keyboard focus (a
+  click inside the pane gives it), so a pane the user is not in cannot write the
+  clipboard by itself. `copy` returned nothing in the SDK that came with ccboard 0.2.0:
+  now a call whose promise nobody catches is an unhandled rejection when it is refused. On a board
+  from before these limits (ccboard 0.2.0) the promise rejects after 30 s with "no
+  answer from the board" although the text was copied.
 - **`found({index, total})`.** With `index` -1 the filter box reads "3 matches"; with an
   index from 0 it reads "1 of 3"; with `total` 0, "no matches"; `null` takes the counter
   away.
@@ -542,11 +565,30 @@ What each part gives, as the code sends it today:
     brackets: no `PRAGMA`, and no `--` comment at its end (it would comment the bracket
     out).
   - Time: stopped after 5 seconds ("the query was stopped after 5 seconds").
-  - Size: the answer's values may hold 8 MiB together (a text counts its bytes, any
-    other value 8). Past that the query rejects: "the answer is larger than 8 MB: ask
-    for fewer rows or shorter values". One text value longer than 1 MiB is cut there,
-    never inside a character, and nothing says it was cut.
-  - Open at once: four per frame (above).
+  - Size: the answer may be 8 MiB as the JSON it is sent as (a text counts its bytes
+    and its escapes, a number its digits). Past that the query rejects: "the answer is
+    larger than 8 MB: ask for fewer rows or shorter values". And no value over 1 MiB
+    is built or read on the way: a statement that makes one (`hex(zeroblob(600000))`)
+    fails with SQLite's "string or blob too big". So does one that reads a stored text
+    over 1 MiB, `substr(…)` or `length(…)` of it too: such a text cannot be read from a
+    pane at all; the other columns of its row can.
+  - The statement: 8 KiB at most ("statement too long"), a program of 680 steps as
+    `EXPLAIN` lists them ("the statement does too much for one statement of a pane: ask
+    for fewer columns or calls in one statement"; a join of five tables with every
+    column is 160 steps), expressions nested 100 deep, 64 columns ("too many columns
+    in result set"), a `LIKE` or `GLOB` pattern of 100 bytes ("LIKE or GLOB pattern too
+    complex") and ten `LIKE` and `GLOB` in all ("a pane's statement may hold 10 LIKE
+    and GLOB at most"); no `ATTACH`. `instr`, `replace`, `trim`, `ltrim` and `rtrim` are
+    ccboard's own in a pane's query: they answer as SQLite's, in time that grows with
+    the length of their arguments and not with its square. They take no real number
+    ("instr takes no real number in a pane's query: CAST it AS TEXT") and no text that
+    is not UTF-8 ("replace takes only UTF-8 text in a pane's query"; `instr` takes two
+    blobs). `ccboard query`, the user's own, has none of these
+    and builds values up to 16 MiB.
+  - Open at once: four per frame (above). The server runs eight pane queries at once,
+    over every pane and window, and four of one pane (its id) at most: two leaves or
+    two windows of your pane share those four. One more rejects at once with "busy: too
+    many queries are running, ask again in a moment".
   - Order: each query runs on a thread of its own on the server, so the answers may
     come in another order than the questions; the SDK gives each to its own promise.
     The board's other requests do not wait behind a slow query.
@@ -565,7 +607,8 @@ What each part gives, as the code sends it today:
   every copy of the pane, in every window, reads and writes the same object. Values
   must be what JSON can hold. `get` of a key that is not there gives `undefined`; so
   does a name every object inherits (`constructor`, `toString`, `hasOwnProperty`),
-  unless the pane set it. `set` rejects when `key` is not text ("settings.set needs a
+  unless the pane set it. `get` and `all` reject past twenty calls in one second ("too
+  many settings.get in one second (20 at most)"). `set` rejects when `key` is not text ("settings.set needs a
   key"), at an eleventh call in one second ("too many settings.set in one second (10 at
   most)"), when the value is one JSON cannot hold, a BigInt or an object that holds
   itself ("settings.set needs a value JSON can hold"), and when the object would pass
@@ -605,10 +648,10 @@ slice; the lists below were read from them.
 | `edits`, `tools` | edits and writes; other tool calls |
 | `errors`, `running` | results that were errors; calls without a result yet |
 | `files` | `{path: [added, removed]}`: lines per file |
-| `tests?`, `tests_ok?` | the last test run: "12 passed", "3 failed" or "ran"; whether it passed |
+| `tests?`, `tests_ok?` | the last test run: "12 passed", "3 failed", "ran" or "failed" (no counts read), or "result not known"; whether it passed (`null` with `tests` set: it ran and its result is not known) |
 | `questions`, `flags` | questions Claude asked; findings about this turn |
 | `output_tokens` | output tokens |
-| `cost_usd?` | estimated cost in US dollars; `null` before Claude Code saved a first total |
+| `cost_usd?` | estimated cost in US dollars; `null` before Claude Code saved a first total, and while the turn has tokens of a model that total has no price for |
 
 **`calls`**: one entry per tool call. Beside `entries`: `dropped`.
 
@@ -658,7 +701,8 @@ slice; the lists below were read from them.
 | `duration?` | seconds, as the runner said |
 | `failing` | names of failing tests |
 | `parsed` | a summary line was found |
-| `ok`, `is_error` | a summary was found and nothing failed; the command itself failed |
+| `ok`, `is_error` | it passed: `true` when the command did not end in an error and its summary, when one was found, shows nothing failed; `false` when it failed; `null` when nobody knows (no summary, and the command's exit status is not the runner's own: a pipe, `;`, `\|\|` or `&` after it, or `if` or `!` around it; or a summary that counts no test). The command itself failed |
+| `exit_code?` | the command's exit status, when the log gives one |
 | `duration_ms?` | how long the command took |
 
 **`todos`**: Claude's to-do list.
@@ -677,6 +721,7 @@ slice; the lists below were read from them.
 | `total_usd` | the saved total plus the estimate since |
 | `saved?` | Claude Code's latest saved totals: `{total_usd, lines_added, lines_removed, model_usage, api_ms, wall_ms}` |
 | `since_saved` | estimated cost of the messages after the saved total |
+| `unpriced_tokens?` | tokens since the saved total of models it has no price for: they are in neither `since_saved` nor `total_usd`; absent when 0 |
 | `context`, `window`, `context_share` | context tokens now; the context window; the first as a share of the second, 0 to 1 |
 | `known_window` | the window the log names; absent when it names none, and `window` is then a guess |
 | `turns_to_compact?` | turns left before auto-compaction, when it can be told |
@@ -802,12 +847,12 @@ From the page:
 |---|---|---|
 | `hello` | | send it once loaded; the board answers with `init`. Two a second are answered; a further one is left out |
 | `pong` | | answer every `ping` (every 5 s). Any message from the page counts as a sign of life; when none came for more than 10 s at a ping, so after 10 to 15 s of silence, the frame shows "failed · reload" |
-| `select` | `sel: {turn, seq?, call?, file?}` | select something in every pane; other fields are dropped, so is a `call` or a `file` over 4,096 characters, and a `turn` that is not a whole number from 0 drops the message |
-| `copy` | `text` | copy to the clipboard; no answer, also when the clipboard refused (the board's notice then reads "not copied") |
-| `found` | `found: {index, total}` or `null` | the filter box's counter ("3 matches" with `index` -1, "1 of 3" with an `index` from 0); a user pane counts, it does not step |
+| `select` | `sel: {turn, seq?, call?, file?}` | select something in every pane; other fields are dropped, so is a `call` or a `file` over 4,096 characters, and a `turn` that is not a whole number from 0 drops the message. Fifty a second are taken; a further one is left out |
+| `copy` | `req?`, `text` | copy to the clipboard: three a second, 1,048,576 characters at most, and only from the pane focused on the board or a frame that has the keyboard focus. With a `req` it is answered by `reply`: `true` when the board took the text (whether the clipboard did is not told: the board's notice then reads "not copied"), or `error`. Without a `req` there is no answer either way |
+| `found` | `found: {index, total}` or `null` | the filter box's counter ("3 matches" with `index` -1, "1 of 3" with an `index` from 0); a user pane counts, it does not step. Fifty a second are taken; a further one is left out |
 | `history` | `req`, `turn` | the events of one turn, for any pane; answered by `reply` (an empty list when there are none, or no answer came in 10 s). Four open per frame; a further one is answered at once with `error` |
 | `query` | `req`, `sql`, `params?`, `limit?` | read-only SQL (needs `permissions.query`, accepted); `req` a whole number from 0; answered by `reply` with `{columns, rows}`, or with `error`. Four open per frame; a further one is answered at once with `error`. The replies may come in another order than the requests. The limits are under [The SDK](#the-sdk) |
-| `settings.get` | `req`, `key?` | this pane's own settings (one key, or all); a key the pane never set has no `value` |
+| `settings.get` | `req`, `key?` | this pane's own settings (one key, or all); a key the pane never set has no `value`. Twenty a second per frame; a further one is answered with `error` |
 | `settings.set` | `req`, `key`, `value` | 64 KB in all, per pane id; ten a second per frame; answered by `reply` with `true`, or with `error` |
 
 A message of a type the board does not know gets no answer at all. Nor does a `query`
@@ -817,10 +862,13 @@ answer: the SDK's 30 s is the SDK's, so a pane without it sets its own timer.
 
 The `error` texts the board itself gives (a failed query's comes from the server):
 "too many history requests at once (4 at most)", "too many queries at once (4 at
-most)", "too many settings.set in one second (10 at most)", "this pane may not query
+most)", "too many copy in one second (3 at most)", "copy takes 1,048,576 characters at
+most", "too many settings.get in one second (20 at most)", "too many settings.set in
+one second (10 at most)", "a pane's settings hold 64 KB at most" (these seven come with
+`limit`, the name of the message the limit is of), "copy needs a text", "copy is taken only from the focused pane (click in
+the pane first)", "this pane may not query
 the database (permissions.query)", "query needs a whole-number req", "settings.set
-needs a key", "settings.set needs a value JSON can hold", "a pane's settings hold 64 KB
-at most".
+needs a key", "settings.set needs a value JSON can hold".
 
 From the board:
 
@@ -831,7 +879,7 @@ From the board:
 | `slice` | `name`, `value` | a slice whenever it changes: a list slice as `{entries: [...], ...its other fields}`, the others as they are |
 | `events` | `events` | new events (when `slices` has `events`) |
 | `status` | `status` | Claude's state when it changes (only when `slices` has `status`; `init` has it for every pane) |
-| `reply` | `req`, `value?`, `error?` | the answer to `history`, `query`, `settings.*` |
+| `reply` | `req`, `value?`, `error?`, `limit?` | the answer to `history`, `query`, `settings.*` and a `copy` that had a `req`; `limit` with an `error` that is one of the board's limits: `copy`, `history`, `query`, `settings.get` or `settings.set`. One frame is sent twenty errors a second at most: a request refused after those gets no reply |
 | `ping` | | answer with `pong` |
 
 A minimal pane, without the SDK: a folder with this `manifest.json`
@@ -900,14 +948,21 @@ message in the page. Open the pane through `ccboard panes dev`. (Inside a frame
   back. A `query` asked while the board had lost its server; a message the board could
   not read.
 - "too many history requests at once (4 at most)", "too many queries at once (4 at
-  most)", "too many settings.set in one second (10 at most)": wait for the earlier
-  answers, or save less often.
+  most)", "too many settings.set in one second (10 at most)", "too many settings.get in
+  one second (20 at most)", "too many copy in one second (3 at most)": wait for the
+  earlier answers, or ask less often. Each is a `LimitError`.
+- "busy: too many queries are running, ask again in a moment": eight queries of every
+  pane and window were running on the server, or four of this pane; ask again.
+- "string or blob too big": the statement built a value over 1 MiB, or read a stored
+  text that long: select the row's other columns.
+- "copy is taken only from the focused pane (click in the pane first)": the pane called
+  `copy` while the user was in another pane.
 - "the answer is larger than 8 MB: ask for fewer rows or shorter values": select fewer
-  columns, a smaller `limit`, or `substr(…)` of a long text.
+  columns, a smaller `limit`, or `substr(…)` of a long text (one of 1 MiB at most).
 - "settings.set needs a value JSON can hold": the value holds a BigInt or itself.
 
 **The board says "not copied".** The browser refused the clipboard: the window was not
-focused, or the pane called `copy` with no click or key before it.
+focused. The pane's `copy` still resolved: the board took the text.
 
 **No data.**
 

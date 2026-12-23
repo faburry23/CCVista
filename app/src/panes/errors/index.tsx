@@ -105,6 +105,7 @@ export const DRIFT_HINT =
 const DETAIL_LINES = 3;
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "errors",
   title: "Errors",
   kind: "passive",

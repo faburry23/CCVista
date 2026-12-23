@@ -109,6 +109,67 @@ fn stdout(cmd: &mut Command) -> (String, i32) {
     )
 }
 
+// ---- help -----------------------------------------------------------------------------
+
+#[test]
+fn help_lists_no_internal_command_and_each_still_answers() {
+    // `hook` is run by Claude Code and `measure` by `make measure`: neither is for a
+    // user to find, as `dump-frames` and `follow` already were not
+    let env = Env::new();
+    let (out, code) = stdout(env.cmd().arg("--help"));
+    assert_eq!(code, 0, "{out}");
+    let listed: Vec<&str> = out
+        .lines()
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   "))
+        .filter_map(|l| l.split_whitespace().next())
+        .collect();
+    assert!(
+        listed.contains(&"status") && listed.contains(&"init"),
+        "{out}"
+    );
+    for internal in ["hook", "measure", "dump-frames", "follow"] {
+        assert!(!listed.contains(&internal), "{internal} is listed:\n{out}");
+    }
+    let (out, code) = stdout(env.cmd().args(["hook", "--help"]));
+    assert!(code == 0 && out.contains("--carry-over"), "{out}");
+    let (out, code) = stdout(env.cmd().args(["measure", "--help"]));
+    assert!(code == 0 && out.contains("--seconds"), "{out}");
+}
+
+#[test]
+fn a_spelled_out_yes_is_yes_wherever_a_command_asks() {
+    // `panes install` took `y`, `Y` and `yes`; `init`, `config import` and
+    // `import-ccview` only `y` and `Y`, so `yes` there meant no. One set now.
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    let (out, code) = stdout(env.cmd().arg("init").write_stdin("Yes\n"));
+    assert!(out.contains("Nothing changed.") && code == 0, "{out}");
+    assert!(!settings.exists(), "only y, Y and yes");
+    let (out, code) = stdout(env.cmd().arg("init").write_stdin("yes\n"));
+    assert!(out.contains("Added to") && code == 0, "{out}");
+    assert!(settings.exists());
+
+    let file = env.work().join("ccboard-settings.json");
+    let config = json!({"ccboard": 1, "settings": {"theme": "dark"}, "layouts": {}});
+    std::fs::write(&file, config.to_string()).unwrap();
+    let (out, code) = stdout(
+        env.cmd()
+            .args(["config", "import", file.to_str().unwrap()])
+            .write_stdin("yes\n"),
+    );
+    assert!(out.contains("Imported 1 settings") && code == 0, "{out}");
+
+    let old = env.claude().join("ccview");
+    std::fs::create_dir_all(old.join("archive")).unwrap();
+    std::fs::copy(
+        fixtures().join("mixed.jsonl"),
+        old.join(format!("archive/{MIXED}.jsonl")),
+    )
+    .unwrap();
+    let (out, code) = stdout(env.cmd().arg("import-ccview").write_stdin("yes\n"));
+    assert!(out.contains("Imported 1 sessions") && code == 0, "{out}");
+}
+
 // ---- status ---------------------------------------------------------------------------
 
 #[test]
@@ -433,6 +494,58 @@ fn serve_stops_cleanly_on_sigterm() {
         "serve ended by the signal"
     );
     assert!(!info.exists(), "server.json is left behind");
+}
+
+#[cfg(unix)]
+#[test]
+fn serve_says_when_another_ccboard_owns_the_data_folder() {
+    // one owner per data folder (architecture review 2026-12-23, change 4): a second
+    // long-running ccboard records nothing, and says so where it was started. This test
+    // process holds the folder's lock, as the app would
+    use std::io::Read;
+    let env = Env::new();
+    let ccboard_core::store::owner::Take::Held(_owner) =
+        ccboard_core::store::owner::take(&env.app())
+    else {
+        panic!("the folder's lock was not free");
+    };
+    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let serve = std::process::Command::new(bin)
+        .arg("serve")
+        .env("CLAUDE_CONFIG_DIR", env.claude())
+        .env("CCBOARD_DIR", env.app())
+        .env("HOME", &env.root)
+        .env_remove("CCBOARD_DEBUG")
+        .current_dir(env.work())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut serve = Reaped(serve);
+    let info = env.app().join("server.json");
+    let deadline = Instant::now() + std::time::Duration::from_secs(20);
+    while !info.exists() && Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+    }
+    assert!(info.exists(), "the server never wrote server.json");
+    let sent = std::process::Command::new("kill")
+        .args(["-TERM", &serve.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    let deadline = Instant::now() + std::time::Duration::from_secs(20);
+    while serve.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "serve did not stop");
+        std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+    }
+    // the server has stopped: what it said is all there
+    let mut said = String::new();
+    let mut stderr = serve.0.stderr.take().unwrap();
+    stderr.read_to_string(&mut said).unwrap();
+    assert!(
+        said.contains("another ccboard owns this data folder"),
+        "{said}"
+    );
 }
 
 /// A made-up `tailscale` in a folder to put first on PATH (the real one never runs in a
@@ -1019,6 +1132,57 @@ fn init_asks_then_adds_the_hooks_once() {
 }
 
 #[test]
+fn init_yes_adds_the_hooks_without_asking() {
+    // as `--yes` on `import-ccview`, `config import` and `panes install`: the answer to
+    // its one question, so a script need not pipe `y`
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    std::fs::write(&settings, json!({"model": "opus"}).to_string()).unwrap();
+    // nothing on stdin: it is not read
+    let (out, code) = stdout(env.cmd().args(["init", "--yes"]).write_stdin(""));
+    assert!(out.contains("Added to") && code == 0, "{out}");
+    assert!(!out.contains("[y/N]"), "no question: {out}");
+    let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert_eq!(v["model"], "opus", "other settings stay");
+    let hook = ccboard_core::hook_setup::registered(&v).unwrap();
+    assert!(hook.missing.is_empty() && !hook.carry_over, "{hook:?}");
+    let (out, code) = stdout(env.cmd().args(["init", "--yes"]).write_stdin(""));
+    assert!(out.contains("already registered") && code == 0, "{out}");
+    let (out, _) = stdout(env.cmd().args(["init", "--yes", "--carry-over"]));
+    assert!(out.contains("The hook is updated in"), "{out}");
+    let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert!(ccboard_core::hook_setup::registered(&v).unwrap().carry_over);
+}
+
+#[test]
+fn init_yes_refuses_what_init_refuses_and_print_never_writes() {
+    let env = Env::new();
+    let settings = env.claude().join("settings.json");
+    std::fs::write(&settings, "{not json").unwrap();
+    let out = env.cmd().args(["init", "--yes"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("is not valid JSON") && err.contains("nothing changed"),
+        "{err}"
+    );
+    assert_eq!(
+        std::fs::read(&settings).unwrap(),
+        b"{not json",
+        "left as it was"
+    );
+    // `--print` only prints: with `--yes` it is a usage error, and nothing is written
+    std::fs::remove_file(&settings).unwrap();
+    let out = env
+        .cmd()
+        .args(["init", "--print", "--yes"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!settings.exists());
+}
+
+#[test]
 fn init_offers_session_end_to_an_install_without_it() {
     // follow plan FLW-1: an install from before SessionEnd was registered
     let env = Env::new();
@@ -1177,6 +1341,58 @@ fn init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not() {
 const MIXED: &str = "11111111-2222-4333-8444-555555555555";
 
 #[test]
+fn an_unknown_value_is_an_error_that_names_the_known_ones() {
+    // `stats --format xyz` printed the table, `grep --in xyz` found nothing and
+    // `export --only xyz` exported another stream: each silent. Now as `export --format`
+    let env = Env::new();
+    env.archive("mixed.jsonl", MIXED);
+    for (args, message) in [
+        (
+            vec!["stats", "--all", "--days", "100000", "--format", "xyz"],
+            "ccboard: unknown format \"xyz\" (table, json)",
+        ),
+        (
+            vec!["grep", "greeting", "--in", "prompts", "--in", "xyz"],
+            "ccboard: unknown kind \"xyz\" (commands, files, prompts, answers, notes)",
+        ),
+        (
+            vec!["export", "11111111", "--only", "xyz", "-o", "-"],
+            "ccboard: unknown stream \"xyz\" (commands, diffs, conversation)",
+        ),
+        (
+            vec!["export", "11111111", "--format", "xyz", "-o", "-"],
+            "ccboard: unknown format \"xyz\" (md, html, json, review)",
+        ),
+    ] {
+        let out = env.cmd().args(&args).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {err}");
+        assert_eq!(err.trim(), message, "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?} printed nothing else");
+    }
+    // every known value still works
+    for args in [
+        vec!["stats", "--all", "--days", "100000", "--format", "table"],
+        vec!["stats", "--all", "--days", "100000", "--format", "json"],
+        vec!["export", "11111111", "--only", "commands", "-o", "-"],
+        vec!["export", "11111111", "--only", "diffs", "-o", "-"],
+        vec!["export", "11111111", "--only", "conversation", "-o", "-"],
+    ] {
+        let (out, code) = stdout(env.cmd().args(&args));
+        assert!(code == 0 && !out.is_empty(), "{args:?}: {out}");
+    }
+    for kind in ["commands", "files", "prompts", "answers", "notes"] {
+        let out = env
+            .cmd()
+            .args(["grep", "greeting", "--in", kind])
+            .output()
+            .unwrap();
+        // 0 with rows, 1 with none: never the error
+        assert!(out.stderr.is_empty(), "{kind}: {out:?}");
+    }
+}
+
+#[test]
 fn sessions_grep_stats_history_reindex() {
     let env = Env::new();
     env.archive("mixed.jsonl", MIXED);
@@ -1291,6 +1507,62 @@ fn clean_removes_stale_locks_and_old_sessions_only_when_asked() {
         "{out}"
     );
     assert!(env.app().join("archive/old.jsonl").exists());
+}
+
+#[test]
+fn clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder() {
+    // one owner per data folder (architecture review 2026-12-23, change 4): the
+    // retention by hand follows the owner's rule for a session (never one that runs),
+    // and says when a ccboard is running on the folder: what that one replays is not
+    // known here
+    let env = Env::new();
+    for id in ["old", "running"] {
+        env.archive("tasks.jsonl", id);
+        // long before any clock's now
+        set_mtime(
+            &env.app().join(format!("archive/{id}.jsonl")),
+            1_000_000_000.0,
+        );
+    }
+    let live = json!({"pid": std::process::id(), "sessionId": "running", "status": "busy"});
+    std::fs::write(env.claude().join("sessions/1.json"), live.to_string()).unwrap();
+    let days = ["clean", "--dry-run", "--archive-days", "30"];
+    let out = env.cmd().args(days).output().unwrap();
+    let (said, noted) = (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    );
+    assert!(said.contains("would remove 1 archived sessions"), "{said}");
+    assert!(!said.contains("running"), "a running session: {said}");
+    assert!(!noted.contains("is running on this data folder"), "{noted}");
+    // the app, or `ccboard serve`: here this test process holds the folder's lock, as
+    // another process, which is what the command is
+    let ccboard_core::store::owner::Take::Held(owner) =
+        ccboard_core::store::owner::take(&env.app())
+    else {
+        panic!("the folder's lock was not free");
+    };
+    let out = env
+        .cmd()
+        .args(&days[..1])
+        .args(&days[2..])
+        .output()
+        .unwrap();
+    let (said, noted) = (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    );
+    assert!(
+        noted.contains("a ccboard (the app or `ccboard serve`) is running on this data folder"),
+        "{noted}"
+    );
+    assert!(said.contains("removed 1 archived sessions"), "{said}");
+    assert!(!env.app().join("archive/old.jsonl").exists());
+    assert!(env.app().join("archive/running.jsonl").exists());
+    drop(owner);
+    // without the retention's options nothing is said: stale locks are safe to remove
+    let out = env.cmd().arg("clean").output().unwrap();
+    assert!(out.stderr.is_empty(), "{out:?}");
 }
 
 // ---- the rest -------------------------------------------------------------------------
@@ -1883,4 +2155,76 @@ fn panes_dev_says_what_it_allowed_without_asking() {
         out.lines().any(|l| l == "allowed without asking: nothing"),
         "{out}"
     );
+}
+
+#[test]
+fn import_ccview_skips_a_log_whose_name_is_not_a_sessions_id() {
+    // a file `..jsonl` in the old archive (its stem is `.`) was taken for the session `.`,
+    // whose folder is the old archive itself: all of it was copied into ccboard's archive
+    let env = Env::new();
+    let old = env.claude().join("ccview/archive");
+    ccview_session(&old, MIXED, Some("2999-01-01T00:00:00.000Z"));
+    std::fs::copy(fixtures().join("mixed.jsonl"), old.join("..jsonl")).unwrap();
+    std::fs::write(old.join("stray.txt"), "made up").unwrap();
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert_eq!(code, 0, "{out}");
+    let said = "1 log is skipped: its name is not a session's id.";
+    let (note, question) = (out.find(said), out.find("Imported 1 sessions"));
+    assert!(note.is_some() && note < question, "{out}");
+    let archive = env.app().join("archive");
+    assert!(archive.join(format!("{MIXED}.jsonl")).exists());
+    assert!(!archive.join("stray.txt").exists(), "a file of no session");
+    assert!(!archive.join("..jsonl").exists());
+}
+
+#[test]
+fn an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_sessions() {
+    // the import marks its old sessions "keep". A kept session counted in the archive's
+    // size, and the size rule removes the oldest sessions that are not kept until the
+    // archive is under `archive_max_mb`: with kept sessions larger than the limit it
+    // never got under it, and the sweep removed every session of the user's own older
+    // than 24 hours, here one recorded two days ago. The import said nothing of the limit.
+    use ccboard_core::store::archive::{clean_archive, session_size};
+    let env = Env::new();
+    let archive = env.app().join("archive");
+    // the user's own recording: its last line two days before `now`
+    let now = 1_767_225_600.0 + 9.0 * 86_400.0; // 2026-01-10 00:00 UTC
+    // (a short log: far under the limit by itself, as a session is under 2,000 MB)
+    std::fs::write(archive.join("mine.jsonl"), "{\"type\": \"user\"}\n").unwrap();
+    let meta = json!({"session_id": "mine", "last_update": "2026-01-08T00:00:00.000Z"});
+    std::fs::write(archive.join("mine.meta.json"), meta.to_string()).unwrap();
+    // the old tool's archive: one session, years old
+    let old = env.claude().join("ccview/archive");
+    ccview_session(&old, MIXED, Some("2020-01-01T00:00:00.000Z"));
+    // a stored limit of 1 KB: under what the import weighs
+    {
+        use ccboard_core::store::{db, db_path, settings};
+        let conn = db::open(&db_path(&env.app())).unwrap();
+        settings::put(
+            &conn,
+            &[("archive_max_mb".to_string(), json!(0.001))].into(),
+        )
+        .unwrap();
+    }
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert!(out.contains("marked to keep") && code == 0, "{out}");
+    let said = "The sessions it brings in are larger than the archive's size limit of 0.001 MB: those marked to keep do not count toward it; of the others, the retention removes the oldest until the archive is under it.";
+    let (note, done) = (out.find(said), out.find("Imported 1 sessions"));
+    assert!(note.is_some() && note < done, "{out}");
+    assert!(archive.join(format!("{MIXED}.keep")).exists());
+    // the limit is under what the import alone weighs (as 3 GB imported against 2,000
+    // MB), and far over the user's own session: only the kept import is over it
+    let imported = session_size(&archive, MIXED) as f64;
+    let max_mb = imported * 0.9 / (1024.0 * 1024.0);
+    assert!((session_size(&archive, "mine") as f64) < imported * 0.1);
+    let gone: Vec<String> =
+        clean_archive(&archive, None, Some(90.0), Some(max_mb), &[], false, now)
+            .into_iter()
+            .map(|a| a.session_id)
+            .collect();
+    assert_eq!(
+        gone, [""; 0],
+        "the retention removed the user's two-day-old session to make room for the kept import"
+    );
+    assert!(archive.join("mine.jsonl").exists());
 }

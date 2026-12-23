@@ -479,14 +479,17 @@ export function SessionRows({ now }: { now: number }) {
   );
   const show = (r: LiveSession) => {
     useUi.setState({ home: false });
-    if (r.id !== current) follow(r.id, api.send, "tab");
+    // also the session being replayed: its own tab leaves the replay for the live
+    // session (the click did nothing, the id being the one on the board)
+    if (r.id !== current || replaying != null) follow(r.id, api.send, "tab");
   };
   const toHome = () => useUi.setState({ home: true });
   return (
-    <div className="strip-rows" aria-label="running sessions">
+    <div className="strip-rows" role="group" aria-label="running sessions">
       <button
         type="button"
         className={`strip-row home${home ? " current" : ""}`}
+        aria-current={home ? "true" : undefined}
         title="Home: every session"
         onClick={toHome}
       >
@@ -497,13 +500,15 @@ export function SessionRows({ now }: { now: number }) {
         const [icon, word] = over
           ? ["○", "ENDED"]
           : (WORDS[r.state] ?? WORDS.not_running);
-        const here = r.id === current && !home;
+        // during a replay the board shows the replay's tab, not this one
+        const here = r.id === current && !home && replaying == null;
         const isPin = r.id === pinned;
         const row = (
           <button
             type="button"
             key={r.id}
             className={`strip-row state-${r.state}${here ? " current" : ""}${over ? " ended" : ""}`}
+            aria-current={here ? "true" : undefined}
             data-session={r.id}
             title={here ? "on the board" : "show this session on the board"}
             onClick={() => show(r)}
@@ -567,6 +572,7 @@ export function SessionRows({ now }: { now: number }) {
             <button
               type="button"
               className={`strip-row replay${here ? " current" : ""}`}
+              aria-current={here ? "true" : undefined}
               data-replay={r.session}
               title={
                 here
@@ -871,7 +877,9 @@ function PinPopup() {
             } else e.target.value = String(seconds);
           }}
           onKeyDown={(e) => {
-            e.stopPropagation(); // typing is not board keys
+            // typing is not board keys (the shell leaves a field its keys); Escape
+            // is: the field is left, which takes what was typed as a click outside
+            // does, and the pop-up closes
             if (e.key === "Enter") e.currentTarget.blur();
           }}
         />{" "}
@@ -911,6 +919,7 @@ export function Strip() {
     ),
   );
   const connection = useBoard((s) => s.connection);
+  const noStore = useBoard((s) => s.noStore);
   // read only while offline: it changes with every frame
   const lastUpdate = useBoard((s) =>
     s.connection === "open" ? null : s.lastUpdate,
@@ -925,7 +934,9 @@ export function Strip() {
       s.live.some((r) => r.state === "working"),
   );
   const ticking =
-    working || rowsWorking || (offline && connection !== "refused");
+    working ||
+    rowsWorking ||
+    (offline && connection !== "refused" && connection !== "outdated");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!ticking) return; // idle looks idle: no timer
@@ -943,23 +954,34 @@ export function Strip() {
   return (
     <>
       <div className={`strip state-${state}`} data-testid="strip">
-        <span className="strip-state">
+        <span className="strip-state" role="status">
           {icon} {word}
         </span>
         {working && status?.since ? (
           <span className="strip-time"> · {elapsed(status.since, now)}</span>
         ) : null}
         {status?.doing && (working || state === "needs_approval") ? (
-          <span className="strip-doing"> · {status.doing}</span>
+          <span className="strip-doing" title={status.doing}>
+            {" "}
+            · {status.doing}
+          </span>
         ) : null}
         {offline ? (
           <span className="strip-offline">
             {" "}
             {connection === "refused"
               ? " · refused: open the address the server printed"
-              : " · disconnected"}
+              : connection === "outdated"
+                ? " · this page is from another version of ccboard: reload"
+                : " · disconnected"}
             {lastUpdate ? ` · last update ${elapsed(lastUpdate, now)} ago` : ""}
           </span>
+        ) : null}
+        {noStore && !offline ? (
+          // the server runs without its database (a data folder a newer ccboard wrote):
+          // settings, layouts, notes and the index are not there, and the reason says
+          // what to do
+          <span className="strip-offline"> · no database: {noStore}</span>
         ) : null}
         {paused ? (
           <button
@@ -977,7 +999,12 @@ export function Strip() {
         ) : null}
         <ReturnCountdown />
         <NewSessionQuestion />
-        {notice ? <span className="strip-notice">{notice}</span> : null}
+        {notice ? (
+          // said by the shell's live region (Announcer.tsx), which is on the page before
+          // the words are: a region that arrives with its words is often not read, and
+          // two regions would say it twice
+          <span className="strip-notice">{notice}</span>
+        ) : null}
         <span className="strip-where">
           <PinButton />
           {none

@@ -5,13 +5,23 @@ import { Board, splitMin } from "../layout/Board";
 import {
   PRESETS,
   focusFrom,
+  idAt,
   leaves,
   parse,
+  pathOf,
   readingOrder,
   resizeLeaf,
 } from "../layout/tree";
-import { actionFor, hint, keyName } from "../lib/keys";
+import {
+  actionFor,
+  composing,
+  defOf,
+  hint,
+  keyName,
+  type Changes,
+} from "../lib/keys";
 import { notify, whenCopied, type Copied } from "../lib/notice";
+import { ANSWER_WAIT_MS, nextReq } from "../lib/req";
 import { boardText } from "../lib/summary";
 import { scoped } from "../lib/window";
 import { sendPaneKey } from "../lib/paneKeys";
@@ -22,6 +32,7 @@ import { useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
 import {
   closePane,
+  keptFilters,
   setLayout,
   toggleZoom,
   useUi,
@@ -29,6 +40,7 @@ import {
 } from "../store/ui";
 import { devPane, inApp } from "../transport/live";
 import { registerUserPanes } from "../userPanes";
+import { Announcer } from "./Announcer";
 import { useBoardApi } from "./context";
 import { type HashAction, parseHash } from "./hash";
 import { PaneMenu } from "./PaneMenu";
@@ -85,11 +97,15 @@ function toggleMark(send: (f: ClientFrame) => void): void {
         { turn, line: seq ?? null, label: labelOf(seq) },
       ].sort((a, b) => a.turn - b.turn);
   const marks = [...new Set(markList.map((m) => m.turn))];
+  madeHere.add(markList);
   setSub("main", { marks, markList });
+  // the server's answer, or its error when it saved nothing, comes back with this id
+  const req = nextReq();
   send({
     type: "marks_set",
     sub: "main",
     session,
+    req,
     turns: marks,
     marks: markList.map((m) => ({
       turn: m.turn,
@@ -97,8 +113,53 @@ function toggleMark(send: (f: ClientFrame) => void): void {
       label: m.label ?? "",
     })),
   });
-  notify(`${had ? "bookmark removed" : "bookmarked"}: turn ${turn}`);
+  const said = `${had ? "bookmark removed" : "bookmarked"}: turn ${turn}`;
+  // said when the server has answered with these bookmarks, not as the frame is sent;
+  // with no connection the transport holds the frame, and the notice says so
+  if (s.connection !== "open") {
+    notify(
+      `${said} · not saved${s.connection === "refused" ? ": refused" : " yet: disconnected"}`,
+    );
+    return;
+  }
+  // each press waits for its own answer (a second `b` ended the first one's wait, and
+  // its notice was never said), and for no longer than the wait: the server answers
+  // nothing when its write fails, and `b` was silent
+  const end = () => {
+    off();
+    clearTimeout(timer);
+  };
+  const timer = setTimeout(() => {
+    off();
+    notify(`${said} · not saved: no answer`);
+  }, ANSWER_WAIT_MS);
+  const off = useBoard.subscribe((now) => {
+    const main = now.subs.main;
+    // the server's error for this press: said at once, with its reason
+    const failed = now.errors.find((e) => e.req === req);
+    if (failed) {
+      end();
+      notify(`${said} · not saved: ${failed.message}`);
+      return;
+    }
+    // a list made here (this press's, a later one's) is no answer: a `marks` frame's
+    // is another array, and so is a new session's
+    if (madeHere.has(main.markList)) return;
+    if (main.session?.id !== session) end();
+    // the answer with this press's id; from a server that sends none back, the
+    // answer that holds this press's list
+    else if (
+      main.marksLoaded &&
+      (main.marksReq === req || String(main.marks) === String(marks))
+    ) {
+      end();
+      notify(said);
+    }
+  });
 }
+
+/** The bookmark lists `b` put in the store, not yet the server's. */
+const madeHere = new WeakSet<object>();
 
 /** `B`: the first bookmark after the selected turn, wrapping; the panes land on its entry. */
 function nextMark(send: (f: ClientFrame) => void): void {
@@ -139,13 +200,34 @@ const OVER_A_SCREEN = new Set([
  * menu bar's or the tray's `#key/…`). A screen covers the panes: they take no key behind
  * it (Ctrl+w closed one, z zoomed, j and k moved, / opened a filter: issue 34); Escape
  * and the keys that open a screen still act, the rest is the screen's own. Home hides
- * the panes too (issue 39): the same keys act, and the one that leaves Home. */
+ * the panes too (issue 39): the same keys act, and the one that leaves Home. The open
+ * pane menu covers them as well (z and Ctrl+w pressed on the page, the menu bar's Zoom
+ * pane, acted on the pane behind it): only Escape and the menu's own key act, and no
+ * screen opens under it. */
 function covered(
   action: string,
-  ui: { screen: Screen | null; home: boolean },
+  ui: { screen: Screen | null; home: boolean; menu: boolean },
 ): boolean {
+  if (ui.menu) return action !== "back" && action !== "pane_menu";
   if (OVER_A_SCREEN.has(action)) return false;
   return ui.screen != null || (ui.home && action !== "home");
+}
+
+/** What a text field keeps even when a board action is on it. */
+const EDITING = new Set(["Ctrl+a", "Ctrl+c", "Ctrl+v", "Ctrl+x", "Ctrl+z"]);
+
+/** Whether a key pressed in a one-line field is the board's all the same: a chord with Ctrl
+ * or Alt (Alt+arrow, Ctrl+p, Ctrl+w; not Cmd, not the field's own editing chords) that
+ * is a board action. A letter types, and so does a character typed with Option
+ * (`keyName` gives the character); a pane's own chord stays the field's. A multi-line
+ * editor is never asked: there only Escape is the board's (the notes editor reads its
+ * new-entry key itself). */
+function actsFromField(e: KeyboardEvent, keys: Changes): boolean {
+  if (e.metaKey || !(e.ctrlKey || e.altKey)) return false;
+  const name = keyName(e);
+  if (!/^(Ctrl|Alt)\+/.test(name) || EDITING.has(name)) return false;
+  const action = actionFor(name, keys, null);
+  return action != null && defOf(action)?.scope === "board";
 }
 
 /** Whether `el` is a button or a link that has the keyboard's focus ring. */
@@ -179,10 +261,11 @@ export function boardKey(
   };
   if (action && action in resize) {
     // additions.md 9.3; zoomed there is nothing to resize. `last` is saved like a drag.
-    if (ui.zoomed == null) {
+    const here = pathOf(ui.tree, ui.focused);
+    if (ui.zoomed == null && here != null) {
       const [axis, delta] = resize[action];
       useUi.setState({
-        tree: resizeLeaf(ui.tree, ui.focused, axis, delta, (at) =>
+        tree: resizeLeaf(ui.tree, here, axis, delta, (at) =>
           splitMin(at, axis),
         ),
       });
@@ -271,21 +354,25 @@ export function boardKey(
       return true;
     default:
       if (action && action in dirs) {
+        // the focus is kept by id; its neighbours are found by where it is
+        const here = pathOf(ui.tree, ui.focused) ?? "";
         if (ui.zoomed != null) {
           // zoomed there is no geometry on screen: the arrows step through the panes in
           // reading order, 1 to n and around (the owner, 2026-12-01); right and down go
           // forward, left and up back; the zoom moves with the focus
           const order = readingOrder(ui.tree);
-          const i = Math.max(0, order.indexOf(ui.focused));
+          const i = Math.max(0, order.indexOf(here));
           const step =
             dirs[action] === "right" || dirs[action] === "down" ? 1 : -1;
-          const next = order[(i + step + order.length) % order.length];
-          useUi.setState({ focused: next, zoomed: next });
+          const next = idAt(
+            ui.tree,
+            order[(i + step + order.length) % order.length],
+          );
+          if (next != null) useUi.setState({ focused: next, zoomed: next });
           return true;
         }
-        useUi.setState({
-          focused: focusFrom(ui.tree, ui.focused, dirs[action]),
-        });
+        const next = idAt(ui.tree, focusFrom(ui.tree, here, dirs[action]));
+        if (next != null) useUi.setState({ focused: next });
         return true;
       }
       return false;
@@ -334,14 +421,21 @@ export function runHashAction(
   }
 }
 
-/** Hand an action to the focused pane (or, for follow, to every pane). */
+/** Hand an action to the focused pane, named by its leaf's id (or, for follow, to every
+ * pane). */
 export function paneAction(action: string, focused: string): void {
   if (action === "filter") {
-    useUi.setState({ filterOpen: focused });
+    // only a pane that filters gets the box: in the others it filtered nothing and the
+    // pane said "paused · filter active" (timeline, cost, git, the games…)
+    const view = leaves(useUi.getState().tree).find((l) => l.id === focused)
+      ?.leaf.view;
+    const pane = view != null ? PANES[view] : undefined;
+    if (pane?.manifest.filter === true) useUi.setState({ filterOpen: focused });
+    else if (pane) notify(`${pane.manifest.title} has no filter`);
     return;
   }
   const selector =
-    action === "catch_up" ? ".leaf" : `.leaf[data-path="${focused}"]`;
+    action === "catch_up" ? ".leaf" : `.leaf[data-leaf="${focused}"]`;
   document
     .querySelectorAll(selector)
     .forEach((leaf) => sendPaneKey(leaf, action));
@@ -428,8 +522,8 @@ export function Shell({
     windowVisible &&
     !home &&
     leaves(tree).some(
-      ({ path, leaf }) =>
-        (zoomed == null || zoomed === path) &&
+      ({ id, leaf }) =>
+        (zoomed == null || zoomed === id) &&
         (PANES[leaf.view]?.manifest.slices.includes("system") ?? false),
     );
   const systemOn = useRef(false); // what the server was told on this connection
@@ -448,10 +542,21 @@ export function Shell({
     const saved = parse(layout.tree);
     // the board draws now: the saved layout, or the default when there is none
     if (saved)
-      useUi.setState({
-        tree: saved,
-        focused: leaves(saved)[0].path,
-        layoutWait: false,
+      useUi.setState((ui) => {
+        // the pane the user was in keeps the focus while the layout still has that
+        // pane, by its id (after a reconnect it jumped to the first); a zoom stays only
+        // on the focused pane, never on one that is gone or hidden behind another
+        const focused = leaves(saved).some((l) => l.id === ui.focused)
+          ? ui.focused
+          : leaves(saved)[0].id;
+        return {
+          tree: saved,
+          focused,
+          zoomed: ui.zoomed === focused ? ui.zoomed : null,
+          // a pane that is not in the answer takes its filter with it
+          ...keptFilters(ui, saved),
+          layoutWait: false,
+        };
       });
     else useUi.setState({ layoutWait: false });
   }, [layout, layoutRead]);
@@ -486,23 +591,36 @@ export function Shell({
   }, [tree, api, layoutRead]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (composing(e)) return; // the input method's key, Escape included
       const target = e.target as HTMLElement | null;
       // text fields and any editable element keep their keys (review B.14)
-      const typing =
+      // a multi-line editor (a textarea, an editable element: the notes editor) keeps
+      // every key but Escape (the owner, 2026-12-23: Option+arrows move the caret by a
+      // word there, Ctrl+p, Ctrl+y and Ctrl+w are the person's who types)
+      const editor =
         target != null &&
-        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+        (target.tagName === "TEXTAREA" ||
           target.closest?.(
             '[contenteditable]:not([contenteditable="false"])',
           ) != null);
-      const over = useUi.getState().screen || useUi.getState().menu;
-      if (typing && !(e.key === "Escape" && over)) return;
+      const typing =
+        editor ||
+        (target != null && ["INPUT", "SELECT"].includes(target.tagName));
       const ui = useUi.getState();
+      if (typing) {
+        // Escape always leaves: the field lets the keyboard go, then the usual order
+        // (the notes editor zoomed, Home's search box, the replay bar's field kept
+        // every key, Escape included). Under a screen or the pane menu the field goes
+        // with it, unblurred, as before: its edit is dropped
+        if (e.key === "Escape") {
+          if (ui.screen == null && !ui.menu) target.blur?.();
+        } else if (editor || !actsFromField(e, ui.keys)) return;
+      }
       // Home covers the panes: the focused one's own keys are not read (in a files pane
       // h is the file's versions, and h did not leave Home there: issue 39)
       const view = ui.home
         ? null
-        : (leaves(ui.tree).find((l) => l.path === ui.focused)?.leaf.view ??
-          null);
+        : (leaves(ui.tree).find((l) => l.id === ui.focused)?.leaf.view ?? null);
       const name = keyName(e);
       // Enter and Space on a button or a link focused with the keyboard are its own
       // (a Home card, a strip tab, "Esc · close"): the board took them and the button
@@ -536,12 +654,12 @@ export function Shell({
         }
       }
       if (name === "End") {
-        // behind a screen or Home the pane is not on screen: End stays the browser's
-        // (the screen scrolls to its end; issue 39)
-        if (ui.screen != null || ui.home) return;
+        // behind a screen, Home or the pane menu the pane is not the one in front: End
+        // stays the browser's (the screen scrolls to its end; issue 39)
+        if (ui.screen != null || ui.home || ui.menu) return;
         // End (fixed): the focused pane catches up (f does every pane)
         document
-          .querySelectorAll(`.leaf[data-path="${ui.focused}"]`)
+          .querySelectorAll(`.leaf[data-leaf="${ui.focused}"]`)
           .forEach((leaf) => sendPaneKey(leaf, "catch_up"));
         e.preventDefault();
         return;
@@ -622,6 +740,7 @@ export function Shell({
       )}
       <Screens />
       <PaneMenu />
+      <Announcer />
     </div>
   );
 }

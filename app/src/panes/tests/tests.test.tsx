@@ -66,6 +66,154 @@ test("full: the newest claim shows while its turn is the current one", () => {
   );
 });
 
+/** A run as the tests slice sends it. */
+const run = (call_id: string, more: object): ServerFrame =>
+  ({
+    type: "state",
+    sub: "main",
+    slice: "tests",
+    delta: {
+      op: "upsert",
+      key: call_id,
+      value: {
+        call_id,
+        turn: 9,
+        seq: 900,
+        command: "cargo test",
+        framework: "cargo",
+        passed: 0,
+        failed: 0,
+        skipped: 0,
+        errors: 0,
+        failing: [],
+        parsed: false,
+        ok: true,
+        is_error: false,
+        ...more,
+      },
+    },
+  }) as ServerFrame;
+const block = (id: string) => document.querySelector(`[data-call="${id}"]`)!;
+/** The run's first line: the framework, then what it says of the result. */
+const line = (id: string) => block(id).firstElementChild!;
+/** The text drawn green in the run's first line. */
+const green = (id: string) =>
+  Array.from(line(id).querySelectorAll(".diff-plus"), (e) => e.textContent);
+
+test("a run that stopped says so, and its counts are not green", () => {
+  const stopped = {
+    parsed: true,
+    passed: 5,
+    ok: false,
+    is_error: true,
+    exit_code: 101,
+  };
+  showPane("tests", FULL, [
+    run("stopped", stopped),
+    // an older log line may carry no exit code
+    run("stopped_bare", { ...stopped, exit_code: undefined, seq: 901 }),
+  ]);
+  expect(line("stopped").textContent).toBe(
+    "cargo stopped: exit 101 · 5 passed before it stopped",
+  );
+  expect(green("stopped")).toEqual([]);
+  expect(block("stopped").className).toContain("bad");
+  expect(line("stopped_bare").textContent).toBe(
+    "cargo stopped · 5 passed before it stopped",
+  );
+  // the newest run with counts is this one: the head and the counter say it too
+  expect(document.querySelector(".tests-head")?.textContent).toContain(
+    "last: stopped, 5 passed before it stopped · 3 runs, 1 green",
+  );
+  expect(
+    document.querySelectorAll(".tests-head > div:first-child .diff-plus"),
+  ).toHaveLength(0);
+  expect(document.querySelector(".pane-counters")?.textContent).toBe(
+    "5 ✓ stopped ✗",
+  );
+  expect(document.querySelectorAll(".pane-counters .diff-plus")).toHaveLength(
+    0,
+  );
+});
+
+test("a run whose tests failed keeps its passed count green", () => {
+  showPane("tests", FULL, [
+    run("some", { parsed: true, passed: 5, failed: 3, ok: false }),
+  ]);
+  expect(document.querySelector(".pane-counters")?.textContent).toBe("5 ✓ 3 ✗");
+  expect(document.querySelector(".pane-counters .diff-plus")?.textContent).toBe(
+    "5 ✓",
+  );
+  expect(green("some")).toEqual(["5 passed"]);
+});
+
+test("a run with no summary: passed, failed, or not known, in words", () => {
+  showPane("tests", FULL, [
+    run("passed", { command: "make test", framework: "make" }),
+    run("failed", { ok: false, is_error: true, exit_code: 2, seq: 901 }),
+    run("failed_bare", { ok: false, is_error: true, seq: 902 }),
+    // `cargo test | tail -5`: the exit status is `tail`'s
+    run("unknown", { ok: null, command: "cargo test | tail -5", seq: 903 }),
+  ]);
+  expect(line("passed").textContent).toBe("make passed (no counts read)");
+  expect(green("passed")).toEqual(["passed"]);
+  expect(line("failed").textContent).toBe("cargo failed (exit 2)");
+  expect(line("failed_bare").textContent).toBe("cargo failed");
+  expect(block("failed").className).toContain("bad");
+  expect(line("unknown").textContent).toBe(
+    "cargo ran; result not known (exit status hidden)",
+  );
+  expect(green("unknown")).toEqual([]);
+  expect(block("unknown").className).not.toMatch(/\b(bad|ok)\b/);
+  expect(line("unknown").querySelector(".status-error")).toBeNull();
+});
+
+test("the head, the trend and the counter describe the last run, whatever its kind", () => {
+  const head = () => document.querySelector(".tests-head > div:first-child")!;
+  const trend = () =>
+    Array.from(
+      document.querySelectorAll(".tests-head .trend span"),
+      (e) => e.className,
+    );
+  const counter = () => document.querySelector(".pane-counters")!;
+  const green = { parsed: true, passed: 5 };
+  // the fixture's own run passed; after it a green one, then one nobody knows about
+  showPane("tests", FULL, [
+    run("green", green),
+    run("unknown", { ok: null, command: "cargo test | tail -5", seq: 901 }),
+  ]);
+  expect(head().textContent).toBe(
+    "last: ran; result not known (exit status hidden) · 3 runs, 2 green",
+  );
+  expect(head().querySelector(".diff-plus, .status-error")).toBeNull();
+  expect(trend()).toEqual(["diff-plus", "diff-plus", "dim"]);
+  expect(counter().textContent).toBe("?");
+  expect(counter().querySelector(".diff-plus, .status-error")).toBeNull();
+  reset();
+  // a failure with no summary: the exit status is all there is
+  showPane("tests", FULL, [
+    run("green", green),
+    run("failed", { ok: false, is_error: true, exit_code: 2, seq: 901 }),
+  ]);
+  expect(head().textContent).toBe("last: failed (exit 2) · 3 runs, 2 green");
+  expect(head().querySelector(".diff-plus")).toBeNull();
+  expect(trend()).toEqual(["diff-plus", "diff-plus", "status-error"]);
+  expect(counter().textContent).toBe("failed ✗");
+  expect(counter().querySelector(".diff-plus")).toBeNull();
+  reset();
+  // a pass with no summary
+  showPane("tests", FULL, [
+    run("failed", { ok: false, is_error: true, exit_code: 2 }),
+    run("passed", { command: "make test", framework: "make", seq: 901 }),
+  ]);
+  expect(head().textContent).toBe(
+    "last: passed (no counts read) · 3 runs, 2 green",
+  );
+  expect(trend()).toEqual(["diff-plus", "status-error", "diff-plus"]);
+  expect(counter().textContent).toBe("passed ✓");
+  expect(counter().querySelector(".diff-plus")?.textContent).toBe("passed ✓");
+});
+
 test("the filter marks and counts what a run shows (PAN-15)", () => {
   showPane("tests", FULL, [
     {

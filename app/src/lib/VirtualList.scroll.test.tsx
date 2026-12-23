@@ -37,11 +37,36 @@ test("scrolling up pauses; scrolling back to the bottom follows again", () => {
   expect(onScrollUp).not.toHaveBeenCalled();
   scrollTo(500); // up
   expect(onScrollUp).toHaveBeenCalledTimes(1);
-  scrollTo(600); // down, not at the bottom: nothing
-  expect(onScrollUp).toHaveBeenCalledTimes(1);
+  // down while paused, not at the bottom: the user reads on, the pause starts over
+  // (it said "nothing" here, and the board caught up under a reader going downward)
+  scrollTo(600);
+  expect(onScrollUp).toHaveBeenCalledTimes(2);
   expect(onBottom).toHaveBeenCalledTimes(1);
   scrollTo(800); // the bottom again
   expect(onBottom).toHaveBeenCalledTimes(2);
+});
+
+test("a list that follows is not paused by a scroll down that stops short of the bottom", () => {
+  const onScrollUp = vi.fn();
+  const items = Array.from({ length: 50 }, (_, i) => `row ${i}`);
+  render(
+    <VirtualList
+      items={items}
+      keyOf={(it) => it}
+      render={(it) => <div>{it}</div>}
+      atLatest={true}
+      dividerAt={null}
+      onScrollUp={onScrollUp}
+      onBottom={() => {}}
+    />,
+  );
+  const list = screen.getByTestId("vlist");
+  Object.defineProperty(list, "scrollHeight", { value: 1000 });
+  Object.defineProperty(list, "clientHeight", { value: 200 });
+  fireEvent.wheel(list);
+  list.scrollTop = 300;
+  fireEvent.scroll(list);
+  expect(onScrollUp).not.toHaveBeenCalled();
 });
 
 test("a scrollbar drag is the user's scroll too (changes.md B1)", () => {

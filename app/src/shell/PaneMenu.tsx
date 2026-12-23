@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   PRESETS,
   changeView,
+  idAt,
   isPreset,
   leaves,
   neighbour,
@@ -13,7 +14,8 @@ import {
   swapLeaves,
   type Side,
 } from "../layout/tree";
-import { hint } from "../lib/keys";
+import { useDialogFocus } from "../lib/dialog";
+import { composing, hint } from "../lib/keys";
 import { notify } from "../lib/notice";
 import { PANES } from "../panes/registry";
 import { useBoard } from "../store/store";
@@ -129,6 +131,7 @@ function List({
           setIndex(0);
         }}
         onKeyDown={(e) => {
+          if (composing(e.nativeEvent)) return;
           if (e.key === "ArrowDown")
             setIndex(Math.min(at + 1, shown.length - 1));
           else if (e.key === "ArrowUp") setIndex(Math.max(at - 1, 0));
@@ -188,6 +191,7 @@ function NamePrompt({
           setConfirmed(false);
         }}
         onKeyDown={(e) => {
+          if (composing(e.nativeEvent)) return;
           if (e.key === "Enter") {
             if (taken && !confirmed) setConfirmed(true);
             else onDone(value);
@@ -240,30 +244,43 @@ export function PaneMenu() {
     if (step.kind === "archived")
       api.send({ type: "sessions", query: null, req: `menu-${nextReq()}` });
   }, [api, step.kind]);
+  // the focus is in the step's field (each has autoFocus), Tab stays in the menu, and
+  // the focus goes back where it was as the menu closes
+  const box = useRef<HTMLDivElement>(null);
+  useDialogFocus(box, open, step.kind + ("how" in step ? step.how : ""));
   if (!open) return null;
   const close = () => useUi.setState({ menu: false });
   const back = () =>
     step.kind === "actions" ? close() : setStep({ kind: "actions" });
-  const here = leaves(tree).find((l) => l.path === focused)?.leaf;
+  // the focused leaf: the menu's actions are on it, where it is now
+  const at = leaves(tree).find((l) => l.id === focused);
+  const here = at?.leaf;
   const current = here?.view;
   const views = Object.keys(PANES).sort();
 
   const add = (side: Side, view: string) => {
-    const next = splitLeaf(tree, focused, side, view);
-    setLayout(next.tree, undefined, next.path);
+    if (at) {
+      const next = splitLeaf(tree, at.path, side, view);
+      setLayout(next.tree, undefined, next.id);
+    }
     close();
   };
   const change = (view: string) => {
-    setLayout(changeView(tree, focused, view), undefined, focused);
+    if (at) {
+      // another view is another pane (a new id): the focus goes to it, in the same place
+      const next = changeView(tree, at.path, view);
+      setLayout(next, undefined, idAt(next, at.path) ?? undefined);
+    }
     close();
   };
   const move = (dir: Side) => {
-    const other = neighbour(tree, focused, dir);
-    if (other === focused) {
+    const other = at ? neighbour(tree, at.path, dir) : null;
+    if (!at || other == null || other === at.path) {
       notify(`no pane ${dir} of this one`);
       return;
     }
-    setLayout(swapLeaves(tree, focused, other), undefined, other);
+    // the pane goes there with its id: the focus stays on it
+    setLayout(swapLeaves(tree, at.path, other), undefined, focused);
     close();
   };
   const load = (name: string) => {
@@ -466,9 +483,12 @@ export function PaneMenu() {
   return (
     <div className="menu-backdrop" onMouseDown={close}>
       <div
+        ref={box}
         className="menu"
         role="dialog"
+        aria-modal="true"
         aria-label="Pane menu"
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* keyed by step: the filter text of one step never carries into the next */}

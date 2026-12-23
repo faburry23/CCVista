@@ -1,6 +1,7 @@
 // Diffs (Appendix D; the reference's diffs pane). At any size (additions 9.1): every
 // change as a unified diff, coloured by line, under a bar per turn; collapsed blocks
-// show the first 24 lines (8 for further files), Enter or a double-click expands;
+// show the first 24 lines (8 for further files), Enter or a double-click expands (the
+// first 1,000 lines of each file; once more for all of a longer one, then it closes);
 // running, not applied, and "you changed this file".
 import {
   useCallback,
@@ -41,6 +42,9 @@ import type { Call } from "../commands/data";
 /** Lines a collapsed block shows for its first file, and for each further one. */
 export const DIFF_LINES = 24;
 export const MORE_FILE_LINES = 8;
+/** Lines an open block shows of each file until Enter is pressed on it again: a 10,000-line
+ * change drew 20,000 elements, built again on every frame that reached the pane. */
+export const OPEN_LINES = 1000;
 
 interface Hunk {
   old_start: number;
@@ -77,6 +81,7 @@ const KIND: Record<FileDiff["kind"], string> = {
 };
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "diffs",
   title: "Diffs",
   kind: "passive",
@@ -262,6 +267,7 @@ function Block({
   d,
   call,
   open,
+  whole,
   side,
   selected,
   menu,
@@ -271,6 +277,8 @@ function Block({
   d: DiffEntry;
   call?: Call;
   open: boolean;
+  /** Open, with every line of a file longer than OPEN_LINES. */
+  whole: boolean;
   side: boolean;
   selected: boolean;
   /** Ctrl+O's menu, when it is open on this entry (owner's note 11). */
@@ -283,14 +291,22 @@ function Block({
   const built = d.files.map((f, i) =>
     (side ? sideRows : fileRows)(
       f,
-      open ? null : i === 0 ? DIFF_LINES : MORE_FILE_LINES,
+      open
+        ? whole
+          ? null
+          : OPEN_LINES
+        : i === 0
+          ? DIFF_LINES
+          : MORE_FILE_LINES,
       needle,
     ),
   );
-  // 9.9a: a collapsed block that had to show a matching line says how many it has
-  const count = built.some((b) => b[2])
-    ? occurrences(drawnText(d, side, call), needle).length
-    : 0;
+  // 9.9a: a collapsed block that had to show a matching line says how many it has; so
+  // does an open one while it leaves lines out (OPEN_LINES), where more may be
+  const count =
+    built.some((b) => b[2]) || (open && needle && built.some((b) => b[1] > 0))
+      ? occurrences(drawnText(d, side, call), needle).length
+      : 0;
   return (
     <div
       className={`diff-block status-${state}${selected ? " selected" : ""}`}
@@ -348,7 +364,9 @@ function Block({
               {rows}
             </div>
             {left ? (
-              <div className="dim">… {left} more lines · Enter to expand</div>
+              <div className="dim">
+                … {left} more lines · Enter to {open ? "show all" : "expand"}
+              </div>
             ) : null}
           </div>
         );
@@ -384,6 +402,10 @@ export const drawnText = (d: DiffEntry, side: boolean, call?: Call): string =>
     ...d.files.flatMap((f) => [shortPath(f.path), ...fileTexts(f, side)]),
   ].join("\n");
 
+/** True when an open block leaves lines out (a file longer than OPEN_LINES). */
+const cut = (d: DiffEntry, side: boolean): boolean =>
+  d.files.some((f) => (side ? sideRows : fileRows)(f, OPEN_LINES)[1] > 0);
+
 /** What the filter tests: the full paths, every line with its sign, the whole command. */
 const searchText = (d: DiffEntry, call?: Call) =>
   [
@@ -406,6 +428,8 @@ function Full(props: PaneProps) {
   const [openAll, setOpenAll] = useState(false);
   const [open, setOpen] = useState<Map<number, boolean>>(new Map());
   const isOpen = (seq: number) => open.get(seq) ?? openAll;
+  // the open blocks that show every line of a long file (OPEN_LINES)
+  const [whole, setWhole] = useState<Set<number>>(new Set());
   const [cursor, setCursor] = useState<string | null>(null);
   const filter = props.filter.toLowerCase();
   const shown = useMemo(
@@ -451,7 +475,11 @@ function Full(props: PaneProps) {
     keyOf: (d) => d.call_id,
     textOf,
     rowOf: (id) => `[data-call=${JSON.stringify(id)}]`,
-    expand: (d) => setOpen((m) => new Map(m).set(d.seq, true)),
+    // a match may be past the lines an open block shows: all of them
+    expand: (d) => {
+      setOpen((m) => new Map(m).set(d.seq, true));
+      setWhole((w) => new Set(w).add(d.seq));
+    },
     props,
   });
   const current =
@@ -482,10 +510,22 @@ function Full(props: PaneProps) {
   usePaneKey("prev_entry", () => stepEntry(-1));
   const toggle = useCallback(
     (d: DiffEntry) => {
-      setOpen((m) => new Map(m).set(d.seq, !(m.get(d.seq) ?? openAll)));
+      const was = open.get(d.seq) ?? openAll;
+      // an open block with lines left out: all of them first, closed the next time
+      if (was && !whole.has(d.seq) && cut(d, sideView))
+        setWhole((w) => new Set(w).add(d.seq));
+      else {
+        setOpen((m) => new Map(m).set(d.seq, !was));
+        setWhole((w) => {
+          if (!w.has(d.seq)) return w;
+          const less = new Set(w);
+          less.delete(d.seq);
+          return less;
+        });
+      }
       props.pause();
     },
-    [props, openAll],
+    [props, open, openAll, whole, sideView],
   );
   usePaneKey("sync", () => {
     if (!current) return;
@@ -573,6 +613,7 @@ function Full(props: PaneProps) {
           onClick={() => {
             setOpenAll((v) => !v);
             setOpen(new Map());
+            setWhole(new Set());
             props.pause();
           }}
         >
@@ -618,6 +659,7 @@ function Full(props: PaneProps) {
               d={d}
               call={calls[d.call_id]}
               open={isOpen(d.seq)}
+              whole={whole.has(d.seq)}
               side={side}
               selected={isSelected(
                 props.selection,

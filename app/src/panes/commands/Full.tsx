@@ -1,6 +1,7 @@
 // The commands full view (Appendix D): every call; Bash ones with the first lines of
 // the command and the last lines of the output, status, duration and risk mark;
-// expand shows all of it; x shows failures only. Commands only: progress notes are in
+// expand shows all of it (the last 1,000 lines of a longer output; once more for all of
+// it, then it closes); x shows failures only. Commands only: progress notes are in
 // the messages pane (the owner, 2026-11-30; review B.18).
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -43,10 +44,24 @@ import {
 } from "./data";
 
 const COMMAND_LINES = 3;
+/** Lines of output an open entry shows, the last ones, until Enter is pressed on it
+ * again: a 20,000-line output was drawn whole, every time the pane drew. */
+export const OPEN_LINES = 1000;
+
+/** How many of an open output's first lines are left out: all but the last OPEN_LINES;
+ * none when the filter has a match in them, so no match is out of sight and the n-th
+ * mark drawn is the n-th match counted (lib/find). */
+const linesAbove = (output: string[], needle: string): number => {
+  const above = output.length - OPEN_LINES;
+  if (above <= 0) return 0;
+  if (needle && output.slice(0, above).some((l) => holds(l, needle))) return 0;
+  return above;
+};
 
 function Entry({
   c,
   open,
+  whole,
   fetched,
   onFetch,
   selected,
@@ -55,6 +70,8 @@ function Entry({
 }: {
   c: Call;
   open: boolean;
+  /** Open, with every line of an output longer than OPEN_LINES. */
+  whole: boolean;
   /** The full output read from the log for a call older than the board's events. */
   fetched?: string;
   /** Ask the log for it (an open entry asks once, however it was opened). */
@@ -77,6 +94,8 @@ function Entry({
     ? ((fullOutput(c.id, sub) ?? fetched)?.split("\n") ?? keptOutput(c))
     : foldedOutput(c);
   const hidden = c.output_lines - foldedOutput(c).length;
+  const above = open && !whole ? linesAbove(output, needle) : 0;
+  if (above) output = output.slice(above);
   // 9.9a: collapsed, with no match in what shows, the first matching line takes the
   // place of the last one shown, and the header says how many matches the entry has
   let count = 0;
@@ -137,7 +156,9 @@ function Entry({
             ? `… ${hidden} lines above · Enter to expand\n`
             : !open && c.output_cut
               ? "… long lines cut · Enter to expand\n"
-              : ""}
+              : above
+                ? `… ${above} lines above · Enter to show all\n`
+                : ""}
           <Marked text={output.join("\n")} />
         </pre>
       ) : null}
@@ -154,6 +175,8 @@ export function Full(props: PaneProps) {
   const [openAll, setOpenAll] = useState(false);
   const [open, setOpen] = useState<Map<number, boolean>>(new Map());
   const isOpen = (seq: number) => open.get(seq) ?? openAll;
+  // the open entries that show every line of a long output (OPEN_LINES)
+  const [whole, setWhole] = useState<Set<number>>(new Set());
   const [cursor, setCursor] = useState<string | null>(null);
   const filter = props.filter.toLowerCase();
   const shown = useMemo(
@@ -227,10 +250,28 @@ export function Full(props: PaneProps) {
   usePaneKey("prev_entry", () => stepEntry(-1));
   const toggle = useCallback(
     (c: Call) => {
-      setOpen((m) => new Map(m).set(c.seq, !(m.get(c.seq) ?? openAll)));
+      const was = open.get(c.seq) ?? openAll;
+      const output = fullOutput(c.id, sub) ?? fetched.get(c.id);
+      // an open entry with lines left out: all of them first, closed the next time
+      if (
+        was &&
+        !whole.has(c.seq) &&
+        output != null &&
+        linesAbove(output.split("\n"), props.filter)
+      )
+        setWhole((w) => new Set(w).add(c.seq));
+      else {
+        setOpen((m) => new Map(m).set(c.seq, !was));
+        setWhole((w) => {
+          if (!w.has(c.seq)) return w;
+          const less = new Set(w);
+          less.delete(c.seq);
+          return less;
+        });
+      }
       props.pause();
     },
-    [props, openAll],
+    [props, open, openAll, whole, sub, fetched],
   );
   usePaneKey("failures_only", () => setFailuresOnly((v) => !v));
   usePaneKey("sync", () => {
@@ -276,6 +317,7 @@ export function Full(props: PaneProps) {
           onClick={() => {
             setOpenAll((v) => !v);
             setOpen(new Map());
+            setWhole(new Set());
             props.pause();
           }}
         >
@@ -319,6 +361,7 @@ export function Full(props: PaneProps) {
             <Entry
               c={c}
               open={isOpen(c.seq)}
+              whole={whole.has(c.seq)}
               fetched={fetched.get(c.id)}
               onFetch={fetchOutput}
               selected={

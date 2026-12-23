@@ -106,3 +106,12 @@ test("26 uncommitted files: the list scrolls and the commits still show (PAN-11)
   expect(dirty.style.overflowY).toBe("auto");
   expect(parseFloat(dirty.style.maxHeight)).toBeLessThan(26 * 20);
 });
+
+test("a row is one line, cut where the pane ends: the path or the subject is its title", () => {
+  showPane("git", FULL, [repo]);
+  expect(
+    Array.from(document.querySelectorAll(".git-row")).map((r) =>
+      r.getAttribute("title"),
+    ),
+  ).toEqual(["hello.py", "notes.txt", "Fix the greeting"]);
+});

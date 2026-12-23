@@ -417,6 +417,32 @@ export function clash(
   return null;
 }
 
+/** Key changes checked as an edit is, each against all the others: one that clashes
+ * is taken out (its action is on its default again) and listed in `lost` with the
+ * reason; taken out, it may meet another change on its default key, and that one goes
+ * too. For what was never checked (the saved settings, an imported file) and for what
+ * is left when one change is taken back. An id not known here is kept as it came. */
+export function checkedKeys(
+  changes: Changes,
+  defs: KeyDef[] = DEFAULT_KEYS,
+): { keys: Changes; lost: { id: string; key: string; why: string }[] } {
+  const keys = { ...changes };
+  const lost: { id: string; key: string; why: string }[] = [];
+  for (;;) {
+    let out: { id: string; key: string; why: string } | null = null;
+    for (const [id, key] of Object.entries(keys)) {
+      if (defOf(id, defs) == null || defOf(id, defs)?.key === key) continue;
+      const why = clash(id, key, keys, defs);
+      if (why == null) continue;
+      out = { id, key, why };
+      break;
+    }
+    if (out == null) return { keys, lost };
+    lost.push(out);
+    delete keys[out.id];
+  }
+}
+
 /** Only the changes that differ from the defaults (what is stored). */
 export function changesToStore(
   changes: Changes,
@@ -430,18 +456,59 @@ export function changesToStore(
   return out;
 }
 
+/** The modifier flags of a key event, as plain values (an event's are not its own
+ * properties: a spread of it would lose them). */
+const modifiers = (e: {
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
+}) => ({
+  ctrlKey: e.ctrlKey,
+  altKey: e.altKey,
+  metaKey: e.metaKey,
+  shiftKey: e.shiftKey,
+});
+
+/** Whether a key press is part of an input method's composition (Japanese, Chinese,
+ * Korean): that key is the input method's, Escape and Enter included (they drop or take
+ * the candidates), and never a board key. WebKit ends the composition before some
+ * keydowns and marks them with keyCode 229 only. */
+export function composing(e: {
+  isComposing?: boolean;
+  keyCode?: number;
+}): boolean {
+  return e.isComposing === true || e.keyCode === 229;
+}
+
 /** A keyboard event as a key name: "z", "Y", "Ctrl+n", "Alt+ArrowLeft", "Enter". On
  * keyboards where a character needs Option (a Spanish Mac types `[` as Option+`), the
  * Option is part of typing it, not a chord: a printable key with Alt alone is that
- * character (found 2026-12-01: `[` and `]` did nothing on the owner's keyboard). */
+ * character (found 2026-12-01: `[` and `]` did nothing on the owner's keyboard). With
+ * CapsLock on and no Shift a letter comes as its capital: it is read as the small one,
+ * so `f` stays catch up and does not become `F`, follow the newest session and unpin;
+ * a letter with Shift is its capital, whichever case the platform sends then. */
 export function keyName(e: {
   key: string;
   ctrlKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
   shiftKey?: boolean;
+  getModifierState?: (key: string) => boolean;
 }): string {
   const printable = e.key.length === 1;
+  // AltGr is part of typing a character too. Windows reports it as Ctrl+Alt (Linux as
+  // neither), and both say AltGraph: without this `[` on a Spanish or German layout was
+  // Ctrl+Alt+[ there, and no key. A key that types nothing keeps its chord
+  if (printable && !e.metaKey && e.getModifierState?.("AltGraph") === true)
+    return e.key;
+  const small = e.key.toLowerCase();
+  const capsOnly =
+    printable &&
+    !e.shiftKey &&
+    small.length === 1 &&
+    e.getModifierState?.("CapsLock") === true;
+  if (capsOnly) return keyName({ ...modifiers(e), key: small });
   if (printable && e.altKey && !e.ctrlKey && !e.metaKey) return e.key;
   const mods = [
     e.metaKey ? "Cmd" : "",
@@ -452,7 +519,15 @@ export function keyName(e: {
   // alone it makes the capital, and with a symbol it is how the symbol is typed
   const letter = printable && e.key.toLowerCase() !== e.key.toUpperCase();
   if (e.shiftKey && (!printable || (letter && mods.length))) mods.push("Shift");
-  const key = printable && mods.length ? e.key.toLowerCase() : e.key;
+  // Shift alone decides the capital, whatever case the key came in: with CapsLock on,
+  // Windows and Linux send Shift+f as "f" (Shift undoes CapsLock there), macOS as "F"
+  const capital = e.key.toUpperCase();
+  const key =
+    printable && mods.length
+      ? e.key.toLowerCase()
+      : letter && e.shiftKey && capital.length === 1
+        ? capital
+        : e.key;
   return [...mods, key].join("+");
 }
 

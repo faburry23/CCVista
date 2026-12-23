@@ -19,6 +19,10 @@ export interface PaneManifest {
   /** False for a pane that shows one current state (cost, to-dos, questions...): a selection
    * made elsewhere never pauses it (the reference's TIMELINE = False). Default true. */
   timeline?: boolean;
+  /** True for a pane that reads `filter` (it shows what matches and marks it): only
+   * there does the filter key open the box. In the others it says the pane has no
+   * filter, where a box opened that filtered nothing and left "paused · filter active". */
+  filter?: boolean;
 }
 
 export interface PaneProps {

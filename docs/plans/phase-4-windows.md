@@ -254,7 +254,7 @@ has a `view` only (`app/src/layout/tree.ts`).
 Home and the linked board):**
 1. **Per-subscription store.** `useBoard` keeps the board-wide fields (connection, settings,
    layouts, live, tabs, pins, sessions rows, days, search, userPanes, errors). The
-   per-session fields (`session`, `meta`, `events`, `tailSeq`, `loading`, `olderEvents`,
+   per-session fields (`session`, `meta`, `events`, `loading`, `olderEvents`,
    `slices`, `status`, `skipped*`, `recording`, `selection`, `changed`, `generation`,
    `notes`, `marks*`, `replaying`, `returnTo`?, `project`, `file`, `taskOutput`,
    `fileChange`, `fileHistory`, `approvals`, `system*`) move into `subs: Record<string,
@@ -325,7 +325,7 @@ SDK and docs (4.20). No mirror written twice: the alias makes it unneeded.
   **Found 2026-12-11:** the frames with a `sub` are approvals, error (optional), events,
   file, file_change, file_history, marks, none, notes, project_files, recorder, replay_state,
   select, session, skipped, snapshot, state, status, system, task_output. So the per-sub
-  fields are `session`, `meta`, `none`, `status`, `slices`, `events`, `tailSeq`, `loading`,
+  fields are `session`, `meta`, `none`, `status`, `slices`, `events`, `loading`,
   `olderEvents`, `changed`, `generation`, `selection`, `skipped`, `skippedShapes`,
   `recording`, `notes`, `marks`, `markList`, `marksLoaded`, `replaying`, `returnTo`,
   `project`, `file`, `taskOutput`, `fileChange`, `fileHistory`, `approvals`: 27 fields.

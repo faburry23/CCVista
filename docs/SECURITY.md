@@ -22,8 +22,8 @@ prints the same list with the real paths on your machine and the port in use.
 | `<app dir>/panes/<id>/` | your installed panes' files, served to the board under a strict Content-Security-Policy (step 8.1) |
 | a settings file you name | only `ccboard config import <file>` or the settings screen's Import…: the file you pick, nothing else |
 | `<app dir>/rules.toml` | your own risk rules (step 6.1), when the file exists; read again when it changes |
-| the followed session's project folder, through `git` | `git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows (with git's file-system monitor and hooks turned off); nothing when the folder is no git repository |
-| the session's project folder | only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or ccboard's own folder, nor Claude Code's `~/.claude.json`; and, when the session runs in your home folder or in a folder above it, never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`) |
+| the followed session's project folder, through `git` | `git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows, and before them the names of the content filters in the repository's git config (run so that git starts no program that config names: its file-system monitor, hooks, filters and signature checker are turned off, a submodule's uncommitted changes are not looked for, and a partial clone's missing objects are not fetched); nothing when the folder is no git repository |
+| the session's project folder | only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or ccboard's own folder, nor Claude Code's `~/.claude.json`; and never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`), nor one in an application data folder of it (macOS: `~/Library/Application Support`, `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers`, `Group Containers`; Windows: `~/AppData` except `AppData\Local\Temp`), also when the session runs in that folder |
 | a background task's output file, as Claude Code named it in the log (or the archive's copy) | while that task is open in the tasks pane: its last 40 lines, read from its last 256 KB once a second; and, while recording is on, every 5 s when it grew, to copy it into the archive (only files whose name ends in `.output`) |
 | a previous version's folder under `~/.claude` | only when you run the import command for it and say yes: its archived sessions, notes, bookmarks, layouts and keys |
 | the machine's host name (the `hostname` program, run once per export) | so your user name and host name can be replaced in the text. The other programs ccboard runs: read-only `git` commands; `ditto` (macOS) to zip the debug logs for `ccboard debug send`; your system's opener for `ccboard panes dev`; `tailscale` only with `--tailscale`. Never `claude` |
@@ -34,14 +34,15 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 
 | Path | When | What |
 |---|---|---|
-| `~/.claude/settings.json` | only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` | the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions) |
+| `~/.claude/settings.json` | only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` or `yes` (`ccboard init --yes` does not ask) | the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions) |
 | `~/.claude/settings.json` | only when you say yes to the app's Help → Turn on Claude Code's to-do tools… (or Turn off…) | one line in `env`, `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"`, added or taken out; shown before it is written; a value you set yourself, or a file or `env` of another shape, is left as it is and said so |
 | `~/.claude/.settings.json.<pid>.tmp` | for a moment, while settings.json is written | the new file before it replaces the old one; removed if the write fails |
 | `<app dir>/rules.toml` | only when you press Settings → Advanced → Edit rules… and there is none | a template: every built-in rule named, as comments, and two example rules, commented out; never over your file |
-| `<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it) | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; and `ccboard panes remove <id>` (that pane's settings) | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
+| `<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it) | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; `ccboard reindex` (the index, rebuilt), `ccboard clean` (the rows of the archived sessions it removes) and `ccboard import-ccview` (what it brings in); `ccboard config import` (your settings and layouts); and `ccboard panes remove <id>` (that pane's settings) | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
 | `<app dir>/archive/<session-id>.jsonl` and `<app dir>/archive/<session-id>/tool-results/` | while recording is on | copies of the session logs |
 | `<app dir>/archive/<session-id>.meta.json` | while recording is on, after each copy | the session's id, folder, title, Claude Code version, times, turns, the original log's path and the archived size |
 | `<app dir>/archive/<session-id>.lock` | while recording is on | an empty file one process holds locked, so only one records a session (`ccboard clean` removes one nobody holds) |
+| `<app dir>/owner.lock` | when the app, `ccboard serve` or `ccboard panes dev` starts (`serve --no-record`: when a session is deleted from its board); never removed | an empty file the first of them holds locked for as long as it runs: that one records, applies the retention, deletes and posts to the webhook; one started beside it only follows and shows, until the first ends |
 | `<app dir>/archive/<session-id>.keep` | when you keep a session in the sessions screen; removed when you stop keeping it | an empty file: the retention never removes that session |
 | `<app dir>/archive/<session-id>/tasks/` | while recording is on, every 5 s | copies of the background tasks' `.output` files the log names, when they grew |
 | `<app dir>/diffs/<session-id>-<path>-turn<N>.diff` or `…-session.diff` | only when you pick a diff from Ctrl+O on a change (the path with `/`, `\` and `:` as `_`; written again each time) | a file's diff over a turn or the session, rebuilt from the log, for your editor to open |
@@ -62,7 +63,9 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 
 `<app dir>` is `~/Library/Application Support/ccboard` on macOS, the platform's data
 directory on Linux and Windows, `$CCBOARD_DIR` when that is set, or, with no home
-folder at all, the system's temp folder (never Claude Code's). Nothing else is written.
+folder at all, `ccboard-<your user name>` in the system's temp folder (never Claude
+Code's). When ccboard makes that folder it makes it for your user only (mode 0700 on
+macOS and Linux); one already there keeps the mode it has. Nothing else is written.
 
 ## What it deletes
 
@@ -74,21 +77,53 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 | its own temporary and lock files | when they are done with | nothing of yours |
 <!-- end of the generated part -->
 
+Two more things about the data folder. `owner.lock` is empty, made 0600 on macOS and
+Linux, and never removed. With no home folder, when `ccboard-<your user name>` in the
+temp folder is already there as a link or belongs to another user, ccboard uses no data
+folder, saves nothing and says so on stderr: set `CCBOARD_DIR` (macOS and Linux). To
+learn its own user id for that check it makes and removes one empty file,
+`.ccboard-owner-<pid>-<n>`, in the temp folder; the table above has no row for it.
+
 ## What it listens on
 
 - `127.0.0.1` on a random free port: the local server the board connects to. Every
   WebSocket connection must present a random token created at start. Requests whose
-  `Origin` does not match their `Host` are refused. Two paths need no token: `/api/health`
+  `Origin` does not match their `Host` are refused. So is, on every route, a request
+  whose `Host` does not name this server: `127.0.0.1`, `localhost` or `[::1]` at any
+  port (the port in `Host` is the one your browser asked for, which differs behind a
+  forwarded port: `ssh -L 9000:127.0.0.1:<port>`), with `--tailscale` this machine's
+  tailnet name, which `ccboard serve` reads from Tailscale before it starts, or a host
+  given with `ccboard serve --allow-host NAME` (`NAME` at any port, `NAME:PORT` at that
+  one only). A page on another name that resolves to this machine (DNS rebinding) is
+  therefore not served. The headers a proxy adds are not trusted for this, and
+  `X-Forwarded-Host` is believed for the `Origin` check only when it is one of those
+  added names (the tailnet name or an allowed host). (Not run against a real `tailscale
+  serve`.)
+  The token gives full control of ccboard's own data, not only reading: whoever has it
+  can read your sessions, change the settings (the webhook address among them), delete
+  archived sessions and export.
+  Two paths need no token: `/api/health`
   (the version) and `/panes/<id>/…`, your installed panes' own files, served with
   `Access-Control-Allow-Origin: *` because a sandboxed pane loads its scripts from an opaque
   origin. Nothing from a session is ever served there: a pane gets the session only through
-  the board, inside its sandbox. While `ccboard panes dev` runs, the same path also
-  serves the files of the folder being written.
+  the board, inside its sandbox. A pane's install record (`ccboard-install.json`) is
+  never served, under any spelling of its name. While `ccboard panes dev` runs, the same
+  path also serves the files of the folder being written.
   What a pane gets through the board: every pane, whatever its manifest lists, can read
   the session shown in its place on the board; a pane you allowed the database at
   install can read all of it, with read-only SQL (docs/USER_PANES.md): the settings
-  table too, the webhook address with it (issues.md 39: left as it is until after v1). One answer holds at most
-  8 MiB of values, and one text is cut at 1 MiB.
+  table too, the webhook address with it (left as it is until after v1). One answer is
+  at most 8 MiB as the JSON it is sent as, a pane's statement builds or reads no value
+  over 1 MiB, has 64 columns, 8 KiB, 680 steps of SQLite's program and ten `LIKE` or `GLOB` (each pattern 100 bytes)
+  at most, and eight pane queries run at once, four of one pane at most (one more is answered
+  "busy"), so a pane that keeps its queries running leaves the other panes theirs. The 5 s a
+  query may take are asked between the steps of SQLite's program, not inside one
+  function call: these limits bound a call, they do not stop one. `instr`, `replace`
+  and the trims, which SQLite runs in time that grows with the square of their
+  arguments' length, are replaced on a pane's connection by ones that do not.
+  A pane installed with `network: none` can fetch nothing; that does not stop a pane in
+  a browser tab from navigating its own frame to another page (the board then stops
+  talking to it; docs/USER_PANES.md, "What the page may do").
   A pane's files are served with `sandbox allow-scripts` in their policy, as the board's
   frame has it: a pane's page opened by itself, in a tab, does not run in the server's
   own origin either. In the desktop app the board's page is served with
@@ -110,33 +145,52 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   `{"event", "session", "turn", "state", "kind"}` to it for the notification events
   (approval, question, finished, finding, idle, task, budget, compaction). Nothing else of the session; the session field
   is the session's id. The posts come from the server (`ccboard-serve`), never from the
-  core.
+  core. A redirect is not followed: the post goes to the address you set and no other.
 - Only when you click Settings → Send a test: one post of
   `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to the address in
   the box.
 
 - The board itself asks no other site for anything: a link opens in your browser only
-  when you click it, and an image named in a message is shown as its address, not loaded
-  (issue 21). The Web page pane loads the address you type, in a view of its own.
+  when you click it, and an image named in a message is shown as its address, not loaded.
+  The Web page pane loads the address you type, in a view of its own.
 
 ## What never happens
 
 - ccboard never sends input to Claude Code, never runs `claude`, and never controls it.
 - The files pane previews files of a session's folder only, and never one under Claude
-  Code's folder or ccboard's data folder, nor Claude Code's `~/.claude.json`, also when
-  the session was started in your home folder or in a folder above it; then it never
-  previews a hidden file of your home folder (`~/.netrc`, `~/.npmrc`,
-  `~/.zsh_history`) nor a file in a hidden folder of it (`~/.ssh`, `~/.aws`,
-  `~/.config`). A project's own hidden files, further down, are previewed.
+  Code's folder or ccboard's data folder, nor Claude Code's `~/.claude.json`. Wherever
+  the session was started (your home folder, a folder above it, or a hidden folder
+  itself), it never previews a hidden file of your home folder (`~/.netrc`, `~/.npmrc`,
+  `~/.zsh_history`), a file in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`),
+  nor a file in an application data folder of it: on macOS `~/Library/Application
+  Support`, `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers` and `Group
+  Containers`; on Windows `~/AppData`, except `AppData\Local\Temp`. The names are
+  listed; the text is not read. So a session started in `~/.config/nvim` previews
+  nothing. A project's own hidden files (`.env`, `.github`) are previewed. On macOS and
+  Linux the folders never previewed are recognised by what they are (device and inode),
+  not only by their path, so a second path to the same folder, such as
+  `/System/Volumes/Data/…` on macOS, is refused too. The Windows rule was not run on
+  Windows.
 - It never reads `~/.claude/.credentials*`, any keychain, or any environment variable
   ending in `_API_KEY`.
 - The core library contains no network code. CI fails if it ever depends on an HTTP or
   WebSocket library.
-- Git commands are read-only: `status`, `log`, `diff`, `rev-parse`, `branch`, `show`,
-  `ls-files`, run so that git does not refresh its index, and with `core.fsmonitor` and
-  `core.hooksPath` turned off, so a repository's own config never makes ccboard run a
-  program it names.
+- Git commands are read-only: `rev-parse`, `status`, `log`, `ls-files` and a read of
+  the repository's git config, run so that git does not refresh its index. A
+  repository's own config never makes ccboard run a program it names: its file-system
+  monitor, hooks, signature checker, external diff, text converters, pager and the
+  content filters defined in the repository's config (and the files it includes) are
+  turned off, a submodule's uncommitted changes are not looked for, and a partial
+  clone's missing objects are not fetched. What git may still run: the filters in your
+  own global or system config (git-lfs, for one), unless the repository's config
+  defines a filter of the same name (`git lfs install --local`): that name is turned
+  off. With a git older than 2.26 ccboard cannot read the repository's config: it then
+  runs neither `status` nor `log` there, and the git pane says "git 2.25 is too old for the
+  git pane (2.26 needed)". Above that, ccboard does not check git's version: a git too
+  old to know `GIT_NO_LAZY_FETCH` still fetches a partial clone's missing objects, and
+  one too old to know `GIT_CONFIG_COUNT` (2.26 to 2.30) still runs the repository's
+  filters.
 - Notifications and webhooks carry the state (for example "needs approval") and the pane
   name, never the content of the session. A system notification's title also names the
   folder the session works in (its name, never its path); the webhook's post does not.
-- Exports from the board and the HTTP API redact secrets by default; `ccboard export`, which writes a file on this machine, redacts with `--redact` (docs/EXPORT.md).
+- Exports from the board and the HTTP API redact secrets by default; `ccboard export`, which writes a file on this machine, redacts with `--redact` (docs/EXPORT.md). Review an export before sharing it: redaction is best-effort.

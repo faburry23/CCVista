@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -195,6 +196,9 @@ struct Entry {
     empty_since: Option<Instant>,
     skipped_sent: u64,
     owner: bool,
+    /// The board was last told the session is left to the data folder's owner
+    /// ([`LEFT_TO_OWNER`]).
+    left_said: bool,
     project: Option<String>,
     /// The git slice needs reading (a new session, or a tool result since).
     git_due: bool,
@@ -209,8 +213,9 @@ struct Entry {
     git_at: Option<Instant>,
     /// A follower is being built for it on a worker (review PRO-6).
     building: bool,
-    /// The recorder, out on a worker taking the archive's lock over, for this log.
-    recorder_job: Option<(PathBuf, Receiver<Recorder>)>,
+    /// The recorder, out on a worker taking the archive's lock over, for this log; and
+    /// whether it holds the lock by now ([`Recorder::holds`]).
+    recorder_job: Option<(PathBuf, Receiver<Recorder>, Arc<AtomicBool>)>,
     /// Git being read on a worker for this log, off the hub's lock (review PRO-6 = STA-2).
     git_job: Option<(PathBuf, Receiver<GitRead>)>,
     /// The call a permission prompt asked about, until its result (phase 9.3b).
@@ -233,6 +238,12 @@ pub const BUDGET_EVERY: Duration = Duration::from_secs(60);
 pub const ARCHIVE_DAYS: f64 = 90.0;
 /// See [`ARCHIVE_DAYS`].
 pub const ARCHIVE_MAX_MB: f64 = 2000.0;
+
+/// Why a guest records nothing with Recording on, in the `recorder` frame's `stopped`
+/// (the settings screen shows it).
+pub const LEFT_TO_OWNER: &str = "another ccboard owns this data folder: this one only shows the session and records nothing of it";
+/// A guest's answer to `sessions_delete` while an owner runs.
+pub const NOT_OWNER: &str = "another ccboard owns this data folder: delete it there";
 
 /// The hub. Share it with `Arc`; every method takes `&self`.
 pub struct Hub {
@@ -257,6 +268,19 @@ pub(super) struct Inner {
     wake_tx: Sender<()>,
     /// When the archive is swept next (set on the first tick).
     next_clean: Option<Instant>,
+    /// Why there is no database, when a newer ccboard wrote it (`db::TooNew`'s sentence):
+    /// the `no_store` answers say it.
+    pub(super) too_new: Option<String>,
+    /// This hub owns the data folder: of the processes on it, the one that records,
+    /// sweeps the retention, deletes and posts to the webhook (`store::owner`). The
+    /// others are guests.
+    pub(super) folder_owner: bool,
+    /// The data folder's lock, for as long as this hub owns it. None in a guest, and in
+    /// an owner whose lock file could not be opened.
+    _folder_lock: Option<crate::store::owner::OwnerLock>,
+    /// When a guest tries for the data folder next (on its first tick, then every
+    /// [`crate::store::archive::RETRY_LOCK`]).
+    next_own: Option<Instant>,
     /// The settings `release_held` read, and the tick's time when it did: read again a
     /// minute later, not on every tick (issue 39). None while no left session holds.
     held_settings: Option<(Instant, BTreeMap<String, Value>)>,
@@ -286,11 +310,101 @@ pub(super) struct Inner {
     /// (issue 39).
     query_tx: Sender<(u64, ServerFrame)>,
     query_rx: Receiver<(u64, ServerFrame)>,
+    /// How many of those workers run now for each pane id: at most [`MAX_PANE_QUERIES`]
+    /// in all and [`MAX_QUERIES_PER_PANE`] for one. A pane with none has no entry.
+    query_running: Arc<Mutex<BTreeMap<String, usize>>>,
+    /// How many of the next followers' polls panic (`Hub::panic_polls_for_test`); 0 in
+    /// the product.
+    panic_polls: u32,
+    /// How many of the next followers' turns panic after their read
+    /// (`Hub::panic_reads_for_test`); 0 in the product.
+    panic_reads: u32,
+    /// How many ticks in a row ended in a panic; 0 after one that did not.
+    tick_failures: u32,
 }
+
+/// One running pane query's place among the [`MAX_PANE_QUERIES`], and among its pane's
+/// [`MAX_QUERIES_PER_PANE`]: given back when dropped, so also when the worker never
+/// started or its query panicked.
+struct QuerySlot {
+    running: Arc<Mutex<BTreeMap<String, usize>>>,
+    pane: String,
+}
+
+impl QuerySlot {
+    /// A place for a query of `pane`, when one is free in all and for that pane.
+    fn take(running: &Arc<Mutex<BTreeMap<String, usize>>>, pane: &str) -> Option<Self> {
+        let mut now = running.lock().unwrap_or_else(|e| e.into_inner());
+        let all: usize = now.values().sum();
+        let own = now.get(pane).copied().unwrap_or(0);
+        if all >= MAX_PANE_QUERIES || own >= MAX_QUERIES_PER_PANE {
+            return None;
+        }
+        now.insert(pane.to_string(), own + 1);
+        Some(Self {
+            running: running.clone(),
+            pane: pane.to_string(),
+        })
+    }
+}
+
+impl Drop for QuerySlot {
+    fn drop(&mut self) {
+        let mut now = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        match now.get_mut(&self.pane) {
+            Some(n) if *n > 1 => *n -= 1,
+            _ => {
+                now.remove(&self.pane);
+            }
+        }
+    }
+}
+
+/// After this many ticks in a row that ended in a panic the hub's state is stale and
+/// nothing says when it will not be: every client is told and dropped, and none is let
+/// in until a tick runs to its end. Five: a fault that passes in a few ticks (they come
+/// once a second, or sooner when a log changes) costs no connection.
+pub const TICK_FAILURES_MAX: u32 = 5;
+
+/// The most user panes' queries that run at once, over every pane and client: each may
+/// take 5 s and hold what SQLite builds for it (a row of 64 MiB at most). One more is answered
+/// "busy" (security review, 2026-12-23: a pane started a worker for every frame it sent).
+/// Eight: the board lets one pane's frame have four open, so two panes' worth.
+pub const MAX_PANE_QUERIES: usize = 8;
+
+/// The most of those that are one pane's (by the pane id of the request), in every
+/// window and client: one more is answered "busy" too. Four, what the board lets one
+/// frame have open: a pane that fills its own places leaves four to the others (second
+/// security review, 5b: eight slow queries of one pane refused every other pane).
+pub const MAX_QUERIES_PER_PANE: usize = 4;
 
 /// A turn read again on a worker: the client, its subscription, the session it was read
 /// for, the turn, the events.
 type Answer = (u64, String, String, u32, Vec<Event>);
+
+/// Try for the data folder's lock: whether this hub owns the folder, and the lock when
+/// it holds it. A hub that never records (`ccboard serve --no-record`, a folder a newer
+/// ccboard wrote) does not try: it would keep one that records from owning. A lock file
+/// that cannot be opened says nothing of an owner: the hub acts alone, as every hub did.
+fn own_folder(cfg: &HubConfig) -> (bool, Option<crate::store::owner::OwnerLock>) {
+    use crate::store::owner::{Take, take};
+    if cfg.forced_off {
+        return (false, None);
+    }
+    match take(&cfg.dirs.app) {
+        Take::Held(lock) => (true, Some(lock)),
+        Take::Taken => {
+            tracing::info!(
+                "another ccboard owns this data folder: this one follows and shows, and does not record"
+            );
+            (false, None)
+        }
+        Take::Unknown(e) => {
+            tracing::warn!(error = %e, "cannot open the data folder's lock (owner.lock): acting as its only ccboard");
+            (true, None)
+        }
+    }
+}
 
 /// A hub kept busy by a test (`Hub::hold_for_test`); free again when dropped.
 #[doc(hidden)]
@@ -305,12 +419,29 @@ impl Hub {
         let (query_tx, query_rx) = channel();
         // always open: settings, layouts, notes and bookmarks live there whether or not
         // sessions are recorded; `record` gates the archive and the index only (review B.2)
-        let db = crate::store::db::open(&crate::store::db_path(&cfg.dirs.app))
+        let opened = crate::store::db::open(&crate::store::db_path(&cfg.dirs.app));
+        // a newer ccboard's folder: nothing is recorded into it, whatever the tray says,
+        // and every store request is answered with what to do
+        let too_new = opened
+            .as_ref()
+            .err()
+            .filter(|e| crate::store::db::too_new(e))
+            .map(ToString::to_string);
+        let mut cfg = cfg;
+        if too_new.is_some() {
+            (cfg.record, cfg.forced_off) = (false, true);
+        }
+        let db = opened
             .map_err(|e| tracing::warn!(error = %e, "cannot open the database"))
             .ok();
+        let (folder_owner, folder_lock) = own_folder(&cfg);
         log_settings(db.as_ref());
         let inner = Inner {
             cfg,
+            too_new,
+            folder_owner,
+            _folder_lock: folder_lock,
+            next_own: None,
             clients: BTreeMap::new(),
             next_id: 1,
             entries: BTreeMap::new(),
@@ -335,6 +466,10 @@ impl Hub {
             history_rx,
             query_tx,
             query_rx,
+            query_running: Arc::default(),
+            panic_polls: 0,
+            panic_reads: 0,
+            tick_failures: 0,
         };
         Arc::new(Self {
             inner: Mutex::new(inner),
@@ -355,6 +490,22 @@ impl Hub {
         HeldHub(self.lock())
     }
 
+    /// For tests only: the next `polls` polls of a follower panic, as a fault in the
+    /// tick would. Nothing in the product calls it (architecture review 2026-12-23,
+    /// change 7: a tick that panicked was never run again).
+    #[doc(hidden)]
+    pub fn panic_polls_for_test(&self, polls: u32) {
+        self.lock().panic_polls = polls;
+    }
+
+    /// For tests only: the next `reads` turns of a follower in a tick panic after the
+    /// follower has read its log, as a fault in what is done with the events would
+    /// (the second review of 2026-12-23, 12). Nothing in the product calls it.
+    #[doc(hidden)]
+    pub fn panic_reads_for_test(&self, reads: u32) {
+        self.lock().panic_reads = reads;
+    }
+
     /// For tests only: the local minute of the day (0..1440) the quiet hours are judged
     /// by from now on, in place of the machine's clock (a test never depends on the
     /// clock). Nothing in the product calls it (issue 27).
@@ -364,10 +515,17 @@ impl Hub {
     }
 
     /// A new client: its id and the queue of frames (JSON text) to send it. `welcome`
-    /// and `live` are already queued.
+    /// and `live` are already queued. While the ticks keep failing
+    /// ([`TICK_FAILURES_MAX`]) the queue is closed and empty: the socket closes, and with
+    /// no frame the board waits longer before each new try.
     pub fn connect(&self) -> (u64, Receiver<String>) {
         let (tx, rx) = sync_channel(QUEUE_MAX);
         let mut inner = self.lock();
+        if inner.tick_failures >= TICK_FAILURES_MAX {
+            let id = inner.next_id;
+            inner.next_id += 1;
+            return (id, rx);
+        }
         // the board reads this first list as "none run" when it is empty (note 30): a hub
         // that has not looked yet (its first tick is up to a second away) looks now.
         // Before the client is added, so the change goes only to the others.
@@ -431,6 +589,17 @@ impl Hub {
         } = &frame
             && inner.pane_may_query(pane)
         {
+            // answered at once when no worker may start, or none can
+            let busy = ServerFrame::Query {
+                pane: pane.clone(),
+                req: *req,
+                result: serde_json::Value::Null,
+                error: Some("busy: too many queries are running, ask again in a moment".into()),
+            };
+            let Some(slot) = QuerySlot::take(&inner.query_running, pane) else {
+                inner.send(id, &busy);
+                return;
+            };
             let path = crate::store::db_path(&inner.cfg.dirs.app);
             let (done, wake) = (inner.query_tx.clone(), inner.wake_tx.clone());
             drop(inner);
@@ -439,14 +608,18 @@ impl Hub {
             // the answer is sent by the next tick, which the worker wakes
             let run = move || {
                 let answer = super::requests::pane_answer(&path, pane, req, &sql, &params, limit);
+                // before the answer goes: who has it may ask again at once
+                drop(slot);
                 let _ = done.send((id, answer));
                 let _ = wake.send(());
             };
+            // a worker that cannot start drops `run`, and the slot with it
             if let Err(e) = std::thread::Builder::new()
                 .name("ccboard-query".into())
                 .spawn(run)
             {
                 tracing::warn!(error = %e, "cannot start a worker for a pane's query");
+                self.lock().send(id, &busy);
             }
             return;
         }
@@ -565,8 +738,14 @@ impl Hub {
     }
 
     /// [`Hub::tick`] with a given "now" (tests).
+    ///
+    /// A panic inside a tick ends that tick only: the lock was taken first, so it is not
+    /// poisoned, and the next tick runs. The thread that ticks was never started again
+    /// (architecture review 2026-12-23, change 7).
     pub fn tick_at(&self, now: Instant) {
-        self.lock().tick(now);
+        let mut inner = self.lock();
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inner.tick(now)));
+        inner.ticked(ran.err());
     }
 
     /// Run until `stop` is dropped or sends: tick when a watched folder changes, and
@@ -634,7 +813,7 @@ impl Hub {
                 return;
             }
         };
-        let frame = ServerFrame::Settings { values };
+        let frame = ServerFrame::Settings { values, req: None };
         let ids: Vec<u64> = inner.clients.keys().copied().collect();
         for c in ids {
             inner.send(c, &frame);
@@ -650,6 +829,12 @@ impl Hub {
     /// [`Hub::clean_now`] with a given "now", in seconds since 1970 (tests).
     pub fn clean_at(&self, now: f64) -> usize {
         self.lock().clean(now)
+    }
+
+    /// Whether this hub owns the data folder (`store::owner`): true for the first
+    /// long-running ccboard on it, false for one started beside it (a guest).
+    pub fn owner(&self) -> bool {
+        self.lock().folder_owner
     }
 
     /// Whether the hub records.
@@ -866,6 +1051,7 @@ impl Inner {
                 c,
                 &ServerFrame::Settings {
                     values: values.clone(),
+                    req: None,
                 },
             );
         }
@@ -877,6 +1063,8 @@ impl Inner {
         // `--no-record` holds whatever the settings or the tray say (review PRO-17)
         let on = on && !self.cfg.forced_off;
         self.cfg.record = on;
+        // a guest keeps what is asked and records nothing: the owner does
+        let on = on && self.folder_owner;
         let archive = crate::store::archive_dir(&self.cfg.dirs.app);
         for entry in self.entries.values_mut() {
             if !on {
@@ -1377,6 +1565,7 @@ impl Inner {
             empty_since: None,
             skipped_sent: 0,
             owner: false,
+            left_said: false,
             project,
             git_due: true,
             git_at: None,
@@ -1406,7 +1595,7 @@ impl Inner {
     /// Ask the entry's locator for its session: what to build when it is a new one. The
     /// entry counts as building until [`Inner::install`].
     fn find(&mut self, key: &str, now: Instant) -> Option<Build> {
-        let (dirs, record) = (self.cfg.dirs.clone(), self.cfg.record);
+        let (dirs, record) = (self.cfg.dirs.clone(), self.records_here());
         let config = watch_config(self.db.as_ref());
         let entry = self.entries.get_mut(key)?;
         entry.next_locate = Some(now + LOCATE_EVERY);
@@ -1455,6 +1644,7 @@ impl Inner {
 
     /// Follow what a worker read. False when the entry is gone or already follows it.
     fn install(&mut self, built: Built) -> bool {
+        let record = self.records_here();
         let Some(entry) = self.entries.get_mut(&built.key) else {
             return false;
         };
@@ -1480,19 +1670,28 @@ impl Inner {
             .watchers_mut()
             .configure(&watch_config(self.db.as_ref()));
         // recording may have been turned off while the worker read
-        entry.recorder = built.recorder.filter(|_| self.cfg.record);
+        entry.recorder = built.recorder.filter(|_| record);
+        // or turned on, or the folder come to own, since the worker started: it brought
+        // no recorder then, and nothing else makes one for a session already followed
+        if record && entry.recorder.is_none() && entry.pace.is_none() {
+            let s = follower.session();
+            let archive = crate::store::archive_dir(&self.cfg.dirs.app);
+            entry.recorder = Some(Recorder::new(&s.path, &s.session_id, &archive));
+        }
         entry.recorder_job = None;
         entry.follower = Some(follower);
         entry.git_job = None;
         entry.last_status = None;
         entry.skipped_sent = 0;
         entry.owner = false;
+        entry.left_said = false;
         true
     }
 
     /// Everything a new subscription needs, in order: the session, its history in
     /// chunks, every slice, the status.
     fn greet(&mut self, id: u64, sub: &str, key: &str, history: &HistorySpec, switched: bool) {
+        let left = self.cfg.record && !self.folder_owner;
         let Some(entry) = self.entries.get(key) else {
             return;
         };
@@ -1514,7 +1713,7 @@ impl Inner {
             }
         };
         greeting(f, sub, history, switched, &mut push);
-        for frame in extras(entry, sub) {
+        for frame in extras(entry, sub, left) {
             push(frame);
         }
         if let Some(status) = entry.last_status.clone() {
@@ -1585,7 +1784,71 @@ impl Inner {
         self.send(id, &frame);
     }
 
+    /// A tick ended: well, or with a panic's payload. The panic is logged once for each
+    /// run of failed ticks, with its message, not once a second.
+    fn ticked(&mut self, panic: Option<Box<dyn std::any::Any + Send>>) {
+        let Some(panic) = panic else {
+            if self.tick_failures > 0 {
+                tracing::warn!(failed = self.tick_failures, "the hub's tick runs again");
+            }
+            self.tick_failures = 0;
+            return;
+        };
+        self.tick_failures = self.tick_failures.saturating_add(1);
+        if self.tick_failures == 1 {
+            let message = panic
+                .downcast_ref::<&str>()
+                .map(|m| (*m).to_string())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "no message".to_string());
+            tracing::error!(%message, "the hub's tick panicked; the next one runs");
+        }
+        if self.tick_failures < TICK_FAILURES_MAX {
+            return;
+        }
+        // what the clients show is stale and a pong would say it is not: the reason goes
+        // first, the socket then closes, as for a silent client, and the board says
+        // "disconnected"
+        let ids: Vec<u64> = self.clients.keys().copied().collect();
+        if !ids.is_empty() {
+            tracing::error!(
+                failed = self.tick_failures,
+                clients = ids.len(),
+                "the hub's ticks keep panicking: its clients are dropped"
+            );
+        }
+        let why = error(
+            "tick_failing",
+            "the server cannot follow its sessions (see the debug log); it lets clients in again when it can",
+            None,
+        );
+        for id in ids {
+            self.send(id, &why);
+            self.drop_client(id);
+        }
+    }
+
+    /// A guest tries for the data folder, as often as a recorder tries for its session:
+    /// the owner may have quit. When it gets it, it is the owner from here on: it
+    /// records what it follows (with Recording on), and its first sweep is as far away
+    /// as a hub's that just started. A hub that never records never tries.
+    fn try_own(&mut self, now: Instant) {
+        use crate::store::owner::{Take, take};
+        if self.folder_owner || self.cfg.forced_off || self.next_own.is_some_and(|t| now < t) {
+            return;
+        }
+        self.next_own = Some(now + crate::store::archive::RETRY_LOCK);
+        let Take::Held(lock) = take(&self.cfg.dirs.app) else {
+            return;
+        };
+        tracing::info!("the ccboard that owned this data folder is gone: this one owns it now");
+        (self.folder_owner, self._folder_lock) = (true, Some(lock));
+        self.set_record(self.cfg.record);
+        self.next_clean = None;
+    }
+
     fn tick(&mut self, now: Instant) {
+        self.try_own(now);
         // turns read again on workers since the last tick (review PRO-6)
         while let Ok((id, sub, session, turn, events)) = self.history_rx.try_recv() {
             // the answer names only the subscription and the turn: one read for a
@@ -1669,8 +1932,15 @@ impl Inner {
             }
         }
         let keys: Vec<String> = self.entries.keys().cloned().collect();
+        // a panic in one follower's turn ends that turn only: the followers after it and
+        // the rest of the tick still run, and the tick then ends as failed with the first
+        // panic (the second review of 2026-12-23, 12)
+        let mut panicked = None;
         for key in keys {
-            self.tick_entry(&key, now);
+            let turn = std::panic::AssertUnwindSafe(|| self.tick_entry(&key, now));
+            if let Err(panic) = std::panic::catch_unwind(turn) {
+                panicked.get_or_insert(panic);
+            }
         }
         self.release_held(now);
         self.system_sample(now);
@@ -1684,6 +1954,9 @@ impl Inner {
                 self.clean(now_secs());
             }
             Some(_) => {}
+        }
+        if let Some(panic) = panicked {
+            std::panic::resume_unwind(panic);
         }
     }
 
@@ -1804,12 +2077,13 @@ impl Inner {
         }
     }
 
-    /// Remove archived sessions past the retention settings. Only while recording (with
+    /// Remove archived sessions past the retention settings. Only the data folder's
+    /// owner, and only while recording (with
     /// recording off the archive is left as the user left it); `clean_archive` never
     /// takes a session a recorder holds or one updated in the last 24 hours, and keeps
     /// notes and bookmarks. A session this hub follows or replays stays too.
     fn clean(&mut self, now: f64) -> usize {
-        let Some(db) = self.db.as_ref().filter(|_| self.cfg.record) else {
+        let Some(db) = self.db.as_ref().filter(|_| self.records_here()) else {
             return 0;
         };
         let settings = crate::store::settings::get_all(db).unwrap_or_default();
@@ -1863,17 +2137,25 @@ impl Inner {
         }
         self.recorder_takeover(key);
         let first = self.first_on_session(key);
-        let db = self.db.take();
         let entry = self.entries.get_mut(key).expect("key from the map");
         let Some(f) = entry.follower.as_mut() else {
-            self.db = db;
             return;
         };
-        let batch = f.poll();
-        if let Some(r) = entry.recorder.as_mut().filter(|r| r.owner) {
-            r.poll(db.as_ref());
+        if self.panic_polls > 0 {
+            self.panic_polls -= 1;
+            panic!("a follower's poll, made to panic by a test");
         }
-        self.db = db;
+        let batch = f.poll();
+        if self.panic_reads > 0 {
+            self.panic_reads -= 1;
+            panic!("a follower's turn after its read, made to panic by a test");
+        }
+        // the database stays in the hub while the recorder writes (another field than the
+        // entries): it was taken out and put back, and a panic in between left the hub
+        // without it, every store request answered `no_store`
+        if let Some(r) = entry.recorder.as_mut().filter(|r| r.owner) {
+            r.poll(self.db.as_ref());
+        }
         if batch.reset {
             self.switched(key);
             return;
@@ -1913,7 +2195,7 @@ impl Inner {
         self.send_batch(key, batch.events, batch.replay, batch.deltas);
         self.notify(key, notices);
         // of two processes on one data folder, the one that records it counts it (issue 39)
-        let approved = approved.filter(|_| self.cfg.record && self.speaks_for(key));
+        let approved = approved.filter(|_| self.records_here() && self.speaks_for(key));
         if let (Some((project, command)), Some(db)) = (approved, self.db.as_ref()) {
             let at = crate::paths::now_secs();
             if let Err(e) =
@@ -1931,7 +2213,7 @@ impl Inner {
     /// A recorder without the archive's lock tries for it on a worker: taking it re-reads
     /// and re-indexes the whole archive (review STO-6). Back on a later tick.
     fn recorder_takeover(&mut self, key: &str) {
-        let (app, record) = (self.cfg.dirs.app.clone(), self.cfg.record);
+        let (app, record) = (self.cfg.dirs.app.clone(), self.records_here());
         let wake = self.wake_tx.clone();
         let Some(entry) = self.entries.get_mut(key) else {
             return;
@@ -1939,7 +2221,7 @@ impl Inner {
         let Some(path) = entry.follower.as_ref().map(|f| f.session().path.clone()) else {
             return;
         };
-        if let Some((for_path, job)) = &entry.recorder_job {
+        if let Some((for_path, job, _)) = &entry.recorder_job {
             match job.try_recv() {
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => entry.recorder_job = None,
@@ -1960,7 +2242,7 @@ impl Inner {
             return;
         };
         let (tx, rx) = sync_channel(1);
-        entry.recorder_job = Some((path, rx));
+        entry.recorder_job = Some((path, rx, r.holds()));
         let spawned = std::thread::Builder::new()
             .name("ccboard-record".into())
             .spawn(move || {
@@ -2081,6 +2363,7 @@ impl Inner {
 
     /// The entry's session changed (or its log was replaced): greet every subscriber again.
     fn switched(&mut self, key: &str) {
+        let left = self.cfg.record && !self.folder_owner;
         let Some(entry) = self.entries.get(key) else {
             return;
         };
@@ -2098,7 +2381,7 @@ impl Inner {
                     }
                 };
                 greeting(f, sub, &HistorySpec::default(), true, &mut push);
-                for frame in extras(entry, sub) {
+                for frame in extras(entry, sub, left) {
                     push(frame);
                 }
                 (*id, texts)
@@ -2292,7 +2575,14 @@ impl Inner {
     /// which is how it was. A process with Recording off beside one that records the
     /// session leaves it to that one. Asked only when there is something to count or
     /// post: the lock is tried (and let go at once) when no recorder here holds it.
+    ///
+    /// Ownership of the data folder comes first: a guest counts and posts nothing while
+    /// an owner runs, and the rule above is the owner's (and that of a hub alone on the
+    /// folder that never owns it: `ccboard serve --no-record`).
     fn speaks_for(&self, key: &str) -> bool {
+        if self.owner_elsewhere() {
+            return false;
+        }
         let Some(f) = self.entries.get(key).and_then(|e| e.follower.as_ref()) else {
             return true;
         };
@@ -2307,17 +2597,53 @@ impl Inner {
     /// [`Inner::speaks_for`] for what is no session's (the budget alert): this process
     /// holds a session's archive lock, or nobody holds any.
     fn speaks_for_all(&self) -> bool {
+        if self.owner_elsewhere() {
+            return false;
+        }
         if self.records(None) {
             return true;
         }
         !crate::store::archive::any_held(&crate::store::archive_dir(&self.cfg.dirs.app))
     }
 
+    /// This hub records now: Recording is on and it owns the data folder.
+    fn records_here(&self) -> bool {
+        self.cfg.record && self.folder_owner
+    }
+
+    /// Another ccboard owns the data folder now: this hub does not, and one that does is
+    /// alive (the lock is tried and let go at once, so asked only when something hangs
+    /// on it).
+    fn owner_elsewhere(&self) -> bool {
+        !self.folder_owner && crate::store::owner::alive(&self.cfg.dirs.app)
+    }
+
+    /// The data folder, owned for as long as the value returned is kept: what only an
+    /// owner does (deleting a session) is done under it. An owner has it already (None).
+    /// A guest gets it only while no owner runs (`ccboard serve --no-record` alone on
+    /// the folder, or the moment after the owner quit); `Err` while one does.
+    pub(super) fn own_for_now(&self) -> Result<Option<crate::store::owner::OwnerLock>, ()> {
+        use crate::store::owner::{Take, take};
+        if self.folder_owner {
+            return Ok(None);
+        }
+        match take(&self.cfg.dirs.app) {
+            Take::Held(lock) => Ok(Some(lock)),
+            Take::Taken => Err(()),
+            // nothing says there is an owner: as before there were owners
+            Take::Unknown(_) => Ok(None),
+        }
+    }
+
     /// A recorder of this hub holds the archive lock: of the session whose log is at
-    /// `path`, or of any session.
+    /// `path`, or of any session. One out on a worker counts once the worker holds the
+    /// lock (it then re-reads the archive, for seconds), and not while it only tries: the
+    /// lock may be another process's, which is the one that speaks.
     fn records(&self, path: Option<&Path>) -> bool {
         self.entries.values().any(|e| {
-            e.recorder.as_ref().is_some_and(|r| r.owner)
+            let job = e.recorder_job.as_ref();
+            (e.recorder.as_ref().is_some_and(|r| r.owner)
+                || job.is_some_and(|(_, _, holds)| holds.load(Ordering::Relaxed)))
                 && path.is_none_or(|p| e.follower.as_ref().is_some_and(|f| f.session().path == p))
         })
     }
@@ -2541,6 +2867,7 @@ impl Inner {
 
     /// The recorder's state and the drift counters, when they changed.
     fn send_extras(&mut self, key: &str) {
+        let left = self.cfg.record && !self.folder_owner;
         let Some(entry) = self.entries.get_mut(key) else {
             return;
         };
@@ -2557,14 +2884,13 @@ impl Inner {
                 .collect::<BTreeMap<_, _>>(),
         );
         // no recorder (recording turned off) is "off" (review PRO-1)
-        let recorder = entry
-            .recorder
-            .as_ref()
-            .map_or((false, None), |r| (r.owner, r.stopped.clone()));
-        let owner_changed = recorder.0 != entry.owner;
+        let (on, stopped, left) = recorder_state(entry, left).unwrap_or((false, None, false));
+        let recorder = (on, stopped);
+        let owner_changed = recorder.0 != entry.owner || left != entry.left_said;
         let skipped_changed = total != entry.skipped_sent;
         entry.skipped_sent = total;
         entry.owner = recorder.0;
+        entry.left_said = left;
         if skipped_changed {
             self.broadcast(key, None, |sub| ServerFrame::Skipped {
                 sub: sub.into(),
@@ -2718,7 +3044,7 @@ fn notifier<'a>(
 
 /// The drift counters and the recorder's state as they are now, for a board greeted on an
 /// entry (review PRO-1): otherwise they go out only when they change.
-fn extras(entry: &Entry, sub: &str) -> Vec<ServerFrame> {
+fn extras(entry: &Entry, sub: &str, left: bool) -> Vec<ServerFrame> {
     let Some(f) = entry.follower.as_ref() else {
         return Vec::new();
     };
@@ -2728,14 +3054,28 @@ fn extras(entry: &Entry, sub: &str) -> Vec<ServerFrame> {
         counts: skipped.most_common().into_iter().collect(),
         shapes: skipped.shapes(),
     }];
-    if let Some(r) = entry.recorder.as_ref() {
+    if let Some((on, stopped, _)) = recorder_state(entry, left) {
         out.push(ServerFrame::Recorder {
             sub: sub.into(),
-            on: r.owner,
-            stopped: r.stopped.clone(),
+            on,
+            stopped,
         });
     }
     out
+}
+
+/// What a board is told of an entry's recorder: whether it holds the session, why it
+/// stopped, and whether that is "left to the data folder's owner" (`left`: this hub is a
+/// guest with Recording on; never said of a replay, which nobody records). None with no
+/// recorder and nothing to say.
+fn recorder_state(entry: &Entry, left: bool) -> Option<(bool, Option<String>, bool)> {
+    match entry.recorder.as_ref() {
+        Some(r) => Some((r.owner, r.stopped.clone(), false)),
+        None if left && entry.pace.is_none() && entry.recorder_job.is_none() => {
+            Some((false, Some(LEFT_TO_OWNER.to_string()), true))
+        }
+        None => None,
+    }
 }
 
 /// The local minute of the day (quiet hours, phase 9.2d): the machine's own offset, read
@@ -2882,7 +3222,19 @@ mod tests {
         for bad in [".", ".keep", ".x"] {
             assert!(!safe_id(bad), "{bad:?}");
         }
-        for good in ["s1", "0f8fad5b-d9cb-469f-a165-70867728950e", "agent-a1b2"] {
+        // the second review of 2026-12-23: Windows drops the blanks and dots a name ends
+        // in, so `archive\abc ` is `archive\abc`, another session's file
+        for bad in ["abc ", "abc.", "abc. .", "abc\t", " ", "abc\n"] {
+            assert!(!safe_id(bad), "{bad:?}");
+        }
+        for good in [
+            "s1",
+            "0f8fad5b-d9cb-469f-a165-70867728950e",
+            "agent-a1b2",
+            "a b",
+            "a.b",
+            " a",
+        ] {
             assert!(safe_id(good), "{good:?}");
         }
     }

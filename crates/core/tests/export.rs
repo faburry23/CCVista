@@ -438,7 +438,9 @@ fn a_redacted_json_export_always_parses() {
         .find(|e| e["id"] == "toolu_login")
         .unwrap();
     assert_eq!(login["input"]["api_key"], "[REDACTED:secret-field]");
-    assert_eq!(login["input"]["note"], "C:\\Users\\dev \"quoted\"");
+    // its neighbour keeps its backslashes and quotes; the user in its Windows path is
+    // taken out as after `/Users/` (read-through of 2026-12-23, W7)
+    assert_eq!(login["input"]["note"], "C:\\Users\\[user] \"quoted\"");
     assert!(!json.contains("/Users/dev"), "{json}");
 }
 
@@ -630,4 +632,69 @@ fn the_review_shows_the_home_it_is_given_as_a_tilde() {
     let root = with(Some("/"));
     assert!(root.contains("## /Users/dev/other/a.py"), "{root}");
     assert!(with(None).contains("## /Users/dev/other/a.py"));
+}
+
+#[test]
+fn the_review_says_of_a_test_run_what_the_tests_pane_says() {
+    // the review read the counts alone: a run that stopped was "· 5 passed"
+    let dir = common::TempDir::new();
+    let log = dir.join("runs.jsonl");
+    let call = |at: u32, id: &str, command: &str| {
+        format!(
+            r#"{{"type": "assistant", "cwd": "/Users/dev/demo", "timestamp": "2026-11-24T10:00:{at:02}.000Z", "message": {{"stop_reason": "tool_use", "content": [{{"type": "tool_use", "id": "{id}", "name": "Bash", "input": {{"command": "{command}"}}}}]}}}}"#
+        )
+    };
+    let result = |at: u32, id: &str, content: &str, is_error: bool| {
+        format!(
+            r#"{{"type": "user", "cwd": "/Users/dev/demo", "timestamp": "2026-11-24T10:00:{at:02}.000Z", "message": {{"content": [{{"type": "tool_result", "tool_use_id": "{id}", "content": "{content}", "is_error": {is_error}}}]}}}}"#
+        )
+    };
+    let ok = "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s";
+    let lines = [
+        r#"{"type": "user", "cwd": "/Users/dev/demo", "timestamp": "2026-11-24T10:00:00.000Z", "message": {"content": "run the tests"}}"#.to_string(),
+        // the first test binary passed, the second one aborted
+        call(1, "stopped", "cargo test --workspace"),
+        result(2, "stopped", &format!("Exit code 101\\n{ok}\\nerror: test failed, to rerun pass `--test b`"), true),
+        // the build failed and `tail` exited 0
+        call(3, "piped", "cargo test 2>&1 | tail -5"),
+        result(4, "piped", "error: could not compile `core`", false),
+        call(5, "passed", "cargo test"),
+        result(6, "passed", ok, false),
+        // `tail` exited 0 and showed no summary
+        call(9, "hidden", "cargo test -q | tail -1"),
+        result(10, "hidden", "warning: unused variable", false),
+        call(11, "none", "cargo test no_such_test"),
+        result(12, "none", "test result: ok. 0 passed; 0 failed; 0 ignored; 9 filtered out; finished in 0.0s", false),
+        call(7, "failed", "cargo test -p core"),
+        result(8, "failed", "Exit code 101\\ntest result: FAILED. 4 passed; 1 failed; 0 ignored; finished in 0.1s", true),
+    ];
+    std::fs::write(&log, lines.join("\n") + "\n").unwrap();
+    let t = Transcript::load(&log).unwrap();
+    let review = render(&t, "review", &Options::default()).unwrap();
+    let line = |command: &str| {
+        let found = review.lines().find(|l| l.contains(&format!("`{command}`")));
+        found.unwrap_or_else(|| panic!("no line for {command} in:\n{review}"))
+    };
+    let said = |command: &str| line(command).split(" — ").nth(1).unwrap().to_string();
+    assert_eq!(
+        said("cargo test --workspace"),
+        "**✗ failed (exit 101)** · 1.0s · stopped, 5 passed before it stopped"
+    );
+    assert_eq!(
+        said("cargo test 2>&1 | tail -5"),
+        "✓ · 1.0s · tests: failed"
+    );
+    assert_eq!(
+        said("cargo test -q | tail -1"),
+        "✓ · 1.0s · tests: result not known (exit status hidden)"
+    );
+    assert_eq!(
+        said("cargo test no_such_test"),
+        "✓ · 1.0s · tests: result not known (no test ran)"
+    );
+    assert_eq!(said("cargo test"), "✓ · 1.0s · 5 passed");
+    assert_eq!(
+        said("cargo test -p core"),
+        "**✗ failed (exit 101)** · 1.0s · 4 passed, 1 failed"
+    );
 }

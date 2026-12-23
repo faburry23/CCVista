@@ -21,6 +21,11 @@ pub struct Args {
     /// Only this Tailscale login may connect (repeatable).
     #[arg(long, value_name = "LOGIN")]
     allow: Vec<String>,
+    /// Also answer requests that name this host: a proxy or a tunnel of your own, a
+    /// container (`NAME` at any port, or `NAME:PORT`; repeatable). This machine's own
+    /// names need none, at any port.
+    #[arg(long, value_name = "NAME", value_parser = host_name)]
+    allow_host: Vec<String>,
     /// The project folder a board follows by default (default: the current folder).
     #[arg(long, value_name = "DIR")]
     project: Option<PathBuf>,
@@ -29,15 +34,42 @@ pub struct Args {
     no_record: bool,
 }
 
+/// A host's name as a request's `Host` writes it: no blank, no `/`, no `@`, not empty.
+fn host_name(name: &str) -> Result<String, String> {
+    let odd = |c: char| c.is_whitespace() || c.is_control() || matches!(c, '/' | '@' | ',');
+    if name.is_empty() || name.contains(odd) {
+        return Err(
+            "a host name, with or without a port: board.example or board.example:8443".into(),
+        );
+    }
+    Ok(name.to_string())
+}
+
 pub fn run(a: &Args) -> anyhow::Result<u8> {
     let project = match &a.project {
         Some(p) => p.clone(),
         None => std::env::current_dir()?,
     };
     let dirs = Dirs::from_env();
+    // a newer ccboard's data folder: a server on it would have no settings, layouts,
+    // notes or index to give, so it says what to do and does not start
+    if let Err(e) = ccboard_core::store::db::open(&ccboard_core::store::db_path(&dirs.app))
+        && ccboard_core::store::db::too_new(&e)
+    {
+        return Err(e.into());
+    }
     warn_rules(&dirs);
     // the saved setting, unless --no-record (3.6)
     let record = !a.no_record && ccboard_core::store::settings::recording(&dirs.app);
+    // asked before the server starts: the server takes requests for this machine's
+    // tailnet name only when it is put behind `tailscale serve`
+    let tailnet = if a.tailscale {
+        let cli = cli().context("tailscale is not installed (https://tailscale.com/download)")?;
+        let name = dns_name(&cli).context("tailscale has no tailnet name: is it logged in?")?;
+        Some((cli, name))
+    } else {
+        None
+    };
     let cfg = ServeConfig {
         dirs,
         project,
@@ -48,15 +80,18 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         shell: Arc::new(NoopShell),
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
         frames_own_only: false,
+        tailnet_name: tailnet.as_ref().map(|(_, name)| name.clone()),
+        allow_hosts: a.allow_host.clone(),
     };
     // watched before the server starts: a signal that comes while it starts is kept for
     // the wait below, not left to end the process with server.json behind
     let stop = ccboard_serve::Stop::watch().context("could not watch for a stop signal")?;
     let running = start(cfg).context("could not start the server")?;
     println!("{}", running.url());
-    let proxy = if a.tailscale {
-        let cli = cli().context("tailscale is not installed (https://tailscale.com/download)")?;
-        let name = dns_name(&cli).context("tailscale has no tailnet name: is it logged in?")?;
+    if !a.no_record {
+        say_guest(&running.hub);
+    }
+    let proxy = if let Some((cli, name)) = tailnet {
         let mut proxy = Proxy::start(&cli, running.addr.port())?;
         // before the address with the token is printed: a `tailscale serve` that ended
         // at once serves nothing there, or something else does (sweep 4, finding 5)
@@ -78,6 +113,16 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
     Ok(0)
 }
 
+/// Another ccboard owns the data folder (the app, or another `ccboard serve`): say on
+/// stderr what this one does not do meanwhile.
+pub fn say_guest(hub: &ccboard_core::protocol::hub::Hub) {
+    if !hub.owner() {
+        eprintln!(
+            "note: another ccboard owns this data folder (the app, or another `ccboard serve`). This one shows the sessions; it records nothing, applies no retention and deletes no session until that one quits, and then takes over by itself."
+        );
+    }
+}
+
 /// A rules file that cannot be used: say so on stderr (the errors pane says it too); the
 /// built-in rules still run (step 6.1).
 pub fn warn_rules(dirs: &Dirs) {
@@ -87,5 +132,20 @@ pub fn warn_rules(dirs: &Dirs) {
             "warning: {error} ({}); your own rules are off",
             path.display()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::host_name;
+
+    #[test]
+    fn allow_host_takes_a_host_s_name_and_nothing_else() {
+        for name in ["host.docker.internal", "board.example:8443", "[::1]:9000"] {
+            assert_eq!(host_name(name).as_deref(), Ok(name));
+        }
+        for name in ["", "http://board.example", "a b", "me@board.example", "a,b"] {
+            assert!(host_name(name).is_err(), "{name:?}");
+        }
     }
 }

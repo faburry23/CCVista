@@ -15,6 +15,8 @@
   --panel-2: #1b2129;
   --selected: #2a3646;
   --border: #2a313b;
+  /* the edge of a field one types in or picks from: --border's hue, 3:1 on every surface */
+  --border-control: #5c6c82;
   --fg: #e6e9ef;
   --fg-muted: #a7aeba;
   --fg-dim: #818996;
@@ -46,6 +48,7 @@
   --panel-2: #eef1f5;
   --selected: #d9e6f5;
   --border: #d5dae1;
+  --border-control: #7c8ca2;
   --fg: #14181e;
   --fg-muted: #4c5563;
   --fg-dim: #656d78;
@@ -76,6 +79,46 @@ body {
   background: var(--bg);
   color: var(--fg);
   font: var(--fs-body) / 1.45 var(--font-sans);
+}
+
+/* A selected row's background (--selected) is lighter than a panel in the dark theme and
+   darker in the light one, so the state colours that fell under 4.5:1 on it move in
+   lightness there, hue kept (theme.css.test.ts computes each pair). --find-danger and
+   --find-caution are named again because a variable is resolved where it is declared. */
+:root:not([data-theme="light"]) .selected {
+  --state-working: #669dff;
+  --state-approval: #ff7070;
+  --find-danger: var(--state-approval);
+}
+:root[data-theme="light"] .selected {
+  --state-yours: #167446;
+  --state-approval: #c22828;
+  --state-input: #915800;
+  --find-danger: var(--state-approval);
+  --find-caution: var(--state-input);
+  --accent: #0c7078;
+}
+
+/* Keyboard focus is the accent on every control in both themes (Appendix C: --accent is
+   the focus ring). Without this each browser drew its own ring, in the system's colour.
+   One pixel inside the edge and one outside: a pane clips what is outside it. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Figures in a column, and counters that change while one looks, keep each digit's width
+   (the bundled Inter has tabular figures; the monospace needs nothing). */
+td,
+th,
+.tl-n,
+.tl-d,
+.turn-line,
+.find-count,
+.pane-counters,
+.sys-row,
+.plot-now {
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {

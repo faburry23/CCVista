@@ -1,6 +1,13 @@
 import { expect, test, vi } from "vitest";
 
-import { ASK_MS, EVENTS_MAX, connect, render, windowChannel } from "../src/index";
+import {
+  ASK_MS,
+  EVENTS_MAX,
+  LimitError,
+  connect,
+  render,
+  windowChannel,
+} from "../src/index";
 import { fakeBoard } from "./fake";
 
 test("connect says hello, resolves on init, answers pings", async () => {
@@ -46,21 +53,52 @@ test("props, slices, events and status reach their callbacks; messages of others
   expect(pane.slices.cost).toEqual({});
 });
 
-test("calls: select and copy are sent; history, query and settings wait for the reply", async () => {
+test("calls: select and found are sent; copy, history, query and settings wait for the reply", async () => {
   const board = fakeBoard();
   const waiting = connect(board.channel);
   board.init();
   const pane = await waiting;
   pane.select({ turn: 3 });
-  pane.copy("hi");
   pane.found({ index: -1, total: 4 });
   pane.found(null);
   expect(board.sent.slice(1)).toEqual([
     { ccboard: 1, type: "select", sel: { turn: 3 } },
-    { ccboard: 1, type: "copy", text: "hi" },
     { ccboard: 1, type: "found", found: { index: -1, total: 4 } },
     { ccboard: 1, type: "found", found: null },
   ]);
+  // copy waits for the board's answer: taken, or refused with the board's reason
+  const copied = pane.copy("hi");
+  const c = board.sent.at(-1)!;
+  expect(c.req).toEqual(expect.any(Number));
+  expect(c).toEqual({ ccboard: 1, type: "copy", text: "hi", req: c.req });
+  board.say({ type: "reply", req: c.req, value: true });
+  expect(await copied).toBeUndefined();
+  const tooLong = pane.copy("x");
+  board.say({
+    type: "reply",
+    req: board.sent.at(-1)!.req,
+    error: "copy takes 1,048,576 characters at most",
+  });
+  await expect(tooLong).rejects.toThrow("copy takes 1,048,576 characters at most");
+  // a refusal for one of the board's limits is a LimitError that names the limit
+  const flood = pane.copy("y");
+  board.say({
+    type: "reply",
+    req: board.sent.at(-1)!.req,
+    error: "too many copy in one second (3 at most)",
+    limit: "copy",
+  });
+  const refusal = await flood.catch((e: unknown) => e);
+  expect(refusal).toBeInstanceOf(LimitError);
+  expect(refusal).toMatchObject({
+    name: "LimitError",
+    limit: "copy",
+    message: "too many copy in one second (3 at most)",
+  });
+  // any other error is a plain Error
+  const other = pane.copy("z");
+  board.say({ type: "reply", req: board.sent.at(-1)!.req, error: "copy needs a text" });
+  expect(await other.catch((e: unknown) => e)).not.toBeInstanceOf(LimitError);
   const rows = pane.query("SELECT 1", [], 5);
   const q = board.sent.at(-1)!;
   expect(q).toMatchObject({ type: "query", sql: "SELECT 1", limit: 5 });
