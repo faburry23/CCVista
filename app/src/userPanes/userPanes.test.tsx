@@ -16,7 +16,7 @@ import { useUi } from "../store/ui";
 import { reset } from "../test/board";
 import { attach } from "../transport/connect";
 import { FakeTransport } from "../transport/fake";
-import { registerUserPanes } from "./index";
+import { LIMITS, registerUserPanes } from "./index";
 import "../panes";
 
 afterEach(() => {
@@ -417,6 +417,7 @@ test("the 64 KB of a pane's settings are bytes, as the server counts them (issue
   expect(last(got, "reply")).toMatchObject({
     req: 1,
     error: "a pane's settings hold 64 KB at most",
+    limit: "settings.set",
   });
   expect(sent.filter((f) => f.type === "settings_put")).toEqual([]);
 });
@@ -640,6 +641,7 @@ test("a frame has four history requests open at most; a further one is refused a
       req: 5,
       value: undefined,
       error: "too many history requests at once (4 at most)",
+      limit: "history",
     },
   ]);
   // one answered: room for one more
@@ -676,6 +678,7 @@ test("a frame has four queries open at most; one the server never answered stops
         req: 5,
         value: undefined,
         error: "too many queries at once (4 at most)",
+        limit: "query",
       },
     ]);
     // one answered: room for one more, and no more than one
@@ -733,6 +736,7 @@ test("settings.set is taken ten times a second, hello twice; a new frame starts 
         req: 11,
         value: undefined,
         error: "too many settings.set in one second (10 at most)",
+        limit: "settings.set",
       },
     ]);
     // the second is not over yet
@@ -954,6 +958,7 @@ test("copy is taken three times a second, a text of 1,048,576 characters at most
       "copy takes 1,048,576 characters at most",
       "copy takes 1,048,576 characters at most",
     ]);
+    expect(last(got, "reply")).toMatchObject({ req: 2, limit: "copy" });
     say({ type: "copy", req: 3, text: "x".repeat(1024 * 1024) });
     expect(copied.length).toBe(4);
     expect(last(got, "reply")).toMatchObject({ req: 3, value: true });
@@ -965,12 +970,15 @@ test("copy is taken three times a second, a text of 1,048,576 characters at most
     expect(last(got, "reply")).toMatchObject({
       req: 6,
       error: "too many copy in one second (3 at most)",
+      limit: "copy",
     });
     say({ type: "copy", req: 7, text: 5 }); // no text
     expect(last(got, "reply")).toMatchObject({
       req: 7,
       error: "copy needs a text",
     });
+    // not a limit: a message the board could not use
+    expect(last(got, "reply")?.limit).toBeUndefined();
   } finally {
     vi.useRealTimers();
   }
@@ -1037,6 +1045,7 @@ test("settings.get is answered twenty times a second, and twenty refusals a seco
     expect(replies[20]).toMatchObject({
       req: 21,
       error: "too many settings.get in one second (20 at most)",
+      limit: "settings.get",
     });
     // the same second: neither an answer nor an error
     vi.setSystemTime(new Date("2026-12-23T10:00:00.999Z"));
@@ -1091,4 +1100,19 @@ test("select and found are taken fifty times a second each; a further one is lef
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("what one frame may ask is one table (issue 39)", () => {
+  // docs/USER_PANES.md and the SDK's comments repeat these numbers: change them there too
+  expect(LIMITS).toEqual({
+    hello: { perSecond: 2 },
+    select: { perSecond: 50, chars: 4096 },
+    found: { perSecond: 50 },
+    copy: { perSecond: 3, chars: 1024 * 1024 },
+    history: { open: 4 },
+    query: { open: 4, waitMs: 30_000 },
+    "settings.get": { perSecond: 20 },
+    "settings.set": { perSecond: 10, bytes: 64 * 1024 },
+    errors: { perSecond: 20 },
+  });
 });
