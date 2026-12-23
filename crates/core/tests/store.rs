@@ -1989,3 +1989,32 @@ fn a_log_rewritten_with_other_content_stops_the_recorder_and_the_archive_stays()
         "nothing of the other log is appended"
     );
 }
+
+#[test]
+fn a_turns_failed_test_count_is_written_for_a_failing_run_only() {
+    // claims.jsonl: turn 1 runs no tests, turn 2's run fails ("3 failed, 5 passed"),
+    // turn 3's passes ("8 passed"), turn 4 runs none
+    let s = store();
+    let path = s.add("claims.jsonl", "claims");
+    assert!(index::index_file(&s.conn, &path, "claims").unwrap());
+    let mut stmt = s
+        .conn
+        .prepare(
+            "SELECT turn, tests_ok, tests_failed FROM turns WHERE session_id = 'claims' ORDER BY turn",
+        )
+        .unwrap();
+    let rows: Vec<(i64, Option<bool>, Option<i64>)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (1, None, None),
+            (2, Some(false), Some(3)),
+            (3, Some(true), None),
+            (4, None, None),
+        ]
+    );
+}
