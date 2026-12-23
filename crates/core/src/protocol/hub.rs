@@ -290,6 +290,11 @@ pub(super) struct Inner {
     query_rx: Receiver<(u64, ServerFrame)>,
     /// How many of those workers run now, at most [`MAX_PANE_QUERIES`].
     query_running: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many of the next followers' polls panic (`Hub::panic_polls_for_test`); 0 in
+    /// the product.
+    panic_polls: u32,
+    /// How many ticks in a row ended in a panic; 0 after one that did not.
+    tick_failures: u32,
 }
 
 /// One running pane query's place among the [`MAX_PANE_QUERIES`]: given back when
@@ -369,6 +374,8 @@ impl Hub {
             query_tx,
             query_rx,
             query_running: Arc::default(),
+            panic_polls: 0,
+            tick_failures: 0,
         };
         Arc::new(Self {
             inner: Mutex::new(inner),
@@ -387,6 +394,14 @@ impl Hub {
     #[doc(hidden)]
     pub fn hold_for_test(&self) -> HeldHub<'_> {
         HeldHub(self.lock())
+    }
+
+    /// For tests only: the next `polls` polls of a follower panic, as a fault in the
+    /// tick would. Nothing in the product calls it (architecture review 2026-12-23,
+    /// change 7: a tick that panicked was never run again).
+    #[doc(hidden)]
+    pub fn panic_polls_for_test(&self, polls: u32) {
+        self.lock().panic_polls = polls;
     }
 
     /// For tests only: the local minute of the day (0..1440) the quiet hours are judged
@@ -614,8 +629,14 @@ impl Hub {
     }
 
     /// [`Hub::tick`] with a given "now" (tests).
+    ///
+    /// A panic inside a tick ends that tick only: the lock was taken first, so it is not
+    /// poisoned, and the next tick runs. The thread that ticks was never started again
+    /// (architecture review 2026-12-23, change 7).
     pub fn tick_at(&self, now: Instant) {
-        self.lock().tick(now);
+        let mut inner = self.lock();
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inner.tick(now)));
+        inner.ticked(ran.err());
     }
 
     /// Run until `stop` is dropped or sends: tick when a watched folder changes, and
@@ -1634,6 +1655,27 @@ impl Inner {
         self.send(id, &frame);
     }
 
+    /// A tick ended: well, or with a panic's payload. The panic is logged once for each
+    /// run of failed ticks, with its message, not once a second.
+    fn ticked(&mut self, panic: Option<Box<dyn std::any::Any + Send>>) {
+        let Some(panic) = panic else {
+            if self.tick_failures > 0 {
+                tracing::warn!(failed = self.tick_failures, "the hub's tick runs again");
+            }
+            self.tick_failures = 0;
+            return;
+        };
+        self.tick_failures = self.tick_failures.saturating_add(1);
+        if self.tick_failures == 1 {
+            let message = panic
+                .downcast_ref::<&str>()
+                .map(|m| (*m).to_string())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "no message".to_string());
+            tracing::error!(%message, "the hub's tick panicked; the next one runs");
+        }
+    }
+
     fn tick(&mut self, now: Instant) {
         // turns read again on workers since the last tick (review PRO-6)
         while let Ok((id, sub, session, turn, events)) = self.history_rx.try_recv() {
@@ -1912,17 +1954,21 @@ impl Inner {
         }
         self.recorder_takeover(key);
         let first = self.first_on_session(key);
-        let db = self.db.take();
         let entry = self.entries.get_mut(key).expect("key from the map");
         let Some(f) = entry.follower.as_mut() else {
-            self.db = db;
             return;
         };
-        let batch = f.poll();
-        if let Some(r) = entry.recorder.as_mut().filter(|r| r.owner) {
-            r.poll(db.as_ref());
+        if self.panic_polls > 0 {
+            self.panic_polls -= 1;
+            panic!("a follower's poll, made to panic by a test");
         }
-        self.db = db;
+        let batch = f.poll();
+        // the database stays in the hub while the recorder writes (another field than the
+        // entries): it was taken out and put back, and a panic in between left the hub
+        // without it, every store request answered `no_store`
+        if let Some(r) = entry.recorder.as_mut().filter(|r| r.owner) {
+            r.poll(self.db.as_ref());
+        }
         if batch.reset {
             self.switched(key);
             return;

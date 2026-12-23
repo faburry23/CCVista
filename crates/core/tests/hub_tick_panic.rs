@@ -1,0 +1,131 @@
+//! A tick that panics (architecture review 2026-12-23, change 7): the hub ticks again,
+//! its database is still there, and the board is told when ticks keep failing.
+
+mod common;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
+
+use ccboard_core::follow::locator::encode_project;
+use ccboard_core::paths::Dirs;
+use ccboard_core::protocol::frames::parse_server;
+use ccboard_core::protocol::hub::{Hub, HubConfig};
+use ccboard_core::shell::NoopShell;
+use common::{TempDir, append, fixtures};
+use serde_json::{Value, json};
+
+struct Setup {
+    _tmp: TempDir,
+    hub: Arc<Hub>,
+    log: PathBuf,
+}
+
+/// A hub over a made-up folder with one session's log, `s1`.
+fn setup() -> Setup {
+    let tmp = TempDir::new();
+    let dirs = Dirs {
+        claude: tmp.join("claude"),
+        app: tmp.join("app"),
+    };
+    let project = tmp.join("proj");
+    let logs = dirs.claude.join("projects").join(encode_project(&project));
+    for d in [&dirs.claude.join("sessions"), &dirs.app, &project, &logs] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let log = logs.join("s1.jsonl");
+    // written, not copied: a copy can keep the original's creation time
+    std::fs::write(&log, std::fs::read(fixtures().join("mixed.jsonl")).unwrap()).unwrap();
+    let hub = Hub::new(HubConfig {
+        dirs,
+        project,
+        record: true,
+        forced_off: false,
+        shell: Arc::new(NoopShell),
+    });
+    Setup {
+        _tmp: tmp,
+        hub,
+        log,
+    }
+}
+
+/// Every frame waiting in a queue, parsed.
+fn drain(rx: &Receiver<String>) -> Vec<Value> {
+    let mut out = Vec::new();
+    while let Ok(text) = rx.try_recv() {
+        assert!(
+            parse_server(&text).is_some(),
+            "a frame the client can read: {text}"
+        );
+        out.push(serde_json::from_str(&text).unwrap());
+    }
+    out
+}
+
+/// A client that follows `s1` and has read everything sent so far.
+fn following(hub: &Hub) -> (u64, Receiver<String>) {
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        &json!({"type": "subscribe", "sub": "main", "project": null, "history": "all"}).to_string(),
+    );
+    hub.tick();
+    assert_eq!(hub.followers(), 1);
+    drain(&rx);
+    (id, rx)
+}
+
+/// One more tool call at the end of the log.
+fn one_more_line(log: &std::path::Path, call: &str) {
+    let line = json!({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": call, "name": "Bash", "input": {"command": "ls"}}
+    ]}});
+    append(log, format!("{line}\n").as_bytes());
+}
+
+#[test]
+fn the_tick_after_one_that_panicked_delivers_events() {
+    let s = setup();
+    let (_id, rx) = following(&s.hub);
+    s.hub.panic_polls_for_test(1);
+    s.hub.tick();
+    assert_eq!(drain(&rx), Vec::<Value>::new(), "the tick that panicked");
+    one_more_line(&s.log, "after-the-panic");
+    s.hub.tick();
+    let frames = drain(&rx);
+    let events = frames
+        .iter()
+        .find(|f| f["type"] == "events")
+        .unwrap_or_else(|| panic!("no events after the panic: {frames:?}"));
+    assert_eq!(events["events"][0]["id"], "after-the-panic", "{events}");
+    // the lock is as usable as before
+    assert_eq!((s.hub.clients(), s.hub.followers()), (1, 1));
+}
+
+#[test]
+fn a_store_request_is_answered_after_a_tick_panicked() {
+    // the database was taken out of the hub around the poll: a panic there left the hub
+    // without it, and every store request answered `no_store`
+    let s = setup();
+    let (id, rx) = following(&s.hub);
+    s.hub.panic_polls_for_test(1);
+    s.hub.tick();
+    drain(&rx);
+    s.hub.receive(id, r#"{"type": "settings_get"}"#);
+    let got = drain(&rx);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0]["type"], "settings", "{got:?}");
+    // and what is written is kept
+    s.hub.receive(
+        id,
+        &json!({"type": "notes_set", "sub": "main", "session": "s1", "text": "kept"}).to_string(),
+    );
+    s.hub.receive(id, r#"{"type": "notes_get", "sub": "main"}"#);
+    let got = drain(&rx);
+    assert_eq!(
+        got.last().map(|f| f["text"].clone()),
+        Some(json!("kept")),
+        "{got:?}"
+    );
+}
