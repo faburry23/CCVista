@@ -9,8 +9,21 @@
   partial clone's missing objects are not fetched; and a submodule's uncommitted changes
   are no longer looked for, so the git pane does not list them.
 - The server answers only requests that name it: `127.0.0.1`, `localhost` or `[::1]`
-  with its port, and with `--tailscale` this machine's tailnet name. A web page on
-  another name that resolves to this machine (DNS rebinding) gets nothing.
+  at any port (so a forwarded port works: `ssh -L 9000:127.0.0.1:<port>`), with
+  `--tailscale` this machine's tailnet name, and a host given with `ccboard serve
+  --allow-host`. A web page on another name that resolves to this machine (DNS
+  rebinding) gets nothing. `X-Forwarded-Host` makes an `Origin` the board's own only
+  when it is the tailnet name or an allowed host, no longer from anyone.
+- On macOS and Linux the files pane knows the folders it never previews by what they
+  are, not only by their path: a session started under `/System/Volumes/Data/…` no
+  longer reads `~/.ssh`, Claude Code's folder or application data by that second path.
+- With no home folder, a data folder in the temp folder that is a link or belongs to
+  another user is not used: ccboard saves nothing and says so; set `CCBOARD_DIR`.
+- Redacted exports also replace GitLab, Slack app and DigitalOcean tokens, cookies,
+  `.netrc` and `.npmrc` credentials, `name=value` inside a line, a Kubernetes or compose
+  `name:`/`value:` pair, a password after a JSON body in a `curl` or `mysql` command,
+  and a secret under a name in the plural or about a secret (`…_FILE`, `…_ENV`) when
+  the value looks like one. A count under `…_TOKENS`, a path and a version stay.
 - The webhook's post follows no redirect. Send a test reports a redirect by its
   status ("sent (302)"); it ended in a timeout before.
 - ccboard makes its data folder for your user only (mode 0700 on macOS and Linux), and
@@ -67,6 +80,11 @@
   "saved" and "bookmarked". They are kept, also when you leave the editor, and sent
   when the board is connected to that session again; "saved" and "bookmarked" are said
   only once the server has answered, "not saved yet: disconnected" until then.
+- Notes and bookmarks the server could not save say so at once, with the reason ("not
+  saved: …"); with no answer within 5 s on an open connection they say "not saved: no
+  answer". What you typed stays in the editor and the next keystroke sends it again.
+- Notes left within a second of typing and changed in another window no longer come
+  back as the old text; each of two quick bookmark presses gets its own notice.
 - A fault inside the server's update loop no longer freezes the board for good: the
   loop carries on, notes, settings and other saved data keep working, and if the fault
   repeats the board says "disconnected" instead of showing stale data as live.
@@ -84,14 +102,22 @@
 - A paused board no longer catches up under you while you read on downward.
 - The filter key opens no dead box in a pane without a filter: the strip says the
   pane has none.
-- Settings → Keys: "default" next to a key is refused, with the reason, when another
-  action has taken that key since. The notes editor's new-entry key is the one set
-  there (it was always Ctrl+n).
+- Settings → Keys: "default" next to a key puts the action back on its own key, and an
+  action that had taken that key since goes back to its default too (a line names it),
+  so a swap can be undone. Saved or imported keys that clash are no longer used
+  silently: a line says which action is not on its saved key and why. The notes
+  editor's new-entry key is the one set there (it was always Ctrl+n).
 - During a replay of a session that has its own tab, a click on that tab leaves the
   replay.
 - After a reconnect the focus stays on the pane you were in, and no zoom is left on
   another pane.
-- With CapsLock on, a letter key does what it does without it (`f` catches up).
+- With CapsLock on, a letter key does what it does without it (`f` catches up), and
+  Shift with a letter does the capital's action on Windows and Linux as on macOS.
+- A character typed with AltGr is that character, also where AltGr is reported as
+  Ctrl+Alt (Windows). Not run on Windows.
+- While an input method composes (Japanese, Chinese, Korean), Escape and Enter are the
+  input method's: they no longer leave the notes editor, the zoom, the filter box or the
+  pane menu.
 - With no database, the app's window still shows the session.
 - The strip no longer clips its buttons: "what Claude is doing" shrinks and ends in
   "…".
@@ -124,6 +150,45 @@
 - The tests pane's head, trend and counter describe the last run, whatever its kind
   (they skipped a run with no counts), and Copy board as text says it in the pane's
   words.
+- A failed test run followed by another command (`cargo test; echo done`, `cargo test
+  || true`, `cargo test &`) was shown as passed when no summary was read: its exit
+  status counts only when it is the runner's own (the runner ends the line, or only
+  `&&` follows). Output that says the build broke (`error: could not compile`) is a
+  failed run whatever the status says.
+- A test run whose summary counts no test (every test filtered out or skipped) reads
+  "ran no test; result not known", not a green "0 passed"; `mvn -DskipTests` and
+  `gradle -x test` are no test run.
+- Test runs are seen when captured (`OUT=$(cargo test)`), in a container (`docker
+  compose exec app pytest`), over `ssh`, and behind `caffeinate`, `time`, `nix develop
+  -c`, `mise exec` and `direnv exec`.
+- A change to a Markdown file after a passing run no longer unbacks a "tests pass"
+  claim.
+- One very long pipeline in a Bash command (thousands of commands) could end the app;
+  a command of many heredocs or `mktemp` folders is read in time that grows with its
+  length.
+- Risk rules: `rm -rf ~ --help` is flagged (`--help` clears a command only before
+  `--`, never for `rm`); a search for a quoted command is not; what `find -exec` runs,
+  what a shell reads from a here-string or from `echo`, and a download piped into
+  `( … )` are judged as commands. A path written `C:/…`, `C:\…` or `/c/…` is one folder
+  when compared with the project, so `rm -rf` in a Windows temp folder is a danger.
+- A fault while following one session no longer stops the other sessions in that
+  update.
+- Redaction and the secrets watcher no longer slow down on a text with thousands of
+  hits.
+- The git pane says when git is too old for it (older than 2.26), where it was empty.
+- `ccboard clean --archive-days` no longer removes the archive of a running session.
+- Deleting a session whose files cannot be removed says which file stayed and keeps
+  the session listed; the retention does not count it removed.
+- Help → Install hook… from an AppImage is refused and says to install the .deb
+  package: the AppImage's path changes at each start. Not run on Linux.
+- An anonymized export takes a Windows home folder and user name out however the path
+  is spelled. On Windows, git and `hostname` open no console window (not run on
+  Windows).
+- Escape on the Sessions delete question closes the question, not the screen.
+- The messages pane parsed every message's Markdown again on each event and click; it
+  parses each text once.
+- What Claude is doing in the strip, cut with "…", shows its whole text on hover.
+- A session id that ends in a blank or a dot is refused.
 
 ### Added
 - The tests pane sees `make test` (and `just`), mocha, rspec, dotnet, maven, gradle,
@@ -138,12 +203,37 @@
   publish`) is a caution: marked, never notified. The older rules catch the variants
   they missed.
 - `ccboard init --yes` adds the hook without asking, for a script.
+- `ccboard serve --allow-host NAME` also answers requests that name that host (a
+  reverse proxy or tunnel of your own, a container); `NAME:PORT` for one port only.
+- Screens and the pane menu take the keyboard focus and give it back; Tab stays inside
+  them; the Sessions delete question opens on Cancel. Screen readers: the focused pane,
+  the selected entry, notices and connection loss are announced; panes, tabs, Settings
+  controls, key buttons, the tests trend and the plot have names. Not heard in a screen
+  reader yet.
+- A webhook address that is not `http://` or `https://` says "not saved: a webhook
+  address starts with http:// or https://".
 - Every command's `--help` ends with examples.
 - Each release from now on carries `SHA256SUMS.txt`, the SHA-256 of every file in it
   (the README says how to check a download).
 - Troubleshooting: what to do when the board says "disconnected" again and again.
 
 ### Changed
+- When two ccboards run on one data folder (the app and `ccboard serve`), the first is
+  the owner: only it records, applies the retention, deletes sessions and posts to the
+  webhook. The second shows sessions, says so in Settings under Recording, and takes
+  over within a couple of seconds when the first quits. A session open only in the
+  second one's board is not recorded while the first runs.
+- An opened diff shows the first 1,000 lines of each file and an opened command the
+  last 1,000 lines of its output; Enter again shows all, once more closes. Copy still
+  takes all of it, and a filter still finds what is not drawn.
+- A game's focus ring is 2 px, as every other.
+- `@ccboard/pane-sdk` 0.4.0: `pane.copy(text)` returns a promise. It resolves when the
+  board took the text and rejects when the board refused it: with a `LimitError`
+  (`limit: "copy"`) for a text over 1,048,576 characters or a fourth copy in one
+  second, with a plain error for a pane the user is not in. A pane that called `copy`
+  and ignored the result should now catch it (`pane.copy(text).catch(() => {})`). A
+  pane keeps the SDK copy it was installed with; build, copy and install again to take
+  0.4.0.
 - `ccboard --help` no longer lists `hook` and `measure`; both work as before.
 - Every `[y/N]` question takes `y`, `Y` or `yes`.
 - An unknown value for `stats --format`, `grep --in` or `export --only` is an error

@@ -205,6 +205,16 @@ ccboard serve    # in your project folder; open the address it prints
 `ccboard serve` follows that folder's session. Use one hook, the app's or the command's:
 the app offers **Update hook…** when the registered hook points to another copy.
 
+With the app and `ccboard serve` running on the same data folder, the one started first
+records, applies the retention, deletes sessions and posts to the webhook; the other
+shows the sessions and takes over when the first quits. A session open only in the
+second one's board is not recorded while the first runs.
+
+The server answers only requests that name this machine (`127.0.0.1`, `localhost`,
+`[::1]`, at any port). Behind a reverse proxy or a tunnel of your own, or from a
+container, add the name it is asked under: `ccboard serve --allow-host NAME` (or
+`NAME:PORT`).
+
 ## More
 
 - `ccboard --help` lists every user command: status, search (`grep`), statistics, export,
