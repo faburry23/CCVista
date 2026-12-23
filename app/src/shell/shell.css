@@ -1488,3 +1488,13 @@ button.home-card {
   font: inherit;
   margin-bottom: 8px;
 }
+
+/* the hint in an empty field: the browsers' own grey is 2.07:1 (WebKit) or 4.07:1
+   (Chromium) on the light theme's --panel-2; --fg-dim is 4.5:1 or more on every surface */
+.screen input::placeholder,
+.menu-filter::placeholder,
+.page-bar input::placeholder,
+.filter-box::placeholder {
+  color: var(--fg-dim);
+  opacity: 1;
+}

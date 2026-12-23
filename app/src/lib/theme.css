@@ -78,6 +78,24 @@ body {
   font: var(--fs-body) / 1.45 var(--font-sans);
 }
 
+/* A selected row's background (--selected) is lighter than a panel in the dark theme and
+   darker in the light one, so the state colours that fell under 4.5:1 on it move in
+   lightness there, hue kept (theme.css.test.ts computes each pair). --find-danger and
+   --find-caution are named again because a variable is resolved where it is declared. */
+:root:not([data-theme="light"]) .selected {
+  --state-working: #669dff;
+  --state-approval: #ff7070;
+  --find-danger: var(--state-approval);
+}
+:root[data-theme="light"] .selected {
+  --state-yours: #167446;
+  --state-approval: #c22828;
+  --state-input: #915800;
+  --find-danger: var(--state-approval);
+  --find-caution: var(--state-input);
+  --accent: #0c7078;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

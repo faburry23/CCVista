@@ -1,0 +1,138 @@
+// The look's rules that are numbers, read from the style sheets as text (no test here
+// draws a page): the tokens are the ones theme.ts lists, and the pairs named below reach
+// WCAG's thresholds (4.5:1 for text, 3:1 for the edge of a control and a focus ring).
+// @ts-expect-error the app has no @types/node (as vite.config.ts)
+import { readFileSync } from "node:fs";
+// @ts-expect-error the same
+import { join } from "node:path";
+// @ts-expect-error the same
+import { fileURLToPath } from "node:url";
+import { expect, test } from "vitest";
+
+import { TOKENS, contrast } from "./theme";
+
+const read = (path: string): string =>
+  readFileSync(join(fileURLToPath(import.meta.url), "..", path), "utf8");
+const themeCss = read("theme.css");
+const shellCss = read("../shell/shell.css");
+
+/** The declarations of every rule whose selector list is exactly `selector`, later ones
+ * winning (comments and line breaks in the selector ignored). */
+function rule(css: string, selector: string): Record<string, string> {
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+  const out: Record<string, string> = {};
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (flat(m[1]) !== flat(selector)) continue;
+    for (const d of m[2].matchAll(/([\w-]+)\s*:\s*([^;]+);/g))
+      out[d[1]] = flat(d[2]);
+  }
+  return out;
+}
+
+/** Every selector of the rules that declare `property: value`. */
+function selectorsWith(css: string, property: string, value: string): string[] {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const out: string[] = [];
+  for (const m of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!new RegExp(`(^|[;\\s])${property}\\s*:\\s*${value}\\s*;`).test(m[2]))
+      continue;
+    out.push(...m[1].split(",").map((s) => s.replace(/\s+/g, " ").trim()));
+  }
+  return out;
+}
+
+const THEMES = {
+  dark: {
+    root: ":root",
+    selected: ':root:not([data-theme="light"]) .selected',
+  },
+  light: {
+    root: ':root[data-theme="light"]',
+    selected: ':root[data-theme="light"] .selected',
+  },
+} as const;
+
+/** A theme's tokens as the style sheet has them: light's over dark's, `var()` followed. */
+function tokens(
+  theme: "dark" | "light",
+  scope?: string,
+): Record<string, string> {
+  const all = {
+    ...rule(themeCss, THEMES.dark.root),
+    ...(theme === "light" ? rule(themeCss, THEMES.light.root) : {}),
+    ...(scope ? rule(themeCss, scope) : {}),
+  };
+  const follow = (v: string): string => {
+    const m = /^var\((--[\w-]+)\)$/.exec(v);
+    return m ? follow(all[m[1]]) : v;
+  };
+  return Object.fromEntries(
+    Object.entries(all)
+      .filter(([k]) => k.startsWith("--"))
+      .map(([k, v]) => [k, follow(v)]),
+  );
+}
+
+test("the style sheet's colours are the ones theme.ts lists", () => {
+  for (const theme of ["dark", "light"] as const) {
+    const css = tokens(theme);
+    for (const [name, value] of Object.entries(TOKENS[theme]))
+      expect(css[name]?.toUpperCase(), `${theme} ${name}`).toBe(value);
+  }
+});
+
+test("coloured text on a selected row reaches 4.5:1 in both themes", () => {
+  // the colours a selected entry can hold: its text, the dim text, a status, a count of
+  // added or removed lines, a command's kind, a link, a priority
+  const TEXT_ON_SELECTED = [
+    "--fg",
+    "--fg-muted",
+    "--state-working",
+    "--state-yours",
+    "--state-approval",
+    "--state-input",
+    "--find-danger",
+    "--find-caution",
+    "--find-secret",
+    "--accent",
+  ];
+  const below: string[] = [];
+  for (const theme of ["dark", "light"] as const) {
+    const on = tokens(theme, THEMES[theme].selected);
+    for (const text of TEXT_ON_SELECTED) {
+      const ratio = contrast(on[text], on["--selected"]);
+      if (ratio < 4.5) below.push(`${theme} ${text} ${ratio.toFixed(2)}`);
+    }
+  }
+  expect(below).toEqual([]);
+});
+
+test("a diff line's text and gutter reach 4.5:1 on the added and removed backgrounds", () => {
+  const below: string[] = [];
+  for (const theme of ["dark", "light"] as const) {
+    const t = tokens(theme);
+    for (const bg of ["--diff-add", "--diff-del"])
+      for (const text of ["--fg", "--fg-muted"])
+        if (contrast(t[text], t[bg]) < 4.5)
+          below.push(`${theme} ${text} ${bg}`);
+  }
+  expect(below).toEqual([]);
+});
+
+test("the hint in an empty field is the dim text colour, not the browser's grey", () => {
+  const fields = selectorsWith(shellCss, "color", "var\\(--fg-dim\\)").filter(
+    (s) => s.endsWith("::placeholder"),
+  );
+  expect(fields.sort()).toEqual([
+    ".filter-box::placeholder",
+    ".menu-filter::placeholder",
+    ".page-bar input::placeholder",
+    ".screen input::placeholder",
+  ]);
+  // every field above is filled with --panel-2
+  for (const theme of ["dark", "light"] as const) {
+    const t = tokens(theme);
+    expect(contrast(t["--fg-dim"], t["--panel-2"])).toBeGreaterThanOrEqual(4.5);
+  }
+});
