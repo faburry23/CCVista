@@ -225,6 +225,69 @@ fn a_value_in_json_text_is_gone_up_to_its_closing_quote() {
 }
 
 #[test]
+fn a_key_in_a_header_and_a_secret_in_a_settings_line_are_gone() {
+    let hex40 = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
+    let hex32 = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+    let gitlab = "glpat-mAdEuP0123456789abcd";
+    let header = |h: &str| format!("curl -H '{h}' https://example.com/api");
+    let commands = [
+        header(&format!("Authorization: Token {hex40}")),
+        header(&format!("api-key: {hex32}")),
+        header(&format!("PRIVATE-TOKEN: {gitlab}")),
+        header(&format!("X-Auth-Token: {hex32}")),
+    ];
+    let yaml = "db:\n  user: app\n  password: s3cr3tPassw0rd\n";
+    let toml = "[db]\npasswd = \"PLANTED6x9zz\"\n";
+    let listed = "- secret: PLANTED7x9zz # the old one\n";
+    let cases = [
+        (commands[0].as_str(), "ok", hex40),
+        (commands[1].as_str(), "ok", hex32),
+        (commands[2].as_str(), "ok", gitlab),
+        (commands[3].as_str(), "ok", hex32),
+        ("cat config.yml", yaml, "s3cr3tPassw0rd"),
+        ("cat config.toml", toml, "PLANTED6x9zz"),
+        ("cat list.yml", listed, "PLANTED7x9zz"),
+    ];
+    let kept = kept(&cases);
+    assert!(kept.is_empty(), "still in the redacted export: {kept:#?}");
+    // each is found once, by one rule (the watcher names what it saw once)
+    for (i, text) in [
+        format!("Authorization: Token {hex40}\n"),
+        "{\"Authorization\": \"Basic bWFkZTp1cHZhbHVl\"}\n".to_string(),
+        "Authorization: Bearer abcdefghij0123456789\n".to_string(),
+        format!("api-key: {hex32}\n"),
+        "deploy --api-key=abcdefgh01234567\n".to_string(),
+        yaml.to_string(),
+        "DB_PASSWORD=s3cr3tPassw0rd\n".to_string(),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(find(text, false).len(), 1, "text {i}");
+    }
+    // a declaration in code, a sentence, a variable, a path: none is a secret
+    let lines = [
+        "password: required",
+        "  password: String,",
+        "    token: Option<Token2Kind>,",
+        "password: changeme",
+        "  secret: ${DB_SECRET_1}",
+        "token = get_token2(session)",
+        "token = self.token2cache",
+        "password_file: /run/secrets/db1password",
+        "secret_name: prod/database1",
+        "token_type: bearer2legacy",
+        "  password: 12345678",
+        "authorization: required",
+        "Authorization: Token <your-token-1234>",
+        "Authorization: token $GITHUB_TOKEN_12345",
+        "authorization = oauth2_session.token",
+        "private-token: see the settings page",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+}
+
+#[test]
 fn a_call_s_input_under_a_secret_s_name_is_replaced_whatever_its_shape() {
     // a number, a list or an object under such a key, and a key with a dot
     let inputs = [
@@ -250,6 +313,28 @@ fn a_call_s_input_under_a_secret_s_name_is_replaced_whatever_its_shape() {
     let before = input.clone();
     assert!(!redact_fields(&mut input, &mut Report::default()));
     assert_eq!(input, before);
+}
+
+#[test]
+fn ordinary_text_is_left_alone() {
+    let lines = [
+        "Run with --password \"the password you chose\" to log in",
+        "authorization = basic HTTPBasicAuth(user, pw)",
+        "set --token \"your token here\" first",
+        "anthropic-version: 2023-06-01",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+    // replaced on purpose, where the syntax says a secret stands: after `--password` a
+    // word with a digit, also when it is a file's name; after `x-api-key:` a value with
+    // a digit, also when it reads as a version
+    assert_eq!(
+        redact_secrets("wget --password sha256sum.txt", &mut Report::default()),
+        "wget --password [REDACTED:password-flag]"
+    );
+    assert_eq!(
+        redact_secrets("x-api-key: version2024-10-22", &mut Report::default()),
+        "x-api-key: [REDACTED:api-key-header]"
+    );
 }
 
 #[test]

@@ -124,17 +124,22 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             1,
         ),
         // `Authorization: Basic <base64>`, also as a JSON or dict field. Base64 has a
-        // capital or a digit after its first character; "authentication" has none
+        // capital or a digit after its first character ("authentication" has none) and
+        // ends at a blank, a quote or the line's end (`HTTPBasicAuth(user, pw)` does not)
         rule(
             "basic-auth",
-            r"(?i:\bauthorization['\x22]?\s*[:=]\s*['\x22]?basic)\s+([A-Za-z0-9+/][a-z]*[A-Z0-9+/][A-Za-z0-9+/]{4,}={0,2})",
+            r"(?m)(?i:\bauthorization['\x22]?\s*[:=]\s*['\x22]?basic)\s+([A-Za-z0-9+/][a-z]*[A-Z0-9+/][A-Za-z0-9+/]{4,}={0,2})(?:$|[\s'\x22\\,;&])",
             1,
         ),
-        // `X-Api-Key: value`, also as a JSON or dict field: a value with a digit and
-        // eight characters before or after it (a variable's name in code has none)
+        // A key or a token in a header, also as a JSON or dict field: `X-Api-Key`,
+        // `api-key`, a name that ends in `-token` (`PRIVATE-TOKEN`, `X-Auth-Token`), and
+        // `Authorization` with any scheme or none (`Authorization: Token …`; Basic and
+        // Bearer have their rules above). The value holds a digit with eight characters
+        // before or after it (a variable's name in code has none), ends where a header
+        // does, and looks like a secret ([`looks_secret`])
         rule(
             "api-key-header",
-            r"(?i:\bx-api-key['\x22]?\s*[:=]\s*['\x22]?)([A-Za-z0-9_~+/\-]{8,}[0-9][A-Za-z0-9_~+/\-]*=*|[A-Za-z0-9_~+/\-]*[0-9][A-Za-z0-9_~+/\-]{8,}=*)",
+            r"(?im)(?:\b(?:proxy-)?authorization['\x22]?\s*[:=]\s*['\x22]?(?:[a-z][a-z0-9_\-]*[ \t]+)?|(?:^|[^a-z0-9_\-])(?:(?:[a-z0-9]+-)*api-?key|(?:[a-z0-9]+-)+token)['\x22]?\s*[:=]\s*['\x22]?)([a-z0-9_~+/\-]{8,}[0-9][a-z0-9_~+/\-]*=*|[a-z0-9_~+/\-]*[0-9][a-z0-9_~+/\-]{8,}=*)(?:$|[\s'\x22\\,;&)}\]])",
             1,
         ),
         // KEY=value / KEY: value where the name says it is secret (.env files, configs),
@@ -154,6 +159,17 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             // not every value is one: [`names_secret`], [`is_secret`]
             r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?(?P<name>[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)[ \t]*[=:][ \t]*|[ \t'\x22](?P<name2>[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
             3,
+        ),
+        // `password: value`, `passwd = "value"` at a line's start, the name in any case,
+        // as YAML, TOML and ini files write a setting. A name in lower case is also a
+        // declaration in code (`password: String,`, owner's note 8), so here the value
+        // must look like a secret ([`looks_secret`]): eight characters or more with no
+        // blank, a digit and a letter among them, between quotes or up to the line's end
+        // (or a comment), and none of `( ) [ ] { } < > , ; $`
+        rule(
+            "secret-setting",
+            r"(?m)^[ \t]*(?:[+\-][ \t]*)?(?P<name>[A-Za-z0-9_.\-]*(?i:password|passwd|secret|token|api_?key)[A-Za-z0-9_.\-]*)[ \t]*[=:][ \t]*(?:\x22([^\x22\s]{8,})\x22|'([^'\s]{8,})'|([^\s'\x22()\[\]{}<>,;$]{8,})[ \t]*(?:$|[ \t]#))",
+            2,
         ),
         // "password": "value" in JSON / dict output: the value runs to the quote that
         // closes it, of the kind that opened it (plain, written out as `\"` inside a
@@ -176,7 +192,14 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
     HashMap::from([
         ("bearer-token", Regex::new(r"(?i)bearer").unwrap()),
         ("basic-auth", Regex::new(r"(?i)authorization").unwrap()),
-        ("api-key-header", Regex::new(r"(?i)x-api-key").unwrap()),
+        (
+            "api-key-header",
+            Regex::new(r"(?i)authorization|api-?key|-token").unwrap(),
+        ),
+        (
+            "secret-setting",
+            Regex::new(r"(?i)password|passwd|secret|token|api_?key").unwrap(),
+        ),
         ("curl-user", Regex::new(r"curl").unwrap()),
         (
             "password-option",
@@ -218,7 +241,8 @@ fn is_secret(rule: &str, name: Option<&str>, value: &str) -> bool {
     }
     match rule {
         // `docker build --secret id=npm,src=.npmrc` names a mount
-        "password-flag" => !value.starts_with("id="),
+        "password-flag" => !value.starts_with("id=") && !describes_a_value(value),
+        "api-key-header" | "secret-setting" => looks_secret(value),
         "password-option" => !stands_for_a_value(value),
         // `USE_API_KEY=false` is a switch. A number under a name whose only secret word
         // is "token" is a count (`MAX_TOKEN=4096`); a password made of digits is one
@@ -229,11 +253,45 @@ fn is_secret(rule: &str, name: Option<&str>, value: &str) -> bool {
                     .iter()
                     .any(|w| n.contains(w))
             });
-            !is_switch(value) && !(counts && value.bytes().all(|b| b.is_ascii_digit()))
+            !is_switch(value)
+                && !describes_a_value(value)
+                && !(counts && value.bytes().all(|b| b.is_ascii_digit()))
         }
-        "secret-field" => !is_switch(value),
+        "secret-field" => !is_switch(value) && !describes_a_value(value),
         _ => true,
     }
+}
+
+/// Words between quotes that say what goes there: `--password "the password you
+/// chose"`, `"your token here"`. Several words, no digit, and "password",
+/// "passphrase", "token" or "your" among them; `"correct horse battery"` and `'it is a
+/// secret'` are passphrases.
+fn describes_a_value(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    value.contains(char::is_whitespace)
+        && !value.bytes().any(|b| b.is_ascii_digit())
+        && ["password", "passphrase", "token", "your "]
+            .iter()
+            .any(|w| lower.contains(w))
+}
+
+/// Whether a value under a name that is not sure to hold a secret (a header, a
+/// setting in lower case) looks like one: a digit and a letter, and not a path or a
+/// URL, a name with dots (`self.token2`, `config.db1.password`), or a word that stands
+/// for a value.
+fn looks_secret(value: &str) -> bool {
+    let dotted_name = value.contains('.')
+        && value.split('.').all(|part| {
+            part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        });
+    value.bytes().any(|b| b.is_ascii_digit())
+        && value.bytes().any(|b| b.is_ascii_alphabetic())
+        && !dotted_name
+        && !value.contains("://")
+        && !value.starts_with(['/', '~'])
+        && !value.starts_with("./")
+        && !stands_for_a_value(value)
 }
 
 /// `true`, `false` and what else a switch holds, in any case.
@@ -463,7 +521,12 @@ pub fn find(text: &str, random_tokens: bool) -> Vec<SecretSpan> {
             continue;
         }
         for m in pattern.captures_iter(text) {
-            if let Some(g) = secret_of(name, &m, *group) {
+            // what an earlier rule found is found: one secret, one name
+            if let Some(g) = secret_of(name, &m, *group)
+                && !out
+                    .iter()
+                    .any(|s: &SecretSpan| s.start < g.end() && g.start() < s.end)
+            {
                 out.push(SecretSpan {
                     rule: name,
                     start: g.start(),
@@ -889,6 +952,20 @@ mod tests {
             find("X-API-KEY: made-up-key-0001", false)[0].rule,
             "api-key-header"
         );
+        for (text, rule) in [
+            ("APIKEY: made-up-key-0001", "api-key-header"),
+            ("Private-TOKEN: made-up-key-0001", "api-key-header"),
+            ("AUTHORIZATION: made-up-key-0001", "api-key-header"),
+            ("Passwd: made-up-key-0001", "secret-setting"),
+            ("Api_Key = 'made-up-key-0001'", "secret-setting"),
+            ("mariadb-dump -pmade-up", "password-option"),
+            ("docker login -p made-up", "password-option"),
+            ("redis-cli -a made-up", "password-option"),
+            ("sshpass -pmade-up ssh h", "password-option"),
+            ("curl -umade:up", "curl-user"),
+        ] {
+            assert_eq!(find(text, false)[0].rule, rule, "{text}");
+        }
     }
 
     #[test]
