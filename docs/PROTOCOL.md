@@ -39,7 +39,8 @@ in [the event model](SPEC.md#appendix-a--events).
 
 ## Rules
 
-- Unknown frame types and unknown fields are ignored by both sides.
+- Unknown frame types and unknown fields are ignored by both sides; the board also
+  ignores a slice or a delta `op` it does not know, with one warning each.
 - Every frame carries `sub` when it belongs to a subscription.
 - Events on the wire carry a `kind` field equal to the event's variant name. A variant's
   own kind is written `<variant>_kind`: `notice_kind`, `context_kind`, `background_kind`,
@@ -86,7 +87,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `notes_get` | `sub` | |
 | `notes_set` | `sub`, `session`, `text?` | `session` is the one the notes were typed for: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
 | `marks_get` / `marks_set` | `sub`; `marks_set` also `session`, `turns?: number[]` (none), `marks?: [{turn, line?, label?}]` (replaces every bookmark when given) | bookmarks; `session` is the one the bookmarks were made in: unless `sub` follows it, the reply is `error` `wrong_session` and nothing is saved |
-| `layouts_list` / `layout_get` / `layout_put` / `layout_delete` | `layouts_list` none; the other three `name`; `layout_put` also `tree?` | `layout_put` without `tree` saves none (`null`) |
+| `layouts_list` / `layout_get` / `layout_put` / `layout_delete` | `layouts_list` none; the other three `name`; `layout_put` also `tree?` | `layout_put` without `tree` saves none (`null`). `tree` is stored and returned as given; the server does not read it. Leaves carry `id` (SPEC 9.3) since 2026-12-23; a client that does not know it ignores it |
 | `settings_get` / `settings_put` | `values?` | includes changed keys; a `rules.<name>.…` key whose name is no built-in rule is refused with `error` `unknown_rule` (owner's note 7) |
 | `sessions` | `query?`, `day?`, `req?` | archived sessions |
 | `spend` | | the local day's and week's (from Monday) spend in US dollars, summed from the index's turns (phase 9.10c); the answer is `spend` |

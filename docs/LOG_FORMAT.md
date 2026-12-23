@@ -432,7 +432,11 @@ duplicate that is neither an error nor an interruption), `bad-json`, and
 `adapter-error` (a panic while reading the line). Each kind keeps up to three shapes:
 keys and JSON types, never values. A kind's name can come from the log, so only
 the first 64 kinds are counted under their own name and every later one under `other`;
-the total loses nothing (issue 39). The errors pane shows one "⚠ log format" entry with
+the total loses nothing (issue 39). A line refused only for a lone surrogate escape in a
+string (`"\ud83d"` without its low half, or a low one with no high one before it: an
+emoji cut in half) is not `bad-json`: the adapter replaces each lone escape with
+`\ufffd` and reads the line once more; a valid pair and an escaped backslash
+(`\\ud83d`) are left as they are (made-up lines only; not seen in a real log). The errors pane shows one "⚠ log format" entry with
 the total and the top kinds, and the context pane a line under environment. On
 2026-11-26 every local log gave zero, and again on 2026-12-03 (67 logs, the opt-in
 `real_logs` test). A non-zero count after a Claude Code update is the cue to survey the

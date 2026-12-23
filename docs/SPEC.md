@@ -583,7 +583,13 @@ redaction rules (`export/redact.rs` `find`). A claim is backed only by a passing
 that started after the last file change. A secret finding never contains the secret.
 
 ### 7.5 Store
-One SQLite file, WAL mode. More than one process writes it: the app or `ccboard serve`
+One SQLite file, WAL mode. The database records its schema version. A ccboard that finds
+a version above its own refuses the folder: every command says "this data folder was
+written by a newer ccboard (schema N; this one knows M): update ccboard, or point
+CCBOARD_DIR at another folder" and exits 1, `ccboard serve` does not start, the hook does
+nothing, and the app runs without a store, records nothing, and says so on the strip.
+Each session's index row records the indexer version that wrote it; a row from an older
+indexer is rebuilt from its archive the next time the index is brought up to date. More than one process writes it: the app or `ccboard serve`
 while it runs (settings, layouts, notes and bookmarks; and, while recording is on, the
 index); the hook (to copy notes into a new session); the commands that search or list
 (`sessions`, `grep`, `stats`, `history`, `approvals`, `export`), which bring the index up
@@ -691,7 +697,8 @@ with a `kind` field equal to the variant name.
   subscription in `subs` (`main`, the strip's, and `s2`, `s3`… a leaf names; owner's note
   17): a frame with a `sub` changes that subscription's only, and a pane reads its leaf's
   through `useSub`.
-- `layout/`: the tree model (section 9.3), `Split` and `Leaf` components, draggable
+- `layout/`: the tree model (section 9.3), the leaves as one flat list keyed by leaf id
+  and placed by their rectangles, each split a box holding its divider; draggable
   dividers (8 px hit area, min leaf 120×80 px), zoom.
 - `shell/`: `Strip`, `PaneFrame` (edge, title, counters, tile/full switch, error
   boundary), `Settings`, `Sessions`, `Export`, `KeysEditor`.
@@ -746,7 +753,7 @@ Rules for a pane:
   `query`: their data is in the slices.
 
 ### 9.3 Layout format
-The reference's format, unchanged, so the owner's saved layouts keep working:
+The reference's format with `id` added to leaves, so the owner's saved layouts keep working:
 ```json
 {"split": "right", "size": 0.6,
  "first": {"view": "commands"},
@@ -755,7 +762,14 @@ The reference's format, unchanged, so the owner's saved layouts keep working:
             "second": {"view": "todos", "args": {}}}}
 ```
 `split` is `right` (first on the left) or `down` (first on top); `size` is the first
-child's share. Leaves name a pane with `view`. Unknown views render an empty frame
+child's share. Leaves name a pane with `view`. A leaf also carries `id`, its name within
+the layout (`l1`, `l2`…; any 1 to 32 letters, digits, `-` or `_`): the board gives one to
+each new leaf, keeps it through a split, a close, a move and a resize, and saves it. A
+layout saved without ids, or with one missing, malformed or repeated, gets them when it
+is loaded, the same ones each time. Change pane to… makes a new leaf with a new id. The
+focus, the zoom and a pane's filter are kept by id, and a filter stays while the same
+leaf shows the same view. An older board ignores `id` and saves the layout without it.
+Unknown views render an empty frame
 titled "unknown pane: X". A leaf may name the subscription it shows, `"sub": "s2"` (`s`
 and a number; absent: `main`, the strip's session; owner's note 17); a leaf whose
 subscription the board no longer follows says "Show another session here… in the pane

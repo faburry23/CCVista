@@ -36,11 +36,14 @@
   secrets watcher uses the same rules. `MAX_TOKENS=4096` and `token_type` are no longer
   replaced: a name that counts tokens is no secret's name.
 - A session id that names a file outside the archive is never recorded.
+- The data folder is made for your user only also when the recorder is the first to
+  write there.
 
 ### Fixed
 - Tests pane: a test command that ended in an error, a test file that failed to load,
   and a run sent to the background are no longer shown as passed; a command that only
-  names a test runner (`cat pytest.ini`, `cargo build`) is no longer a run. A run
+  names a test runner (`cat jest.config.js`, `npm run build`, `grep -rn "cargo test"
+  docs/`) is no longer a run. A run
   reads "stopped: exit 101 · 5 passed before it stopped", "passed (no counts read)",
   "failed (exit 1)", or, when a pipe or `|| true` hides the runner's exit status and no
   summary was read (`cargo test | tail -5`), "ran; result not known (exit status
@@ -100,6 +103,28 @@
 - Risk rules: text a command only carries (a commit message, an `echo`), a dry run
   and a question are no longer flagged.
 
+- An older ccboard no longer runs on a data folder a newer one wrote: every command
+  says "this data folder was written by a newer ccboard (schema N; this one knows M):
+  update ccboard, or point CCBOARD_DIR at another folder", `ccboard serve` does not
+  start, and the app runs without a database, records nothing and says so.
+- After an update that reads the logs differently, archived sessions are indexed again
+  at the first `ccboard` command that searches or lists (once; it can take a while).
+- A browser tab left open across an update of `ccboard serve` says "this page is from
+  another version of ccboard: reload" and stops, where it showed whatever it understood.
+- The strip says "no database: …" with the reason for as long as the server has none.
+- Splitting, closing or moving a pane no longer resets the other panes: open entries,
+  the scroll position, a running game, a loaded web page and a user pane's page stay as
+  they were. A filter, the focus and the zoom stay with their pane. Saved layouts from
+  earlier versions load as before.
+- A log line with half an emoji in it (a lone surrogate escape) is read, no longer
+  dropped.
+- A lint, build or type-check claim is backed only by a command that runs the tool
+  (also behind `uv run`, `npx`, `pnpm exec`, `python -m`, `sh -c`), not by one that
+  names it; `--help` and `--version` back nothing.
+- The tests pane's head, trend and counter describe the last run, whatever its kind
+  (they skipped a run with no counts), and Copy board as text says it in the pane's
+  words.
+
 ### Added
 - The tests pane sees `make test` (and `just`), mocha, rspec, dotnet, maven, gradle,
   phpunit, deno, swift, ctest, tox, nox and playwright, also behind a launcher (`npx`,
@@ -123,8 +148,8 @@
 - Every `[y/N]` question takes `y`, `Y` or `yes`.
 - An unknown value for `stats --format`, `grep --in` or `export --only` is an error
   that names the known ones.
-- In the notes editor only `Escape` is the board's: every other key is the editor's
-  (Option+arrows move by a word), and its new-entry key still adds an entry.
+- The README says what ccboard does on your machine and how to open a downloaded
+  build; the help's privacy and troubleshooting pages were corrected against the code.
 - Your own panes: `copy` is taken three times a second, 1,048,576 characters at most,
   and only from the focused pane; in the SDK `pane.copy()` now returns a promise.
   `settings.get` is answered twenty times a second, `select` and `found` are taken

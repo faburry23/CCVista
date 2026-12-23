@@ -40,6 +40,22 @@ does not show old data as live. Notes, settings and other saved data are safe. T
 the debug log (below), restart ccboard, make it happen again and send the log: it has a
 line "the hub's tick panicked".
 
+## "This data folder was written by a newer ccboard"
+
+A newer ccboard wrote the data folder and this one would misread it. Every command says
+so and stops, `ccboard serve` does not start, and the app runs without a database (the
+strip says "no database: …"; nothing is recorded). Update ccboard, or point `CCBOARD_DIR`
+at another folder.
+
+## "This page is from another version of ccboard: reload"
+
+A browser tab was left open while `ccboard serve` was updated. Reload the tab.
+
+## Old sessions' test results look wrong after an update
+
+Archived sessions are indexed again by the first command that searches or lists:
+run `ccboard sessions` once, or `ccboard reindex`.
+
 ## Which port?
 
 `ccboard audit` prints the port in use. `ccboard ps` lists the running ccboard processes.

@@ -116,6 +116,8 @@ is listed by its exit status: "passed (no counts read)" or "failed (exit N)". Wh
 exit status is not the runner's (`cargo test | tail -5`, `… || true`) and no summary was
 read, the run reads "ran; result not known (exit status hidden)" and backs no "tests
 pass" claim; start the command with `set -o pipefail` to make the status count.
+The head ("last: …", "N runs, G green"), the trend and the title's counter describe the
+last run, whatever its kind; a run nobody knows the result of is dim in the trend.
 
 ## Cost (`cost`)
 

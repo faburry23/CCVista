@@ -9,7 +9,8 @@ back to Claude, except, when you turn it on, the previous session's open to-dos
 
 The line at the top says Claude's state in a word you can read from across the room:
 **WORKING**, **YOUR TURN**, **NEEDS APPROVAL**, **NEEDS INPUT** or **NOT RUNNING** (no
-session running), with how long it has been so. Next to it: the project, the turn, and whether the board is paused ([catching up](#catching-up)).
+session running), with how long it has been so. When the server has no database the
+strip says "no database: …" and why; nothing is recorded or saved then. Next to it: the project, the turn, and whether the board is paused ([catching up](#catching-up)).
 
 A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
 ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
@@ -148,7 +149,9 @@ count only. The other panes have no filter: {key:filter} there says so.
 {key:pane_menu}, or a right-click on a pane's title, opens the pane menu: add a pane on a
 side, change what a pane shows, move it, close it ({key:close_pane}), zoom, show another
 session in it and back to the main one ([two sessions side by side](#two-sessions-side-by-side)),
-save, load or reset layouts, and open the keys (Keys…). Drag a divider, or use {key:resize_left} {key:resize_right}
+save, load or reset layouts, and open the keys (Keys…). Splitting, closing or moving a
+pane leaves the others as they were: their open entries, their scroll, a loaded web
+page; a filter, the focus and the zoom stay with their pane. Drag a divider, or use {key:resize_left} {key:resize_right}
 {key:resize_up} {key:resize_down}, to resize.
 
 ## Two sessions side by side
@@ -180,7 +183,8 @@ that session again.
 
 {key:copy_board} (and View → Copy board as text in the desktop app) copies the whole board
 as plain text, ready to paste in a chat: the state, what Claude waits for, the last five
-commands, the files changed, the tests, the cost and the findings. 40 lines at most.
+commands, the files changed, the tests (the last run, in the Tests pane's words), the
+cost and the findings. 40 lines at most.
 
 ## The hook (optional)
 
