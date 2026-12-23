@@ -4,7 +4,8 @@
 > a status: status lives in [TODO.md](../../TODO.md). The reviews themselves are in
 > [handover-reviews-2026-12-23.md](handover-reviews-2026-12-23.md) and
 > [handover-architecture-review.md](handover-architecture-review.md). Nothing here is
-> decided; each list is for the owner to pick from.
+> decided; each list is for the owner to pick from. The items of section 1 in SPEC,
+> PROTOCOL, EXPORT, the help and the README were corrected the same day.
 
 ## 1. Where a document disagrees with the code (found while writing the wiki)
 
@@ -21,8 +22,10 @@ The wiki (outside the repository, not yet published) follows the code in each ca
 4. `docs/help/10-start.md`: `End` catches up, beside `f`. `End` catches up the focused
    pane only (`app/src/shell/Shell.tsx` near 538).
 5. `docs/help/40-screens.md`: search covers prompts, commands, files, answers and notes.
-   The index holds Bash command text, paths of changed files and final answers only
-   (`crates/core/src/store/index.rs` near 102): not command output, diffs, files only read.
+   True as far as it goes (five tables: prompts, the text of Bash commands, paths of
+   changed files, final answers, notes; `crates/core/src/store/search.rs:15`); what it
+   left unsaid is that command output and file contents are not searched. (An earlier
+   version of this line said prompts and notes were not indexed: wrong.)
 6. `docs/help/20-panes.md`: Claude Code compacts at 92 %, as a fact. The code calls it an
    unverified guess (`crates/core/src/state/cost.rs:21`).
 7. `docs/help/80-privacy.md`: "writes only in its own data folder". `docs/SECURITY.md`
