@@ -222,3 +222,25 @@ test("the small buttons take clicks on at least 24 by 24 px without growing", ()
   // the area is placed against the button itself
   expect(rule(shellCss, SMALL.join(", ")).position).toBe("relative");
 });
+
+test("columns of figures and live counters use tabular figures", () => {
+  const tabular = selectorsWith(
+    themeCss,
+    "font-variant-numeric",
+    "tabular-nums",
+  );
+  // every table's cells (sessions, search, history, cost, approvals, keys), the
+  // timeline's turn and duration columns, a turn's line, and the numbers that tick
+  for (const s of [
+    "td",
+    "th",
+    ".tl-n",
+    ".tl-d",
+    ".turn-line",
+    ".find-count",
+    ".pane-counters",
+    ".sys-row",
+    ".plot-now",
+  ])
+    expect(tabular, s).toContain(s);
+});

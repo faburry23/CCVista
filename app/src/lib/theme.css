@@ -107,6 +107,20 @@ body {
   outline-offset: -1px;
 }
 
+/* Figures in a column, and counters that change while one looks, keep each digit's width
+   (the bundled Inter has tabular figures; the monospace needs nothing). */
+td,
+th,
+.tl-n,
+.tl-d,
+.turn-line,
+.find-count,
+.pane-counters,
+.sys-row,
+.plot-now {
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
