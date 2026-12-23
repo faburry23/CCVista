@@ -182,6 +182,49 @@ test("entries that arrive while the window is in the background go under the div
   expect(document.querySelector(".new-divider")).not.toBeNull();
 });
 
+test("a paused board does not catch up while the user scrolls down through what they read", () => {
+  vi.useFakeTimers();
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "messages" },
+      second: { view: "turns" },
+    },
+    focused: "f",
+  });
+  const size = { w: 600, h: 500 };
+  render(<Shell sizes={{ "": size, f: size, s: size }} />);
+  const list = document.querySelector<HTMLElement>(
+    '.leaf[data-path="f"] .vlist',
+  )!;
+  Object.defineProperty(list, "scrollHeight", { value: 5000 });
+  Object.defineProperty(list, "clientHeight", { value: 400 });
+  const scrollTo = (top: number) =>
+    act(() => {
+      fireEvent.wheel(list);
+      list.scrollTop = top;
+      fireEvent.scroll(list);
+    });
+  const paused = () => useUi.getState().follow.main?.paused;
+  scrollTo(3000);
+  scrollTo(1000); // up: the board pauses, 20 s to go
+  expect(paused()).toBe(true);
+  // reading on, downward, a wheel every 5 s, never reaching the bottom
+  for (const top of [1100, 1200, 1300, 1400, 1500]) {
+    act(() => void vi.advanceTimersByTime(5000));
+    scrollTo(top);
+  }
+  // 25 s after the scroll up, 0 s after the last scroll: still paused, 20 s to go
+  expect(useUi.getState().follow.main).toEqual({ paused: true, left: 20 });
+  // left alone for the 20 s, it catches up by itself as before
+  act(() => void vi.advanceTimersByTime(20_000));
+  expect(paused()).toBe(false);
+});
+
 // Note 30: the app's window subscribes nothing until the hub's first list of running
 // sessions and the settings have come, then once, by id; `any` only when nothing runs.
 function appWindow() {
