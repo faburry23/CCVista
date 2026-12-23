@@ -102,12 +102,21 @@ export type ServerFrame =
       counts: Record<string, number>;
       shapes?: Record<string, string[]>;
     }
-  | { type: "notes"; sub: string; text: string }
+  | {
+      type: "notes";
+      sub: string;
+      text: string;
+      /** The `notes_set`'s id, when this answers one that gave it (an older server
+       * sends none). */
+      req?: string;
+    }
   | {
       type: "marks";
       sub: string;
       turns: number[];
       marks?: { turn: number; line?: number | null; label?: string }[];
+      /** The `marks_set`'s id, when this answers one that gave it. */
+      req?: string;
     }
   | { type: "layouts"; names: string[] }
   | { type: "layout"; name: string; tree: unknown }

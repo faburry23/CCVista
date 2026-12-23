@@ -369,3 +369,33 @@ test("notes saved on a new connection before the server's greeting wait for it",
   expect(after(ws, 2)).toEqual([{ ...note, text: "later" }]);
   t.close();
 });
+
+test("notes held while disconnected go out with their req, and the answer with it comes through", () => {
+  // the board pairs the answer, or the error, with the save by the `req` it gave: the
+  // transport sends what it held as it is. The ids are the page's (lib/req.ts), not
+  // the connection's, so one held across a reconnect is still no other request's
+  const { t, timers } = setup(null);
+  t.connect();
+  FakeSocket.made[0].open();
+  greets(FakeSocket.made[0], "main", "s1");
+  FakeSocket.made[0].close();
+  const note: ClientFrame = {
+    type: "notes_set",
+    sub: "main",
+    session: "s1",
+    text: "remember",
+    req: "r7",
+  };
+  t.send(note);
+  timers.find((x) => x.ms === BACKOFF[0])?.fn();
+  const ws = FakeSocket.made[1];
+  ws.open();
+  greets(ws, "main", "s1");
+  expect(after(ws, 1)).toEqual([note]);
+  const seen: ServerFrame[] = [];
+  t.onFrame((f) => seen.push(f));
+  const answer = { type: "notes", sub: "main", text: "remember", req: "r7" };
+  ws.onmessage?.({ data: JSON.stringify(answer) });
+  expect(seen).toEqual([answer]);
+  t.close();
+});

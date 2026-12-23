@@ -77,6 +77,7 @@ test("full: the saved notes, autosave a second after typing, the notes are asked
       sub: "main",
       session: "mixed",
       text: "first idea, changed",
+      req: expect.any(String),
     },
   ]);
 });
@@ -197,6 +198,7 @@ test("what was typed in the last second is saved when the editor goes away (issu
       sub: "main",
       session: "mixed",
       text: "typed, then the pane was swapped",
+      req: expect.any(String),
     },
   ]);
   // once: the timer that was pending is gone
@@ -299,6 +301,7 @@ test("a leaf on another session asks for that session's notes and saves nothing 
       sub: "s2",
       session: "other",
       text: "other's notes, more",
+      req: expect.any(String),
     },
   ]);
 });
@@ -481,4 +484,76 @@ test("notes not answered are sent again when the connection comes back; the edit
   act(() => t.close());
   act(() => t.connect());
   expect(sets().length).toBe(2);
+});
+
+test("notes the server answers with an error for their req: not saved and why, at once; the text stays, and the next save's answer says saved", () => {
+  // a write the database refused was answered by nothing: the head waited, then said
+  // "no answer". The save carries a `req` now, and the error for it comes back with it
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  const sets = () => sent.filter((f) => f.type === "notes_set");
+  const refuse = (req: unknown) =>
+    act(() =>
+      t.push({
+        type: "error",
+        code: "write_failed",
+        message: "the notes could not be saved (see the debug log)",
+        sub: "main",
+        req: String(req),
+      }),
+    );
+  fireEvent.change(area, { target: { value: "one" } });
+  act(() => void vi.advanceTimersByTime(1001));
+  expect(sets().length).toBe(1);
+  expect(typeof sets()[0].req).toBe("string");
+  expect(head()).toMatch(/· saving…$/);
+  // an error for another request is not these notes'
+  act(() =>
+    t.push({ type: "error", code: "no_such_file", message: "x", req: "d1" }),
+  );
+  expect(head()).toMatch(/· saving…$/);
+  refuse(sets()[0].req);
+  expect(head()).toMatch(
+    /· not saved: the notes could not be saved \(see the debug log\)$/,
+  );
+  // it stays said past the wait for an answer, and the text stays in the editor
+  act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS + 1));
+  expect(head()).toMatch(/· not saved: the notes could not be saved/);
+  expect(area.value).toBe("one");
+  // the next keystroke is saved as any other, under another req
+  fireEvent.change(area, { target: { value: "one, two" } });
+  act(() => void vi.advanceTimersByTime(1001));
+  expect(sets().length).toBe(2);
+  expect(sets()[1].req).not.toBe(sets()[0].req);
+  expect(head()).toMatch(/· saving…$/);
+  // the first save's error, late: the second's answer is still awaited
+  refuse(sets()[0].req);
+  expect(head()).toMatch(/· saving…$/);
+  act(() =>
+    t.push({
+      type: "notes",
+      sub: "main",
+      text: "one, two",
+      req: String(sets()[1].req),
+    }),
+  );
+  expect(head()).toMatch(/· saved$/);
+});
+
+test("a server that sends no req back: saved is said by the text, and no answer after the wait, as before", () => {
+  // an older `ccboard serve` ignores the `req` of a `notes_set`: its answer has none,
+  // and a failed write is answered by nothing
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  fireEvent.change(area, { target: { value: "one" } });
+  act(() => void vi.advanceTimersByTime(1001));
+  expect(sent.filter((f) => f.type === "notes_set").pop()?.req).toBeTruthy();
+  act(() => t.push({ type: "notes", sub: "main", text: "one" }));
+  expect(head()).toMatch(/· saved$/);
+  fireEvent.change(area, { target: { value: "two" } });
+  act(() => void vi.advanceTimersByTime(1001));
+  act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS));
+  expect(head()).toMatch(/· not saved: no answer$/);
 });

@@ -97,12 +97,22 @@ export interface SubState {
   /** The session's notes have arrived: the notes pane saves nothing before (issue 39). */
   notesLoaded: boolean;
   /** The notes sent for a session and not answered yet (the notes pane: not "saved"). */
-  notesSent: { session: string; text: string } | null;
+  notesSent: {
+    session: string;
+    text: string;
+    /** The id the `notes_set` carried: its answer, or its error, comes back with it. */
+    req?: string;
+    /** The server answered that request with an error: its message. */
+    failed?: string;
+  } | null;
   marks: number[];
   /** The bookmarks with the entry (log line) and what it was about (additions.md 5). */
   markList: Mark[];
   /** The session's bookmarks have arrived: `b` waits for them after a switch (review PAN-27). */
   marksLoaded: boolean;
+  /** The id of the `marks_set` the newest `marks` frame answered (null: a `marks_get`,
+   * or a server that sends none): `b` says "bookmarked" at its own. */
+  marksReq: string | null;
   /** An archived session being replayed instead of the live one. */
   replaying: {
     session: string;
@@ -265,6 +275,7 @@ export const emptySub = (): SubState => ({
   marks: [],
   markList: [],
   marksLoaded: false,
+  marksReq: null,
   fileHistory: null,
   approvals: null,
   fileChange: null,

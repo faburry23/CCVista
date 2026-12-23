@@ -187,6 +187,27 @@ export function applyFrame(
           replayError: { session: own.replaying.session, message: f.message },
           subs: { ...s.subs, [f.sub]: { ...own, replaying: null } },
         };
+      // the notes sent under this `req` were not saved: the notes pane says why at
+      // once, where it waited for an answer that never came. Only the newest save's
+      // error counts: an older one's `req` is no longer the one awaited
+      const unsaved =
+        f.req != null
+          ? Object.keys(s.subs).find((k) => s.subs[k].notesSent?.req === f.req)
+          : undefined;
+      if (unsaved != null) {
+        const at = s.subs[unsaved];
+        return {
+          ...touched,
+          errors,
+          subs: {
+            ...s.subs,
+            [unsaved]: {
+              ...at,
+              notesSent: { ...at.notesSent!, failed: f.message },
+            },
+          },
+        };
+      }
       return { ...touched, errors };
     }
     case "live": {
@@ -352,13 +373,18 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
       return {
         notes: f.text,
         notesLoaded: true,
-        ...(s.notesSent?.text === f.text ? { notesSent: null } : {}),
+        // by its `req` when the server sends one back, else by the text (an older one)
+        ...(s.notesSent?.text === f.text ||
+        (f.req != null && s.notesSent?.req === f.req)
+          ? { notesSent: null }
+          : {}),
       };
     case "marks":
       return {
         marks: f.turns,
         markList: f.marks ?? f.turns.map((turn) => ({ turn })),
         marksLoaded: true,
+        marksReq: f.req ?? null,
       };
     case "task_output":
       return {

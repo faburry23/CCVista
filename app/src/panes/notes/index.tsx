@@ -8,12 +8,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fit, ShowsMore } from "../../lib/fit";
 import { current, hint, keyName } from "../../lib/keys";
 import { usePaneKey } from "../../lib/paneKeys";
-import { ANSWER_WAIT_MS } from "../../lib/req";
+import { ANSWER_WAIT_MS, nextReq } from "../../lib/req";
 import { useBoardApi } from "../../shell/context";
 import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
 import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
+import type { ClientFrame } from "../../store/types";
 import { getSub, setSub, useSub, useSubName } from "../../store/sub";
 
 /** The text sent for the session `sub` shows and not answered yet. */
@@ -24,10 +25,20 @@ function unanswered(sub: string): string | null {
     : null;
 }
 
-/** `text` was sent for `session`: unanswered, unless the server's notes are that text. */
-function sentFor(sub: string, session: string, text: string): void {
+/** Sends `text` as the notes of `session`, under a request id of its own: unanswered
+ * from then on, unless the server's notes are that text. The server's answer comes
+ * back with the id, and so does its error when it saved nothing (the store pairs
+ * both); a server that sends no id back is answered by the text, as before. */
+function save(
+  send: (f: ClientFrame) => void,
+  sub: string,
+  session: string,
+  text: string,
+): void {
+  const req = nextReq();
+  send({ type: "notes_set", sub, session, text, req });
   setSub(sub, {
-    notesSent: text === getSub(sub).notes ? null : { session, text },
+    notesSent: text === getSub(sub).notes ? null : { session, text, req },
   });
 }
 
@@ -137,7 +148,8 @@ function Full(props: PaneProps) {
   );
   const [noAnswer, setNoAnswer] = useState<typeof pending>(null);
   useEffect(() => {
-    if (!pending || !open) return;
+    // an error for them has come: said at once, there is no answer to wait for
+    if (!pending || pending.failed != null || !open) return;
     const t = setTimeout(() => setNoAnswer(pending), ANSWER_WAIT_MS);
     return () => clearTimeout(t);
   }, [pending, open]);
@@ -147,14 +159,12 @@ function Full(props: PaneProps) {
     wasOpen.current = open;
     const again = unanswered(sub);
     if (!back || again == null || !session) return;
-    api.send({ type: "notes_set", sub, session, text: again });
-    sentFor(sub, session, again);
+    save(api.send, sub, session, again);
   }, [open, api, sub, session]);
   useEffect(() => {
     if (state !== "editing" || !session || editFor.current !== session) return;
     const t = setTimeout(() => {
-      api.send({ type: "notes_set", sub, session, text });
-      sentFor(sub, session, text);
+      save(api.send, sub, session, text);
       editing.current = false;
       unsaved.current = null;
       setState("saved");
@@ -169,8 +179,7 @@ function Full(props: PaneProps) {
       // only while the board still shows that session: after a switch the server
       // refuses the save, and the edit is dropped as before (review PAN-1)
       if (edit && getSub(out.current.sub).session?.id === edit.session) {
-        out.current.send({ type: "notes_set", sub: out.current.sub, ...edit });
-        sentFor(out.current.sub, edit.session, edit.text);
+        save(out.current.send, out.current.sub, edit.session, edit.text);
       }
     },
     [],
@@ -215,9 +224,11 @@ function Full(props: PaneProps) {
           ? state === "saved" && text === saved
             ? "saved"
             : open
-              ? state === "saved" && pending != null && noAnswer === pending
-                ? "not saved: no answer"
-                : "saving…"
+              ? state === "saved" && pending?.failed != null
+                ? `not saved: ${pending.failed}`
+                : state === "saved" && pending != null && noAnswer === pending
+                  ? "not saved: no answer"
+                  : "saving…"
               : refused
                 ? "not saved: refused"
                 : "not saved yet: disconnected"

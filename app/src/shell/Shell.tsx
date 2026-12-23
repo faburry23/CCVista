@@ -21,7 +21,7 @@ import {
   type Changes,
 } from "../lib/keys";
 import { notify, whenCopied, type Copied } from "../lib/notice";
-import { ANSWER_WAIT_MS } from "../lib/req";
+import { ANSWER_WAIT_MS, nextReq } from "../lib/req";
 import { boardText } from "../lib/summary";
 import { scoped } from "../lib/window";
 import { sendPaneKey } from "../lib/paneKeys";
@@ -98,10 +98,13 @@ function toggleMark(send: (f: ClientFrame) => void): void {
   const marks = [...new Set(markList.map((m) => m.turn))];
   madeHere.add(markList);
   setSub("main", { marks, markList });
+  // the server's answer, or its error when it saved nothing, comes back with this id
+  const req = nextReq();
   send({
     type: "marks_set",
     sub: "main",
     session,
+    req,
     turns: marks,
     marks: markList.map((m) => ({
       turn: m.turn,
@@ -131,11 +134,23 @@ function toggleMark(send: (f: ClientFrame) => void): void {
   }, ANSWER_WAIT_MS);
   const off = useBoard.subscribe((now) => {
     const main = now.subs.main;
+    // the server's error for this press: said at once, with its reason
+    const failed = now.errors.find((e) => e.req === req);
+    if (failed) {
+      end();
+      notify(`${said} · not saved: ${failed.message}`);
+      return;
+    }
     // a list made here (this press's, a later one's) is no answer: a `marks` frame's
     // is another array, and so is a new session's
     if (madeHere.has(main.markList)) return;
     if (main.session?.id !== session) end();
-    else if (main.marksLoaded && String(main.marks) === String(marks)) {
+    // the answer with this press's id; from a server that sends none back, the
+    // answer that holds this press's list
+    else if (
+      main.marksLoaded &&
+      (main.marksReq === req || String(main.marks) === String(marks))
+    ) {
       end();
       notify(said);
     }

@@ -571,6 +571,7 @@ test("b bookmarks the selected entry with a label, B lands on the next one", () 
     type: "marks_set",
     sub: "main",
     session: "mixed",
+    req: expect.any(String),
     turns: [1, 3],
     marks: [
       { turn: 1, line: null, label: "" },
@@ -670,6 +671,89 @@ test("b with no answer from the server says not saved after the wait; two quick 
       "bookmark removed: turn 1",
       "bookmark removed: turn 2 · not saved: no answer",
     ]);
+    off();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("b the server answers with an error for its req says not saved and why, at once; an answer with its req says bookmarked", () => {
+  // the bookmarks carry a `req`: the error for a write the server refused comes back
+  // with it, where b waited and said "no answer"
+  vi.useFakeTimers();
+  try {
+    const t = new FakeTransport(frames as ServerFrame[]);
+    attach(t);
+    t.connect();
+    const sent: { type: string; req?: string }[] = [];
+    render(
+      <BoardContext.Provider
+        value={{
+          send: (f) => void sent.push(f as { type: string }),
+          copy: () => {},
+          history: async () => [],
+        }}
+      >
+        <Shell />
+      </BoardContext.Provider>,
+    );
+    act(() => t.push({ type: "marks", sub: "main", turns: [], marks: [] }));
+    const said: string[] = [];
+    const off = useNotice.subscribe((n) => void (n && said.push(n.text)));
+    const b = (turn: number) => {
+      act(() => setSub("main", { selection: { turn, origin: "here" } }));
+      act(() => void fireEvent.keyDown(window, { key: "b" }));
+      return sent.filter((f) => f.type === "marks_set").pop()!.req!;
+    };
+    const mark = (turn: number) => ({ turn, line: null, label: "" });
+    const refuse = (req: string) =>
+      act(() =>
+        t.push({
+          type: "error",
+          code: "write_failed",
+          message: "the bookmarks could not be saved (see the debug log)",
+          sub: "main",
+          req,
+        }),
+      );
+    const first = b(3);
+    expect(first).toBeTruthy();
+    // an error for another request is not this press's
+    act(() =>
+      t.push({ type: "error", code: "no_such_file", message: "x", req: "d1" }),
+    );
+    expect(said).toEqual([]);
+    refuse(first);
+    const failed =
+      "bookmarked: turn 3 · not saved: the bookmarks could not be saved (see the debug log)";
+    expect(said).toEqual([failed]);
+    // said once: the wait for an answer ended with it
+    act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS + 1));
+    expect(said).toEqual([failed]);
+    // two presses: the first refused, the second answered; each gets its own notice
+    said.length = 0;
+    const one = b(1);
+    const two = b(2);
+    expect(new Set([first, one, two]).size).toBe(3);
+    refuse(one);
+    expect(said).toEqual([
+      "bookmarked: turn 1 · not saved: the bookmarks could not be saved (see the debug log)",
+    ]);
+    // the answer with the press's req says it, in whatever form the server holds the
+    // list (here without the turn the first press could not save)
+    act(() =>
+      t.push({
+        type: "marks",
+        sub: "main",
+        turns: [2, 3],
+        marks: [mark(2), mark(3)],
+        req: two,
+      }),
+    );
+    expect(said.length).toBe(2);
+    expect(said[1]).toBe("bookmarked: turn 2");
+    act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS + 1));
+    expect(said.length).toBe(2);
     off();
   } finally {
     vi.useRealTimers();
