@@ -68,10 +68,10 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         rule("aws-access-key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", 0),
         rule("slack-token", r"\bxox[abposr]-[A-Za-z0-9\-]{10,}", 0),
         // an incoming webhook's address is its own credential: the three parts after
-        // `/services/`
+        // `/services/`, and after `/triggers/` (a workflow's webhook)
         rule(
             "slack-webhook",
-            r"\bhooks\.slack\.com/services/(T[A-Za-z0-9]{6,}/B[A-Za-z0-9]{6,}/[A-Za-z0-9]{16,})",
+            r"\bhooks\.slack\.com/(?:services/(T[A-Za-z0-9]{6,}/B[A-Za-z0-9]{6,}/[A-Za-z0-9]{16,})|triggers/(T[A-Za-z0-9]{6,}/[0-9]+/[A-Za-z0-9]{16,}))",
             1,
         ),
         // an Azure connection string's key (`…;AccountKey=…;…`)
@@ -103,11 +103,11 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         ),
         // A parameter of an address whose name is, or ends in, key, token, secret, sig,
         // signature or password (`?api_key=…`, `&access_token=…`, `&sig=…`; `&amp;` as
-        // HTML writes `&`): eight characters or more, up to the next `&`, `#`, blank or
+        // HTML writes `&`; after `#` too, where an OAuth redirect puts its token): eight characters or more, up to the next `&`, `#`, blank or
         // quote; a `$VARIABLE` and a `{placeholder}` are none
         rule(
             "url-parameter",
-            r"(?i)(?:[?&]|&amp;)(?:[a-z0-9_.\-]*[_.\-])?(?:[a-z0-9]*token|[a-z0-9]*password|[a-z0-9]*secret|api_?key|key|sig|signature|passwd)=([^\s&#'\x22<>${]{8,})",
+            r"(?i)(?:[?&#]|&amp;)(?:[a-z0-9_.\-]*[_.\-])?(?:[a-z0-9]*token|[a-z0-9]*password|[a-z0-9]*secret|api_?key|key|sig|signature|passwd)=([^\s&#'\x22<>${]{8,})",
             1,
         ),
         // Credentials given to a command or sent in a header (issue 39). Each is narrow:
@@ -124,37 +124,42 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             1,
         ),
         // `--password=value` and `--password value`, and any flag whose name ends in
-        // password, passwd, secret, token or api-key (`--db-password`, `--auth-token`):
+        // password, passwd, passphrase, secret, token, api-key or secret-access-key
+        // (`--db-password`, `--auth-token`):
         // between quotes the whole value (a `$` only between single quotes, where the
         // shell leaves it); with none, four characters or more with a digit among them,
         // up to a blank, a quote or one of the shell's `< > | & ;` (`--password string`,
         // `--password=PASS` are a help text's, `--password 2>/dev/null` a redirection)
         rule(
             "password-flag",
-            r"(?m)(?:^|[\s'\x22])--(?i:(?:[a-z0-9]+[\-_])*(?:password|passwd|secret|token|(?:api|secret)[\-_]?key))(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n]{4,})'|([0-9][^\s'\x22<>|&;]{3,}|[^\s'\x22<>|&;0-9$\[\-](?:[0-9][^\s'\x22<>|&;]{2,}|[^\s'\x22<>|&;0-9](?:[0-9][^\s'\x22<>|&;]+|[^\s'\x22<>|&;0-9]+[0-9][^\s'\x22<>|&;]*))))",
+            r"(?m)(?:^|[\s'\x22])--(?i:(?:[a-z0-9]+[\-_])*(?:password|passwd|passphrase|secret|token|(?:api|secret)[\-_]?key|secret[\-_]access[\-_]key))(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n]{4,})'|([0-9][^\s'\x22<>|&;]{3,}|[^\s'\x22<>|&;0-9$\[\-](?:[0-9][^\s'\x22<>|&;]{2,}|[^\s'\x22<>|&;0-9](?:[0-9][^\s'\x22<>|&;]+|[^\s'\x22<>|&;0-9]+[0-9][^\s'\x22<>|&;]*))))",
             1,
         ),
         // The short flags of the programs that take a password that way, each on its own
-        // command (the program's name after a blank or one of `| ; & (`, then a blank:
-        // `/var/lib/mysql` and `mysql-host` are none): `mysql -pVALUE` (joined only:
-        // after `-p` and a blank mysql asks, and the next word is the database),
-        // `sshpass -p VALUE` (as its first option: a later `-p` is ssh's port),
-        // `docker login -p VALUE`, `redis-cli -a VALUE`. Any value but a `$VARIABLE`, a
-        // word that stands for one ([`stands_for_a_value`]) and a port mapping
+        // command (the program's name after a blank, one of `| ; & (`, a quote that
+        // opens a command given to another program, or a path that ends in `bin/`;
+        // then a blank: `/var/lib/mysql` and `mysql-host` are none): `mysql -pVALUE`
+        // (joined only: after `-p` and a blank mysql asks, and the next word is the
+        // database), `sshpass -p VALUE` (as its first option or after `-v`: a later `-p`
+        // is ssh's port), `docker login -p VALUE`, `redis-cli -a VALUE` (both also
+        // joined), `mongosh -p VALUE` and its tools. Any value but a `$VARIABLE`, a word
+        // that stands for one ([`stands_for_a_value`]), a port mapping and what starts
+        // with a blank (the words after a quoted `'mysql -p'`)
         rule(
             "password-option",
             &format!(
-                r"(?m)(?:^|[\s|;&(])(?:(?:mysql[a-z]*|mariadb[a-z\-]*)(?:[ \t]{GAP})??[ \t]-p|sshpass[ \t]+-p[ \t]*|docker[ \t]+login(?:[ \t]{GAP})??[ \t]-p[ \t]+|redis-cli(?:[ \t]{GAP})??[ \t](?:-a|--pass)[ \t]+)(?:\x22([^\x22\n$][^\x22\n]*)\x22|'([^'\n]+)'|([^\s'\x22$<>|&;\-][^\s'\x22<>|&;]*))"
+                r"(?m)(?:^|[\s|;&('\x22]|bin/)(?:(?:mysql[a-z]*|mariadb[a-z\-]*)(?:[ \t]{GAP})??[ \t]-p|sshpass[ \t]+(?:-v[ \t]+)?-p[ \t]*|docker[ \t]+login(?:[ \t]{GAP})??[ \t]-p[ \t]*|redis-cli(?:[ \t]{GAP})??[ \t](?:-a[ \t]*|--pass[ \t]+)|mongo(?:sh|dump|restore|export|import)?(?:[ \t]{GAP})??[ \t]-p[ \t]+)(?:\x22([^\x22\n$][^\x22\n]*)\x22|'([^'\n]+)'|([^\s'\x22$<>|&;\-][^\s'\x22<>|&;]*))"
             ),
             1,
         ),
         // `curl -u user:password` on curl's own command, as curl takes it: `--user`,
-        // `-u` joined to other short flags (`-sSu`) or to its value (`-uuser:password`).
-        // The user may be a `$VARIABLE`, the password not
+        // `-u` joined to other short flags (`-sSu`) or to its value (`-uuser:password`),
+        // and the proxy's (`-U`, `--proxy-user`). The user may be a `$VARIABLE`, hold a
+        // blank between quotes or be left out (`-u :password`), the password not
         rule(
             "curl-user",
             &format!(
-                r"\bcurl\b{GAP}[ \t](?:-[A-Za-z0-9]*u[ \t]*|--user(?:=|[ \t]+))(?:\x22[^\s:'\x22]+:([^\x22\n$][^\x22\n]*)\x22|'[^\s:'\x22]+:([^'\n$][^'\n]*)'|[^\s:'\x22<\-][^\s:'\x22<]*:([^\s'\x22$<][^\s'\x22]*))"
+                r"\bcurl\b{GAP}[ \t](?:-[A-Za-z0-9]*[uU][ \t]*|--(?:proxy-)?user(?:=|[ \t]+))(?:\x22[^:'\x22\n]*:([^\x22\n$][^\x22\n]*)\x22|'[^:'\x22\n]*:([^'\n$][^'\n]*)'|(?:[^\s:'\x22<\-][^\s:'\x22<]*)?:([^\s'\x22$<][^\s'\x22]*))"
             ),
             1,
         ),
@@ -167,14 +172,15 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             1,
         ),
         // A key or a token in a header, also as a JSON or dict field: `X-Api-Key`,
-        // `api-key`, a name that ends in `-token` (`PRIVATE-TOKEN`, `X-Auth-Token`), and
+        // `api-key`, `X-Auth-Key` (and `-secret-key`, `-access-key`), a name that ends in
+        // `-token` (`PRIVATE-TOKEN`, `X-Auth-Token`), `Token:` alone after a quote, and
         // `Authorization` with any scheme or none (`Authorization: Token …`; Basic and
         // Bearer have their rules above). The value holds a digit with eight characters
         // before or after it (a variable's name in code has none), ends where a header
         // does, and looks like a secret ([`looks_secret`])
         rule(
             "api-key-header",
-            r"(?im)(?:\b(?:proxy-)?authorization['\x22]?\s*[:=]\s*['\x22]?(?:[a-z][a-z0-9_\-]*[ \t]+)?|(?:^|[^a-z0-9_\-])(?:(?:[a-z0-9]+-)*api-?key|(?:[a-z0-9]+-)+token)['\x22]?\s*[:=]\s*['\x22]?)([a-z0-9_~+/\-]{8,}[0-9][a-z0-9_~+/\-]*=*|[a-z0-9_~+/\-]*[0-9][a-z0-9_~+/\-]{8,}=*)(?:$|[\s'\x22\\,;&)}\]])",
+            r"(?im)(?:\b(?:proxy-)?authorization['\x22]?\s*[:=]\s*['\x22]?(?:[a-z][a-z0-9_\-]*[ \t]+)?|(?:^|[^a-z0-9_\-])(?:(?:[a-z0-9]+-)*api-?key|(?:[a-z0-9]+-)*(?:auth|secret|access)-key|(?:[a-z0-9]+-)+token)['\x22]?\s*[:=]\s*['\x22]?|['\x22]token:[ \t]+)([a-z0-9_~+/.\-]{8,}[0-9][a-z0-9_~+/.\-]*=*|[a-z0-9_~+/.\-]*[0-9][a-z0-9_~+/.\-]{8,}=*)(?:$|[\s'\x22\\,;&)}\]])",
             1,
         ),
         // KEY=value / KEY: value where the name says it is secret (.env files, configs),
@@ -192,7 +198,7 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             // only as its first character (issue 39: `"correct horse battery"` lost one
             // word, `hunt#er22` four letters). Not every such name names a secret, and
             // not every value is one: [`named`], [`is_secret`]
-            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?(?P<name>[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)[ \t]*[=:][ \t]*|[ \t'\x22](?P<name2>[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
+            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?(?P<name>[A-Z0-9_]*(?:PASSWORD|PASSWD|PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)[ \t]*[=:][ \t]*|[ \t'\x22](?P<name2>[A-Z0-9_]*(?:PASSWORD|PASSWD|PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
             3,
         ),
         // `password: value`, `passwd = "value"` at a line's start, the name in any case,
@@ -208,13 +214,14 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         ),
         // "password": "value" in JSON / dict output: the value runs to the quote that
         // closes it, of the kind that opened it (plain, written out as `\"` inside a
-        // shell string, `&quot;` in HTML, `'`), on one line, blanks and `&` included. A
-        // quote that never closes (an output cut short) ends at a blank or a quote, as
-        // before
+        // shell string, `&quot;` in HTML, `'`), on one line, blanks and `&` included (a
+        // quote written `\"` or `\'` inside closes nothing). A plain `"` that never
+        // closes (an output cut short) takes the rest of the line; any other ends at a
+        // blank or a quote, as before
         rule(
             "secret-field",
             &format!(
-                r#"(?i)(?:\\?"|&quot;|')(?P<name>{SECRET_KEY})(?:\\?"|&quot;|')\s*:\s*(?:\\"([^"\n]{{4,}}?)\\"|"((?:[^"\\\n]|\\.){{4,}})"|&quot;([^\n]{{4,}}?)&quot;|'([^'\n]{{4,}})'|(?:\\?"|&quot;|')([^"'&\\\s]{{4,}}))"#
+                r#"(?i)(?:\\?"|&quot;|')(?P<name>{SECRET_KEY})(?:\\?"|&quot;|')\s*:\s*(?:\\"([^"\n]{{4,}}?)\\"|"((?:[^"\\\n]|\\.){{4,}})"|&quot;([^\n]{{4,}}?)&quot;|'((?:[^'\\\n]|\\.){{4,}})'|"([^"\\\n]{{4,}})(?m:$)|(?:\\?"|&quot;|')([^"'&\\\s]{{4,}}))"#
             ),
             2,
         ),
@@ -229,7 +236,7 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
         ("basic-auth", Regex::new(r"(?i)authorization").unwrap()),
         (
             "api-key-header",
-            Regex::new(r"(?i)authorization|api-?key|-token").unwrap(),
+            Regex::new(r"(?i)authorization|api-?key|-key|token").unwrap(),
         ),
         (
             "secret-setting",
@@ -238,14 +245,13 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
         ("curl-user", Regex::new(r"curl").unwrap()),
         (
             "password-option",
-            Regex::new(r"mysql|mariadb|sshpass|login|redis-cli").unwrap(),
+            Regex::new(r"mysql|mariadb|sshpass|login|redis-cli|mongo").unwrap(),
         ),
         // the rule's bounded span is a large pattern: only where a key is named
         ("private-key", Regex::new(r"PRIVATE KEY-----").unwrap()),
         (
             "secret-assignment",
-            Regex::new(r"(?i)password|passwd|secret|token|api_?key|private_key|credential")
-                .unwrap(),
+            Regex::new(r"(?i)pass|pwd|secret|token|api_?key|private_key|credential").unwrap(),
         ),
     ])
 });
@@ -334,6 +340,7 @@ fn is_secret(rule: &str, name: Option<&str>, value: &str) -> bool {
         // `docker run --name mysql -p3306:3306` maps a port
         "password-option" => {
             !stands_for_a_value(value)
+                && !value.starts_with(char::is_whitespace)
                 && !(value.contains(':') && value.bytes().all(|b| b.is_ascii_digit() || b == b':'))
         }
         // `USE_API_KEY=false` is a switch. A number under a name whose only secret word
@@ -400,6 +407,9 @@ enum Named {
     Tokens,
     /// Something about a secret (`token_type`, `PASSWORD_FILE`, `JWT_SECRET_VERSION`).
     About,
+    /// A password by a short word, in a name of two words or more (`DB_PASS`,
+    /// `MYSQL_PWD`; `PWD` alone is the working folder, `PASS:` a test's result).
+    Short,
 }
 
 impl Named {
@@ -414,6 +424,11 @@ impl Named {
             Named::Secret => true,
             Named::Tokens => looks_secret(value) && !is_count(value),
             Named::About => secret_by_itself(value),
+            // no folder (`BUILD_PWD=/srv/x`), no `$VARIABLE`, no number
+            Named::Short => {
+                value.bytes().any(|b| b.is_ascii_alphabetic())
+                    && !value.starts_with(['/', '~', '.', '$'])
+            }
         }
     }
 }
@@ -548,11 +563,13 @@ fn named(name: &str) -> Named {
     };
     let tokens = words.iter().filter(|w| w.ends_with("tokens")).count();
     let secrets = words.iter().enumerate().filter(|w| secret(*w)).count();
+    let short = words.len() > 1 && words.iter().any(|w| matches!(*w, "pass" | "pwd"));
     match words.last() {
-        _ if secrets + tokens == 0 => Named::Nothing,
+        _ if secrets + tokens == 0 && !short => Named::Nothing,
         Some(w) if ABOUT.contains(w) => Named::About,
-        _ if secrets == 0 => Named::Tokens,
-        _ => Named::Secret,
+        _ if secrets > 0 => Named::Secret,
+        _ if tokens > 0 => Named::Tokens,
+        _ => Named::Short,
     }
 }
 

@@ -626,6 +626,87 @@ fn a_secret_in_an_address_or_of_a_known_shape_is_gone() {
     assert_eq!(touched(&lines), [0usize; 0]);
 }
 
+/// The texts (by number, from 0) whose planted value `Zq7…` a redacted text still shows.
+fn shown(texts: &[&str]) -> Vec<usize> {
+    (0..texts.len())
+        .filter(|i| redact_secrets(texts[*i], &mut Report::default()).contains("Zq7"))
+        .collect()
+}
+
+#[test]
+fn the_shapes_next_to_the_ones_a_rule_knew_are_gone_too() {
+    // the second review of 2026-12-23, finding 10: the nearest way of writing each
+    // thing a rule already replaced (every value is made up and starts `Zq7`)
+    let gone = [
+        // curl: the proxy's user, a user with a blank in it, no user at all
+        "curl --proxy-user user:Zq7abcd1234 https://x.example",
+        "curl -U user:Zq7abcd1234 https://x.example",
+        "curl -u \"user name:Zq7abcd1234\" https://x.example",
+        "curl -u :Zq7abcd1234 https://x.example",
+        // a program by its path, and inside a command given to another
+        "/usr/local/bin/mysql -pZq7abcd db",
+        "docker exec db sh -c 'mysql -pZq7abcd'",
+        "ssh host \"mysql -pZq7abcd\"",
+        // the value joined to its flag, a flag before it, two more flags and programs
+        "docker login -u me -pZq7abcd",
+        "redis-cli -aZq7abcd ping",
+        "sshpass -v -p Zq7abcd ssh host",
+        "aws configure set --secret-access-key Zq7abcd1",
+        "gpg --passphrase Zq7abcd1234 -c x",
+        "mongosh -u me -p Zq7abcd1",
+        // JSON text: `\'` inside single quotes, and an output cut before the quote
+        "{'password': 'it\\'s Zq7'}",
+        "{\"password\": \"abc Zq7",
+        // headers: a key by another name, `Token:` alone, a key with dots in it
+        "curl -H 'X-Auth-Key: Zq7abcd1234' https://x.example",
+        "curl -H 'Token: Zq7abcd1234' https://x.example",
+        "headers = {\"X-Api-Key\": \"Zq7.abcd.1234\"}",
+        // an address: the part after `#` (an OAuth redirect), Slack's other webhook
+        "https://x.example/cb#access_token=Zq7abcd1234",
+        "https://hooks.slack.com/triggers/T0000Zq7A/123/Zq7abcdefghijklmnopq",
+        // names
+        "MYSQL_PWD=Zq7abcd1234 mysql -u root",
+        "DB_PASS=Zq7abcd1234",
+    ];
+    assert_eq!(shown(&gone), [0usize; 0]);
+    // the nearest text to each that holds nothing to hide
+    let lines = [
+        "curl --proxy-user \"$PROXY_USER:$PROXY_PASS\" https://x.example",
+        "curl -U proxyuser https://x.example:8080/api",
+        "curl -u \"alice\" -H \"X-Note: made up 1\" https://x.example",
+        "curl -u : --negotiate https://x.example:8443/api",
+        "curl -XPUT https://x.example:8080/a1",
+        "ls /usr/local/bin/mysql -p",
+        "grep 'mysql -p' docs/setup1.md 'and more'",
+        "ssh host \"mysql -u root -p shopdb1\"",
+        "docker login -u me --password-stdin registry1.example",
+        "redis-cli --askpass -h cache1",
+        "sshpass -v -e ssh -p 2222 host",
+        "aws configure set --secret-access-key-id-file x1y2z3",
+        "gpg --passphrase-file pass1.txt -c x",
+        "gpg --passphrase-fd 0 -c x1",
+        "mongosh --port 27017 -u me -p",
+        "mongosh mongodb-host1 -u me",
+        "{'password': 'no'}",
+        "the \"password\": field takes text1",
+        "curl -H 'X-Sort-Key: created2024desc' https://x.example",
+        "curl -H 'Idempotency-Key: order1234abcd' https://x.example",
+        "say 'Token: required' in the 401 answer of v2",
+        "headers = {\"X-Api-Key\": config.keys.primary1}",
+        "https://x.example/docs#section-2-tokens=and-more",
+        "https://hooks.slack.com/triggers/help/123/overview1234567890",
+        "PWD=/Users/dev/project1",
+        "OLDPWD=/Users/dev/project1",
+        "BUILD_PWD=/srv/build/a1b2c3",
+        "PASS: tests/login_works1.sh",
+        "TESTS_PASS=1234",
+        "ALL_PASS=true",
+        "BYPASS_CHECK=yes1234",
+        "COMPASS_URL=http1234",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+}
+
 #[test]
 fn a_windows_home_is_taken_out_however_its_path_is_spelled() {
     // read-through of 2026-12-23, W7: the home was replaced only as the environment
