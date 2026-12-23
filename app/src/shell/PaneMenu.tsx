@@ -14,6 +14,7 @@ import {
   swapLeaves,
   type Side,
 } from "../layout/tree";
+import { useDialogFocus } from "../lib/dialog";
 import { composing, hint } from "../lib/keys";
 import { notify } from "../lib/notice";
 import { PANES } from "../panes/registry";
@@ -243,6 +244,10 @@ export function PaneMenu() {
     if (step.kind === "archived")
       api.send({ type: "sessions", query: null, req: `menu-${nextReq()}` });
   }, [api, step.kind]);
+  // the focus is in the step's field (each has autoFocus), Tab stays in the menu, and
+  // the focus goes back where it was as the menu closes
+  const box = useRef<HTMLDivElement>(null);
+  useDialogFocus(box, open, step.kind + ("how" in step ? step.how : ""));
   if (!open) return null;
   const close = () => useUi.setState({ menu: false });
   const back = () =>
@@ -478,9 +483,12 @@ export function PaneMenu() {
   return (
     <div className="menu-backdrop" onMouseDown={close}>
       <div
+        ref={box}
         className="menu"
         role="dialog"
+        aria-modal="true"
         aria-label="Pane menu"
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* keyed by step: the filter text of one step never carries into the next */}

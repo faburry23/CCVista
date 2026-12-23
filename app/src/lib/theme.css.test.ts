@@ -168,10 +168,14 @@ test("keyboard focus is a 2 px accent ring, 3:1 on every surface and on a select
     "2px solid var(--accent)",
   );
   // the only rules that take the outline away draw the focus another way: the open
-  // menu's selected item has the outline, a game draws an inset ring
+  // menu's selected item has the outline, a game draws an inset ring. A screen and the
+  // pane menu take the focus themselves as they open, for a screen reader to follow
+  // (lib/dialog.ts): they are no control, and a ring around the whole of one says nothing
   expect(selectorsWith(shellCss, "outline", "none").sort()).toEqual([
     ".game",
+    ".menu:focus",
     ".open-menu:focus",
+    ".screen:focus",
   ]);
   // as wide as the ring it stands in for
   expect(rule(shellCss, ".game:focus-visible")["box-shadow"]).toBe(

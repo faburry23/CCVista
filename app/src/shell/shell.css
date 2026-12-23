@@ -911,6 +911,12 @@ a {
   border: 1px solid var(--border);
   box-shadow: 0 8px 32px rgb(0 0 0 / 40%);
 }
+/* the screen and the pane menu take the focus themselves when no field of theirs does:
+   no ring around the whole of it */
+.screen:focus,
+.menu:focus {
+  outline: none;
+}
 .screen-title {
   display: flex;
   justify-content: space-between;

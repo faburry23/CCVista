@@ -25,6 +25,7 @@ import {
   migrateKeys,
   shown,
 } from "../lib/keys";
+import { useDialogFocus } from "../lib/dialog";
 import { localTime, money, parseTs, size } from "../lib/format";
 import { notify, whenCopied } from "../lib/notice";
 import {
@@ -1670,9 +1671,21 @@ export function Screens() {
       ) : null,
     [screen],
   );
+  // the focus goes in as a screen opens (on the screen itself when no field of it took
+  // it: a field would keep the letters that open and close screens), Tab stays in, and
+  // the focus goes back where it was as the screen closes
+  const box = useRef<HTMLDivElement>(null);
+  useDialogFocus(box, screen != null, screen);
   if (!screen) return null;
   return (
-    <div className="screen" role="dialog" aria-label={TITLES[screen]}>
+    <div
+      ref={box}
+      className="screen"
+      role="dialog"
+      aria-modal="true"
+      aria-label={TITLES[screen]}
+      tabIndex={-1}
+    >
       <header className="screen-title">
         <strong>{TITLES[screen]}</strong>
         <button

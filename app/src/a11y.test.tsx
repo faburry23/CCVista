@@ -119,3 +119,102 @@ test("a divider says which way it lies", () => {
     "divider divider-right vertical",
   ]);
 });
+
+// a key pressed where the focus is, as a person presses it (the board listens on the
+// window; `key` above goes straight there and says nothing about the focus)
+const press = (k: string, extra: object = {}) =>
+  act(
+    () =>
+      void fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: k,
+        ...extra,
+      }),
+  );
+
+const open = (name: "settings" | "export" | "search" | "help" | "sessions") =>
+  act(() => useUi.setState({ screen: name }));
+
+test("a screen is a modal dialog that takes the focus as it opens: itself, or its search field", () => {
+  showPane("commands", FULL);
+  expect(document.activeElement).toBe(document.body);
+  press(",");
+  const settings = screen.getByRole("dialog", { name: "Settings" });
+  expect(settings.getAttribute("aria-modal")).toBe("true");
+  expect(document.activeElement).toBe(settings);
+  // the focus is on the dialog, not in a field: the board's keys still act
+  press(",");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  press(",");
+  press("s");
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText("search sessions"));
+  press("Escape");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  open("export");
+  expect(document.activeElement).toBe(
+    screen.getByRole("dialog", { name: "Export" }),
+  );
+  open("search");
+  expect(document.activeElement).toBe(screen.getByLabelText("search words"));
+});
+
+test("the help takes the focus too: the screen while it loads, then its filter", async () => {
+  showPane("commands", FULL);
+  open("help");
+  expect(document.activeElement).toBe(
+    screen.getByRole("dialog", { name: "Help" }),
+  );
+  // it loads when first opened, and drawing its pages can pass the default wait under
+  // the whole suite's load (Help.test.tsx): the wait ends as soon as it is there
+  const filter = await screen.findByLabelText(
+    "help filter",
+    {},
+    { timeout: 10_000 },
+  );
+  expect(document.activeElement).toBe(filter);
+}, 15_000);
+
+test("Tab stays in an open screen, and the focus goes back where it was when the screen closes", () => {
+  showPane("commands", FULL);
+  const home = screen.getByRole("button", { name: "🏠 Home" });
+  home.focus();
+  press(",");
+  const settings = screen.getByRole("dialog", { name: "Settings" });
+  const stops = Array.from(
+    settings.querySelectorAll<HTMLElement>("button, input, select"),
+  ).filter((el) => !el.hasAttribute("disabled"));
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  // jsdom moves no focus on Tab: only the two ends, which the screen moves itself, show
+  press("Tab", { shiftKey: true });
+  expect(document.activeElement).toBe(last);
+  press("Tab");
+  expect(document.activeElement).toBe(first);
+  press("Tab", { shiftKey: true });
+  expect(document.activeElement).toBe(last);
+  // a browser that left the screen all the same (its Tab skips some controls): back in
+  press("Tab");
+  act(() => home.focus());
+  expect(document.activeElement).toBe(first);
+  press("Escape");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(home);
+});
+
+test("the pane menu is a modal dialog: the focus in its field, Tab kept there, and back where it was after", () => {
+  showPane("commands", FULL);
+  const home = screen.getByRole("button", { name: "🏠 Home" });
+  home.focus();
+  press("p", { ctrlKey: true });
+  const menu = screen.getByRole("dialog", { name: "Pane menu" });
+  expect(menu.getAttribute("aria-modal")).toBe("true");
+  const field = screen.getByLabelText("menu filter");
+  expect(document.activeElement).toBe(field);
+  press("Tab");
+  expect(document.activeElement).toBe(field);
+  act(() => home.focus());
+  expect(document.activeElement).toBe(field);
+  press("Escape");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(home);
+});
