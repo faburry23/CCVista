@@ -454,6 +454,60 @@ fn a_setting_that_counts_tokens_is_no_secret() {
 }
 
 #[test]
+fn a_value_under_a_name_in_the_plural_or_about_a_secret_is_judged_by_what_it_is() {
+    // the second review of 2026-12-23, finding 3: "tokens" was no secret's word at all,
+    // and a name that ends in file, env, var, version, prefix… cleared whatever stood
+    // under it
+    let gone = [
+        "AUTH_TOKENS=Zq7abcd1234efgh",
+        "GITHUB_TOKENS=Zq7abcd1234efgh,Zq7ijkl5678mnop",
+        "{\"tokens\": \"Zq7abcd1234efgh\"}",
+        "DB_PASSWORD_FILE=Zq7abcd1234efgh",
+        "PASSWORD_ENV=Zq7abcd1234efgh",
+        "MY_TOKEN_VAR=Zq7abcd1234efgh",
+        "JWT_SECRET_VERSION=Zq7abcd1234efgh",
+        "API_TOKEN_PREFIX=Zq7abcd1234efgh",
+        "{\"password_field\": \"Zq7abcd1234efgh\"}",
+    ];
+    let kept: Vec<&str> = gone
+        .into_iter()
+        .filter(|line| redact_secrets(line, &mut Report::default()).contains("Zq7"))
+        .collect();
+    assert_eq!(kept, [""; 0]);
+    // a call's input: a list of tokens, and a secret under a name about one
+    let mut input = json!({"refresh_tokens": ["Zq7abcd1234efgh", "Zq7ijkl5678mnop"],
+        "client_secret_label": "Zq7abcd1234efgh"});
+    assert!(redact_fields(&mut input, &mut Report::default()));
+    assert!(!input.to_string().contains("Zq7"), "{input}");
+    // the nearest values that are what the name says: a count, a variable, a word; a
+    // path, a version, a time, a variable's name, a short prefix, a name
+    let lines = [
+        "MAX_TOKENS=32k",
+        "CONTEXT_TOKENS=200_000",
+        "MAX_TOKENS=$LIMIT",
+        "MAX_TOKENS=unlimited",
+        "{\"tokens\": \"4096\"}",
+        "{\"max_tokens\": \"32k\"}",
+        "DB_PASSWORD_FILE=config/Prod2Credentials.json",
+        "DB_PASSWORD_FILE=C:\\Users\\Dev\\Prod2Credentials.txt",
+        "JWT_SECRET_VERSION=1.4.2-Beta1.build7",
+        "JWT_SECRET_VERSION=v12",
+        "TOKEN_EXPIRY=2026-12-23T10:00:00Z",
+        "PASSWORD_ENV=DB_PASSWORD_PROD_1",
+        "MY_TOKEN_VAR=GITHUB_TOKEN2",
+        "API_TOKEN_PREFIX=sk-ant-",
+        "SECRET_NAME=prod-db-credentials-1",
+        "{\"token_type\": \"Bearer\", \"secret_name\": \"prod-db-credentials-1\"}",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+    let mut input = json!({"tokens": {"input": 123_456, "output": "32k"},
+        "token_ttl": 3600, "secret_version": "1.4.2", "password_file": "~/.pgpass"});
+    let before = input.clone();
+    assert!(!redact_fields(&mut input, &mut Report::default()));
+    assert_eq!(input, before);
+}
+
+#[test]
 fn the_fixtures_without_secrets_export_with_nothing_replaced() {
     // the export's own document has keys of its own: none may read as a secret's name
     let mut hits = Vec::new();

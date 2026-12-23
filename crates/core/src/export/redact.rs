@@ -22,9 +22,14 @@ const GAP: &str = r"(?:[^\n|;&'\x22\\]|\x22(?:[^\x22\n\\]|\\(?s:.))*\x22|'[^'\n]
 static SECRET_KEY_ONLY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!("(?i)^{SECRET_KEY}$")).expect("a valid pattern"));
 
-/// Whether a JSON object's key names a secret, as the `secret-field` rule reads one.
-fn names_field(key: &str) -> bool {
-    SECRET_KEY_ONLY.is_match(key) && names_secret(key)
+/// What a JSON object's key says of what stands under it, as the `secret-field` rule
+/// reads one.
+fn names_field(key: &str) -> Named {
+    if SECRET_KEY_ONLY.is_match(key) {
+        named(key)
+    } else {
+        Named::Nothing
+    }
 }
 
 /// (name, pattern, group to replace; 0 = the whole match). Where a rule has more groups
@@ -183,7 +188,7 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             // never closes, it runs to the next blank or quote, and `#` starts a comment
             // only as its first character (issue 39: `"correct horse battery"` lost one
             // word, `hunt#er22` four letters). Not every such name names a secret, and
-            // not every value is one: [`names_secret`], [`is_secret`]
+            // not every value is one: [`named`], [`is_secret`]
             r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?(?P<name>[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)[ \t]*[=:][ \t]*|[ \t'\x22](?P<name2>[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
             3,
         ),
@@ -263,7 +268,7 @@ fn secret_of<'t>(
 /// What a pattern cannot say (the regex crate has no look-ahead): whether the `value`
 /// a rule matched, under `name` where the rule has one, is one to replace.
 fn is_secret(rule: &str, name: Option<&str>, value: &str) -> bool {
-    if name.is_some_and(|n| !names_secret(n)) {
+    if name.is_some_and(|n| !named(n).holds(value)) {
         return false;
     }
     match rule {
@@ -328,14 +333,78 @@ fn is_switch(value: &str) -> bool {
     WORDS.contains(&value.to_ascii_lowercase().as_str())
 }
 
-/// Whether a variable's, a key's or a setting's name names a secret, not something
-/// about one. Its words (parted at `_`, `-`, `.` and where a capital follows a small
-/// letter; digits at a word's end dropped) are read: one must end in a secret's word
-/// (`DB_PASSWORD`, `authToken`, `passwords`, `api_key`), and the last must not be one
-/// that says what is told about the secret (`token_type`, `secret_name`,
-/// `TOKEN_EXPIRY`, `PASSWORD_FILE`). "tokens" is no secret's word: `max_tokens`,
-/// `MAX_OUTPUT_TOKENS` count them, and "tokenizer" is another word.
-fn names_secret(name: &str) -> bool {
+/// What a name says of the value under it ([`named`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Named {
+    /// No secret.
+    Nothing,
+    /// A secret (`DB_PASSWORD`, `authToken`, `api_key`).
+    Secret,
+    /// Tokens, which are secrets or a count of words (`AUTH_TOKENS`, `max_tokens`).
+    Tokens,
+    /// Something about a secret (`token_type`, `PASSWORD_FILE`, `JWT_SECRET_VERSION`).
+    About,
+}
+
+impl Named {
+    /// Whether `value`, under a name that says this, is a secret. Under "tokens": when
+    /// it looks like one ([`looks_secret`]) and is no count (`4096`, `32k`). Under a
+    /// name about a secret: only when it is one by itself ([`secret_by_itself`]); the
+    /// second review of 2026-12-23 found a secret under `MY_TOKEN_VAR`, `PASSWORD_ENV`
+    /// and `AUTH_TOKENS` left in an export.
+    fn holds(self, value: &str) -> bool {
+        match self {
+            Named::Nothing => false,
+            Named::Secret => true,
+            Named::Tokens => looks_secret(value) && !is_count(value),
+            Named::About => secret_by_itself(value),
+        }
+    }
+}
+
+/// A number as a setting writes a count: `4096`, `200_000`, `1.5`, `32k`, `2M`.
+fn is_count(value: &str) -> bool {
+    let digits = value.trim_end_matches(['k', 'K', 'm', 'M']);
+    value.len() - digits.len() <= 1
+        && digits.starts_with(|c: char| c.is_ascii_digit())
+        && digits
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '_' | '.' | ','))
+}
+
+/// Whether a value under a name that tells about a secret (`…_FILE`, `…_ENV`,
+/// `…_VERSION`, `…_PREFIX`) is a secret all the same, not what the name says: twelve
+/// characters or more, a small letter, a capital and a digit among them, looking like
+/// one ([`looks_secret`]: no path from `/`, `~` or `./`, no URL, no name with dots, no
+/// placeholder), not starting with a digit (a number, a time, a version) and not
+/// ending as a file's name does (`.json`) or holding a `\` (a Windows path). A
+/// variable's name (`OPENAI_KEY1`) has no small letter.
+fn secret_by_itself(value: &str) -> bool {
+    let has = |f: fn(&u8) -> bool| value.bytes().any(|b| f(&b));
+    let file = value.rsplit_once('.').is_some_and(|(stem, ext)| {
+        !stem.is_empty()
+            && (1..=5).contains(&ext.len())
+            && ext.bytes().all(|b| b.is_ascii_alphanumeric())
+    });
+    value.len() >= 12
+        && has(u8::is_ascii_lowercase)
+        && has(u8::is_ascii_uppercase)
+        && !value.starts_with(|c: char| c.is_ascii_digit())
+        && !file
+        && !value.contains('\\')
+        && looks_secret(value)
+}
+
+/// What a variable's, a key's or a setting's name says of its value: a secret,
+/// something about one, or neither. Its words (parted at `_`, `-`, `.` and where a
+/// capital follows a small letter; digits at a word's end dropped) are read: one must
+/// end in a secret's word (`DB_PASSWORD`, `authToken`, `passwords`, `api_key`), or the
+/// name names none. When the last says what is told about the secret (`token_type`,
+/// `secret_name`, `TOKEN_EXPIRY`, `PASSWORD_FILE`) the name is about one. "tokens" is a
+/// secret's word of its own kind when no other stands in the name: `max_tokens`,
+/// `MAX_OUTPUT_TOKENS` count them, `AUTH_TOKENS` holds some, and the value tells which
+/// ([`Named::holds`]). "tokenizer" is another word.
+fn named(name: &str) -> Named {
     const SECRETS: [&str; 11] = [
         "password",
         "passwords",
@@ -417,11 +486,18 @@ fn names_secret(name: &str) -> bool {
         .map(|w| w.trim_end_matches(|c: char| c.is_ascii_digit()))
         .filter(|w| !w.is_empty())
         .collect();
-    let secret = words.iter().enumerate().any(|(i, w)| {
+    let secret = |(i, w): (usize, &&str)| {
         SECRETS.iter().any(|s| w.ends_with(s))
             || (matches!(*w, "key" | "keys") && i > 0 && matches!(words[i - 1], "api" | "private"))
-    });
-    secret && words.last().is_some_and(|w| !ABOUT.contains(w))
+    };
+    let tokens = words.iter().filter(|w| w.ends_with("tokens")).count();
+    let secrets = words.iter().enumerate().filter(|w| secret(*w)).count();
+    match words.last() {
+        _ if secrets + tokens == 0 => Named::Nothing,
+        Some(w) if ABOUT.contains(w) => Named::About,
+        _ if secrets == 0 => Named::Tokens,
+        _ => Named::Secret,
+    }
 }
 
 /// A word a manual writes where a value goes: `sshpass -p password`, `-p <password>`,
@@ -1191,9 +1267,7 @@ pub fn redact_document(value: &mut serde_json::Value, who: &Identity, report: &m
         Value::Object(map) => {
             let mut out = serde_json::Map::new();
             for (key, mut v) in std::mem::take(map) {
-                if names_field(&key) {
-                    redact_below(&mut v, report);
-                }
+                redact_below(&mut v, names_field(&key), report);
                 redact_document(&mut v, who, report);
                 out.insert(clean(&key, report), v);
             }
@@ -1213,13 +1287,12 @@ pub fn redact_fields(value: &mut serde_json::Value, report: &mut Report) -> bool
         Value::Array(items) => items
             .iter_mut()
             .fold(false, |any, v| redact_fields(v, report) | any),
-        Value::Object(map) => map.iter_mut().fold(false, |any, (key, v)| {
-            if names_field(key) {
-                redact_below(v, report) | any
-            } else {
-                redact_fields(v, report) | any
-            }
-        }),
+        Value::Object(map) => map
+            .iter_mut()
+            .fold(false, |any, (key, v)| match names_field(key) {
+                Named::Nothing => redact_fields(v, report) | any,
+                named => redact_below(v, named, report) | any,
+            }),
         _ => false,
     }
 }
@@ -1227,27 +1300,34 @@ pub fn redact_fields(value: &mut serde_json::Value, report: &mut Report) -> bool
 /// Every string and number at or under `value`, which stands under a key that names a
 /// secret, replaced whole, whatever it holds (issue 39: the rule's own value stopped at
 /// a blank, a quote, `&` or a backslash). What stays: a text of fewer than the rule's
-/// four characters, one replaced already, `true`, `false` and `null`. Whether
-/// something was replaced.
-fn redact_below(value: &mut serde_json::Value, report: &mut Report) -> bool {
+/// four characters, one replaced already, `true`, `false` and `null`; and under a key
+/// that counts tokens or tells about a secret (`named`), every number and each text that
+/// is no secret there ([`Named::holds`]). Whether something was replaced.
+fn redact_below(value: &mut serde_json::Value, named: Named, report: &mut Report) -> bool {
     use serde_json::Value;
     let name = "secret-field";
+    if named == Named::Nothing {
+        return false;
+    }
     let text = match value {
         Value::String(s) => s.clone(),
         Value::Number(n) => n.to_string(),
         Value::Array(items) => {
             return items
                 .iter_mut()
-                .fold(false, |any, v| redact_below(v, report) | any);
+                .fold(false, |any, v| redact_below(v, named, report) | any);
         }
         Value::Object(map) => {
             return map
                 .values_mut()
-                .fold(false, |any, v| redact_below(v, report) | any);
+                .fold(false, |any, v| redact_below(v, named, report) | any);
         }
         Value::Bool(_) | Value::Null => return false,
     };
     if text.chars().count() < 4 || text.starts_with("[REDACTED") {
+        return false;
+    }
+    if named != Named::Secret && (value.is_number() || !named.holds(&text)) {
         return false;
     }
     report.add(name, "", 0, &text);
