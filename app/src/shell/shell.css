@@ -14,6 +14,19 @@
   white-space: nowrap;
   overflow: hidden;
 }
+/* The strip is one line. What Claude is doing now (a command's first line) can be as
+   long as it likes: it is the one part that gives way, ending in "…", and everything
+   else keeps its width, so the controls after it (the pause, the pin's countdown, the
+   new-session question, the pin) stay inside the strip, where they were clipped. */
+.strip > * {
+  flex: 0 0 auto;
+}
+.strip > .strip-doing {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .strip-state {
   font-weight: 700;
 }

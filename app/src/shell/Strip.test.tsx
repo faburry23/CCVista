@@ -1,3 +1,9 @@
+// @ts-expect-error the app has no @types/node (as vite.config.ts)
+import { readFileSync } from "node:fs";
+// @ts-expect-error the same
+import { join } from "node:path";
+// @ts-expect-error the same
+import { fileURLToPath } from "node:url";
 import {
   act,
   cleanup,
@@ -1420,4 +1426,38 @@ test("with no session yet the strip says how to start: the menu in the app, the 
   } finally {
     window.history.replaceState(null, "", "/");
   }
+});
+
+test("the strip's rule: what Claude is doing is the part that shrinks, ending in …; the rest keeps its width", () => {
+  // the test DOM lays nothing out: this reads the rules in shell.css, it does not see
+  // the strip in a window. A long command's first line pushed the strip's buttons (the
+  // pause, the pin's countdown, the pin) past its right edge, where they were clipped
+  // read from the disk: the tests' Vite gives a style sheet's `?raw` as nothing
+  const css: string = readFileSync(
+    join(fileURLToPath(import.meta.url), "../shell.css"),
+    "utf8",
+  );
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`);
+    expect(at, selector).toBeGreaterThan(-1);
+    const body = css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
+    return Object.fromEntries(
+      body
+        .split(";")
+        .map((d: string) => d.split(":").map((x) => x.trim()))
+        .filter((d: string[]) => d.length === 2),
+    );
+  };
+  // one line, clipped: so something has to give way
+  expect(rule(".strip")).toMatchObject({
+    "white-space": "nowrap",
+    overflow: "hidden",
+  });
+  expect(rule(".strip > *")).toEqual({ flex: "0 0 auto" });
+  expect(rule(".strip > .strip-doing")).toEqual({
+    flex: "0 1 auto",
+    "min-width": "0",
+    overflow: "hidden",
+    "text-overflow": "ellipsis",
+  });
 });
