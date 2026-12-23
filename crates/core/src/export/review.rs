@@ -13,7 +13,7 @@ use super::transcript::Transcript;
 use super::{Options, utc};
 use crate::model::{Event, EventBody};
 use crate::state::diff::{diffs_for, is_file_change};
-use crate::state::testruns::{detect, parse_output};
+use crate::state::testruns::{UNKNOWN, detect, launched, outcome, status_speaks};
 use crate::state::turns::normalize;
 use crate::state::versions::{changes_of, first_originals_from_log, versions};
 
@@ -364,17 +364,26 @@ fn commands(t: &Transcript) -> Vec<String> {
             continue;
         }
         let r = s.result.as_ref();
+        // what the tests pane says of the run (`testruns::outcome`): counts alone made
+        // a run that stopped after "ok. 5 passed" read "5 passed"
         let mut counts = String::new();
-        if let (Some(fw), Some(r)) = (framework, r) {
-            let run = parse_output(fw, &r.content);
-            if run.parsed {
-                let failed = if run.ok() {
-                    String::new()
-                } else {
-                    format!(", {} failed", run.failed + run.errors)
-                };
-                counts = format!(" · {} passed{failed}", run.passed);
-            }
+        // a run sent to the background has not ended: its result says nothing yet
+        let ended = r.filter(|r| launched(r).is_none());
+        if let (Some(fw), Some(r)) = (framework, ended) {
+            let outcome = outcome(fw, r, status_speaks(command));
+            let (run, bad) = (&outcome.run, outcome.run.failed + outcome.run.errors);
+            counts = match (run.parsed, outcome.ok) {
+                (_, None) => format!(" · tests: {UNKNOWN} (exit status hidden)"),
+                (true, Some(true)) => format!(" · {} passed", run.passed),
+                (true, Some(false)) if bad > 0 => {
+                    format!(" · {} passed, {bad} failed", run.passed)
+                }
+                (true, Some(false)) => {
+                    format!(" · stopped, {} passed before it stopped", run.passed)
+                }
+                // no summary: the status before it is all there is
+                (false, Some(_)) => String::new(),
+            };
         }
         let first: String = crate::state::first_line(command)
             .chars()
