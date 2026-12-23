@@ -3605,7 +3605,7 @@ built once; `frontendDist` is the placeholder; `.cargo/config.toml` sets
 `release.yml`" is still open.
 
 #### Code (SYS)
-- `app/src-tauri/tauri.conf.json:3-5` — productName ccboard, version 0.1.0, identifier `com.felipeburry.ccboard`; `:7-9` `beforeDevCommand`/`beforeBuildCommand` `pnpm build`, `frontendDist ../../crates/serve/board`; `:12` `"windows": []` (the app builds its own); `:14` `csp: null`; `:19` `targets: all`; `:21` `minimumSystemVersion 10.15`; `:24` Windows `downloadBootstrapper`; `:26-32` icons.
+- `app/src-tauri/tauri.conf.json:3-5` — productName ccboard, version 0.2.0, identifier `com.felipeburry.ccboard`; `:7-9` `beforeDevCommand`/`beforeBuildCommand` `pnpm build`, `frontendDist ../../crates/serve/board`; `:12` `"windows": []` (the app builds its own); `:14` `csp: null`; `:19` `targets: all`; `:21` `minimumSystemVersion 10.15`; `:24` Windows `downloadBootstrapper`; `:26-32` icons.
 - `app/src-tauri/tauri.sidecar.json` — `beforeBuildCommand: ""`, `externalBin: ["binaries/ccboard"]`.
 - `app/src-tauri/capabilities/default.json` — `windows: ["main", "w*"]`, `core:default`.
 - `app/src-tauri/Info.plist:7-12` — `NSDesktopFolderUsageDescription`, `NSDocumentsFolderUsageDescription`, `NSDownloadsFolderUsageDescription`, one sentence each; merged by Tauri.
@@ -3649,7 +3649,7 @@ built once; `frontendDist` is the placeholder; `.cargo/config.toml` sets
 - **Should fix.** `tauri.conf.json:21` says `10.15`; `.cargo/config.toml` says `MACOSX_DEPLOYMENT_TARGET = "10.13"`; DECISIONS 2026-12-05 · 4.4 recorded both as 10.13. Cargo's `[env]` does not override a variable already set in the environment unless `force = true` (**verify first**), so under `tauri build` Tauri's 10.15 applies while `cargo build -p ccboard` gets 10.13: the C crates (ring, libsqlite3-sys, libmimalloc-sys, objc2) rebuild between the two runs again, which the file exists to prevent, and the sidecar is built for a different minimum than the app. Set the config to `10.15` and append a DECISIONS line.
 - **Should fix (open in TODO 127).** Verify `tauri-action@v1`'s inputs before the next tag; the two steps duplicate everything but the env block, so one mistake needs two edits.
 - **Nice to have.** Three hand-kept copies of the network-crate list (`Makefile:5`, `ci.yml:92`, `deny.toml:44-69`); `ci.yml:78-101` repeats what `make lint` runs at `:104`. Keep `deny.toml` + the Makefile; let CI call `make lint` only.
-- **Nice to have.** `tauri.conf.json:4` version `0.1.0` while TODO 127 plans 0.2.0 in three files; `About` shows `ccboard_core::VERSION`, `/api/health` too, so the three must move together (a lint could compare them).
+- **Nice to have.** The version is in three files (`Cargo.toml`, `tauri.conf.json:4`, `app/package.json`); `About` shows `ccboard_core::VERSION`, `/api/health` too, so the three must move together (a lint could compare them).
 
 ### F-39 The command line: status, sessions, grep, stats, history, approvals, clean, query, ps, audit, import-ccview, panes, dump-frames, follow
 

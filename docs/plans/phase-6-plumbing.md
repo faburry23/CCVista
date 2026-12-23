@@ -12,7 +12,10 @@
 packages with `tauri-apps/tauri-action@v1` (a signed step when six Apple secrets exist,
 else the unsigned one; `--config src-tauri/tauri.sidecar.json`), as a draft release. No
 tag has ever been pushed (checked 2026-12-10: `git ls-remote --tags origin` is empty; the
-"0.2 tag of 2026-12-04" in TODO was a test tag since deleted). Version `0.1.0` in
+"0.2 tag of 2026-12-04" in TODO was a test tag since deleted). Version `0.2.0` (since 2026-12-22, step 6.1b; the five `tests/fixtures/frames/*.json` were
+regenerated with it, since their welcome frame holds the real version and
+`the_boards_frame_fixtures_are_current` compares it: 6.1b's "Not changed" list was wrong
+about them) in
 `Cargo.toml` (workspace), `app/src-tauri/tauri.conf.json`, `app/package.json`.
 
 ### 6.1a `tauri-action` v1's inputs (done with this expansion, 2026-12-21)

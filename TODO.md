@@ -134,7 +134,7 @@ everything after is built once, on the versions that ship; one commit each).
 
 **Phase 6, release plumbing and the owner's checks** ([phase-6-plumbing.md](docs/plans/phase-6-plumbing.md)).
 - [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in
-  `tauri.conf.json` and the workspace; a pre-release tag whose `.dmg` opens on a fresh user
+  `tauri.conf.json` and the workspace (in since 2026-12-22, step 6.1b); a pre-release tag whose `.dmg` opens on a fresh user
   account by the README's steps (4.4's remaining part; no updater). 6.1 and 6.2 expanded
   2026-12-21 (6.3 was not expanded; its parts 2 and 3 were built 2026-12-22 from the
   plan's "Decided" list and the owner's answer, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
