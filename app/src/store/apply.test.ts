@@ -23,6 +23,56 @@ const ev = (seq: number, turn = 1): BoardEvent => ({
   text: `p${seq}`,
 });
 
+test("a cost delta changes the totals or one turn, and keeps the rest", () => {
+  // the core sends what an API message changed (its turn's tokens and the totals),
+  // never every turn: the board puts each where the snapshot has it
+  const cost = (deltas: unknown[]): ServerFrame =>
+    ({ type: "state", sub: "main", slice: "cost", deltas }) as ServerFrame;
+  const tokens = (output: number) => ({ output, calls: 1 });
+  let s = replay([
+    {
+      type: "state",
+      sub: "main",
+      slice: "cost",
+      snapshot: { total_usd: 1, context: 10, per_turn: { "1": tokens(5) } },
+    },
+  ]);
+  s = replay(
+    [
+      cost([
+        { op: "upsert", key: "2", value: tokens(7) },
+        { op: "upsert", key: "totals", value: { total_usd: 2, context: 20 } },
+      ]),
+    ],
+    s,
+  );
+  expect(s.subs.main.slices.cost).toEqual({
+    total_usd: 2,
+    context: 20,
+    per_turn: { "1": tokens(5), "2": tokens(7) },
+  });
+  // the totals alone (a saved total, a compaction): every turn stays
+  s = replay(
+    [cost([{ op: "upsert", key: "totals", value: { total_usd: 3 } }])],
+    s,
+  );
+  expect(s.subs.main.slices.cost).toEqual({
+    total_usd: 3,
+    per_turn: { "1": tokens(5), "2": tokens(7) },
+  });
+  // before any snapshot: the deltas alone make the slice
+  const fresh = replay([
+    cost([
+      { op: "upsert", key: "1", value: tokens(5) },
+      { op: "upsert", key: "totals", value: { total_usd: 1 } },
+    ]),
+  ]);
+  expect(fresh.subs.main.slices.cost).toEqual({
+    total_usd: 1,
+    per_turn: { "1": tokens(5) },
+  });
+});
+
 describe("the recorded frames of mixed.jsonl", () => {
   const s = replay(frames as ServerFrame[]);
 

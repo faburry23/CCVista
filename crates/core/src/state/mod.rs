@@ -63,7 +63,8 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dropped: Option<u64>,
     },
-    /// The whole slice was replaced (small slices).
+    /// The whole slice was replaced (small slices). The `cost` slice sends none: its
+    /// changes are `Upsert`s keyed by a turn number or [`cost::TOTALS_KEY`].
     Set {
         /// The new slice.
         value: Value,
@@ -110,6 +111,13 @@ pub trait Slice: Serialize {
 
     /// Apply one event; say what changed.
     fn apply(&mut self, event: &Event) -> Vec<Delta>;
+
+    /// Apply one event and say nothing: for a reader that drops the deltas (the
+    /// follower catching up on a log). A slice whose deltas cost something to build
+    /// overrides it.
+    fn absorb(&mut self, event: &Event) {
+        self.apply(event);
+    }
 
     /// The whole slice as JSON.
     fn snapshot(&self) -> Value {
@@ -225,6 +233,28 @@ impl State {
     /// Apply events in order.
     pub fn apply_all(&mut self, events: &[Event]) -> Vec<Delta> {
         events.iter().flat_map(|e| self.apply(e)).collect()
+    }
+
+    /// Apply events in order without saying what changed: the same state as
+    /// [`State::apply_all`], for a caller that would drop the deltas.
+    pub fn absorb_all(&mut self, events: &[Event]) {
+        for e in events {
+            self.turns.absorb(e);
+            self.calls.absorb(e);
+            self.files.absorb(e);
+            self.diffs.absorb(e);
+            self.tests.absorb(e);
+            self.todos.absorb(e);
+            self.cost.absorb(e);
+            self.context.absorb(e);
+            self.questions.absorb(e);
+            self.background.absorb(e);
+            self.errors.absorb(e);
+            self.web.absorb(e);
+            self.git.absorb(e);
+            self.timing.absorb(e);
+            self.findings.absorb(e);
+        }
     }
 
     /// The adapter's drift counters changed (the errors slice shows them).

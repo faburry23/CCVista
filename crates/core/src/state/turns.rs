@@ -111,15 +111,8 @@ impl Turns {
         self.turns.keys().next_back().copied()
     }
 
-    fn changed(&self, turn: u32) -> Vec<Delta> {
-        self.turns
-            .get(&turn)
-            .map(|t| upsert(Self::NAME, turn, t))
-            .into_iter()
-            .collect()
-    }
-
-    fn reprice(&mut self) -> Vec<Delta> {
+    /// The turns whose cost the new saved total changed.
+    fn reprice(&mut self) -> Vec<u32> {
         let state = self.state.clone();
         let mut out = Vec::new();
         for t in self.turns.values_mut() {
@@ -129,7 +122,7 @@ impl Turns {
                 .map(|s| since_saved(s, &t.usage));
             if cost != t.cost_usd {
                 t.cost_usd = cost;
-                out.push(upsert(Self::NAME, t.turn, &*t));
+                out.push(t.turn);
             }
         }
         out
@@ -231,10 +224,9 @@ pub fn normalize(path: &str) -> String {
     }
 }
 
-impl Slice for Turns {
-    const NAME: &'static str = "turns";
-
-    fn apply(&mut self, event: &Event) -> Vec<Delta> {
+impl Turns {
+    /// Take one event in; the turns it changed, in the order their deltas go out.
+    fn take(&mut self, event: &Event) -> Vec<u32> {
         let changed = match &event.body {
             EventBody::UserPrompt(p) => {
                 // a call of an earlier turn with no result yet never will run on: the calls
@@ -244,7 +236,7 @@ impl Slice for Turns {
                     .retain(|_, (_, t)| super::still_pending(*t, event.turn));
                 for t in self.turns.values_mut().filter(|t| t.running > 0) {
                     t.running = 0;
-                    out.push(upsert(Self::NAME, t.turn, &*t));
+                    out.push(t.turn);
                 }
                 let stats = TurnStats {
                     turn: event.turn,
@@ -254,7 +246,7 @@ impl Slice for Turns {
                     ..TurnStats::default()
                 };
                 self.turns.insert(event.turn, stats);
-                out.extend(self.changed(event.turn));
+                out.push(event.turn);
                 return out;
             }
             EventBody::CostState(c) => {
@@ -280,6 +272,22 @@ impl Slice for Turns {
                 t.cost_usd = Some(since_saved(&state, &t.usage));
             }
         }
-        self.changed(turn)
+        vec![turn]
+    }
+}
+
+impl Slice for Turns {
+    const NAME: &'static str = "turns";
+
+    fn apply(&mut self, event: &Event) -> Vec<Delta> {
+        self.take(event)
+            .into_iter()
+            .filter_map(|n| self.turns.get(&n).map(|t| upsert(Self::NAME, n, t)))
+            .collect()
+    }
+
+    /// The same change with no delta built: each one carries its turn's prompt.
+    fn absorb(&mut self, event: &Event) {
+        self.take(event);
     }
 }

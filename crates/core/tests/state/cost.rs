@@ -250,3 +250,79 @@ fn an_answer_with_no_usage_numbers_leaves_the_context_gauge() {
     assert_eq!(c.turns_to_compact, before.cost.turns_to_compact);
     assert!(c.turns_to_compact.is_some());
 }
+
+/// The cost slice's deltas of a made-up session of `turns` turns: the bytes of them all
+/// as sent, and of those of the last API message.
+fn cost_delta_bytes(turns: u64) -> (usize, usize) {
+    use ccboard_core::model::EventBody;
+    let mut state = ccboard_core::state::State::default();
+    let (mut all, mut last) = (0, 0);
+    for e in events_of(super::made_up::session(turns)) {
+        let bytes: usize = state
+            .apply(&e)
+            .iter()
+            .filter(|d| d.slice == "cost")
+            .map(|d| serde_json::to_string(d).unwrap().len())
+            .sum();
+        all += bytes;
+        if matches!(e.body, EventBody::Usage(_)) {
+            last = bytes;
+        }
+    }
+    (all, last)
+}
+
+#[test]
+fn an_api_message_sends_its_turn_and_the_totals_not_every_turn() {
+    // the slice was sent whole, `per_turn` of every turn included, on every API message:
+    // 145 KB each after 2,000 turns, and building it made a long log quadratic to read.
+    // Counted in bytes, never timed: twice the turns is twice the bytes, not four times
+    let (all_100, last_100) = cost_delta_bytes(100);
+    let (all_200, last_200) = cost_delta_bytes(200);
+    let (all_400, last_400) = cost_delta_bytes(400);
+    assert!(last_400 < 1024, "{last_400} bytes for one API message");
+    assert!(
+        last_400 <= last_100 + 16,
+        "one message's deltas grow with the session: {last_100}, {last_200}, {last_400}"
+    );
+    for (n, twice) in [(all_100, all_200), (all_200, all_400)] {
+        assert!(
+            twice * 10 <= n * 21,
+            "the deltas of twice the turns are {twice} bytes against {n}: not linear"
+        );
+    }
+}
+
+#[test]
+fn the_deltas_rebuild_the_snapshot() {
+    // what the board does with them: `totals` replaces every field but `per_turn`, a turn
+    // number replaces that turn's entry
+    use ccboard_core::state::Op;
+    use ccboard_core::state::cost::TOTALS_KEY;
+    let mut lines = lines();
+    lines.insert(0, model("claude-opus-5-5[1m]"));
+    lines.push(json!({"type": "system", "subtype": "compact_boundary",
+        "compactMetadata": {"trigger": "auto", "preTokens": 70000, "postTokens": 9000}}));
+    lines.extend(turn(12_000));
+    let (state, deltas, _) = state_of_events(events_of(lines));
+    let mut built = json!({"per_turn": {}});
+    let mut keys = Vec::new();
+    for d in deltas.iter().filter(|d| d.slice == "cost") {
+        let Op::Upsert { key, value } = &d.op else {
+            panic!("the cost slice sends upserts only: {d:?}");
+        };
+        keys.push(key.clone());
+        if key == TOTALS_KEY {
+            let per_turn = built["per_turn"].take();
+            built = value.clone();
+            assert!(built.get("per_turn").is_none(), "the totals carry no turn");
+            built["per_turn"] = per_turn;
+        } else {
+            built["per_turn"][key] = value.clone();
+        }
+    }
+    assert_eq!(built, state.cost.snapshot());
+    // an API message: its turn, then the totals; anything else: the totals alone
+    assert_eq!(keys[..3], ["totals", "1", "totals"], "{keys:?}");
+    assert_eq!(keys.iter().filter(|k| *k != "totals").count(), 4);
+}

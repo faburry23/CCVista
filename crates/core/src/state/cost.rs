@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{Delta, Slice, set};
+use super::{Delta, Slice, upsert};
 use crate::model::{ContextKind, CostState, Event, EventBody, Usage};
 
 /// Relative prices of the token kinds (input = 1), the same for every current model,
@@ -106,6 +106,33 @@ pub struct TurnTokens {
     pub calls: u64,
 }
 
+/// The key of the delta that carries every field of the slice but `per_turn`; a turn's
+/// entry of `per_turn` goes under its number.
+pub const TOTALS_KEY: &str = "totals";
+
+/// What an event changed in the slice.
+enum Changed {
+    /// Fields other than `per_turn`.
+    Totals,
+    /// This turn's tokens, and with them the totals.
+    Turn(u32),
+}
+
+/// The slice without `per_turn`: what a [`TOTALS_KEY`] delta carries. The same fields,
+/// names and order as [`Cost`] (a test compares the two).
+#[derive(Serialize)]
+struct Totals<'a> {
+    saved: &'a Option<CostState>,
+    since_saved: f64,
+    total_usd: f64,
+    context: u64,
+    window: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    known_window: Option<u64>,
+    context_share: f64,
+    turns_to_compact: Option<u64>,
+}
+
 /// The cost slice.
 #[derive(Debug, Default, Serialize)]
 pub struct Cost {
@@ -173,33 +200,82 @@ impl Cost {
             .unwrap_or(CONTEXT_WINDOWS[1]);
         self.window = self.known_window.map_or(by_size, |w| w.max(by_size));
         self.context_share = self.context as f64 / self.window as f64;
-        let sizes: Vec<u64> = self.ctx_at_turn.values().copied().collect();
+        // the forecast reads the newest turns only: never every turn on every message
+        let mut sizes: Vec<u64> = self
+            .ctx_at_turn
+            .values()
+            .rev()
+            .take(FORECAST_TURNS)
+            .copied()
+            .collect();
+        sizes.reverse();
         self.turns_to_compact = turns_to_compact(&sizes, self.window);
+    }
+
+    /// Take one event in; say what it changed, if anything.
+    fn take(&mut self, event: &Event) -> Option<Changed> {
+        let changed = match &event.body {
+            EventBody::CostState(c) => {
+                self.saved = Some(c.clone());
+                self.unsaved = TokenSums::default();
+                Changed::Totals
+            }
+            EventBody::Usage(u) => {
+                self.usage(event.turn, event.sidechain, u);
+                Changed::Turn(event.turn)
+            }
+            EventBody::ContextInfo(c) if c.kind == ContextKind::Model => {
+                let large = c.text.to_ascii_lowercase().ends_with(LARGE_WINDOW_SUFFIX);
+                self.known_window = Some(CONTEXT_WINDOWS[usize::from(large)]);
+                Changed::Totals
+            }
+            EventBody::Compaction(_) => {
+                self.ctx_at_turn.clear(); // the gauge drops; the forecast starts over
+                self.context = 0;
+                Changed::Totals
+            }
+            _ => return None,
+        };
+        self.recompute();
+        Some(changed)
+    }
+
+    fn totals(&self) -> Totals<'_> {
+        Totals {
+            saved: &self.saved,
+            since_saved: self.since_saved,
+            total_usd: self.total_usd,
+            context: self.context,
+            window: self.window,
+            known_window: self.known_window,
+            context_share: self.context_share,
+            turns_to_compact: self.turns_to_compact,
+        }
     }
 }
 
 impl Slice for Cost {
     const NAME: &'static str = "cost";
 
+    /// What changed and nothing else: the totals, and the one turn a message added
+    /// tokens to. Never every turn: the slice was sent whole on every API message, 145 KB
+    /// each after 2,000 turns, and building it made reading a long log quadratic.
     fn apply(&mut self, event: &Event) -> Vec<Delta> {
-        match &event.body {
-            EventBody::CostState(c) => {
-                self.saved = Some(c.clone());
-                self.unsaved = TokenSums::default();
-            }
-            EventBody::Usage(u) => self.usage(event.turn, event.sidechain, u),
-            EventBody::ContextInfo(c) if c.kind == ContextKind::Model => {
-                let large = c.text.to_ascii_lowercase().ends_with(LARGE_WINDOW_SUFFIX);
-                self.known_window = Some(CONTEXT_WINDOWS[usize::from(large)]);
-            }
-            EventBody::Compaction(_) => {
-                self.ctx_at_turn.clear(); // the gauge drops; the forecast starts over
-                self.context = 0;
-            }
-            _ => return Vec::new(),
+        let Some(changed) = self.take(event) else {
+            return Vec::new();
+        };
+        let mut out = Vec::with_capacity(2);
+        if let Changed::Turn(turn) = changed
+            && let Some(tokens) = self.per_turn.get(&turn)
+        {
+            out.push(upsert(Self::NAME, turn, tokens));
         }
-        self.recompute();
-        vec![set(Self::NAME, &*self)]
+        out.push(upsert(Self::NAME, TOTALS_KEY, &self.totals()));
+        out
+    }
+
+    fn absorb(&mut self, event: &Event) {
+        self.take(event);
     }
 }
 
