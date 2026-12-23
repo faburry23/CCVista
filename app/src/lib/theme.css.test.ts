@@ -244,3 +244,23 @@ test("columns of figures and live counters use tabular figures", () => {
   ])
     expect(tabular, s).toContain(s);
 });
+
+test("every var() in the two style sheets names a token the themes define", () => {
+  const plain = (themeCss + shellCss).replace(/\/\*[\s\S]*?\*\//g, "");
+  const used = new Set(
+    [...plain.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]),
+  );
+  for (const theme of ["dark", "light"] as const) {
+    const defined = tokens(theme);
+    expect(
+      [...used].filter((name) => !(name in defined)).sort(),
+      theme,
+    ).toEqual([]);
+  }
+});
+
+test("the delete confirmation's edge is the danger colour", () => {
+  expect(rule(shellCss, ".sessions-confirm").border).toBe(
+    "1px solid var(--find-danger)",
+  );
+});
