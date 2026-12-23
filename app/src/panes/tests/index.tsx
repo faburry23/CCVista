@@ -42,6 +42,10 @@ const useRuns = () => useEntries<Run>("tests");
 const tone = (r: Run) =>
   bad(r) ? "status-error" : r.ok == null ? "dim" : "diff-plus";
 
+/** The same in a word, for who cannot see the colour. */
+const said = (r: Run) =>
+  bad(r) ? "failed" : r.ok == null ? "not known" : "passed";
+
 function Words({ parts }: { parts: Part[] }) {
   return (
     <>
@@ -56,7 +60,11 @@ function Words({ parts }: { parts: Part[] }) {
 
 function Trend({ runs }: { runs: Run[] }) {
   return (
-    <span className="trend" aria-label="recent runs">
+    <span
+      className="trend"
+      role="img"
+      aria-label={`recent runs: ${runs.slice(-TREND).map(said).join(", ")}`}
+    >
       {runs.slice(-TREND).map((r) => (
         <span key={r.call_id} className={tone(r)}>
           █

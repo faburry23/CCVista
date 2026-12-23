@@ -508,3 +508,42 @@ test("a key's button in Settings says which action it is for, its key, and that 
     }),
   ).toBeTruthy();
 });
+
+const run = (call_id: string, more: object): ServerFrame =>
+  ({
+    type: "state",
+    sub: "main",
+    slice: "tests",
+    delta: {
+      op: "upsert",
+      key: call_id,
+      value: {
+        call_id,
+        turn: 9,
+        seq: 900,
+        command: "cargo test",
+        framework: "cargo",
+        passed: 0,
+        failed: 0,
+        skipped: 0,
+        errors: 0,
+        failing: [],
+        parsed: false,
+        ok: true,
+        is_error: false,
+        ...more,
+      },
+    },
+  }) as ServerFrame;
+
+test("the trend of test runs says each run's result in words, not only in green and red", () => {
+  showPane("tests", FULL, [
+    run("failed", { ok: false, is_error: true, exit_code: 2, seq: 901 }),
+    run("unknown", { ok: null, command: "cargo test | tail -5", seq: 902 }),
+  ]);
+  expect(
+    screen.getByRole("img", {
+      name: "recent runs: passed, failed, not known",
+    }).className,
+  ).toBe("trend");
+});
