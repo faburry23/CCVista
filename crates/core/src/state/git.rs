@@ -140,6 +140,46 @@ fn filters(root: &Path) -> Option<Vec<String>> {
     Some(filter_names(&String::from_utf8_lossy(&stdout)))
 }
 
+/// The oldest git whose `git config --show-scope` [`filters`] can ask (2.26, March 2020).
+const GIT_NEEDED: (u32, u32) = (2, 26);
+
+/// The two first numbers of `git --version`'s line: "git version 2.54.0 (Apple
+/// Git-157)", "git version 2.47.1.windows.2".
+fn version_of(line: &str) -> Option<(u32, u32)> {
+    let mut numbers = line.trim().strip_prefix("git version ")?.split('.');
+    let major = numbers.next()?.parse().ok()?;
+    let minor: String = numbers
+        .next()?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    Some((major, minor.parse().ok()?))
+}
+
+/// What the git pane says when `version` is older than [`GIT_NEEDED`].
+fn too_old_text(version: (u32, u32)) -> Option<String> {
+    (version < GIT_NEEDED).then(|| {
+        format!(
+            "git {}.{} is too old for the git pane ({}.{} needed)",
+            version.0, version.1, GIT_NEEDED.0, GIT_NEEDED.1
+        )
+    })
+}
+
+/// Why the repository's config could not be read, when that is git's age: an older git
+/// does not know `--show-scope`, no git command is then run, and the git pane was empty
+/// with no word why (the second review of 2026-12-23). `git --version` is asked once in
+/// the process's life.
+fn too_old(root: &Path) -> Option<String> {
+    static VERSION: std::sync::OnceLock<Option<(u32, u32)>> = std::sync::OnceLock::new();
+    let version = VERSION.get_or_init(|| {
+        let mut cmd = bare(root);
+        cmd.arg("--version");
+        run(cmd).and_then(|line| version_of(&line))
+    });
+    too_old_text((*version)?)
+}
+
 /// The filters' names in `git config --show-scope --name-only -z`'s output
 /// (`<scope>\0filter.<name>.<key>\0`, again and again), those of the repository only.
 fn filter_names(listed: &str) -> Vec<String> {
@@ -265,6 +305,8 @@ pub struct GitRead {
     /// (two-letter status, absolute path), in git's order.
     dirty: Vec<(String, String)>,
     commits: Vec<Commit>,
+    /// Why nothing was read in a folder that is a repository (git is too old).
+    error: Option<String>,
 }
 
 impl GitRead {
@@ -277,7 +319,10 @@ impl GitRead {
         let top = top.trim().to_string();
         // read once for the commands below; unreadable: nothing more is run
         let Some(filters) = filters(root) else {
-            return Self::default();
+            return Self {
+                error: too_old(root),
+                ..Self::default()
+            };
         };
         let git = |args: &[&str]| run(command_without(root, args, &filters));
         let mut read = Self::default();
@@ -372,7 +417,7 @@ impl Git {
     pub fn apply_read(&mut self, read: GitRead) -> Vec<Delta> {
         if read.top.is_none() {
             self.ok = false;
-            self.error = "not a git repository".into();
+            self.error = read.error.unwrap_or_else(|| "not a git repository".into());
             return vec![set(Self::NAME, &*self)];
         }
         (self.ok, self.error) = (true, String::new());
@@ -521,6 +566,51 @@ mod tests {
         assert!(has("GIT_CONFIG_VALUE_3", "false"));
         assert!(has("GIT_NO_LAZY_FETCH", "1") && has("GIT_TERMINAL_PROMPT", "0"));
         assert!(has("GIT_PAGER", "cat") && has("GIT_OPTIONAL_LOCKS", "0"));
+    }
+
+    #[test]
+    fn a_git_too_old_to_read_the_config_is_named_in_the_pane() {
+        // the second review of 2026-12-23: older than 2.26 the pane was empty, no word why
+        for (line, version) in [
+            ("git version 2.54.0 (Apple Git-157)\n", Some((2, 54))),
+            ("git version 2.47.1.windows.2\n", Some((2, 47))),
+            ("git version 2.25.1\n", Some((2, 25))),
+            ("git version 1.8.3.1", Some((1, 8))),
+            ("git version 2.26.0-rc1", Some((2, 26))),
+            ("git version 3.0", Some((3, 0))),
+            ("git version 2.9rc0", Some((2, 9))),
+            ("not git", None),
+            ("git version two", None),
+            ("", None),
+        ] {
+            assert_eq!(version_of(line), version, "{line:?}");
+        }
+        assert_eq!(
+            too_old_text((2, 25)).as_deref(),
+            Some("git 2.25 is too old for the git pane (2.26 needed)")
+        );
+        assert_eq!(
+            too_old_text((1, 99)).as_deref(),
+            Some("git 1.99 is too old for the git pane (2.26 needed)")
+        );
+        assert_eq!(too_old_text((2, 26)), None);
+        assert_eq!(too_old_text((3, 0)), None);
+        // this machine's git is asked and is new enough: the tests of this file need it
+        assert_eq!(too_old(Path::new(".")), None);
+        // the pane's line: the reason when there is one, else that it is no repository
+        let mut git = Git::default();
+        let old = GitRead {
+            error: too_old_text((2, 25)),
+            ..GitRead::default()
+        };
+        git.apply_read(old);
+        assert!(!git.ok);
+        assert_eq!(
+            git.error,
+            "git 2.25 is too old for the git pane (2.26 needed)"
+        );
+        git.apply_read(GitRead::default());
+        assert_eq!(git.error, "not a git repository");
     }
 
     #[test]
