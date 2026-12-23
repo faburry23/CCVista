@@ -140,8 +140,13 @@ everything after is built once, on the versions that ship; one commit each).
   nothing to change in `release.yml` (6.1a); left: 0.2.0 (6.1b), the owner's tag (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
-- [ ] **Note 26** better notifications: text, colours, sounds; the duplicate "Claude needs
-  your approval" after the dangerous-command one.
+- [ ] **Note 26** better notifications (6.3): text, colours, sounds; the duplicate "Claude needs
+  your approval" after the dangerous-command one. Built 2026-12-22: the title names the
+  project folder; one switch for the sound (`notify.sound`, "default" or "none"; the
+  owner: "one switch for sound"); colours: a system notification takes none, nothing to
+  build. **Not built: the duplicate.** The plan's skip by call id matches neither real
+  case found (issues.md 39, "Plan 6.3"); it needs a new rule. Left: that, and the
+  owner's check below.
 
 **Phase 7, last, once the screens are settled** ([phase-7-tour-spanish.md](docs/plans/phase-7-tour-spanish.md)).
 - [ ] **Note 27** a tour on first launch, skippable, again from Help → Tour.
@@ -168,12 +173,13 @@ Steps of the old PLAN section 14; each one's full text is in
 - [ ] **3.7 Parity check and first measurement.** Parity is in docs/archive/PARITY.md; the server's
   numbers in docs/MEASURE.md. Left for the owner: the Chrome tab's CPU while Claude works
   (Chrome's task manager), ten minutes of the `twelve` layout on a live session.
-- [ ] **4.4 Release build and updater.** The tag builds the four packages (0.2, 2026-12-04),
-  unsigned until the owner provides secrets; the README says how to open them. Left: the
-  updater against GitHub releases, which needs a signing keypair from the owner
-  (`tauri signer generate`; the private key and its password as repository secrets, the
-  public key in tauri.conf.json), and a `.dmg` that opens on the owner's Mac. The `.dmg` is
-  Apple silicon only; an Intel build would add an `x86_64` runner.
+- [ ] **4.4 Release build** (the step's old name: "and updater"). The tag builds the four
+  packages (seen with a test tag, 0.2, 2026-12-04, since deleted), unsigned until the
+  owner provides secrets; the README says how to open them. Left: a `.dmg` that opens on
+  the owner's Mac or a fresh user account (phase 6.1c, the owner's pre-release tag).
+  No updater in v1 (SPEC section 10, DECISIONS): the opt-in signed updater is after v1
+  (note 32) and would need a signing keypair from the owner. The `.dmg` is Apple silicon
+  only; an Intel build would add an `x86_64` runner.
 - [ ] **4.5 All-day measurement.** Eight hours on the owner's side monitor, `make measure`
   every 30 s; numbers into docs/MEASURE.md, memory grown less than 20 %. A run was started
   2026-12-02 on 599bc0a (`--find --seconds 28800 --interval 30 --log ~/Desktop/measure.csv`);
@@ -204,6 +210,30 @@ Steps of the old PLAN section 14; each one's full text is in
   fresh user) and double-click both `.command` files; then send the zip with TESTER.md.
 
 ## Owner checks (built and tested; only you can check these, in the built app)
+
+- [ ] **6.3, notification titles** with the board's window not in front: a notification
+  for a session in the folder `demo` reads "Claude finished · demo" (and so for an
+  approval, a question, a finding); never the path.
+- [ ] **6.3, notification sound** Settings → Notification sound on "default": a
+  notification plays the Mac's notification sound (none was ever heard before: say
+  whether one is now); on "none" it comes silently.
+- [ ] **Issue 39, ⌘W on `main`** with a second window (⌘N) on screen, ⌘W on the first
+  window, then ⌘N: the new window has the first window's layout (it is `main` again),
+  not a fresh `default`.
+- [ ] **Issue 39, Export twice quickly** on a long session: Export with "Redact
+  secrets" unticked, and at once again with it ticked: one file is saved, the redacted
+  one.
+- [ ] **Issue 39, "not copied"** Ctrl+y, `y` on a search hit and Copy resume command
+  still say "copied…" and the clipboard holds the text; if "not copied" ever shows, note
+  what you did (it is said when the system refuses the clipboard).
+- [ ] **Issue 39, the menu bar behind a screen** with Settings open, View → Zoom pane,
+  Pane menu…, Catch up, Home and Copy board as text do nothing; on Home the same but
+  View → Home, which leaves it; with neither open they act.
+- [ ] **Issue 39, the files pane's other keys** mark a file Claude did not touch, press
+  `t`: `y`, `Y`, `g` and Ctrl+o do nothing (with a file open, `y` copies that one);
+  `t` again and they act on the mark.
+- [ ] **Issue 39, an Ended today card** of a session begun before midnight shows the
+  time it ended, not yesterday's.
 
 - [ ] **Issue 39, Home's keys** on Home with a board behind it: `z`, the arrows, Enter,
   `/`, Ctrl+w and End do nothing to the panes (leave Home: the layout, the zoom and the
@@ -266,8 +296,11 @@ Steps of the old PLAN section 14; each one's full text is in
   background", not "Async agent launched successfully…"; and note what the pane shows when
   the agent ends (the sentence "This agent's report was delivered…" there would be a
   log-format change to report).
-- [ ] **Issue 22** an installed user pane still works after the board's panes are moved,
-  swapped and zoomed: none shows "failed · reload".
+- [ ] **Issue 22** (two checks) an installed user pane still loads, and still works
+  after the board's panes are moved, swapped and zoomed: none shows "failed · reload".
+  And a pane that sets `location` to another site (a test pane whose script does
+  `location = "https://example.com/"`) does not get there in the app's window: the
+  frame stays empty or shows "failed · reload", never that site.
 - [ ] **Issue 26** Claude's state: end Claude Code during a command and resume the
   session: the board does not stay on "working" for the cut-off call; the same session in
   two `claude` at once: the board says working while either works, not "your turn".
@@ -369,15 +402,16 @@ Steps of the old PLAN section 14; each one's full text is in
 - [ ] **20 to 38. Found by the code review of 2026-12-22** (seven reviewers, one per area;
   each entry in issues.md says whether it was proved by a test, read again, or only
   reported): dangerous commands the rules miss (20, fixed in code 2026-12-22), the messages pane loads images named
-  in the log (21, fixed in code 2026-12-22), a user pane can leave its sandbox by navigating (22, the bridge closes at a second load; a
-  gap is left), two
+  in the log (21, fixed in code 2026-12-22), a user pane can leave its sandbox by navigating (22, the bridge closes at a second load; in
+  the desktop app the board's page is served with `frame-src 'self'`, not run in a
+  webview; open by choice in a browser tab), two
   subscriptions share one replay (23, fixed in code), `task_output` reads any path (24, fixed in code), `open_path`
   opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26, fixed in code but the reused pid: the owner's call), notifications
   repeated or lost (27, both fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
   (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; fixed in code: a failed write, the calls past 5,000, the half line), the server waits on
   the hub's lock (32, fixed in code; a client that stops reading and a panic inside a tick are left), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; all four fixed in code, left: the owner's check),
   things lost or crossed on the board (35; fixed in code: the notes' last second, two leaves' query replies, a pane drawn after a click pausing the board, a layout or setting saved while disconnected; the rest reported), tests
-  bound to the clock (36, fixed; the 50 ms of the 20 MB carry-over runs nowhere now: the owner's call), Windows only
+  bound to the clock (36, fixed; the 50 ms of the 20 MB carry-over runs nowhere now: the owner's call; of the tests' own review fifteen of 21 are fixed, six left), Windows only
   (37; an id with a colon and `ccboard ps` fixed in code, the rest needs a Windows machine), smaller ones (38; fixed in code: to-dos by number, the idle
   reminder, a decimal status time, a pane's settings in bytes, a late history answer, an
   output path with a space, a preview of a named pipe, ⏮ greeting twice, a call's time
@@ -396,10 +430,29 @@ Steps of the old PLAN section 14; each one's full text is in
   evening, each line in issues.md: `bash <(curl …)`, the failed flush's retry, a hook
   event that is not a list, the board's smaller ones (left: the owner's checks, under
   "Owner checks"), the redaction's smaller ones, the archive's file modes, a call line
-  repeating a secret, four of the log-parsing sweep's seven. Open: two patches kept and
-  not applied (each needs the owner's decision), the third sweep's and the pane SDK
-  review's findings, a background agent stopped with `TaskStop`; the hand-over note at
-  the top of issue 39 lists what is owed.
+  repeating a secret, four of the log-parsing sweep's seven. Fixed in code later the same
+  day, each line in issues.md: nine of the third sweep's fifteen (a pane's frame limited
+  in what it asks, a query on a worker, "not copied", the three unanswered messages and
+  the SDK's 30 s, `main` back after ⌘W, the file types, the sandbox in a pane's policy,
+  "Exit code N", the output path), twelve of the fourth sweep's sixteen (a query's size
+  limit, subscriptions given up, `serve --tailscale`, the indexer and a recorded
+  session, the retention and a replayed one, the lock file, the carry-over hook, `ps
+  --kill`, a refused replay in a pane, links in an import, the hook's ids, an empty
+  entry), ten of the seventeen of the review of the day's commits (Export's request id,
+  the home folder above the project and `~/.claude.json`, a secret-named field, two
+  processes ranked by state, held frames, the notes pane with no database, tool time
+  without a result, the held settings, a selection's length), the menu bar's keys behind
+  a screen or Home, the files pane's `y`, `Y`, `g` and Ctrl+o, the Ended today card;
+  plan 6.3's titles and sound. Open, the owner's call, not built: the app and `ccboard
+  serve` on one data folder record approvals and post webhook notices twice;
+  `import-ccview` and the retention; exit codes that differ between commands; a pane
+  with the database permission reads the settings table; the duplicate approval notice
+  (6.3 part 1); Enter and Space on a strip button with a screen open (against issue 34's
+  test); hidden files directly in the home folder are previewed by choice; on Home the
+  board's own keys that are not screens are silent. Also open: two patches kept and not
+  applied (each needs the owner's decision), what the reports still only report, a
+  background agent stopped with `TaskStop`; the hand-over note at the top of issue 39
+  lists what is owed.
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guessed a 200k window below 200k instead of reading the `model` attachment's

@@ -15,11 +15,14 @@ ones you kept), and **+** at the end, which goes to Home. Home shows every sessi
 card: the running ones with their state, turn and cost, the ones that ended today (by
 the time of their last line, so one that started yesterday and ended today is there; a
 session that ends while the board is open stays there for the rest of that day as ENDED,
-with Open and Copy resume command, whether or not its tab was hidden), and a search over older ones; a click on a card shows that session on the board. {key:home}
+with Open and Copy resume command, whether or not its tab was hidden; its card prints when it ended, an older one's when it started), and a search over older ones; a click on a card shows that session on the board. {key:home}
 opens Home (except in a focused files pane, where {key:files_history} is the file's
 versions); press it again, or Escape, to go back. While Home is open the panes behind it
 take no key: {key:home}, Escape and the keys that open a screen (settings, sessions,
-search, export, help) are the ones that act, and `End` does nothing to a pane. A session's tab shows its state, how long
+search, export, help) are the ones that act, and `End` does nothing to a pane. The
+desktop app's menu-bar items that are board keys (Zoom pane, Pane menu…, Catch up,
+Follow newest session, Copy board as text) do nothing then either, nor while a screen
+is open. A session's tab shows its state, how long
 a working one has worked, and its project; click it to put that session on the board (see
 "Which session the board shows" below).
 
@@ -147,6 +150,8 @@ save, load or reset layouts, and open the keys (Keys…). Drag a divider, or use
 **Show another session here…** in a pane's menu ({key:pane_menu}) puts another session in
 that pane: one running now, or, through **Replay an archived session…**, one from the
 archive, replayed from its start. The pane's title names that session's project, dimmed.
+When the server refuses the replay (it has no archive of that session), the pane stops
+replaying and the strip says "replay refused: …".
 The other panes, the strip and its tabs stay on the main session. **Back to the main
 session** in the same menu puts the pane back. The choice is saved with the layout.
 
@@ -159,7 +164,9 @@ desktop app's View menu has the presets too.
 
 ## Copy and bookmarks
 
-{key:copy} copies the selected entry, {key:copy_more} its output or diff. {key:mark}
+{key:copy} copies the selected entry, {key:copy_more} its output or diff. The strip
+says "copied…" once the clipboard took the text, and "not copied" when the browser
+refused it (the window was not in front, for one). {key:mark}
 bookmarks the selected turn with a label, {key:next_mark} jumps to the next bookmark.
 
 {key:copy_board} (and View → Copy board as text in the desktop app) copies the whole board

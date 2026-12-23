@@ -6,7 +6,7 @@
 bundled ones, the system's, or any font installed on your Mac by its name), how long a
 paused board waits before
 catching up, what the window does when a new session starts or the one on the board
-ends (switch, ask, stay: [which session](10-start.md)), which notifications you get ([notifications](50-notifications.md)), a
+ends (switch, ask, stay: [which session](10-start.md)), which notifications you get and whether they sound ([notifications](50-notifications.md)), a
 webhook, launch at login (off unless you turn it on; desktop app only; it acts at once and the tray's item follows), recording (it acts at once, the tray's Recording follows, and
 `ccboard serve` starts with it), how long the archive is kept (days and MB, 0 for no
 limit), a daily and a weekly budget with today's and this week's spend under them
@@ -114,7 +114,7 @@ expression, or that repeats a repetition (`C++`, `a**`), is searched as typed. P
 match whole words only: `zebr` does not find "zebras"; search `zebr.*` (a regular
 expression) for the start of a word. Enter or a click on a hit opens that session as a replay with the hit's
 turn selected, so every pane shows it; the replay bar's "back to live" returns. `y` on a
-hit copies its line; "more" shows the next fifty (a click, or Enter with the keyboard's
+hit copies its line ("not copied" when the browser refused the clipboard); "more" shows the next fifty (a click, or Enter with the keyboard's
 focus on it).
 
 **The prompt library** is this screen with the kind "prompts" and no words: your newest
@@ -134,7 +134,10 @@ ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, Sav
 pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
 Keys, Open the board in your browser, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
 Install hook…, Turn on Claude Code's to-do tools…,
-Check for updates…). Every item does what its key does. Check for updates… opens the
+Check for updates…). Every item does what its key does, and nothing when the key would
+do nothing: with a screen or Home over the panes, Zoom pane, Pane menu…, Catch up,
+Follow newest session and Copy board as text are silent (Home is, behind a screen).
+Check for updates… opens the
 releases page in your browser, where the newest version is; ccboard itself never asks
 the internet. Open the board in your browser opens this board as a tab of your browser,
 on this Mac only (its address carries this run's key, so keep it to yourself; it changes

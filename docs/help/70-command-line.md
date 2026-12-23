@@ -12,13 +12,18 @@
 - `export`: a session as Markdown, HTML, JSON or a review.
 - `clean`: remove stale lock files, and old archived sessions when asked (`--dry-run`
   shows what would go).
-- `serve`: serve the board on this machine (and, with `--tailscale`, your tailnet).
+- `serve`: serve the board on this machine (and, with `--tailscale`, your tailnet; when
+  `tailscale serve` ends at once, `serve` stops with an error before it prints an
+  address).
 - `reindex`: rebuild the database from the archive.
-- `query`: a read-only SQL query on the database.
-- `ps`: the ccboard processes running on this machine.
+- `query`: a read-only SQL query on the database (1,000 rows and 8 MiB of values at
+  most; one text value is cut at 1 MiB).
+- `ps`: the ccboard processes running on this machine; `ps --kill` stops them, or
+  only the ids you name (it asks each to stop, waits, then kills only the ones it listed
+  that still run).
 - `hook`: what Claude Code runs on its events; `init` registers it (and asks first).
 - `audit`: everything ccboard reads, writes and listens on, with the real paths.
-- `panes`: install, list and remove your own panes; `pane dev` while you write one.
+- `panes`: install, list and remove your own panes; `panes dev` while you write one.
 - `config`: `config export <file>` writes your settings and saved layouts to a file,
   `config import <file>` merges one back (it shows the changes and asks).
 - `measure`: CPU and memory of every ccboard process and Claude Code for a while.

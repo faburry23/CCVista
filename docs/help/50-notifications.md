@@ -17,7 +17,10 @@ The desktop app tells you, with a system notification, when:
   limit you set ([budget](#budget)).
 
 None while the board's window is in front. Each says the state and which pane to look at,
-never anything from the session: no command, no file, no text. A click brings the board
+never anything from the session: no command, no file, no text. The title ends with the
+name of the folder the session works in ("Claude needs your approval · demo"), so you
+can tell two sessions apart; the folder's name only, never its path, and nothing when
+ccboard does not know the folder yet (the budget's has none). A click brings the board
 forward.
 
 ## Turn them on or off
@@ -26,7 +29,9 @@ Settings ({key:settings}) → Notify: needs approval, a question, finished, a da
 command, a secret in the log, a background task ended, a budget passed, context nearly
 full. The context warning's share is the setting `notify.compaction_share` (0.85; 0 for
 never), in the settings file ([as a file](40-screens.md#settings-and-layouts-as-a-file)). All on by default. "Remind me after Claude waited" sets the minutes for the reminder; 0 (the
-default) means never. macOS asks once whether ccboard may notify.
+default) means never. **Notification sound**, under those switches, is one choice for
+every kind: "default" plays your system's notification sound, "none" shows them silently
+(the setting `notify.sound`). macOS asks once whether ccboard may notify.
 
 ## Budget
 

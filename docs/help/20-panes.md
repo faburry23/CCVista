@@ -9,7 +9,8 @@ history have no filter ([find in a pane](10-start.md#find-in-a-pane)).
 In commands, diffs, messages, errors, turns and files {key:next_entry} and {key:prev_entry}
 move one entry at a time. {key:sync} shows the selected entry in the other panes (in
 commands, diffs, messages, errors, web, agents and files), as a click does. {key:copy} and
-{key:copy_more} copy from the selected entry; each pane's section says what.
+{key:copy_more} copy from the selected entry; each pane's section says what. The strip
+says "copied…" when the clipboard took the text, "not copied" when the browser refused it.
 
 ## Commands (`commands`)
 
@@ -147,7 +148,8 @@ of the whole machine too (the same unit as the gauge above), and their memory.
 
 Your notes for the session, kept with it. {key:new_entry} starts a new timestamped entry.
 Bookmarks are listed here too. On a pane showing another session the box says "loading…"
-and takes no typing until that session's notes have come.
+and takes no typing until that session's notes have come. When they cannot be read
+(ccboard has no database to keep them in), it says "notes cannot be read".
 
 ## Files (`files`)
 
@@ -161,6 +163,9 @@ and its changes, {key:files_history} lists its versions in this session. {key:op
 opens the file in your editor, or the session's diff of it ([open in editor](40-screens.md#open-in-editor)).
 {key:copy} copies the file as `@<path from the project folder>`, ready to paste into a
 prompt for Claude Code; {key:copy_more} copies its full path. The pane says "path copied".
+{key:copy}, {key:copy_more}, {key:sync} and {key:open_editor} act on the marked file only
+while the list shows it: when {key:files_touched} or a filter hides it they act on the
+open file, or do nothing when none is open.
 
 ## History (`history`)
 
