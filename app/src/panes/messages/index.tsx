@@ -1,6 +1,7 @@
 // Messages (Appendix D): prompts and answers. At any size (additions 9.1): prompts and
 // answers as Markdown (no raw HTML), progress notes on n.
 import {
+  memo,
   type ReactNode,
   useCallback,
   useEffect,
@@ -191,6 +192,23 @@ export function drawnText(r: Row): string {
   return markdownText(r.text);
 }
 
+/** A prompt's or an answer's text as Markdown, run again only when the text or the
+ * filter's marks change: a row is drawn again on every event, click and filter key, and
+ * its Markdown was parsed again each time. */
+const Body = memo(function Body({
+  text,
+  plugins,
+}: {
+  text: string;
+  plugins: ReturnType<typeof rehypeMark>[];
+}) {
+  return (
+    <Markdown skipHtml components={MD} rehypePlugins={plugins}>
+      {text}
+    </Markdown>
+  );
+});
+
 function Message({
   r,
   open,
@@ -263,9 +281,7 @@ function Message({
         <MatchCount n={count} />
       </div>
       <div className="md">
-        <Markdown skipHtml components={MD} rehypePlugins={plugins}>
-          {p ? p.lines.join("\n") : r.text}
-        </Markdown>
+        <Body text={p ? p.lines.join("\n") : r.text} plugins={plugins} />
       </div>
       {cut ? (
         <div className="dim">
