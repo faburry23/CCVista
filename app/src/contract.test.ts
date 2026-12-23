@@ -339,7 +339,7 @@ test("the errors pane has a label for every kind the errors slice makes", () => 
   const made = new Set<string>();
   // `=> "kind",` in the two matches, and `self.add(event, "kind", …)`
   for (const m of rust.matchAll(/=> "([a-z-]+)",/g)) made.add(m[1]);
-  for (const m of rust.matchAll(/self\.add\(event, "([a-z-]+)"/g))
+  for (const m of rust.matchAll(/self\.add\(\s*event,\s*"([a-z-]+)"/g))
     made.add(m[1]);
   expect(made.size).toBeGreaterThan(8);
   const labelled = Object.keys(ERROR_KINDS);
@@ -518,7 +518,7 @@ function bridge() {
     sorted(new Set([...text.matchAll(re)].map((m) => m[1])));
   return {
     // pane → board
-    sdkSends: all(sdk, /\b(?:send|ask<[^>]*>)\(\{ type: "([a-z.]+)"/g),
+    sdkSends: all(sdk, /\b(?:send|ask)\b[^(\n]*\(\{\s*type: "([a-z.]+)"/g),
     hostTakes: all(
       host.slice(host.indexOf("// pane → board")),
       /case "([a-z.]+)":/g,

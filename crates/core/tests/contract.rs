@@ -3,7 +3,8 @@
 //! change 6). Every value comes from the code (a serialized enum variant, a constant, a
 //! function's answer), never from a literal typed here, and the board's test
 //! `app/src/contract.test.ts` reads the same file: a name changed on one side fails on
-//! the other.
+//! the other. The one exception: the keys `archive_days` and `archive_max_mb`, which the
+//! hub writes where it reads them and has no constant for; their values are constants.
 //!
 //! `CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test contract` rewrites it.
 
