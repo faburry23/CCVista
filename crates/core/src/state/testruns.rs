@@ -694,8 +694,17 @@ fn unittest(run: &mut TestRun, output: &str) -> bool {
     true
 }
 
+/// The last summary line of pytest in `output`. Only a line with " in " can be one, and
+/// that is asked first: the pattern alone over a whole output has no fast way through a
+/// text without one, and every `make test` is read for it (it doubled the time a 220 MB
+/// log takes to replay; `make bench`).
+fn pytest_summary(output: &str) -> Option<regex::Captures<'_>> {
+    let mut lines = output.rsplit('\n').filter(|line| line.contains(" in "));
+    lines.find_map(|line| PYTEST_SUMMARY.captures(line))
+}
+
 fn pytest(run: &mut TestRun, output: &str) -> bool {
-    let Some(m) = PYTEST_SUMMARY.captures_iter(output).last() else {
+    let Some(m) = pytest_summary(output) else {
         return false;
     };
     let c = counts(&m[1]);
@@ -779,6 +788,26 @@ fn go(run: &mut TestRun, output: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pytest_summary_read_by_line_is_the_one_the_pattern_finds() {
+        for output in [
+            "",
+            "xxxx\n",
+            "in in in\n 5 in 3\n",
+            "== 5 passed in 1.20s ==\n",
+            "5 passed in 1.20s",
+            "===\n\n  3 failed, 2 passed in 0.5s\n",
+            "=== 1 passed in 0.1s ===\n=== 2 failed, 1 error in 4s ===\nmake: *** [test] Error 1\n",
+            "=== 4 passed in 0.1s ===\r\nwritten in 3 files\r\n",
+            "collected 5 items in 3 files\n7 passed, 1 skipped in 61.00s (0:01:01)\n",
+            "E   5 passed in 1.0s\n",
+        ] {
+            let of = |m: regex::Captures| (m[1].to_string(), m[2].to_string());
+            let whole = PYTEST_SUMMARY.captures_iter(output).last().map(of);
+            assert_eq!(pytest_summary(output).map(of), whole, "{output:?}");
+        }
+    }
 
     #[test]
     fn detects_runners() {

@@ -313,7 +313,9 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
         ("private-key", Regex::new(r"PRIVATE KEY-----").unwrap()),
         (
             "secret-assignment",
-            Regex::new(r"(?i)pass|pwd|secret|token|api_?key|private_key|credential").unwrap(),
+            // the case is the rule's own (upper): in any case the short words leave the
+            // engine no fast search, and every text of a log is read for this
+            Regex::new(r"PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIAL").unwrap(),
         ),
     ])
 });
