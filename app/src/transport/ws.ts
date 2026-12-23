@@ -2,7 +2,11 @@
 // taken out of the address bar), hello, subscribe, ping every 20 s, and reconnect with
 // backoff (1, 2, 4, 8, 15 s).
 import type { Connection } from "../store/store";
-import type { ClientFrame, ServerFrame } from "../store/types";
+import {
+  PROTOCOL_VERSION,
+  type ClientFrame,
+  type ServerFrame,
+} from "../store/types";
 import type { Transport } from "./transport";
 
 export const BACKOFF = [1000, 2000, 4000, 8000, 15000];
@@ -64,6 +68,8 @@ export class WsTransport implements Transport {
   private stopped = false;
   private ping: unknown = null;
   private retry: unknown = null;
+  /** The server's welcome named another protocol version than this page's. */
+  private outdated = false;
   /** What the user saved while there was no connection (a layout, settings): sent as
    * the next one opens, before the board reads the server's (issue 35). One layout
    * per name, the newest, and the settings as one frame: the board saves its layout
@@ -87,7 +93,7 @@ export class WsTransport implements Transport {
       ws.send(
         JSON.stringify({
           type: "hello",
-          v: 1,
+          v: PROTOCOL_VERSION,
           token: this.o.token,
           client: "board",
         }),
@@ -104,6 +110,20 @@ export class WsTransport implements Transport {
       try {
         const frame = JSON.parse(String(m.data)) as ServerFrame;
         if (frame && typeof frame.type === "string") {
+          // a server of another protocol version (an older `ccboard serve`, which does
+          // not check `hello.v` itself): its frames are not this page's to read. None
+          // is passed on, this one included, and nothing connects again
+          if (this.outdated) return;
+          if (
+            frame.type === "welcome" &&
+            typeof frame.v === "number" &&
+            frame.v !== PROTOCOL_VERSION
+          ) {
+            this.outdated = true;
+            this.lost(4426);
+            ws.close();
+            return;
+          }
           // the server accepted this connection: the next failure starts the backoff
           // over. Not on `open`: a socket the server accepts and closes at once (an
           // origin refused after the upgrade, a hub stuck) was retried every second for
@@ -141,12 +161,14 @@ export class WsTransport implements Transport {
     this.clear(this.ping);
     this.ws = null;
     this.follows.clear();
-    if (code === 4403) {
-      // the token is wrong for good (the server restarted): retrying cannot help
+    if (code === 4403 || code === 4426 || this.outdated) {
+      // 4403: the token is wrong for good (the server restarted). 4426, or a welcome
+      // that said so: the server speaks another protocol version than this page.
+      // Retrying cannot help either
       this.stopped = true;
       // nothing is sent from here on: what is held is dropped (issue 39)
       this.held = [];
-      this.emitState("refused");
+      this.emitState(code === 4403 ? "refused" : "outdated");
       return;
     }
     this.emitState("closed");

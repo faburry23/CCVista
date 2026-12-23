@@ -930,7 +930,9 @@ export function Strip() {
       s.live.some((r) => r.state === "working"),
   );
   const ticking =
-    working || rowsWorking || (offline && connection !== "refused");
+    working ||
+    rowsWorking ||
+    (offline && connection !== "refused" && connection !== "outdated");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!ticking) return; // idle looks idle: no timer
@@ -962,7 +964,9 @@ export function Strip() {
             {" "}
             {connection === "refused"
               ? " · refused: open the address the server printed"
-              : " · disconnected"}
+              : connection === "outdated"
+                ? " · this page is from another version of ccboard: reload"
+                : " · disconnected"}
             {lastUpdate ? ` · last update ${elapsed(lastUpdate, now)} ago` : ""}
           </span>
         ) : null}

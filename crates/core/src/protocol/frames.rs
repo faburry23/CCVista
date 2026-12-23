@@ -11,7 +11,10 @@ use crate::follow::{LiveSession, LiveState};
 use crate::model::{Event, SessionMeta};
 use crate::state::Op;
 
-/// The protocol version.
+/// The protocol version: `hello.v` and `welcome.v`. The server serves only a client that
+/// says this one, and the board stops at a `welcome` that says another. The board's copy
+/// is `PROTOCOL_VERSION` in `app/src/store/types.ts`: raise both in the commit that
+/// changes a frame so that the other side of an older build would misread it.
 pub const VERSION: u32 = 1;
 
 /// How much history a subscription wants.
@@ -55,7 +58,8 @@ pub enum ReplayPlace {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientFrame {
-    /// The first frame; a wrong token closes the connection with 4403.
+    /// The first frame; a wrong token closes the connection with 4403, another protocol
+    /// version than [`VERSION`] (or none) with 4426.
     Hello {
         /// Protocol version.
         #[serde(default)]

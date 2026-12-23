@@ -35,14 +35,17 @@ export interface Selection {
   soft?: boolean;
 }
 
-/** "refused": the server closed with 4403 (a token from before it restarted). */
+/** "refused": the server closed with 4403 (a token from before it restarted).
+ * "outdated": the server speaks another protocol version than this page (it closed with
+ * 4426, or its welcome said so): a tab left open across an update. Only a reload helps. */
 export interface Mark {
   turn: number;
   line?: number | null;
   label?: string;
 }
 
-export type Connection = "connecting" | "open" | "closed" | "refused";
+export type Connection =
+  "connecting" | "open" | "closed" | "refused" | "outdated";
 
 /** What a `live` list changed against the one before it (FLW-5), for the strip to act
  * on: the sessions that started, and the one that carries on the session the window

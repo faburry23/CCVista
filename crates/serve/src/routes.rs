@@ -14,7 +14,7 @@ use axum::routing::get;
 use ccboard_core::export::redact::{Identity, Report};
 use ccboard_core::export::{Options, Transcript, render, render_redacted};
 use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::frames::{ClientFrame, parse_client};
+use ccboard_core::protocol::frames::{ClientFrame, VERSION, parse_client};
 use ccboard_core::protocol::hub::Hub;
 use ccboard_core::store::archive_dir;
 use rust_embed::RustEmbed;
@@ -346,6 +346,19 @@ async fn session(s: AppState, mut socket: WebSocket) {
         let close = CloseFrame {
             code: 4403,
             reason: "bad token".into(),
+        };
+        let _ = socket.send(Message::Close(Some(close))).await;
+        return;
+    }
+    // after the token: who has none learns nothing about the server. A client of another
+    // protocol version (a browser tab left open across an update of `ccboard serve`) is
+    // told so and not served: it would send frames this server drops and be sent ones it
+    // cannot read (the architecture review of 2026-12-23)
+    if !matches!(&first, Some(ClientFrame::Hello { v, .. }) if *v == VERSION) {
+        let close = CloseFrame {
+            code: 4426,
+            reason: format!("this server speaks protocol version {VERSION}: reload the page")
+                .into(),
         };
         let _ = socket.send(Message::Close(Some(close))).await;
         return;

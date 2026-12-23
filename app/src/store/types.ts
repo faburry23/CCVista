@@ -36,6 +36,10 @@ export type DeltaOp =
   | { op: "remove"; key: string; dropped?: number }
   | { op: "set"; value: unknown };
 
+/** The protocol version this board speaks: `hello.v`, and the `welcome.v` it takes
+ * (`VERSION` in crates/core/src/protocol/frames.rs: raise both together). */
+export const PROTOCOL_VERSION = 1;
+
 export type ServerFrame =
   | {
       type: "welcome";

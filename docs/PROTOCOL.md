@@ -10,8 +10,17 @@ in [the event model](SPEC.md#appendix-a--events).
    `{"type":"hello","v":1,"token":"<token>","client":"board"}`.
 2. The server answers
    `{"type":"welcome","v":1,"server":{"version":"<version>","pid":4242,"started":"2026-12-03T10:00:00.000Z"}}`, or closes
-   the connection with code 4403 when the token is wrong, or 4408 when no `hello` came
-   within 10 s (the board then reconnects as after any other drop).
+   the connection with code 4403 when the token is wrong, 4426 when the token is right
+   and `v` is not the server's protocol version (the reason says which it speaks), or
+   4408 when no `hello` came within 10 s (the board then reconnects as after any other
+   drop; after 4403 and 4426 it does not).
+   `v` is the protocol version, 1 today, the same number in `hello` and `welcome`. It is
+   raised when a frame changes so that the other side of an older build would misread
+   it. Each side checks the other's: the server serves only a `hello` with its own
+   version, and the board, at a `welcome` with another (an older server, which does not
+   check), applies no frame, closes, and says "this page is from another version of
+   ccboard: reload". The desktop app bundles both sides; the case is a browser tab left
+   open across an update of `ccboard serve`.
 3. The client sends `{"type":"subscribe","sub":"main","project":null,"history":"all"}`.
    `project: null` means the session the locator picks for the server's folder; a path
    means that project; `"any": true` means the newest live session anywhere.
@@ -62,7 +71,7 @@ in [the event model](SPEC.md#appendix-a--events).
 
 | type | fields | meaning |
 |---|---|---|
-| `hello` | `v: 1`, `token`, `client: "board"\|"cli"\|"test"` | first frame; wrong token closes with 4403 (only `token` is checked: a frame without `v` or `client` is taken as well) |
+| `hello` | `v: 1`, `token`, `client: "board"\|"cli"\|"test"` | first frame; wrong token closes with 4403; then a `v` that is not the server's protocol version, or none, closes with 4426 (`client` is not checked: a frame without it is taken as well) |
 | `subscribe` | `sub`, `project?: string\|null`, `session?: string`, `any?: bool`, `history?: "all"\|"tail"\|number` ("all") | follow a session |
 | `unsubscribe` | `sub` | |
 | `select` | `sub`, `turn`, `call?`, `file?`, `seq?` (the clicked entry's log line), `src?` (the pane) | the user selected something |
@@ -108,7 +117,7 @@ in [the event model](SPEC.md#appendix-a--events).
 
 | type | fields | meaning |
 |---|---|---|
-| `welcome` | `v: 1`, `server{version, pid, started}` | |
+| `welcome` | `v: 1`, `server{version, pid, started}` | `v` is the server's protocol version: the board stops at one that is not its own (Connecting, 2) |
 | `session` | `sub`, `session{id, path, cwd, project, title, started}`, `meta`, `switched: bool` | after `switched: true` the board resets its panes; `project` is the session's working folder, as `cwd` |
 | `none` | `sub`, `project` (null when none was asked for), `recent: string[]` | no session yet |
 | `snapshot` | `sub`, `events[]`, `more: bool`, `tail_seq`, `before?` | history in chunks: with `history: "all"` the newest 2,000 events (`FIRST_PAGE`, 9.7b); the last chunk's `before` counts the older events left out (0 when none), which `history` brings back turn by turn |
