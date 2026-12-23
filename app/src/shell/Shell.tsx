@@ -139,11 +139,15 @@ const OVER_A_SCREEN = new Set([
  * menu bar's or the tray's `#key/…`). A screen covers the panes: they take no key behind
  * it (Ctrl+w closed one, z zoomed, j and k moved, / opened a filter: issue 34); Escape
  * and the keys that open a screen still act, the rest is the screen's own. Home hides
- * the panes too (issue 39): the same keys act, and the one that leaves Home. */
+ * the panes too (issue 39): the same keys act, and the one that leaves Home. The open
+ * pane menu covers them as well (z and Ctrl+w pressed on the page, the menu bar's Zoom
+ * pane, acted on the pane behind it): only Escape and the menu's own key act, and no
+ * screen opens under it. */
 function covered(
   action: string,
-  ui: { screen: Screen | null; home: boolean },
+  ui: { screen: Screen | null; home: boolean; menu: boolean },
 ): boolean {
+  if (ui.menu) return action !== "back" && action !== "pane_menu";
   if (OVER_A_SCREEN.has(action)) return false;
   return ui.screen != null || (ui.home && action !== "home");
 }
@@ -536,9 +540,9 @@ export function Shell({
         }
       }
       if (name === "End") {
-        // behind a screen or Home the pane is not on screen: End stays the browser's
-        // (the screen scrolls to its end; issue 39)
-        if (ui.screen != null || ui.home) return;
+        // behind a screen, Home or the pane menu the pane is not the one in front: End
+        // stays the browser's (the screen scrolls to its end; issue 39)
+        if (ui.screen != null || ui.home || ui.menu) return;
         // End (fixed): the focused pane catches up (f does every pane)
         document
           .querySelectorAll(`.leaf[data-path="${ui.focused}"]`)

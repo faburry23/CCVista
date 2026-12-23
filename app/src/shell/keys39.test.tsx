@@ -94,3 +94,36 @@ test("with a screen open End is the screen's, not the pane's behind it (issue 39
   expect(press("End")).toBe(true);
   expect(told).toEqual([]);
 });
+
+test("with the pane menu open, z, Ctrl+w, End and a screen's key do nothing to the panes behind it; Ctrl+p and Escape close it", () => {
+  const told = board();
+  press("p", { ctrlKey: true });
+  expect(useUi.getState().menu).toBe(true);
+  const tree = useUi.getState().tree;
+  // the focus left the menu's box (a click on the menu's own padding): the keys come
+  // from the page, not from the input
+  const onPage = (key: string, more: { ctrlKey?: boolean } = {}) => {
+    let passed = true;
+    act(
+      () => void (passed = fireEvent.keyDown(document.body, { key, ...more })),
+    );
+    return passed;
+  };
+  onPage("z");
+  onPage("w", { ctrlKey: true });
+  onPage("s");
+  expect(onPage("End")).toBe(true); // not taken: no pane caught up
+  const ui = useUi.getState();
+  expect([ui.menu, ui.zoomed, ui.tree, ui.screen, told]).toEqual([
+    true,
+    null,
+    tree,
+    null,
+    [],
+  ]);
+  onPage("p", { ctrlKey: true });
+  expect(useUi.getState().menu).toBe(false);
+  onPage("p", { ctrlKey: true });
+  onPage("Escape");
+  expect(useUi.getState().menu).toBe(false);
+});

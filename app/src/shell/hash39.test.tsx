@@ -125,3 +125,15 @@ test("behind Home the menu bar's keys are silent; Home's own and the screens' ac
   key("home");
   expect(seen().home).toBe(false);
 });
+
+test("with the pane menu open the menu bar's keys are silent, as z typed in the menu is; Pane menu… closes it", () => {
+  const { key, seen } = board();
+  key("pane_menu");
+  const open = seen();
+  expect(open.menu).toBe(true);
+  for (const id of ["zoom", "catch_up", "follow_newest", "copy_board", "home"])
+    key(id);
+  expect(seen()).toEqual(open);
+  key("pane_menu");
+  expect(seen().menu).toBe(false);
+});
