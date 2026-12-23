@@ -119,3 +119,10 @@ Stale: README near 133 and FEATURES near 3671 ("lists every command"); SECURITY.
 - CHANGELOG Fixed: "A fault inside the server's update loop no longer freezes the board for good: the loop carries on, notes, settings and other saved data keep working, and if the fault repeats the board says "disconnected" instead of showing stale data as live."
 - Troubleshooting: board says disconnected and reconnects again and again while the app runs: the server cannot follow a session and closed its connections on purpose; turn on debug log, restart, send log ("the hub's tick panicked").
 - Left: hung/dead tick thread not detected (only panics); board never shows tick_failing text; per-tick not per-entry; debug log opt-in; board behaviour not run.
+
+# Offline notes and bookmarks batch (3 commits), docs owed
+- help notes: "The editor's head says *saving…* from your last keystroke until the server has answered, then *saved*. With no connection it says *not saved yet: disconnected*: what you typed is kept, also when you leave the editor, and is sent when the board is connected to that session again. The same goes for a bookmark: `b` says *bookmarked* once the server has answered."
+- CHANGELOG Fixed: notes and bookmarks made while disconnected were lost although it said saved/bookmarked; now kept and sent on reconnect; saved/bookmarked only after the server answered.
+- DECISIONS: notes_set/marks_set with no connection are held by the transport, one per kind, subscription and session (newest), sent when the server's `session` frame says the subscription follows that session; last writer wins; dropped on a refused token. | saved/bookmarked mean the server's notes/marks answer came back with what was sent; no frame added; a failed write answers nothing so the editor stays on "saving…".
+- PROTOCOL notes/marks rows: "sent to the asking client only; no answer when the subscription follows no session or the write failed."
+- Left: failed write or wrong_session leaves "saving…" for good (needs req + error: protocol change). Help.test.tsx "? opens the help screen" timed out twice under load 111, passed alone.
