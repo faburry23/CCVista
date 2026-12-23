@@ -497,6 +497,11 @@ export function keyName(e: {
   getModifierState?: (key: string) => boolean;
 }): string {
   const printable = e.key.length === 1;
+  // AltGr is part of typing a character too. Windows reports it as Ctrl+Alt (Linux as
+  // neither), and both say AltGraph: without this `[` on a Spanish or German layout was
+  // Ctrl+Alt+[ there, and no key. A key that types nothing keeps its chord
+  if (printable && !e.metaKey && e.getModifierState?.("AltGraph") === true)
+    return e.key;
   const small = e.key.toLowerCase();
   const capsOnly =
     printable &&

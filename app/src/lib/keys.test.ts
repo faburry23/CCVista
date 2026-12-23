@@ -239,3 +239,40 @@ test("after a swap either action can go back to its default: the other goes with
     expect(got.lost.map((l) => l.id)).toEqual([other]);
   }
 });
+
+test("a character typed with AltGr is that character, however the system reports AltGr", () => {
+  // Windows reports AltGr as Ctrl+Alt (a Spanish or German layout types `[` so); Linux
+  // reports neither. Both say AltGraph
+  const windows = (key: string, more: KeyboardEventInit = {}) =>
+    new KeyboardEvent("keydown", {
+      key,
+      ctrlKey: true,
+      altKey: true,
+      modifierAltGraph: true,
+      ...more,
+    });
+  const linux = (key: string) =>
+    new KeyboardEvent("keydown", { key, modifierAltGraph: true });
+  // the events are what they are meant to be
+  expect(windows("[").getModifierState("AltGraph")).toBe(true);
+  expect(linux("[").getModifierState("AltGraph")).toBe(true);
+  for (const event of [windows, linux]) {
+    expect(keyName(event("["))).toBe("[");
+    expect(keyName(event("]"))).toBe("]");
+    expect(keyName(event("@"))).toBe("@");
+    expect(actionFor(keyName(event("[")), {}, null)).toBe(
+      actionFor("[", {}, null),
+    );
+  }
+  expect(actionFor("[", {}, null)).not.toBeNull();
+  // CapsLock on as well: still the character
+  expect(keyName(windows("{", { modifierCapsLock: true }))).toBe("{");
+  // a key that types nothing keeps its chord: Ctrl+Alt+arrows resize a pane
+  expect(keyName(windows("ArrowLeft"))).toBe("Ctrl+Alt+ArrowLeft");
+  // Ctrl+Alt without AltGraph is a chord, as before
+  expect(
+    keyName(
+      new KeyboardEvent("keydown", { key: "[", ctrlKey: true, altKey: true }),
+    ),
+  ).toBe("Ctrl+Alt+[");
+});
