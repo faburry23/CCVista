@@ -322,6 +322,43 @@ export function rects(
   ]);
 }
 
+/** Each split's rectangle in a unit square, with its direction and its first part's
+ * share: where its divider is drawn. */
+export function splitRects(
+  n: LayoutNode,
+  r: Rect = { x: 0, y: 0, w: 1, h: 1 },
+  path: Path = "",
+): { path: Path; rect: Rect; split: "right" | "down"; size: number }[] {
+  if (!isSplit(n)) return [];
+  const [a, b]: [Rect, Rect] =
+    n.split === "right"
+      ? [
+          { ...r, w: r.w * n.size },
+          { ...r, x: r.x + r.w * n.size, w: r.w * (1 - n.size) },
+        ]
+      : [
+          { ...r, h: r.h * n.size },
+          { ...r, y: r.y + r.h * n.size, h: r.h * (1 - n.size) },
+        ];
+  return [
+    { path, rect: r, split: n.split, size: n.size },
+    ...splitRects(n.first, a, path + "f"),
+    ...splitRects(n.second, b, path + "s"),
+  ];
+}
+
+/** Ids in an order that depends on nothing but the ids: `l1`, `l2`… by number, any other
+ * after them by name. The board lists its leaves in it, so a leaf that stays is never
+ * taken out of the page and put back when another moves. */
+export function byId(a: LeafId, b: LeafId): number {
+  const n = (id: LeafId) => {
+    const m = /^l(\d+)$/.exec(id);
+    return m ? Number(m[1]) : Infinity;
+  };
+  const [x, y] = [n(a), n(b)];
+  return x !== y ? (x < y ? -1 : 1) : a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** Every leaf in reading order: row by row from the top, left to right. */
 export function readingOrder(n: LayoutNode): Path[] {
   const all = [...rects(n)];

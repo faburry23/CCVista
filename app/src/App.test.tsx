@@ -142,24 +142,20 @@ test("zoom and back keep the tree", () => {
     document.querySelectorAll<HTMLElement>(".leaf"),
   ).filter((l) => l.style.display === "none");
   expect(hidden.length).toBe(5);
-  // the zoomed leaf fills the board: every split part on its way is 100 %, the
-  // others are hidden, and no divider is left inside the zoom
-  let el = document.querySelector<HTMLElement>(
+  // the zoomed leaf fills the board, and no divider is left to drag
+  const leaf = document.querySelector<HTMLElement>(
     `.leaf[data-path="${zoomed}"]`,
-  )!.parentElement;
-  while (el && !el.classList.contains("board")) {
-    if (el.classList.contains("split-part")) {
-      expect(el.style.flexBasis).toBe("100%");
-      const other = Array.from(el.parentElement!.children).find(
-        (c) => c !== el && c.classList.contains("split-part"),
-      ) as HTMLElement;
-      expect(other.style.display).toBe("none");
-    }
-    el = el.parentElement;
-  }
+  )!;
+  const box = (el: HTMLElement) =>
+    [el.style.left, el.style.top, el.style.width, el.style.height].join(" ");
+  expect(box(leaf)).toBe("0% 0% 100% 100%");
+  expect(document.querySelectorAll('[role="separator"]').length).toBe(0);
   act(() => void fireEvent.keyDown(window, { key: "Escape" }));
   expect(useUi.getState().zoomed).toBeNull();
   expect(useUi.getState().tree).toBe(before);
+  // back: the leaf has its own part of the board again, the dividers are there
+  expect(box(leaf)).not.toBe("0% 0% 100% 100%");
+  expect(document.querySelectorAll('[role="separator"]').length).toBe(5);
 });
 
 test("focus moves with Alt+arrows", () => {
