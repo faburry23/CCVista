@@ -16,12 +16,18 @@ const SECRET_KEY: &str = r"[a-z0-9_.\-]*(?:password|passwd|secret|token|api_?key
 /// The regex crate matches in time linear in the text whatever the pattern's shape.
 const GAP: &str = r"(?:[^\n|;&'\x22\\]|\x22[^\x22\n]*\x22|'[^'\n]*'|\\(?s:.))*?";
 
-/// A whole key that names a secret ([`redact_field`]).
+/// A whole key that may name a secret ([`names_field`]).
 static SECRET_KEY_ONLY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!("(?i)^{SECRET_KEY}$")).expect("a valid pattern"));
 
+/// Whether a JSON object's key names a secret, as the `secret-field` rule reads one.
+fn names_field(key: &str) -> bool {
+    SECRET_KEY_ONLY.is_match(key) && names_secret(key)
+}
+
 /// (name, pattern, group to replace; 0 = the whole match). Where a rule has more groups
-/// after that one, the first that took part is replaced ([`secret_of`]).
+/// after that one, the first that took part is replaced ([`secret_of`]). A group called
+/// `name` (or `name2`) holds the name the value stands under.
 pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock::new(|| {
     let rule =
         |name, pattern: &str, group| (name, Regex::new(pattern).expect("a valid pattern"), group);
@@ -144,9 +150,10 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             // between two quotes of one kind, on one line; with no quotes, or one that
             // never closes, it runs to the next blank or quote, and `#` starts a comment
             // only as its first character (issue 39: `"correct horse battery"` lost one
-            // word, `hunt#er22` four letters)
-            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*[ \t]*[=:][ \t]*|[ \t'\x22][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
-            1,
+            // word, `hunt#er22` four letters). Not every such name names a secret, and
+            // not every value is one: [`names_secret`], [`is_secret`]
+            r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?(?P<name>[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)[ \t]*[=:][ \t]*|[ \t'\x22](?P<name2>[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
+            3,
         ),
         // "password": "value" in JSON / dict output: the value runs to the quote that
         // closes it, of the kind that opened it (plain, written out as `\"` inside a
@@ -156,9 +163,9 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
         rule(
             "secret-field",
             &format!(
-                r#"(?i)(?:\\?"|&quot;|'){SECRET_KEY}(?:\\?"|&quot;|')\s*:\s*(?:\\"([^"\n]{{4,}}?)\\"|"((?:[^"\\\n]|\\.){{4,}})"|&quot;([^\n]{{4,}}?)&quot;|'([^'\n]{{4,}})'|(?:\\?"|&quot;|')([^"'&\\\s]{{4,}}))"#
+                r#"(?i)(?:\\?"|&quot;|')(?P<name>{SECRET_KEY})(?:\\?"|&quot;|')\s*:\s*(?:\\"([^"\n]{{4,}}?)\\"|"((?:[^"\\\n]|\\.){{4,}})"|&quot;([^\n]{{4,}}?)&quot;|'([^'\n]{{4,}})'|(?:\\?"|&quot;|')([^"'&\\\s]{{4,}}))"#
             ),
-            1,
+            2,
         ),
     ]
 });
@@ -199,18 +206,138 @@ fn secret_of<'t>(
     } else {
         (group..found.len()).find_map(|i| found.get(i))
     }?;
-    is_secret(rule, secret.as_str()).then_some(secret)
+    let name = found.name("name").or_else(|| found.name("name2"));
+    is_secret(rule, name.map(|n| n.as_str()), secret.as_str()).then_some(secret)
 }
 
 /// What a pattern cannot say (the regex crate has no look-ahead): whether the `value`
-/// a rule matched is one to replace.
-fn is_secret(rule: &str, value: &str) -> bool {
+/// a rule matched, under `name` where the rule has one, is one to replace.
+fn is_secret(rule: &str, name: Option<&str>, value: &str) -> bool {
+    if name.is_some_and(|n| !names_secret(n)) {
+        return false;
+    }
     match rule {
         // `docker build --secret id=npm,src=.npmrc` names a mount
         "password-flag" => !value.starts_with("id="),
         "password-option" => !stands_for_a_value(value),
+        // `USE_API_KEY=false` is a switch. A number under a name whose only secret word
+        // is "token" is a count (`MAX_TOKEN=4096`); a password made of digits is one
+        "secret-assignment" => {
+            let counts = name.is_some_and(|n| {
+                let n = n.to_ascii_lowercase();
+                !["passw", "secret", "key", "credential"]
+                    .iter()
+                    .any(|w| n.contains(w))
+            });
+            !is_switch(value) && !(counts && value.bytes().all(|b| b.is_ascii_digit()))
+        }
+        "secret-field" => !is_switch(value),
         _ => true,
     }
+}
+
+/// `true`, `false` and what else a switch holds, in any case.
+fn is_switch(value: &str) -> bool {
+    const WORDS: [&str; 6] = ["true", "false", "null", "none", "undefined", "nil"];
+    WORDS.contains(&value.to_ascii_lowercase().as_str())
+}
+
+/// Whether a variable's, a key's or a setting's name names a secret, not something
+/// about one. Its words (parted at `_`, `-`, `.` and where a capital follows a small
+/// letter; digits at a word's end dropped) are read: one must end in a secret's word
+/// (`DB_PASSWORD`, `authToken`, `passwords`, `api_key`), and the last must not be one
+/// that says what is told about the secret (`token_type`, `secret_name`,
+/// `TOKEN_EXPIRY`, `PASSWORD_FILE`). "tokens" is no secret's word: `max_tokens`,
+/// `MAX_OUTPUT_TOKENS` count them, and "tokenizer" is another word.
+fn names_secret(name: &str) -> bool {
+    const SECRETS: [&str; 11] = [
+        "password",
+        "passwords",
+        "passwd",
+        "passwds",
+        "secret",
+        "secrets",
+        "token",
+        "credential",
+        "credentials",
+        "apikey",
+        "apikeys",
+    ];
+    // what a name ends in when its value is about the secret
+    const ABOUT: [&str; 48] = [
+        "type",
+        "types",
+        "name",
+        "names",
+        "id",
+        "ids",
+        "hint",
+        "expiry",
+        "expires",
+        "expire",
+        "expiration",
+        "ttl",
+        "lifetime",
+        "timeout",
+        "url",
+        "uri",
+        "endpoint",
+        "path",
+        "file",
+        "dir",
+        "len",
+        "length",
+        "size",
+        "count",
+        "limit",
+        "budget",
+        "usage",
+        "header",
+        "prefix",
+        "suffix",
+        "required",
+        "enabled",
+        "disabled",
+        "policy",
+        "field",
+        "format",
+        "version",
+        "algorithm",
+        "kind",
+        "env",
+        "var",
+        "placeholder",
+        "label",
+        "regex",
+        "pattern",
+        "rotation",
+        "age",
+        "strength",
+    ];
+    let mut words: Vec<String> = Vec::new();
+    let mut word = String::new();
+    let mut small = false;
+    for c in name.chars() {
+        let parts = matches!(c, '_' | '-' | '.') || (small && c.is_ascii_uppercase());
+        if parts {
+            words.push(std::mem::take(&mut word));
+        }
+        if !matches!(c, '_' | '-' | '.') {
+            word.push(c.to_ascii_lowercase());
+        }
+        small = c.is_ascii_lowercase();
+    }
+    words.push(word);
+    let words: Vec<&str> = words
+        .iter()
+        .map(|w| w.trim_end_matches(|c: char| c.is_ascii_digit()))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let secret = words.iter().enumerate().any(|(i, w)| {
+        SECRETS.iter().any(|s| w.ends_with(s))
+            || (matches!(*w, "key" | "keys") && i > 0 && matches!(words[i - 1], "api" | "private"))
+    });
+    secret && words.last().is_some_and(|w| !ABOUT.contains(w))
 }
 
 /// A word a manual writes where a value goes: `sshpass -p password`, `-p <password>`,
@@ -1000,8 +1127,7 @@ pub fn redact_fields(value: &mut serde_json::Value, report: &mut Report) -> bool
 /// already.
 fn redact_field(key: &str, value: &str, report: &mut Report) -> Option<String> {
     let name = "secret-field";
-    if !SECRET_KEY_ONLY.is_match(key) || value.chars().count() < 4 || value.starts_with("[REDACTED")
-    {
+    if !names_field(key) || value.chars().count() < 4 || value.starts_with("[REDACTED") {
         return None;
     }
     report.add(name, "", 0, value);

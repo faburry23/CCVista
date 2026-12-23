@@ -4,7 +4,7 @@
 
 mod common;
 
-use ccboard_core::export::redact::{Identity, Report, find, redact_secrets};
+use ccboard_core::export::redact::{Identity, Report, find, redact_fields, redact_secrets};
 use ccboard_core::export::{Options, Transcript, render_redacted};
 use serde_json::json;
 
@@ -222,4 +222,84 @@ fn a_value_in_json_text_is_gone_up_to_its_closing_quote() {
         ),
         "{\"password\": \"[REDACTED:secret-field]\", \"port\": 5432}"
     );
+}
+
+#[test]
+fn a_key_that_only_mentions_a_secret_is_left_alone() {
+    // a call's input: no key here holds a secret
+    let mut input = json!({"tokenizer": "cl100k_base", "token_type": "Bearer",
+        "secret_name": "prod/db", "next_page_token_hint": "none", "max_tokens": 4096,
+        "input_tokens": 123_456, "usage": {"output_tokens": 98_765},
+        "password_file": "/run/secrets/db", "tokenUrl": "https://x.example/oauth"});
+    let before = input.clone();
+    assert!(!redact_fields(&mut input, &mut Report::default()));
+    assert_eq!(input, before);
+    // the same keys in a text
+    let text = before.to_string();
+    assert_eq!(redact_secrets(&text, &mut Report::default()), text);
+}
+
+#[test]
+fn a_setting_that_counts_tokens_is_no_secret() {
+    let lines = [
+        "MAX_TOKENS=4096",
+        "export CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000",
+        "TOKENIZERS_PARALLELISM=false",
+        "TOKEN_EXPIRY = 3600",
+        "cd app && MAX_THINKING_TOKENS=31999 claude",
+        "MAX_TOKEN=4096",
+        "USE_API_KEY=false",
+        "PASSWORD_FILE=/run/secrets/db1",
+        "TOKEN_URL=https://x.example/oauth2/token",
+        "API_KEY_ENV=OPENAI_KEY1",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+    // a name that says more than "the secret" after it still names one, and a password
+    // made of digits is one
+    for (i, line) in [
+        "SECRET_KEY_BASE=abcd1234",
+        "DB_PASSWORD_PROD=hunter22",
+        "GITHUB_TOKEN_2=ghx-1234",
+        "DB_PASSWORD=48291537",
+        "AWS_SECRET_ACCESS_KEY=madeUp/value+made/up0001",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let out = redact_secrets(line, &mut Report::default());
+        assert!(out.ends_with("=[REDACTED:secret-assignment]"), "line {i}");
+    }
+}
+
+#[test]
+fn the_fixtures_without_secrets_export_with_nothing_replaced() {
+    // the export's own document has keys of its own: none may read as a secret's name
+    let mut hits = Vec::new();
+    for name in [
+        "mixed",
+        "tasks",
+        "todowrite",
+        "claims",
+        "usermod",
+        "agents",
+        "questions",
+        "web",
+    ] {
+        let t = Transcript::load(&common::fixtures().join(format!("{name}.jsonl"))).unwrap();
+        for format in ["md", "html", "json"] {
+            let mut report = Report::default();
+            let _ = render_redacted(
+                &t,
+                format,
+                &Options::default(),
+                &Identity::default(),
+                &mut report,
+            );
+            let summary = report.summary();
+            if !summary.contains("nothing replaced") {
+                hits.push(format!("{name} as {format}:\n{summary}"));
+            }
+        }
+    }
+    assert!(hits.is_empty(), "{}", hits.join("\n"));
 }
