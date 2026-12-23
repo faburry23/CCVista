@@ -47,7 +47,7 @@ const SHARED_BRANCHES: [&str; 9] = [
     "release",
 ];
 /// `ssh`'s options that take a value: the word after one is not the host.
-const SSH_VALUES: [&str; 19] = [
+pub(crate) const SSH_VALUES: [&str; 19] = [
     "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q",
     "-R", "-S", "-W",
 ];

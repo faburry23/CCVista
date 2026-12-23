@@ -958,6 +958,23 @@ fn tests_a_run_that_did_not_compile_or_ran_no_test_is_not_passed() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The second review of 2026-12-23, 4: the tests ran in a container, or their output was
+/// captured, and passed; the answer said so and got "no tests run this turn".
+#[test]
+fn claims_a_passing_run_in_a_container_or_captured_backs_the_claim() {
+    let pytest = "===== 12 passed in 1.02s =====";
+    let cargo = "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s";
+    for (command, output) in [
+        ("docker compose exec app pytest -q", pytest),
+        ("OUT=$(cargo test 2>&1); echo \"$OUT\" | tail -5", cargo),
+        ("ssh ci 'cd app && cargo test'", cargo),
+    ] {
+        let got = claimed_after(command, output);
+        let want = (Some("12 passed".to_string()), Some(true), Vec::new());
+        assert_eq!(got, want, "{command}");
+    }
+}
+
 #[test]
 fn tests_a_cargo_run_that_stopped_is_not_passed() {
     // the first binary passes, the second aborts (a stack overflow, `process::exit`, a

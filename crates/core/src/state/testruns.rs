@@ -7,7 +7,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{BackgroundEvent, ToolResult};
-use crate::watch::risk::split;
+use crate::watch::risk::{SSH_VALUES, Simple, split};
 
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a valid pattern")
@@ -198,14 +198,25 @@ fn speaks_at(command: &str, depth: usize) -> bool {
         }
     }
     simples.iter().enumerate().all(|(at, simple)| {
-        if runner(&simple.words, depth).is_none() {
+        // a run inside `$( … )`: an assignment alone ends as its last substitution
+        // does (`OUT=$(cargo test)`); a command's own status says nothing of it
+        let captured =
+            |run: &String| depth < DEPTH && programs_at(run, depth + 1, &TESTS).is_some();
+        if let Some(run) = simple.runs.iter().rfind(|run| captured(run)) {
+            let last = simple.runs.last() == Some(run);
+            if !simple.words.is_empty() || !last || !speaks_at(run, depth + 1) {
+                return false;
+            }
+        } else if runner(&simple.words, depth).is_none() {
             return true;
         }
-        let inner = simple.words.split_first().and_then(|(p, args)| {
-            let program = p.rsplit('/').next().unwrap_or(p);
-            SHELLS.contains(&program).then(|| shell_line(args))?
+        // a line given to a shell, to `eval` or to another machine is read the same way
+        let words = &simple.words;
+        let inner = (0..words.len()).find_map(|i| {
+            let program = words[i].rsplit('/').next().unwrap_or(&words[i]);
+            run_line(program, &words[i + 1..]).filter(|_| i == 0 || program != "ssh")
         });
-        if inner.is_some_and(|line| !speaks_at(line, depth + 1)) {
+        if inner.is_some_and(|line| depth >= DEPTH || !speaks_at(&line, depth + 1)) {
             return false;
         }
         // `if cargo test`, `! cargo test`, `then cargo test`: the status is the shell's
@@ -224,6 +235,24 @@ fn shell_line(args: &[String]) -> Option<&String> {
         .iter()
         .position(|a| a.starts_with('-') && !a.starts_with("--") && a.ends_with('c'))?;
     args.get(at + 1)
+}
+
+/// The command line a program is given to run: a shell's `-c` string, `eval`'s words,
+/// the words after `ssh`'s host (the other machine's shell reads them as one line).
+fn run_line(program: &str, args: &[String]) -> Option<String> {
+    let line = match program {
+        "eval" => args.join(" "),
+        "ssh" => {
+            let mut host = 0;
+            while args.get(host).is_some_and(|w| w.starts_with('-')) {
+                host += 1 + usize::from(SSH_VALUES.contains(&args[host].as_str()));
+            }
+            args.get(host + 1..)?.join(" ")
+        }
+        p if SHELLS.contains(&p) => shell_line(args)?.clone(),
+        _ => return None,
+    };
+    (!line.is_empty()).then_some(line)
 }
 
 /// Flags that make a runner run no test: it only builds, lists or explains.
@@ -290,10 +319,31 @@ pub(crate) fn programs<T>(command: &str, kind: &Kind<T>) -> Option<T> {
 }
 
 fn programs_at<T>(command: &str, depth: usize, kind: &Kind<T>) -> Option<T> {
+    // what a word substitutes runs too (`OUT=$(cargo test)`, backticks), before the
+    // command it is a word of
+    let of = |simple: &Simple| {
+        let runs = simple.runs.iter().filter(|_| depth < DEPTH);
+        let captured = runs.filter_map(|run| programs_at(run, depth + 1, kind));
+        let own = behind(&simple.words, depth, kind);
+        captured.chain(own).reduce(kind.join)
+    };
     split(&without_heredocs(command))
         .iter()
-        .filter_map(|simple| behind(&simple.words, depth, kind))
+        .filter_map(of)
         .reduce(kind.join)
+}
+
+/// The start of a here-document on `line` and its end word; not a here-string (`<<<`)
+/// nor a shift inside `$(( … ))`.
+fn heredoc(line: &str) -> Option<String> {
+    HEREDOC.captures_iter(line).find_map(|m| {
+        let at = m.get(0)?.start();
+        let before = &line[..at];
+        let arithmetic = before
+            .rfind("((")
+            .is_some_and(|open| !before[open..].contains("))"));
+        (!before.ends_with('<') && !arithmetic).then(|| m[1].to_string())
+    })
 }
 
 /// The command without the bodies of its here-documents: text written to a file or
@@ -313,7 +363,7 @@ fn without_heredocs(command: &str) -> String {
         if SHELLS.contains(&first) {
             continue;
         }
-        until = HEREDOC.captures(line).map(|m| m[1].to_string());
+        until = heredoc(line);
     }
     out.join("\n")
 }
@@ -335,6 +385,52 @@ fn launched_by<T>(args: &[String], depth: usize, kind: &Kind<T>) -> Option<T> {
         let after = args.get(at + 1..).filter(|_| at > 0)?;
         behind(after, depth + 1, kind)
     })
+}
+
+/// What a program that runs its arguments runs (`caffeinate -i cargo test`,
+/// `mise exec -- pytest`): the words after `--` when it is written, else as
+/// [`launched_by`] reads them.
+fn wrapped<T>(args: &[String], depth: usize, kind: &Kind<T>) -> Option<T> {
+    match args.iter().position(|a| a == "--") {
+        Some(at) => behind(&args[at + 1..], depth + 1, kind),
+        None => launched_by(args, depth, kind),
+    }
+}
+
+/// `docker run` and `docker exec` options that take a value: the word after one is
+/// neither the container nor its command.
+const DOCKER_VALUES: [&str; 20] = [
+    "-e",
+    "--env",
+    "--env-file",
+    "-v",
+    "--volume",
+    "--mount",
+    "-w",
+    "--workdir",
+    "-u",
+    "--user",
+    "-p",
+    "--publish",
+    "--name",
+    "--network",
+    "--entrypoint",
+    "--platform",
+    "-m",
+    "--memory",
+    "-l",
+    "--label",
+];
+
+/// What a container is told to run: the words after `exec` or `run`, their options and
+/// the container's or the image's name (`docker compose exec -T app pytest`).
+fn contained<T>(args: &[String], depth: usize, kind: &Kind<T>) -> Option<T> {
+    let verb = args.iter().position(|a| a == "exec" || a == "run")?;
+    let mut at = verb + 1;
+    while args.get(at).is_some_and(|w| w.starts_with('-')) {
+        at += 1 + usize::from(DOCKER_VALUES.contains(&args[at].as_str()));
+    }
+    behind(args.get(at + 1..)?, depth + 1, kind)
 }
 
 /// The framework one simple command runs: its program is a runner, or a launcher whose
@@ -372,9 +468,34 @@ fn behind<T>(words: &[String], depth: usize, kind: &Kind<T>) -> Option<T> {
             }
             (kind.name)(Named::Module, args.get(at + 1)?, &args[at + 2..])
         }
-        p if SHELLS.contains(&p) => {
-            // `sh -c 'make test'`, `bash -lc "…"`: the string is a command line
-            programs_at(shell_line(args)?, depth + 1, kind)
+        // programs that run their arguments as a command
+        "caffeinate" | "arch" | "time" | "stdbuf" | "script" | "watch" | "nice" | "nohup" => {
+            wrapped(args, depth, kind)
+        }
+        "mise" | "direnv" => {
+            let at = args.iter().position(|a| !a.starts_with('-'))?;
+            let rest = match args[at].as_str() {
+                "exec" | "x" => &args[at + 1..],
+                _ => return None,
+            };
+            // `direnv exec <folder> <command>`
+            let named = rest.iter().any(|a| a == "--");
+            let skip = usize::from(program == "direnv" && !named);
+            wrapped(rest.get(skip..)?, depth, kind)
+        }
+        "nix" | "nix-shell" => {
+            let at = args
+                .iter()
+                .position(|a| matches!(a.as_str(), "-c" | "--command" | "--run"))?;
+            match program {
+                "nix" => behind(&args[at + 1..], depth + 1, kind),
+                _ => programs_at(args.get(at + 1)?, depth + 1, kind),
+            }
+        }
+        "docker" | "podman" | "docker-compose" => contained(args, depth, kind),
+        // `sh -c 'make test'`, `bash -lc "…"`, `eval …`, `ssh host …`: a command line
+        p if SHELLS.contains(&p) || p == "eval" || p == "ssh" => {
+            programs_at(&run_line(p, args)?, depth + 1, kind)
         }
         _ => (kind.name)(Named::Program, program, args),
     }
@@ -690,6 +811,36 @@ mod tests {
             ("if cargo test; then echo ok; fi", "cargo"),
             ("bash <<'EOF'\ncargo test\nEOF", "cargo"),
             ("mvn -DskipTests=false verify", "maven"),
+            // the second review of 2026-12-23, 4: a run that is captured, or started
+            // through a program that runs its arguments
+            ("OUT=$(cargo test 2>&1); echo \"$OUT\" | tail -20", "cargo"),
+            ("out=`pytest -q`; echo \"$out\"", "pytest"),
+            ("echo \"$(cargo test)\"", "cargo"),
+            ("docker compose exec app pytest", "pytest"),
+            (
+                "docker compose -f ci.yml exec -T -e CI=1 app pytest -q",
+                "pytest",
+            ),
+            ("docker run --rm img cargo test", "cargo"),
+            ("docker exec app sh -c 'cargo test'", "cargo"),
+            ("ssh ci 'cargo test'", "cargo"),
+            ("ssh -p 2222 me@ci cd app '&&' cargo test", "cargo"),
+            ("eval cargo test", "cargo"),
+            ("eval \"cargo test\"", "cargo"),
+            ("caffeinate -i cargo test", "cargo"),
+            ("arch -arm64 cargo test", "cargo"),
+            ("/usr/bin/time -v cargo test", "cargo"),
+            ("stdbuf -oL cargo test", "cargo"),
+            ("script -q /dev/null cargo test", "cargo"),
+            ("nix develop -c cargo test", "cargo"),
+            ("nix-shell --run 'cargo test'", "cargo"),
+            ("mise exec -- pytest", "pytest"),
+            ("mise exec python@3.12 -- pytest", "pytest"),
+            ("direnv exec . pytest", "pytest"),
+            ("watch -n1 cargo test", "cargo"),
+            // a here-string and a shift are no here-document: the next lines are read
+            ("grep x <<< foo\ncargo test", "cargo"),
+            ("echo $((1 << n))\npytest -q", "pytest"),
             ("./gradlew test -x lint", "gradle"),
         ];
         for (command, framework) in runs {
@@ -698,6 +849,18 @@ mod tests {
         let none = [
             // told to skip the tests
             "mvn -DskipTests verify",
+            // what a container, another machine or a substitution runs is read as a
+            // command, word by word: a name among its arguments is no run
+            "docker exec app pip install pytest",
+            "docker run --rm img echo pytest",
+            "docker run --name pytest img ls",
+            "docker compose up pytest",
+            "ssh ci echo cargo test",
+            "ssh pytest ls",
+            "echo '$(cargo test)'",
+            "echo \"$(grep pytest setup.cfg)\"",
+            "caffeinate -i sleep 10",
+            "nix develop",
             "mvn install -Dmaven.test.skip=true",
             "./gradlew build -x test",
             "ls # then cargo test",
@@ -736,6 +899,11 @@ mod tests {
             "cargo build && cargo test && echo ok | cat",
             "cargo test;",
             "(cd app && cargo test)",
+            // a captured run's status is the assignment's; a wrapper's is its command's
+            "OUT=$(cargo test 2>&1)",
+            "docker compose exec app pytest",
+            "ssh ci 'cd app && cargo test'",
+            "caffeinate -i cargo test",
             // with `set -e` the line ends at the first command that fails
             "set -e; cargo test; echo done",
             "set -euo pipefail\ncargo test | tee log\necho done",
@@ -780,6 +948,13 @@ mod tests {
             "set -e; cargo test || true",
             "set -e; if [ -d app ]; then cargo test; fi",
             "bash -c 'cargo test; true'",
+            // a captured run printed by another command; a line run elsewhere that hides it
+            "OUT=$(cargo test 2>&1); echo \"$OUT\" | tail -20",
+            "echo \"$(cargo test)\"",
+            "OUT=$(cargo test | tail -5)",
+            "ssh ci 'cargo test | tail -5'",
+            "docker exec app sh -c 'pytest; true'",
+            "eval 'cargo test || true'",
         ];
         for command in hidden {
             assert!(!status_speaks(command), "{command}");
