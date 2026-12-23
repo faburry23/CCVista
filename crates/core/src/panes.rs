@@ -124,8 +124,40 @@ impl From<std::io::Error> for PaneError {
     }
 }
 
+/// The ids of the board's own panes (`app/src/panes/`, as its registry holds them). The
+/// board leaves out a user pane with one of these, so install and `panes dev` refuse it.
+/// The board's test `app/src/panes/builtin.test.ts` reads this list from this file and
+/// compares it with the registry: keep the declaration in this shape.
+pub const BUILT_IN: [&str; 25] = [
+    "commands",
+    "questions",
+    "diffs",
+    "turns",
+    "todos",
+    "recap",
+    "errors",
+    "tests",
+    "cost",
+    "web",
+    "tasks",
+    "git",
+    "timeline",
+    "context",
+    "system",
+    "notes",
+    "files",
+    "history",
+    "messages",
+    "page",
+    "runner",
+    "snake",
+    "plot",
+    "approvals",
+    "agents",
+];
+
 /// A pane id: lowercase letters, digits and `-`, 1 to 40 characters. A built-in
-/// pane's id is refused by the board, not here.
+/// pane's id ([`BUILT_IN`]) is refused by [`read_new`], at install and `panes dev`.
 pub fn good_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 40
@@ -217,6 +249,20 @@ pub fn read_manifest(folder: &Path) -> Result<Manifest, PaneError> {
     Ok(m)
 }
 
+/// [`read_manifest`] for a pane about to be installed or served by `panes dev`: its id
+/// must not be a built-in pane's, which the board would leave out without a word. A pane
+/// already installed is read without this, so it can still be listed and removed.
+pub fn read_new(folder: &Path) -> Result<Manifest, PaneError> {
+    let m = read_manifest(folder)?;
+    if BUILT_IN.contains(&m.id.as_str()) {
+        return Err(PaneError::Manifest(format!(
+            "id {:?} is a built-in pane's id: choose another",
+            m.id
+        )));
+    }
+    Ok(m)
+}
+
 fn copy_tree(from: &Path, to: &Path, total: &mut u64) -> Result<(), PaneError> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
@@ -249,7 +295,7 @@ fn copy_tree(from: &Path, to: &Path, total: &mut u64) -> Result<(), PaneError> {
 /// Copy a pane's folder into the app folder, replacing an earlier install of the same id,
 /// and record what was accepted (only what the manifest asked for).
 pub fn install(app: &Path, folder: &Path, accepted: &Accepted) -> Result<Installed, PaneError> {
-    let manifest = read_manifest(folder)?;
+    let manifest = read_new(folder)?;
     let accepted = Accepted {
         query: accepted.query && manifest.permissions.query,
         network: accepted
@@ -336,7 +382,7 @@ pub fn file_in(folder: &Path, path: &str) -> Option<PathBuf> {
 /// A pane served from its own folder while it is being written (`ccboard pane dev`):
 /// what it asks for is allowed.
 pub fn dev(folder: &Path) -> Result<Installed, PaneError> {
-    let manifest = read_manifest(folder)?;
+    let manifest = read_new(folder)?;
     let accepted = Accepted {
         query: manifest.permissions.query,
         network: manifest.permissions.network.clone(),

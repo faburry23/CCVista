@@ -64,7 +64,7 @@ fn stamp(folder: &std::path::Path) -> Vec<(PathBuf, std::time::SystemTime, u64)>
 fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8> {
     use ccboard_serve::{ServeConfig, start};
     let folder = ccboard_core::paths::canonical(folder)?;
-    let m = panes::read_manifest(&folder)?;
+    let m = panes::read_new(&folder)?;
     let dirs = Dirs::from_env();
     // the saved Recording setting, as `ccboard serve` reads it (review SYS-18)
     let record = ccboard_core::store::settings::recording(&dirs.app);
@@ -139,7 +139,7 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
     let app = Dirs::from_env().app;
     match cmd {
         Panes::Install { folder, yes } => {
-            let m = panes::read_manifest(folder)?;
+            let m = panes::read_new(folder)?; // refused before anything is asked
             let interactive = std::io::stdin().is_terminal();
             let mut accepted = Accepted::default();
             if m.permissions.query {
