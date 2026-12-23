@@ -601,6 +601,8 @@ export function registerUserPanes(list: UserPaneInfo[]): string[] {
         // `timeline: false` in its manifest says it shows one current state (changes.md
         // B9, 2026-12-11: every user pane was unlinked, though the SDK hands it `atLatest`)
         timeline: m.timeline !== false,
+        // a user pane is handed the filter's text and may count its matches (9.9b)
+        filter: true,
       },
       Tile: View,
       Full: View,

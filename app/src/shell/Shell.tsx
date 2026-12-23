@@ -357,7 +357,13 @@ export function runHashAction(
 /** Hand an action to the focused pane (or, for follow, to every pane). */
 export function paneAction(action: string, focused: string): void {
   if (action === "filter") {
-    useUi.setState({ filterOpen: focused });
+    // only a pane that filters gets the box: in the others it filtered nothing and the
+    // pane said "paused · filter active" (timeline, cost, git, the games…)
+    const view = leaves(useUi.getState().tree).find((l) => l.path === focused)
+      ?.leaf.view;
+    const pane = view != null ? PANES[view] : undefined;
+    if (pane?.manifest.filter === true) useUi.setState({ filterOpen: focused });
+    else if (pane) notify(`${pane.manifest.title} has no filter`);
     return;
   }
   const selector =

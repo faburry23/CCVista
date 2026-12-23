@@ -34,6 +34,7 @@ import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "messages",
   title: "Messages",
   kind: "passive",

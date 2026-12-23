@@ -44,6 +44,7 @@ export const TREND = 30;
 const FAILING_SHOWN = 5;
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "tests",
   title: "Tests",
   kind: "passive",

@@ -48,6 +48,7 @@ const FLAG_ICON: Record<string, string> = {
 };
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "recap",
   title: "Recap",
   kind: "passive",

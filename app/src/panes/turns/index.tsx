@@ -32,6 +32,7 @@ export interface Turn {
 }
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "turns",
   title: "Turns",
   kind: "passive",

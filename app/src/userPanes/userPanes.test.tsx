@@ -580,6 +580,8 @@ test("a user pane's found message is the filter box's count (PAN-25)", () => {
 test("a user pane is linked to the board's place unless its manifest says timeline false (changes.md B9)", () => {
   registerUserPanes([info()]);
   expect(PANES["letters"].manifest.timeline).toBe(true);
+  // and it has a filter: it is handed the text, and the filter key opens the box
+  expect(PANES["letters"].manifest.filter).toBe(true);
   delete PANES["letters"];
   const still = info();
   still.manifest.timeline = false;

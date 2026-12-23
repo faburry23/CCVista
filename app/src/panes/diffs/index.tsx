@@ -77,6 +77,7 @@ const KIND: Record<FileDiff["kind"], string> = {
 };
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "diffs",
   title: "Diffs",
   kind: "passive",

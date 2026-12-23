@@ -35,6 +35,7 @@ export const SHOW_RESULTS = 5;
 const FAILED = ["error", "denied"];
 
 const manifest: PaneManifest = {
+  filter: true,
   id: "web",
   title: "Web",
   kind: "passive",

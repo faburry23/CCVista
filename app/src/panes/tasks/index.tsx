@@ -41,6 +41,7 @@ export const EMPTY =
   "background, when a command is moved there after its timeout, or when it starts a monitor.";
 
 const manifest: PaneManifest = {
+  filter: true,
   timeline: false,
   id: "tasks",
   title: "Tasks",

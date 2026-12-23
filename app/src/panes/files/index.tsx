@@ -43,6 +43,7 @@ export interface Touched {
 }
 
 const manifest: PaneManifest = {
+  filter: true,
   timeline: false,
   id: "files",
   title: "Files",
