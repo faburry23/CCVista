@@ -1461,3 +1461,22 @@ test("the strip's rule: what Claude is doing is the part that shrinks, ending in
     "text-overflow": "ellipsis",
   });
 });
+
+test("the pin's button has its own plain rule, and what follows a question or a notice keeps 12 px", () => {
+  // the two rules were fused by a slip (the pin's rule landed inside the other's
+  // selector list): the pin kept a button's chrome, and a notice after a question took
+  // the pin's font and pointer. Read from shell.css; not seen in a window
+  const css: string = readFileSync(
+    join(fileURLToPath(import.meta.url), "../shell.css"),
+    "utf8",
+  );
+  const flat = css.replace(/\s+/g, " ");
+  expect(flat).toContain(
+    ".strip-question + .strip-notice, .strip-question + .strip-where, .strip-notice + .strip-where { margin-left: 12px; }",
+  );
+  expect(flat).toContain(
+    " .strip-lock { font: inherit; background: none; border: none; padding: 0 4px 0 0; cursor: pointer; }",
+  );
+  // one rule for `.strip-where` alone, not two in a row
+  expect(flat.match(/\} \.strip-where \{/g)).toHaveLength(1);
+});
