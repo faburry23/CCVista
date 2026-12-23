@@ -1,6 +1,7 @@
 // The board's keys while the keyboard is in a text field: letters type; Escape always
 // leaves (the field, then the usual back order); Alt+arrows and the board's Ctrl chords
-// act from a field too.
+// act from a one-line field too. In a multi-line editor (the notes editor) only Escape
+// leaves: every other key is the editor's.
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
@@ -89,14 +90,69 @@ test("a letter typed in a field is the field's: z in the notes editor zooms noth
   expect(document.activeElement).toBe(area);
 });
 
-test("Alt+arrow and the board's Ctrl chords act from a field", () => {
+test("Alt+arrow and the board's Ctrl chords act from a one-line field", () => {
+  board();
+  press("/");
+  const box = document.querySelector<HTMLInputElement>(".filter-box")!;
+  act(() => box.focus());
+  press("ArrowRight", { altKey: true }, box);
+  expect(useUi.getState().focused).toBe("s");
+  press("p", { ctrlKey: true }, box);
+  expect(useUi.getState().menu).toBe(true);
+});
+
+test("in the notes editor every chord is the editor's: Option+arrow moves the caret, Ctrl+p, Ctrl+y and Ctrl+w do nothing on the board", () => {
+  const t = board("notes");
+  const area = notesArea();
+  act(() => area.focus());
+  const before = useUi.getState().tree;
+  // fireEvent returns false when the default was prevented: the editor must get the key
+  const chord = (
+    key: string,
+    more: { ctrlKey?: boolean; altKey?: boolean },
+  ) => {
+    let passed = false;
+    act(() => void (passed = fireEvent.keyDown(area, { key, ...more })));
+    return passed;
+  };
+  for (const key of ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"])
+    expect(chord(key, { altKey: true }), `Alt+${key}`).toBe(true);
+  for (const key of ["p", "y", "w"])
+    expect(chord(key, { ctrlKey: true }), `Ctrl+${key}`).toBe(true);
+  const ui = useUi.getState();
+  expect([ui.focused, ui.menu, ui.tree]).toEqual(["f", false, before]);
+  expect(t.sent.filter((f) => f.type === "select")).toEqual([]);
+  expect(document.activeElement).toBe(area);
+});
+
+test("an editable element keeps its chords as the notes editor does", () => {
+  board();
+  const div = document.createElement("div");
+  div.setAttribute("contenteditable", "true");
+  document.body.appendChild(div);
+  let passed = false;
+  act(
+    () =>
+      void (passed = fireEvent.keyDown(div, {
+        key: "ArrowRight",
+        altKey: true,
+      })),
+  );
+  div.remove();
+  expect(passed).toBe(true);
+  expect(useUi.getState().focused).toBe("f");
+});
+
+test("the notes editor's own new-entry key still works in the editor", () => {
   board("notes");
   const area = notesArea();
   act(() => area.focus());
-  press("ArrowRight", { altKey: true }, area);
-  expect(useUi.getState().focused).toBe("s");
-  press("p", { ctrlKey: true }, area);
-  expect(useUi.getState().menu).toBe(true);
+  let passed = true;
+  act(
+    () => void (passed = fireEvent.keyDown(area, { key: "n", ctrlKey: true })),
+  );
+  // the editor took it (the pane's handler prevents the default)
+  expect(passed).toBe(false);
 });
 
 test("Escape in the filter box of a zoomed pane clears the filter and stays zoomed", () => {

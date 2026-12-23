@@ -179,11 +179,12 @@ function covered(
 /** What a text field keeps even when a board action is on it. */
 const EDITING = new Set(["Ctrl+a", "Ctrl+c", "Ctrl+v", "Ctrl+x", "Ctrl+z"]);
 
-/** Whether a key pressed in a text field is the board's all the same: a chord with Ctrl
+/** Whether a key pressed in a one-line field is the board's all the same: a chord with Ctrl
  * or Alt (Alt+arrow, Ctrl+p, Ctrl+w; not Cmd, not the field's own editing chords) that
  * is a board action. A letter types, and so does a character typed with Option
- * (`keyName` gives the character); a pane's own chord stays the field's (the notes
- * editor reads its new-entry key itself). */
+ * (`keyName` gives the character); a pane's own chord stays the field's. A multi-line
+ * editor is never asked: there only Escape is the board's (the notes editor reads its
+ * new-entry key itself). */
 function actsFromField(e: KeyboardEvent, keys: Changes): boolean {
   if (e.metaKey || !(e.ctrlKey || e.altKey)) return false;
   const name = keyName(e);
@@ -547,12 +548,18 @@ export function Shell({
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       // text fields and any editable element keep their keys (review B.14)
-      const typing =
+      // a multi-line editor (a textarea, an editable element: the notes editor) keeps
+      // every key but Escape (the owner, 2026-12-23: Option+arrows move the caret by a
+      // word there, Ctrl+p, Ctrl+y and Ctrl+w are the person's who types)
+      const editor =
         target != null &&
-        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+        (target.tagName === "TEXTAREA" ||
           target.closest?.(
             '[contenteditable]:not([contenteditable="false"])',
           ) != null);
+      const typing =
+        editor ||
+        (target != null && ["INPUT", "SELECT"].includes(target.tagName));
       const ui = useUi.getState();
       if (typing) {
         // Escape always leaves: the field lets the keyboard go, then the usual order
@@ -561,7 +568,7 @@ export function Shell({
         // with it, unblurred, as before: its edit is dropped
         if (e.key === "Escape") {
           if (ui.screen == null && !ui.menu) target.blur?.();
-        } else if (!actsFromField(e, ui.keys)) return;
+        } else if (editor || !actsFromField(e, ui.keys)) return;
       }
       // Home covers the panes: the focused one's own keys are not read (in a files pane
       // h is the file's versions, and h did not leave Home there: issue 39)
