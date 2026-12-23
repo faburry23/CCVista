@@ -9,6 +9,7 @@ pub(crate) mod bounded;
 mod context;
 mod result;
 pub mod summary;
+mod surrogates;
 mod text;
 pub mod time;
 mod todo;
@@ -70,7 +71,12 @@ impl Envelope {
 impl Adapter for ClaudeAdapter {
     fn feed(&mut self, line: &[u8]) -> Vec<Event> {
         self.lines += 1;
-        let Ok(value) = serde_json::from_slice::<Value>(line) else {
+        // a line refused for a lone surrogate escape is read again without it
+        let read = serde_json::from_slice::<Value>(line).or_else(|e| {
+            let mended = surrogates::without_lone(line).ok_or(e)?;
+            serde_json::from_slice::<Value>(&mended)
+        });
+        let Ok(value) = read else {
             if !line.iter().all(u8::is_ascii_whitespace) {
                 self.skipped.add("bad-json");
             }
