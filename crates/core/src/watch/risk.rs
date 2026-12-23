@@ -907,10 +907,41 @@ fn sql_texts(command: &str, simple: &[Simple]) -> Vec<String> {
     out
 }
 
+// The lines and bytes the heredoc readers looked at, counted in the tests only: their
+// bound on work is a count, not a clock.
+#[cfg(test)]
+thread_local!(static SCANNED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+fn scanned(n: usize) {
+    #[cfg(test)]
+    SCANNED.with(|s| s.set(s.get() + n));
+    let _ = n;
+}
+
+/// The end words (with `<<-` or not) that no later line is: a heredoc nothing closes is
+/// looked for to the command's end once, not once for each time it is opened.
+type Missing = HashSet<(String, bool)>;
+
+/// How many of `lines` come before the one that is the end word, if one is.
+fn body_len(lines: &[&str], word: &str, dash: bool, missing: &mut Missing) -> Option<usize> {
+    let key = (word.to_string(), dash);
+    if missing.contains(&key) {
+        return None;
+    }
+    let is_end = |l: &&str| (if dash { l.trim_start_matches('\t') } else { l }) == word;
+    let len = lines.iter().position(is_end);
+    scanned(len.map_or(lines.len(), |len| len + 1));
+    if len.is_none() {
+        missing.insert(key);
+    }
+    len
+}
+
 /// The body of each heredoc in `command`, as written; not one `git` or `gh` reads.
 fn heredoc_bodies(command: &str) -> Vec<String> {
     let lines: Vec<&str> = command.split('\n').collect();
     let mut out = Vec::new();
+    let mut missing = Missing::new();
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
@@ -918,8 +949,7 @@ fn heredoc_bodies(command: &str) -> Vec<String> {
         let Some((word, dash, _)) = heredoc_end(line) else {
             continue;
         };
-        let is_end = |l: &str| (if dash { l.trim_start_matches('\t') } else { l }) == word;
-        let Some(len) = lines[i..].iter().position(|l| is_end(l)) else {
+        let Some(len) = body_len(&lines[i..], &word, dash, &mut missing) else {
             continue;
         };
         let before = line.split("<<").next().unwrap_or_default();
@@ -1418,9 +1448,12 @@ fn heredoc_arguments(command: &str) -> std::borrow::Cow<'_, str> {
     }
     let mut out = String::new();
     let mut rest = command;
+    let mut missing = Missing::new();
+    // the double quotes before the place read, counted as it moves on
+    let (mut quotes, mut counted) = (0usize, 0usize);
     while let Some(at) = rest.find("$(") {
         let after = &rest[at + 2..];
-        let Some((body, tail)) = cat_heredoc(after) else {
+        let Some((body, tail)) = cat_heredoc(after, &mut missing) else {
             out.push_str(&rest[..at + 2]);
             rest = after;
             continue;
@@ -1428,7 +1461,10 @@ fn heredoc_arguments(command: &str) -> std::borrow::Cow<'_, str> {
         out.push_str(&rest[..at]);
         // inside double quotes (an odd number of them before): close, quote, open again
         let before = command.len() - rest.len() + at;
-        let inside = command[..before].matches('"').count() % 2 == 1;
+        scanned(before - counted);
+        quotes += command[counted..before].matches('"').count();
+        counted = before;
+        let inside = quotes % 2 == 1;
         let literal = format!("'{}'", body.replace('\'', "'\\''"));
         if inside {
             out.push('"');
@@ -1447,7 +1483,7 @@ fn heredoc_arguments(command: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// The body of `cat <<EOF … EOF )` at the start of `text` and what follows the `)`.
-fn cat_heredoc(text: &str) -> Option<(String, &str)> {
+fn cat_heredoc<'a>(text: &'a str, missing: &mut Missing) -> Option<(String, &'a str)> {
     let (line, mut rest) = text.split_once('\n')?;
     let start = line.trim_start().strip_prefix("cat")?.trim_start();
     if !start.starts_with("<<") {
@@ -1462,8 +1498,13 @@ fn cat_heredoc(text: &str) -> Option<(String, &str)> {
     {
         return None;
     }
+    let key = (word.clone(), dash);
+    if missing.contains(&key) {
+        return None;
+    }
     let mut body: Vec<&str> = Vec::new();
     loop {
+        scanned(1);
         let (l, after) = rest.split_once('\n').unwrap_or((rest, ""));
         let l = if dash { l.trim_start_matches('\t') } else { l };
         if l == word {
@@ -1472,7 +1513,11 @@ fn cat_heredoc(text: &str) -> Option<(String, &str)> {
         }
         if after.is_empty() {
             // the end word may share its line with the `)`: `EOF)`
-            let tail = l.strip_prefix(word.as_str())?.trim_start();
+            let Some(tail) = l.strip_prefix(word.as_str()) else {
+                missing.insert(key);
+                return None;
+            };
+            let tail = tail.trim_start();
             return (tail.starts_with(')') && body_is_text(&body, quoted))
                 .then(|| (body.join("\n"), &tail[1..]));
         }
@@ -1500,6 +1545,7 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
     }
     let lines: Vec<&str> = command.split('\n').collect();
     let mut out: Vec<&str> = Vec::new();
+    let mut missing = Missing::new();
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
@@ -1508,8 +1554,7 @@ fn without_heredoc_bodies(command: &str) -> std::borrow::Cow<'_, str> {
         let Some((word, dash, quoted)) = heredoc_end(line) else {
             continue;
         };
-        let is_end = |l: &str| (if dash { l.trim_start_matches('\t') } else { l }) == word;
-        let Some(len) = lines[i..].iter().position(|l| is_end(l)) else {
+        let Some(len) = body_len(&lines[i..], &word, dash, &mut missing) else {
             continue;
         };
         let before = line.split("<<").next().unwrap_or_default();
@@ -1765,6 +1810,37 @@ impl RiskWatch {
             if let Some(old) = self.order.pop_front() {
                 self.risky.remove(&old);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the heredoc readers scan for `n` copies of `piece`, in lines and bytes.
+    fn work(piece: &str, n: usize) -> usize {
+        SCANNED.with(|s| s.set(0));
+        classify(&piece.repeat(n), Some("/p"));
+        SCANNED.with(std::cell::Cell::get)
+    }
+
+    /// The second review of 2026-12-23, 11: the quotes before each `$(cat <<EOF` were
+    /// counted from the command's start, and a heredoc nothing closes was read to the
+    /// command's end once for each: 800 KB of commit messages took 13 seconds inside the
+    /// hub's tick. Twice the text is now at most twice the work.
+    #[test]
+    fn the_heredoc_readers_work_grows_with_the_text_not_its_square() {
+        for piece in [
+            "git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\"\n",
+            "echo \"$(cat <<EOF\n",
+            "cat <<EOF\n",
+            "cat <<-EOF\n",
+            "psql <<SQL\n",
+        ] {
+            let (once, twice) = (work(piece, 400), work(piece, 800));
+            assert!(once > 0, "{piece:?} is not read by them");
+            assert!(twice <= 2 * once + 100, "{piece:?}: {once} then {twice}");
         }
     }
 }
