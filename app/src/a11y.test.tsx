@@ -4,7 +4,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { ANNOUNCE_MS, SAID_MS } from "./lib/announce";
+import { ANNOUNCE_MS, SAID_MS, useSaid } from "./lib/announce";
 import { notify } from "./lib/notice";
 import { PaneFrame } from "./shell/PaneFrame";
 import { useBoard } from "./store/store";
@@ -39,6 +39,32 @@ test("a notice is said in the live region that was there before it, once: the li
   expect(said()).toBe("copied 3 lines");
   // one region holds it: two would say it twice
   expect(statuses().filter((s) => s === "copied 3 lines")).toHaveLength(1);
+});
+
+test("a lost connection is said once, and its return once: not at each try", () => {
+  showPane("commands", FULL);
+  expect(said()).toBe("");
+  const all: (string | undefined)[] = [];
+  const now = (connection: string) => {
+    act(() => useBoard.setState({ connection } as never));
+    all.push(said());
+  };
+  now("closed");
+  now("connecting");
+  now("closed");
+  now("connecting");
+  now("open");
+  now("refused");
+  expect(all).toEqual([
+    "disconnected",
+    "disconnected",
+    "disconnected",
+    "disconnected",
+    "connected again",
+    "connection refused: open the address the server printed",
+  ]);
+  // the same words stayed in place through the tries: nothing was said again
+  expect(useSaid.getState().n).toBe(3);
 });
 
 test("the session's state in the strip is a status region, and nothing that ticks is inside one", () => {

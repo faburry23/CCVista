@@ -2,7 +2,8 @@
 // now go to, and the entry now selected, each only when a key or a click of the person
 // at this board caused it. What arrives from the server (new entries, another window's
 // selection, a saved layout) is never said: a session that streams would not stop.
-// The strip's notices are said here too.
+// The strip's notices are said here too, and the connection when it is lost and when it
+// is back.
 import { useEffect } from "react";
 
 import { leaves } from "../layout/tree";
@@ -98,8 +99,33 @@ export function Announcer() {
     const offNotice = useNotice.subscribe((notice) => {
       if (notice) say(notice.text);
     });
+    // the connection: lost is said once, back is said once. The strip's own line counts
+    // the seconds and the transport tries again and again: neither is said
+    let everOpen = useBoard.getState().connection === "open";
+    let lost: string | null = null;
+    const offConnection = useBoard.subscribe((s, was) => {
+      if (s.connection === was.connection) return;
+      if (s.connection === "open") {
+        if (lost != null) say("connected again");
+        lost = null;
+        everOpen = true;
+        return;
+      }
+      const words =
+        s.connection === "refused"
+          ? "connection refused: open the address the server printed"
+          : s.connection === "outdated"
+            ? "this page is from another version of ccboard: reload"
+            : everOpen
+              ? "disconnected"
+              : null; // not connected yet: the board is starting
+      if (words == null || words === lost) return;
+      lost = words;
+      say(words);
+    });
     return () => {
       offNotice();
+      offConnection();
       for (const a of acts) window.removeEventListener(a, act, true);
       clearTimeout(done);
       clearTimeout(timer);
