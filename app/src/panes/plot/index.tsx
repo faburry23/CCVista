@@ -151,6 +151,20 @@ function Tile(props: PaneProps) {
   );
 }
 
+/** The chart in words, for who cannot see it: what is drawn, over which turns, the last
+ * value, the lowest and the highest, each as the legend shows a value. */
+export function chartWords(pick: Series, data: [number[], number[]]): string {
+  const [xs, ys] = data;
+  if (ys.length === 0) return `${pick.label}: no data yet`;
+  const n = ys.length;
+  const span = n === 1 ? String(xs[0]) : `${xs[0]} to ${xs[n - 1]}`;
+  return (
+    `${pick.label}: ${n} turn${n === 1 ? "" : "s"}, ${span}; ` +
+    `latest ${pick.show(ys[n - 1])} at turn ${xs[n - 1]}; ` +
+    `lowest ${pick.show(Math.min(...ys))}, highest ${pick.show(Math.max(...ys))}`
+  );
+}
+
 /** The legend's line under the chart (the hovered turn and value). */
 const LEGEND = 32;
 
@@ -231,7 +245,15 @@ function Chart({ data, pick }: { data: [number[], number[]]; pick: Series }) {
   useEffect(() => {
     chart.current?.setData(data);
   }, [data, pick]);
-  return <div className="plot-chart" ref={box} />;
+  // a canvas says nothing to a screen reader, and its legend follows the mouse
+  return (
+    <div
+      className="plot-chart"
+      ref={box}
+      role="img"
+      aria-label={chartWords(pick, data)}
+    />
+  );
 }
 
 function Full(props: PaneProps) {
