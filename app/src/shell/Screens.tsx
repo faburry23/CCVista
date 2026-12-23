@@ -216,7 +216,17 @@ function KeysEditor() {
                 {d.fixed ? (
                   <kbd>{shown(current(d.id, keys))}</kbd>
                 ) : (
-                  <button type="button" onClick={() => setWaiting(d.id)}>
+                  // named with its action: 37 buttons that say "z", "[", "f" and no
+                  // more tell a screen reader nothing
+                  <button
+                    type="button"
+                    aria-label={
+                      waiting === d.id
+                        ? `${d.what}: press a key…`
+                        : `${d.what}: ${shown(current(d.id, keys))}, change`
+                    }
+                    onClick={() => setWaiting(d.id)}
+                  >
                     {waiting === d.id
                       ? "press a key…"
                       : shown(current(d.id, keys))}
@@ -226,6 +236,7 @@ function KeysEditor() {
                   <button
                     type="button"
                     className="key-default"
+                    aria-label={`${d.what}: default (${shown(d.key)})`}
                     onClick={() => {
                       const rest = { ...keys };
                       delete rest[d.id];

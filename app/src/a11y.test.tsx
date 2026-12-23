@@ -469,3 +469,42 @@ test("a control in Settings is named by the words beside it, not by its key in t
       .map((el) => el.getAttribute("name")),
   ).toEqual([]);
 });
+
+test("a key's button in Settings says which action it is for, its key, and that it changes it", () => {
+  showPane("commands", FULL);
+  press(",");
+  const zoom = screen.getByRole("button", {
+    name: "zoom the focused pane / back: z, change",
+  });
+  expect(zoom.textContent).toBe("z");
+  expect(zoom.closest("[data-key]")?.getAttribute("data-key")).toBe("zoom");
+  // none is named by its key alone
+  const buttons = Array.from(
+    document.querySelectorAll(".keys-editor td button:not(.key-default)"),
+  );
+  expect(buttons.length).toBeGreaterThan(30);
+  expect(
+    buttons.filter(
+      (b) => !/^.+: .+, change$/.test(b.getAttribute("aria-label") ?? ""),
+    ),
+  ).toEqual([]);
+  // waiting for the new key, it says that
+  fireEvent.click(zoom);
+  expect(
+    screen.getByRole("button", {
+      name: "zoom the focused pane / back: press a key…",
+    }).textContent,
+  ).toBe("press a key…");
+  press("q");
+  expect(
+    screen.getByRole("button", {
+      name: "zoom the focused pane / back: q, change",
+    }),
+  ).toBeTruthy();
+  // back to its default: named for what it does to which action
+  expect(
+    screen.getByRole("button", {
+      name: "zoom the focused pane / back: default (z)",
+    }),
+  ).toBeTruthy();
+});
