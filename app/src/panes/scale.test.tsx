@@ -23,6 +23,10 @@ vi.mock("react-markdown", async (original) => {
 });
 const markdown = vi.mocked(Markdown);
 
+// bodies of thousands of lines, drawn in a DOM written in JavaScript: seconds on a busy
+// machine, where the default is 5
+vi.setConfig({ testTimeout: 30_000 });
+
 beforeEach(() => {
   markdown.mockClear();
 });
@@ -213,6 +217,10 @@ test("diffs: Enter on an open long change shows all, then closes; a match past t
   // matches shown and matches left out: a step past the ones shown shows all the lines
   filterFor("line 125");
   expect(block().querySelectorAll("mark.match").length).toBe(1);
+  // the header says how many there are while lines are left out, the one shown included
+  expect(block().querySelector(".match-count")?.textContent).toContain(
+    "11 matches",
+  );
   act(() => paneAction("find_next", ""));
   expect(drawn()).toBe(OPEN_LINES);
   act(() => paneAction("find_next", ""));

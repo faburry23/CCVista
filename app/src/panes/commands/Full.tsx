@@ -1,6 +1,7 @@
 // The commands full view (Appendix D): every call; Bash ones with the first lines of
 // the command and the last lines of the output, status, duration and risk mark;
-// expand shows all of it; x shows failures only. Commands only: progress notes are in
+// expand shows all of it (the last 1,000 lines of a longer output; once more for all of
+// it, then it closes); x shows failures only. Commands only: progress notes are in
 // the messages pane (the owner, 2026-11-30; review B.18).
 import { useCallback, useEffect, useMemo, useState } from "react";
 

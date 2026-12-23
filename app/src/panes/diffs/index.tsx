@@ -1,6 +1,7 @@
 // Diffs (Appendix D; the reference's diffs pane). At any size (additions 9.1): every
 // change as a unified diff, coloured by line, under a bar per turn; collapsed blocks
-// show the first 24 lines (8 for further files), Enter or a double-click expands;
+// show the first 24 lines (8 for further files), Enter or a double-click expands (the
+// first 1,000 lines of each file; once more for all of a longer one, then it closes);
 // running, not applied, and "you changed this file".
 import {
   useCallback,
@@ -300,10 +301,12 @@ function Block({
       needle,
     ),
   );
-  // 9.9a: a collapsed block that had to show a matching line says how many it has
-  const count = built.some((b) => b[2])
-    ? occurrences(drawnText(d, side, call), needle).length
-    : 0;
+  // 9.9a: a collapsed block that had to show a matching line says how many it has; so
+  // does an open one while it leaves lines out (OPEN_LINES), where more may be
+  const count =
+    built.some((b) => b[2]) || (open && needle && built.some((b) => b[1] > 0))
+      ? occurrences(drawnText(d, side, call), needle).length
+      : 0;
   return (
     <div
       className={`diff-block status-${state}${selected ? " selected" : ""}`}
