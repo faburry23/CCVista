@@ -44,6 +44,38 @@ after v1). How to work and the index: [plans/next.md](docs/plans/next.md); each 
 steps: `docs/plans/phase-N-*.md` (linked below). Done lines are deleted here (git keeps
 them); what the owner still has to check is under "Owner checks".
 
+**First, what the session of 2026-12-23 left** (the hand-over,
+`docs/plans/handover-2026-12-23.md`, says how to do each; in this order).
+- [ ] **The full check on `dev`:** `make lint && make test` on the merged `dev`, on a
+  quiet machine. Each batch of 2026-12-23 ran only its own tests in its worktree; no
+  note says the full check ran on the merged branch. Record the counts in the hand-over.
+  Three board tests timed out only under load and passed alone (`Screens.test.tsx`
+  "Import… Cancel", `search39.test.tsx` "more", `Help.test.tsx` "? opens the help
+  screen"): one that fails on a quiet machine is a finding for the owner.
+- [ ] **The batches still in worktrees:** one owner per data folder (one commit seen,
+  not finished) and any other the hand-over lists: cherry-pick onto `dev`, one commit
+  per fix, then one full check. (Version checks, stable pane ids and the last
+  leftovers are on `dev` since the night.)
+- [ ] **The documents the batches owe:** help, CHANGELOG (a `0.2.0-rc.1` heading under
+  Unreleased), SECURITY, USER_PANES, PROTOCOL, SPEC, SCHEMA, written by another agent
+  the same night: check they are on `dev` against the hand-over's appendix; then the
+  wiki's pages (outside the repository; pushed only on the owner's word).
+- [ ] **Push `dev` and open the pull request** to `main` once the full check passes
+  (owner, 2026-12-23); never merge. A test that fails only under load is named at the
+  top of the pull request.
+- [ ] **One owner per data folder** (the architecture review's change 4; the owner
+  said yes 2026-12-23; its own commits).
+- [ ] **A request id on every request** (the architecture review's change 5, the wire
+  part): it is what lets a failed notes write say so. Ask the owner before starting:
+  no note records a yes for it.
+- [ ] **The open findings worth doing first** (issues.md 39, "Open"): `store/search.rs`
+  reads a NULL `tests_ok` as "no test ran" and `store/db.rs`'s note on `tests.ok` is
+  stale; `archive_bytes` and `index::ensure` still take `..jsonl` for a session; an
+  approval notice dropped because a board
+  window is in front is never repeated; a user of the app alone never re-indexes after
+  an indexer change (after one owner per data folder); "your turn" for ever with no
+  live file and no hook (a gap in SPEC 7.2: the owner decides the rule first).
+
 **Phase 1, the upgrades** ([phase-1-upgrades.md](docs/plans/phase-1-upgrades.md); so
 everything after is built once, on the versions that ship; one commit each).
 - [x] **notify 7 → 9** (1.1). Done 2026-12-10, no code change; CI on the three
@@ -139,8 +171,8 @@ everything after is built once, on the versions that ship; one commit each).
   2026-12-21 (6.3 was not expanded; its parts 1, 2 and 3 were built 2026-12-22 from the
   plan's "Decided" list and the owner's answers, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
   nothing to change in `release.yml` (6.1a); 0.2.0 is in and on `main` (6.1b; pull request 41,
-  CI green on the three systems, merged by the owner 2026-12-22); left: the owner's tag
-  `v0.2.0-rc.1` on `main` and the `.dmg` on a fresh account (6.1c).
+  CI green on the three systems, merged by the owner 2026-12-22); the tag `v0.2.0-rc.1` exists and its release is a draft (seen with `git tag` and `gh release list`, 2026-12-23), built before the fixes of that day; left: the owner's tag
+  `v0.2.0-rc.2` on `main` after the next merge, and its `.dmg` on a fresh account (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
 - [ ] **Note 26** better notifications (6.3): text, colours, sounds; the duplicate "Claude needs
@@ -214,6 +246,62 @@ Steps of the old PLAN section 14; each one's full text is in
   fresh user) and double-click both `.command` files; then send the zip with TESTER.md.
 
 ## Owner checks (built and tested; only you can check these, in the built app)
+
+**The fixes of 2026-12-23, as one walk** (none was seen in a window: the tests read the
+style sheets or run in jsdom; in this order, in the build made after the merge).
+- [ ] **Opening the build** the pre-release `.dmg` on your Mac: say what `xattr -dr
+  com.apple.quarantine /Applications/ccboard.app` did: the app opens after it, or the
+  message macOS still gives.
+- [ ] **Selected rows** in both themes, select a row in commands, errors and diffs: the
+  coloured text on it (an error's red, a diff's green and red, a dim note) is readable.
+- [ ] **Field edges** the edge of a text field and of a select is visible on every
+  surface in both themes: Settings, the filter box, Home's search, the replay bar's
+  go-to field; a disabled control in Settings looks disabled and is still readable.
+- [ ] **The focus ring** Tab through the strip, a screen and a pane's tools: a 2 px
+  ring in the accent colour on each control, none cut off by its neighbour; the small
+  buttons (a pane's tools, the find box's ↓ ↑, the page bar) take a click a little
+  outside their glyph and nothing moved; the delete confirmation in Sessions has a red
+  edge.
+- [ ] **The strip's ellipsis** while Claude runs a command with a long first line, the
+  strip's text ends in … and the buttons after it are whole; the pin's button looks
+  plain; what follows a question or a notice keeps its size.
+- [ ] **The notes editor's keys** on the Mac, typing in the notes editor: Option+arrows
+  move the caret by a word; Ctrl+p, Ctrl+y and Ctrl+w do nothing to the board; Escape
+  leaves the editor (and the zoom); the new-entry key set in Settings adds an entry.
+  In a one-line field (Home's search, the replay bar's go-to): Alt+arrows move the
+  pane focus, Ctrl+p opens the pane menu, Escape leaves the field. Escape in the
+  zoomed Web page pane's address bar leaves it too.
+- [ ] **Other keys** `/` in a pane with no filter (cost, timeline) opens no box and
+  the strip says so; with the pane menu open, `z`, Ctrl+w and the menu bar's View
+  items do nothing behind it; with CapsLock on, `f` catches up; during a replay, a
+  click on that session's own tab leaves the replay; a paused board does not catch up
+  while you scroll on down through one long turn.
+- [ ] **Panes keep what they hold** open an entry and scroll in one pane, then split,
+  close and move the others: it stays as it was; a Web page pane and a user pane do
+  not reload, and a moved page follows its pane; two panes of one view keep their own
+  filters after a move; the focus and the zoom stay with their pane (Alt+arrows while
+  zoomed, Escape); the gaps, a divider's hit area, a nested divider's drag and the
+  smallest pane look right; Tab order after a split; quit and reopen; an old named
+  layout loads; a second window.
+- [ ] **Notes with no connection** (in a browser tab on `ccboard serve`: stop the
+  server, type in the notes editor, start it again) the head says "not saved yet:
+  disconnected", then "saved", and the text is there after a reload.
+- [ ] **The Host check over Tailscale** `ccboard serve --tailscale`, then the board
+  from another device of the tailnet by its tailnet name: it loads. Never run behind
+  a real `tailscale serve`; if the page is refused, say what the browser shows.
+- [ ] **The data folder's permissions** an existing folder keeps the mode it had
+  (0755 from earlier versions; new ones are made 0700): `chmod 700` it if you want it
+  closed to other users of the Mac; the release notes say so.
+- [ ] **Private vulnerability reporting** the README sends a security report to the
+  repository's Security tab → Report a vulnerability: turn it on in the repository's
+  settings (Code security), or that page offers nothing.
+- [ ] **Publish rc.2, not rc.1** the draft `v0.2.0-rc.1` was built from `main` before
+  these fixes: do not publish it. After the pull request is merged, tag
+  `v0.2.0-rc.2` on `main` and publish that one.
+- [ ] **The release workflow at that tag** (its first run since it was changed): the
+  version job passes for the tag; the Rust channel step works on Windows; Tauri
+  accepts `-- --locked`; the checksums job finds the draft and adds
+  `SHA256SUMS.txt`; the draft is marked a pre-release; there is one draft, not two.
 
 - [ ] **Issue 39, a pane's manifest** with the app open, `ccboard panes dev` on an
   example (`examples/panes/clock`), change its manifest's `title`, save: the pane shows
@@ -478,6 +566,14 @@ Steps of the old PLAN section 14; each one's full text is in
   things not verified about the approval notice), what the reports still only report,
   a background agent stopped with `TaskStop`; the hand-over note at the top of issue 39
   lists what is owed.
+  **2026-12-23:** six harsh reviews, an architecture review and a visual audit of
+  0.2.0-rc.1; about 130 commits on `dev` fix most of what they found (the tests pane
+  and claims, the archive and import, redaction, git and the server's security, the
+  board's keys and focus, cost and timing, the risk rules, a pane's limits, the tick,
+  the release workflow, the command line, version checks, ids for layout leaves).
+  issues.md 39, its last part, says per review what is fixed, with the test, and what
+  is open. Not pushed; the full check on the merged `dev` is the first line of "Next
+  for Claude"; left for what shows in the app: the walk under "Owner checks".
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guessed a 200k window below 200k instead of reading the `model` attachment's
