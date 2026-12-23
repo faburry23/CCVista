@@ -47,6 +47,9 @@ export function wording(r: Run): Part[] {
     say("status-error", `stopped${exit(r) ? `: ${exit(r)}` : ""}`);
     say("dim", `· ${r.passed} passed before it stopped`);
     say("dim", r.skipped && `${r.skipped} skipped`);
+  } else if (r.parsed && r.ok == null) {
+    // a summary was read and it counts no test (every one filtered out or skipped)
+    say("dim", "ran no test; result not known");
   } else if (r.parsed) {
     say("diff-plus", `${r.passed} passed`);
     say("status-error", r.failed && `${r.failed} failed`);
