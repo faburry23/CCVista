@@ -7,7 +7,7 @@ data, answers the board's pings, keeps the data current, and gives you calls to 
 turn, copy text, read an older turn, query the database and keep settings.
 
 It is one ES module with no dependencies (`dist/index.js`, about 8 KB) and its types
-(`dist/index.d.ts`). This is version 0.3.0.
+(`dist/index.d.ts`). This is version 0.4.0.
 
 The full guide is [docs/USER_PANES.md](../../docs/USER_PANES.md): a tutorial, the
 manifest, installing, what the sandbox allows, every slice's fields, the messages under
