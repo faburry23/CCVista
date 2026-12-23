@@ -199,18 +199,23 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             r"(?im)\bset-cookie['\x22]?\s*:\s*['\x22]?[^\s=;'\x22]+=([^\s;'\x22]{8,})|(?:^|[^a-z0-9_\-])cookie['\x22]?\s*:\s*['\x22]?([^\s=;'\x22]+=[^'\x22\n]{8,})",
             1,
         ),
-        // `machine HOST login USER password VALUE` (or `default login …`) as ~/.netrc
-        // writes it, on one line or several; any value but a word that stands for one
+        // `machine HOST login USER password VALUE` (or `default login …` at a line's
+        // start) as ~/.netrc writes it, on one line or several. The host holds a dot or
+        // a colon or is `localhost` ("each machine needs login and password set" is a
+        // sentence); any value but a word that stands for one
         rule(
             "netrc-password",
-            r"\b(?:machine[ \t]+\S+|default)\s+login\s+\S+\s+password\s+(\S+)",
+            r"(?m)(?:\bmachine[ \t]+(?:localhost|[^\s.:]*[.:]\S*)|^[ \t]*default)\s+login\s+\S+\s+password\s+(\S+)",
             1,
         ),
-        // `//registry/:_authToken=VALUE`, `_auth=`, `_password=` as ~/.npmrc writes them
-        // (an older npm token is a UUID, which no other rule takes); not a `${VARIABLE}`
+        // `//registry/:_authToken=VALUE`, `//registry/:_auth=`, `:_password=` as
+        // ~/.npmrc writes them, and `_auth=` or `_authToken=` as a line's first
+        // characters (an older npm token is a UUID, which no other rule takes). The
+        // value is of a token's characters and ends the line: a `${VARIABLE}` and code
+        // (`_auth = HTTPBasicAuth(user, pw)`, an indented `_password = …`) are none
         rule(
             "npm-auth",
-            r"(?m)(?:^|[\s:])_(?:authToken|auth|password)[ \t]*=[ \t]*['\x22]?([^\s'\x22$]{8,})",
+            r"(?m)(?://[^\s=]*:_(?:authToken|auth|password)|^_auth(?:Token)?)[ \t]*=[ \t]*['\x22]?([A-Za-z0-9+/=_.\-]{8,})['\x22]?[ \t]*$",
             1,
         ),
         // `- name: DB_PASSWORD` and `value: …` on the next line, as Kubernetes and

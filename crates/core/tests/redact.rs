@@ -825,6 +825,13 @@ fn more_common_shapes_of_a_secret_are_gone() {
         "the machine asks for a login and a password1234",
         "//registry.npmjs.org/:_authToken=${NPM_TOKEN_1}",
         "_authority=example1234",
+        "the default login and password are both admin1",
+        "each machine needs login and password set1",
+        "by default login with password hunter22",
+        "    _auth = HTTPBasicAuth(user, pw12)",
+        "private _auth = inject(AuthService1);",
+        "    _password = hash_value_x",
+        "x = self._password=hashed_value_x",
         "  - name: DB_HOST\n    value: db1.internal.example",
         "  - name: DB_PASSWORD\n    valueFrom: secret1234",
         "  - name: DB_PASSWORD\n    value: ${{ secrets.DB_PASSWORD_1 }}",
@@ -937,6 +944,11 @@ fn timing_of_texts_with_very_many_hits() {
     let mut slow = Vec::new();
     for piece in [
         "the quick brown fox jumps over the lazy dog\n",
+        // what the rules' first filters let through to the heavier patterns
+        "test result: ok. 12 passed; 0 failed; finished in 0.10s\n",
+        "the token count of each key-value pass is in the cookie login value: table\n",
+        "curl \" ",
+        "curl \\",
         "-----BEGIN PRIVATE KEY-----\n",
         "-----BEGIN PRIVATE KEY----- ",
         "AKIAABCDEFGHIJKLMNOP\n",
