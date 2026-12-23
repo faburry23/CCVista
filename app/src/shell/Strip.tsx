@@ -996,7 +996,11 @@ export function Strip() {
         ) : null}
         <ReturnCountdown />
         <NewSessionQuestion />
-        {notice ? <span className="strip-notice">{notice}</span> : null}
+        {notice ? (
+          <span className="strip-notice" role="status">
+            {notice}
+          </span>
+        ) : null}
         <span className="strip-where">
           <PinButton />
           {none
