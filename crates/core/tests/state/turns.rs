@@ -301,3 +301,19 @@ fn the_turns_are_costed_again_when_a_price_moved_by_half_a_percent() {
         "new tokens at the price in use: {more:?}"
     );
 }
+
+#[test]
+fn turn_end_never_goes_back_in_time() {
+    use super::made_up::{M, asst, bash, prompt, result, text, usage};
+    // a line written late with an older time (two writers, a clock set back) moved
+    // the turn's end back: 5 s where 30 s is right
+    let (state, _, _) = super::state_of_events(super::events_of(vec![
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), bash("a", "ls")),
+        result(30, "a", ""),
+        asst(5, "m2", 0, M, usage(10, 5), text("done")),
+    ]));
+    let turn = state.turns.get(1).unwrap();
+    assert_eq!(turn.end.as_deref(), Some("2026-12-01T10:00:30.000Z"));
+    assert_eq!(turn.duration_ms, Some(30_000));
+}

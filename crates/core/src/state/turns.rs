@@ -11,7 +11,7 @@ use super::diff::{diffs_for, is_file_change};
 use super::status::{CallStatus, result_status};
 use super::testruns::{detect, launched, outcome};
 use super::{Delta, Slice, upsert};
-use crate::adapter::claude::time::duration_ms;
+use crate::adapter::claude::time::{duration_ms, parse_ms};
 use crate::model::{Event, EventBody, ToolCall};
 
 /// Characters of a prompt the slice keeps: it goes out with every change of its turn,
@@ -207,7 +207,12 @@ fn extend_end(t: &mut TurnStats, event: &Event) {
         event.body,
         EventBody::ToolCall(_) | EventBody::ToolResult(_) | EventBody::AssistantText(_)
     );
-    if counts && event.ts.is_some() {
+    // a line written late with an older time never moves the end back
+    let earlier = |ts: &str| {
+        let old = t.end.as_deref().and_then(parse_ms);
+        parse_ms(ts).zip(old).is_some_and(|(new, old)| new < old)
+    };
+    if counts && event.ts.as_deref().is_some_and(|ts| !earlier(ts)) {
         t.end = event.ts.clone();
         t.duration_ms = duration_ms(t.start.as_deref(), t.end.as_deref());
     }
