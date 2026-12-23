@@ -13,8 +13,10 @@ const SECRET_KEY: &str = r"[a-z0-9_.\-]*(?:password|passwd|secret|token|api_?key
 /// What stands between a command's name and one of its flags: the rest of the command,
 /// to the next `|`, `;` or `&` that no quote holds and no backslash escapes, a line
 /// continued with a backslash included (a quoted URL with `&` in it, a header with `;`).
+/// Between double quotes a backslash escapes what follows it: `-d "{\"name\":\"x\"}"` is
+/// one argument, and its `\"` closes nothing (the second review of 2026-12-23).
 /// The regex crate matches in time linear in the text whatever the pattern's shape.
-const GAP: &str = r"(?:[^\n|;&'\x22\\]|\x22[^\x22\n]*\x22|'[^'\n]*'|\\(?s:.))*?";
+const GAP: &str = r"(?:[^\n|;&'\x22\\]|\x22(?:[^\x22\n\\]|\\(?s:.))*\x22|'[^'\n]*'|\\(?s:.))*?";
 
 /// A whole key that may name a secret ([`names_field`]).
 static SECRET_KEY_ONLY: LazyLock<Regex> =

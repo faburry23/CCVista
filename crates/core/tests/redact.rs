@@ -119,6 +119,51 @@ fn a_password_given_to_curl_is_gone_however_u_is_written() {
 }
 
 #[test]
+fn a_quote_written_with_a_backslash_ends_no_argument_before_the_password() {
+    // the second review of 2026-12-23, finding 2: a JSON body between double quotes
+    // (`-d "{\"name\":\"x\"}"`) put the quotes out of step, and the password after it
+    // stayed. The same gap stands before mysql's -p
+    let cases = [
+        (
+            "curl -X POST -d \"{\\\"name\\\":\\\"x\\\"}\" -u admin:PLANTED1x9 https://api.example/x",
+            "ok",
+            "PLANTED1x9",
+        ),
+        (
+            "curl -H \"Content-Type: application/json\" -d \"{\\\"a\\\": 1}\" -u admin:PLANTED2x9 https://api.example/x",
+            "ok",
+            "PLANTED2x9",
+        ),
+        (
+            "curl -d \"a\\\"b\" -u user:PLANTED3x9 https://x.example",
+            "ok",
+            "PLANTED3x9",
+        ),
+        // a backslash written out before the closing quote closes nothing either
+        (
+            "curl -d \"C:\\\\\" -u user:PLANTED4x9 https://x.example",
+            "ok",
+            "PLANTED4x9",
+        ),
+        (
+            "mysql -e \"select \\\"a;b\\\"\" -pPLANTED5x9 shop",
+            "ok",
+            "PLANTED5x9",
+        ),
+    ];
+    let kept = kept(&cases);
+    assert!(kept.is_empty(), "still in the redacted export: {kept:#?}");
+    // the argument still ends at its own closing quote: what a pipe or `;` starts after
+    // it is another command
+    let lines = [
+        "curl -d \"{\\\"a\\\": 1}\" https://x.example | sort -u k:v1",
+        "curl -d \"a\\\"b\" https://x.example; docker run -u 1000:1000 image",
+        "mysql -e \"select \\\"a\\\"\" shop; mkdir -p a1b2",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+}
+
+#[test]
 fn a_secret_given_to_a_command_s_flag_is_gone() {
     let cases = [
         // between single quotes the shell leaves a `$`
