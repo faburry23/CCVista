@@ -314,6 +314,12 @@ only the pane's folder. A pane's page can load another installed pane's files as
 scripts, styles or images. They are code, never session data
 ([SECURITY.md](SECURITY.md), "What it listens on").
 
+A file is served as the kind its name ends in: `.html` and `.htm`, `.js` and `.mjs`,
+`.css`, `.json`, `.webmanifest` and `.map`, `.svg`, `.png`, `.jpg` and `.jpeg`, `.gif`,
+`.webp`, `.ico`, `.woff` and `.woff2`, `.wasm`, `.txt`. Any other ending is served as
+`application/octet-stream` with `nosniff`: the browser does not draw it as a page, run
+it as a script or show it as an image. So an `entry` must end in `.html` or `.htm`.
+
 The header, word for word (one line, broken here to fit; `connect-src` lists the
 accepted origins instead of `'none'` when there are some):
 
@@ -336,8 +342,14 @@ In practice:
 - **A pane stays on its own page.** If its frame loads another page (a `location` change,
   a link followed, a reload of itself), the board stops talking to it: nothing more is
   sent, its messages are ignored, and it shows "failed · reload", which starts the pane
-  again on its own page. The policy cannot forbid the navigation itself, so do not rely
-  on it for anything; a page that never finishes loading is not noticed (issues.md 22).
+  again on its own page. The pane's policy cannot forbid the navigation itself, so do
+  not rely on it for anything; a page that never finishes loading is not noticed
+  (issues.md 22). **In the desktop app** the board's own page is served with
+  `Content-Security-Policy: frame-src 'self'`: a frame of it may load only the ccboard
+  server's pages, so a pane's frame is not meant to reach another site there. That the
+  app's webview holds a frame's own navigation to this rule was not run. The board
+  under `ccboard serve` or `panes dev`, and the app's board opened in a browser tab
+  (Help menu), have no such rule: there the web page pane frames other sites.
 - **No forms, no `<base>`, no frames of the page elsewhere.** Images may be your own files or
   `data:` URLs.
 
@@ -354,7 +366,7 @@ exception for one pane.
 | `fetch` to an accepted origin that does not allow other sites | The sandboxed page has no origin of its own: the request is cross-origin and goes with `Origin: null`. That server must answer with `Access-Control-Allow-Origin: *` (or `null`) | A server you control, or one that allows any origin |
 | Cookies, `localStorage`, `sessionStorage`, IndexedDB | No `allow-same-origin`: the page has no origin to keep them under | `pane.settings` (64 KB) |
 | `eval`, `new Function`, a string given to `setTimeout` | `script-src` has no `'unsafe-eval'` | A build of the library that does not need them |
-| WebAssembly | `script-src` has neither `'wasm-unsafe-eval'` nor `'unsafe-eval'` | |
+| WebAssembly | `script-src` has neither `'wasm-unsafe-eval'` nor `'unsafe-eval'` (a `.wasm` file is served as `application/wasm`, and the policy still refuses to compile it) | |
 | `<script src="https://…">`, a stylesheet or a font from another site | `script-src`, `style-src`, `font-src` are `'self'` | Copy the file into your folder |
 | An image from another site, or from a `blob:` address | `img-src 'self' data:` | Your own file, or a `data:` address |
 | `<audio>`, `<video>`, `<object>`, `<embed>`, an `<iframe>` inside the pane | They have no directive of their own, so `default-src 'none'` applies | |
@@ -418,7 +430,29 @@ it when called; `.redraw()` draws again after your own data changed (a `query` a
 timer). With React, call
 `createRoot(el).render(...)` from these. The types (`Pane`, `Props`, `Selection`,
 `BoardEvent`, `Status`, `SessionInfo`, `ListSlice`, `Rows`, `Channel`, `Views`,
-`Rendering`) are exported; `connect(channel)` takes a fake channel in tests.
+`Rendering`, `ConnectOptions`) are exported; `connect(channel)` takes a fake channel in
+tests.
+
+**A call the board does not answer is rejected.** `history`, `query` and the three
+`settings` calls each wait 30 s for the board's answer (`ASK_MS`, exported, 30,000 ms)
+and then reject with "no answer from the board after 30 s". An answer that comes later
+is ignored. `connect(channel, { timeout })` sets another wait, in ms, for all of that
+pane's calls; to keep the page's own channel, write `connect(undefined, { timeout:
+60000 })`. `connect()` itself has no such limit: it waits for the board's `init` for as
+long as it takes.
+
+**The board limits what one frame may ask**, so a pane cannot flood it. A frame the
+board made anew (a reload, an active pane shown again) starts its own count.
+
+- Four `history` requests open at once. A fifth is rejected at once: "too many history
+  requests at once (4 at most)".
+- Four `query` requests open at once. A fifth: "too many queries at once (4 at most)".
+  A query the server has not answered for 30 s no longer counts (one sent while the
+  board was disconnected is never answered).
+- Ten `settings.set` in one second. An eleventh: "too many settings.set in one second
+  (10 at most)".
+- Two `hello` in one second. A third is left out: it gets no `init` and no error. The
+  SDK sends one.
 
 What each part gives, as the code sends it today:
 
@@ -442,24 +476,42 @@ What each part gives, as the code sends it today:
 - **`pane.props.visible`.** Never `false` for an `active` pane, which is removed
   instead ([the folder](#the-folder), `kind`).
 - **`select(sel)`.** Only `turn`, `seq`, `call` and `file` are taken. `turn` must be a
-  whole number, 0 or more, or the whole call is dropped; nothing is returned either way.
-- **`copy(text)`.** The board writes the text to the clipboard. Nothing is returned: the
-  pane is not told whether it worked.
+  whole number, 0 or more, or the whole call is dropped. A `call` or a `file` longer
+  than 4,096 characters is left out, as a value of the wrong kind is; the turn is still
+  selected. Nothing is returned either way.
+- **`copy(text)`.** The board asks the browser's clipboard to take the text. Nothing is
+  returned, and no message comes back: the pane is not told whether it worked. The user
+  is: the board's notice reads "copied N lines" when the clipboard took the text and
+  "not copied" when it refused. A browser refuses a write when the window is not
+  focused or no user action came first, as when a pane calls `copy` by itself.
 - **`found({index, total})`.** With `index` -1 the filter box reads "3 matches"; with an
   index from 0 it reads "1 of 3"; with `total` 0, "no matches"; `null` takes the counter
   away.
 - **`history(turn)`.** The events of one turn, for any pane (it does not need `events`
-  in `slices`). It does not reject: the list is empty for a turn that has no events, and
-  also when the server has not answered within 10 s.
+  in `slices`). The list is empty for a turn that has no events, and also when the
+  server has not answered within 10 s. It rejects only for the limit above (a fifth
+  request open at once) and after 30 s with no answer from the board.
 - **`query(sql, params, limit)`.** Needs `permissions.query`, accepted. It rejects with
   the error's text otherwise, and whenever the statement fails.
   - One statement, read-only (`SELECT`, or `WITH … SELECT`). A second statement after a
     `;` is an error; so is anything that could write.
-  - Rows: 50 when `limit` is left out, 1,000 at most whatever you ask. The statement is
+  - Rows: 50 when `limit` is left out, 1,000 at most whatever you ask (a `limit` past
+    the largest safe whole number is sent as that number). The statement is
     run as `SELECT * FROM (<yours>) LIMIT n`, so it must be something that can stand in
     brackets: no `PRAGMA`, and no `--` comment at its end (it would comment the bracket
     out).
   - Time: stopped after 5 seconds ("the query was stopped after 5 seconds").
+  - Size: the answer's values may hold 8 MiB together (a text counts its bytes, any
+    other value 8). Past that the query rejects: "the answer is larger than 8 MB: ask
+    for fewer rows or shorter values". One text value longer than 1 MiB is cut there,
+    never inside a character, and nothing says it was cut.
+  - Open at once: four per frame (above).
+  - Order: each query runs on a thread of its own on the server, so the answers may
+    come in another order than the questions; the SDK gives each to its own promise.
+    The board's other requests do not wait behind a slow query.
+  - Without an answer: a query sent while the board has no connection to the server is
+    dropped, and rejects after 30 s. An answer for a frame the board has remade since is
+    dropped too (so is a `history` answer).
   - Parameters: `?` in order, **each bound as text**, numbers too. Compared with a
     column of numbers that still matches (`WHERE turn = ?`); compared with a number you
     wrote it does not (`? = 3` is false): write `CAST(? AS INTEGER)`.
@@ -469,10 +521,14 @@ What each part gives, as the code sends it today:
 - **`settings`.** One JSON object per pane id, 64 KB as JSON text, kept in ccboard's
   database. It belongs to the pane's id, not to one place on the board or one session:
   every copy of the pane, in every window, reads and writes the same object. Values
-  must be what JSON can hold. `get` of a key that is not there gives `undefined`. `set`
-  rejects when `key` is not text ("settings.set needs a key") and when the object would
-  pass 64 KB ("a pane's settings hold 64 KB at most"). The pane is not told when
-  another copy changes them: ask again.
+  must be what JSON can hold. `get` of a key that is not there gives `undefined`; so
+  does a name every object inherits (`constructor`, `toString`, `hasOwnProperty`),
+  unless the pane set it. `set` rejects when `key` is not text ("settings.set needs a
+  key"), at an eleventh call in one second ("too many settings.set in one second (10 at
+  most)"), when the value is one JSON cannot hold, a BigInt or an object that holds
+  itself ("settings.set needs a value JSON can hold"), and when the object would pass
+  64 KB, counted in bytes ("a pane's settings hold 64 KB at most"). Nothing is stored
+  then. The pane is not told when another copy changes them: ask again.
 
 ## The slices and their fields
 
@@ -702,17 +758,27 @@ From the page:
 
 | type | fields | |
 |---|---|---|
-| `hello` | | send it once loaded; the board answers with `init` |
+| `hello` | | send it once loaded; the board answers with `init`. Two a second are answered; a further one is left out |
 | `pong` | | answer every `ping` (every 5 s). Any message from the page counts as a sign of life; when none came for more than 10 s at a ping, so after 10 to 15 s of silence, the frame shows "failed · reload" |
-| `select` | `sel: {turn, seq?, call?, file?}` | select something in every pane; other fields are dropped, and a `turn` that is not a whole number from 0 drops the message |
-| `copy` | `text` | copy to the clipboard; no answer |
+| `select` | `sel: {turn, seq?, call?, file?}` | select something in every pane; other fields are dropped, so is a `call` or a `file` over 4,096 characters, and a `turn` that is not a whole number from 0 drops the message |
+| `copy` | `text` | copy to the clipboard; no answer, also when the clipboard refused (the board's notice then reads "not copied") |
 | `found` | `found: {index, total}` or `null` | the filter box's counter ("3 matches" with `index` -1, "1 of 3" with an `index` from 0); a user pane counts, it does not step |
-| `history` | `req`, `turn` | the events of one turn, for any pane; answered by `reply` (an empty list when there are none, or no answer came in 10 s) |
-| `query` | `req`, `sql`, `params?`, `limit?` | read-only SQL (needs `permissions.query`, accepted); `req` a whole number from 0; answered by `reply` with `{columns, rows}`, or with `error`. The limits are under [The SDK](#the-sdk) |
-| `settings.get` | `req`, `key?` | this pane's own settings (one key, or all) |
-| `settings.set` | `req`, `key`, `value` | 64 KB in all, per pane id; answered by `reply` with `true` |
+| `history` | `req`, `turn` | the events of one turn, for any pane; answered by `reply` (an empty list when there are none, or no answer came in 10 s). Four open per frame; a further one is answered at once with `error` |
+| `query` | `req`, `sql`, `params?`, `limit?` | read-only SQL (needs `permissions.query`, accepted); `req` a whole number from 0; answered by `reply` with `{columns, rows}`, or with `error`. Four open per frame; a further one is answered at once with `error`. The replies may come in another order than the requests. The limits are under [The SDK](#the-sdk) |
+| `settings.get` | `req`, `key?` | this pane's own settings (one key, or all); a key the pane never set has no `value` |
+| `settings.set` | `req`, `key`, `value` | 64 KB in all, per pane id; ten a second per frame; answered by `reply` with `true`, or with `error` |
 
-A message of a type the board does not know gets no answer at all.
+A message of a type the board does not know gets no answer at all. Nor does a `query`
+sent while the board has no connection to the server, or a request whose frame the
+board has remade before the answer came. The bridge itself has no time limit on an
+answer: the SDK's 30 s is the SDK's, so a pane without it sets its own timer.
+
+The `error` texts the board itself gives (a failed query's comes from the server):
+"too many history requests at once (4 at most)", "too many queries at once (4 at
+most)", "too many settings.set in one second (10 at most)", "this pane may not query
+the database (permissions.query)", "query needs a whole-number req", "settings.set
+needs a key", "settings.set needs a value JSON can hold", "a pane's settings hold 64 KB
+at most".
 
 From the board:
 
@@ -780,8 +846,25 @@ wrong.
 
 **"waiting for the board…" for ever.** `connect()` resolves when the board answers its
 `hello`. A page opened by itself (the file, or its address in a tab) has no board above
-it: nothing answers, the promise never resolves and nothing is printed. Open the pane
+it: nothing answers, the promise never resolves and nothing is printed (the 30 s limit
+is for the calls made after `connect()`, not for `connect()` itself). Open the pane
 through `ccboard panes dev`.
+
+**A call rejects.**
+
+- "no answer from the board after 30 s": the board got the message and sent nothing
+  back. A `query` asked while the board had lost its server; a message the board could
+  not read.
+- "too many history requests at once (4 at most)", "too many queries at once (4 at
+  most)", "too many settings.set in one second (10 at most)": wait for the earlier
+  answers, or save less often.
+- "the answer is larger than 8 MB: ask for fewer rows or shorter values": select fewer
+  columns, a smaller `limit`, or `substr(…)` of a long text.
+- "settings.set needs a value JSON can hold": the value holds a BigInt or itself.
+
+**The board says "not copied".** The browser refused the clipboard: the window was not
+focused, or the pane called `copy` with no click or key before it. Call it from a
+click's handler.
 
 **No data.**
 

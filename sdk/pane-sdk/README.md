@@ -92,7 +92,7 @@ slice are listed in docs/USER_PANES.md, "The slices and their fields".
 
 | | |
 |---|---|
-| `connect(channel?)` | Says hello to the board and resolves with the `Pane` when the board has answered. Outside the board (the page opened by itself) nothing answers and it never resolves. `channel` is for tests: an object with `post(message)` and `listen(handler)` in place of the page's own `postMessage` |
+| `connect(channel?, options?)` | Says hello to the board and resolves with the `Pane` when the board has answered. Outside the board (the page opened by itself) nothing answers and it never resolves. `channel` is for tests: an object with `post(message)` and `listen(handler)` in place of the page's own `postMessage`. `options` is `{timeout}`: how long each call of this pane waits for the board's answer, in ms; 30,000 (`ASK_MS`) when left out |
 | `pane.id` | The pane's id |
 | `pane.props` | `{mode, size: {w, h}, visible, focused, zoomed, selection, filter, atLatest}`: `mode` is `"tile"` or `"full"`; `size` is the pane's rectangle in CSS px, title row included; `selection` is what is selected on the board, or `null`; `filter` is the text in the filter box for this pane; `atLatest` is false while the board is paused |
 | `pane.slices` | The slices the manifest lists, by name, as they are now. `null` for one the board does not have yet, or does not know |
@@ -104,19 +104,33 @@ slice are listed in docs/USER_PANES.md, "The slices and their fields".
 | `pane.onEvents(cb)` | Called with the new events only |
 | `pane.onStatus(cb)` | Called with the new status |
 | `pane.onChange(cb)` | Called after any of those. Each `on…` returns a function that unsubscribes |
-| `pane.select({turn, seq?, call?, file?})` | Selects in every pane of the board. Returns nothing |
-| `pane.copy(text)` | Asks the board to copy the text to the clipboard. Returns nothing |
+| `pane.select({turn, seq?, call?, file?})` | Selects in every pane of the board. A `call` or a `file` over 4,096 characters is left out. Returns nothing |
+| `pane.copy(text)` | Asks the board to copy the text to the clipboard. Returns nothing: the pane is not told whether the clipboard took it; the board's notice tells the user ("not copied" when it did not) |
 | `pane.found({index, total})` | The filter box's counter for `props.filter`: `index` -1 reads "3 matches", an index from 0 reads "1 of 3"; `null` for no counter |
-| `pane.history(turn)` | A promise of one turn's events, for a turn `pane.events` no longer has |
-| `pane.query(sql, params?, limit?)` | A promise of `{columns, rows}` from read-only SQL on ccboard's database. Needs `permissions.query` in the manifest, accepted at install; rejects with the error's text otherwise. 50 rows unless `limit` says more, 1,000 at most |
-| `pane.settings.get(key)`, `.all()`, `.set(key, value)` | Promises. The pane's own settings: JSON values, 64 KB in all, kept by ccboard for the pane's id |
+| `pane.history(turn)` | A promise of one turn's events, for a turn `pane.events` no longer has. Four open at once; a fifth rejects |
+| `pane.query(sql, params?, limit?)` | A promise of `{columns, rows}` from read-only SQL on ccboard's database. Needs `permissions.query` in the manifest, accepted at install; rejects with the error's text otherwise. 50 rows unless `limit` says more, 1,000 at most; 8 MiB of values at most, one text cut at 1 MiB; four open at once |
+| `pane.settings.get(key)`, `.all()`, `.set(key, value)` | Promises. The pane's own settings: JSON values, 64 KB in all, kept by ccboard for the pane's id. `set` rejects for a value JSON cannot hold, and past ten calls a second |
 | `render(pane, {tile, full}, root)` | Calls `tile(root, pane)` or `full(root, pane)` by `props.mode`, again after every change, and empties `root` when the mode changes. It returns a function that stops it, with `.redraw()` on it for when your own data changed |
 
 The types `Pane`, `Props`, `Selection`, `BoardEvent`, `Status`, `SessionInfo`,
-`ListSlice`, `Rows`, `Channel`, `Views`, `Rendering` and `LiveState` are exported.
+`ListSlice`, `Rows`, `Channel`, `ConnectOptions`, `Views`, `Rendering` and `LiveState`
+are exported, and the numbers `EVENTS_MAX` and `ASK_MS`.
+
+**A call the board does not answer rejects.** `history`, `query` and the `settings`
+calls wait `ASK_MS` (30 s) and then reject with "no answer from the board after 30 s";
+an answer that comes later is ignored. For another wait:
+
+```js
+const pane = await connect(undefined, { timeout: 60000 }); // the page's own channel, 60 s
+```
+
+`connect()` itself has no time limit. The board also refuses a frame that asks too
+much at once, with an error that says so: four open `history`, four open `query`, ten
+`settings.set` a second.
+
 [The SDK](../../docs/USER_PANES.md#the-sdk) in the guide says what each call does in
-full: the query's limits, what `history` gives when there is nothing, what a pane
-receives whatever its manifest lists.
+full: the query's limits, the errors' texts, what `history` gives when there is
+nothing, what a pane receives whatever its manifest lists.
 
 ## A minimal pane
 
