@@ -87,7 +87,7 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
   What a pane gets through the board: every pane, whatever its manifest lists, can read
   the session shown in its place on the board; a pane you allowed the database at
   install can read all of it, with read-only SQL (docs/USER_PANES.md): the settings
-  table too, the webhook address with it (issues.md 39, open). One answer holds at most
+  table too, the webhook address with it (issues.md 39: left as it is until after v1). One answer holds at most
   8 MiB of values, and one text is cut at 1 MiB.
   A pane's files are served with `sandbox allow-scripts` in their policy, as the board's
   frame has it: a pane's page opened by itself, in a tab, does not run in the server's
@@ -125,9 +125,9 @@ folder at all, the system's temp folder (never Claude Code's). Nothing else is w
 - The files pane previews files of a session's folder only, and never one under Claude
   Code's folder or ccboard's data folder, nor Claude Code's `~/.claude.json`, also when
   the session was started in your home folder or in a folder above it; then it never
-  previews a file in a hidden folder of your home folder either (`~/.ssh`, `~/.aws`,
-  `~/.config`). A hidden file directly in the home folder (`~/.netrc`, `~/.npmrc`) can
-  still be previewed in such a session (the owner's choice, DECISIONS).
+  previews a hidden file of your home folder (`~/.netrc`, `~/.npmrc`,
+  `~/.zsh_history`) nor a file in a hidden folder of it (`~/.ssh`, `~/.aws`,
+  `~/.config`). A project's own hidden files, further down, are previewed.
 - It never reads `~/.claude/.credentials*`, any keychain, or any environment variable
   ending in `_API_KEY`.
 - The core library contains no network code. CI fails if it ever depends on an HTTP or

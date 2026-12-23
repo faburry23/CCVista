@@ -3,6 +3,25 @@
 ## Unreleased
 
 ### Core and command line
+- One approval prompt gives one "Claude needs your approval" notification. A second
+  comes for the same prompt only to say the command is dangerous, when ccboard saw the
+  prompt before the command; never a plain one after the dangerous one, and no second
+  one when another command is logged while the prompt is open. The webhook gets the
+  same.
+- With the desktop app and `ccboard serve` running side by side on the same data, a
+  command you approve by hand is counted once (it was twice in the approvals pane), and
+  the webhook gets each event of a recorded session once: from the one that records it.
+  Each still shows its own system notification.
+- `ccboard import-ccview` marks the sessions it brings in that are older than the
+  archive's days to keep, and says how many before it asks (the retention removed them
+  soon after the app next started, and nothing said so).
+- Security: with a session started in your home folder or in a folder above it, the
+  files pane no longer previews a hidden file of your home folder either (`~/.netrc`,
+  `~/.npmrc`, `~/.zsh_history`); it says "a hidden file or folder of your home folder:
+  not read". A project's own hidden files are still previewed.
+- A finding (a dangerous command, a secret, an unverified claim) sits right after the
+  entry that caused it when a log is read in one go; it came after the turns that
+  followed, and its turn's own entries lacked it.
 - A session open in two Claude Code processes shows the one that waits for you or
   works, not an idle one that changed later (the tab said "your turn", and "Claude
   finished" was sent, while Claude worked).

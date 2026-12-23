@@ -30,7 +30,11 @@
 - `debug`: `debug on` / `debug off` turns the debug log on or off from the next start,
   `debug send` gathers it into a zip on the Desktop (Troubleshooting).
 
-`ccboard --help` lists them all, including one that imports an earlier tool's archive.
+`ccboard --help` lists them all, including `import-ccview`, which imports an earlier
+tool's archive. Before it asks, it says how many of the sessions it would bring in are
+older than the days the archive is kept ("2 of them are older than 90 days: they are
+marked to keep, so the retention leaves them."): those get the same mark as Keep in the
+Sessions screen (🔒), so the retention does not remove them; Unkeep there takes it off.
 
 ## With only the desktop app
 

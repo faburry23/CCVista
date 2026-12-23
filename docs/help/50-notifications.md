@@ -23,6 +23,10 @@ can tell two sessions apart; the folder's name only, never its path, and nothing
 ccboard does not know the folder yet (the budget's has none). A click brings the board
 forward.
 
+One approval prompt gives one notification. A second comes for the same prompt only to
+say the command is dangerous ("Needs approval · a dangerous command"), when ccboard saw
+the prompt before it saw the command; never a plain one after that.
+
 ## Turn them on or off
 
 Settings ({key:settings}) → Notify: needs approval, a question, finished, a dangerous
@@ -77,3 +81,10 @@ nobody would guess (`ccboard-` and random letters: anyone who knows it can read 
 as the message. The webhook gets every event when it happens, whatever the Notify settings and the
 quiet hours (those are for the system notifications), also while the board's window is
 in front; it never gets the "While you were away" summary, which would repeat them.
+
+**The app and `ccboard serve` side by side.** Both read the same settings, so both know
+the webhook. For a session that is being recorded, only the one that records it posts
+(and counts a command you approved by hand), so the webhook gets each event once; each
+still shows its own system notification. With Recording off in both, both post. The
+budget's alert can still arrive twice: when each of the two records a different session,
+or neither records one.

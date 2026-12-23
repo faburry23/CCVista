@@ -333,6 +333,17 @@ fixes the review of 2026-11-26 asked for):
   ("Claude needs your approval · demo"; step 6.3): the folder's name, never its path;
   nothing is added for the budget's notification or while the folder is not known. One
   setting, `notify.sound`, says whether they sound (section 12).
+  One open prompt gives one approval notice (step 6.3; owner, 2026-12-22). A prompt is
+  one wait, told by the state's `statusUpdatedAt`; a second notice for the same prompt
+  goes out only when it adds "a dangerous command" (the prompt was seen before its
+  dangerous call's line), and none after one that said it. Without that time the rule
+  is once per call. The webhook gets what the notifier gives.
+  Two processes on one data folder (the desktop app and `ccboard serve`; issue 39): the
+  one whose recorder holds a session's archive lock counts that session's hand
+  approvals and posts its notices to the webhook; when nobody holds the lock each
+  posts, and an approval is counted only with recording on. The budget alert is posted
+  by a process that holds some session's lock, or by each while no lock is held. Every
+  process still shows its own system notifications.
   Clicking a notification brings the board to the front (the window focused last; the
   session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
 
@@ -465,7 +476,8 @@ ccboard/
    partial last line waits for the next read.
 3. The **adapter** turns each line into zero or more **events**. What it does not
    understand is counted in **Skipped**, never crashes.
-4. The **watchers** look at the new events and may add **Finding** events.
+4. The **watchers** look at each line's new events and may add **Finding** events,
+   which come right after the events of the line that caused them.
 5. The **derived state** applies the events: a new tool call goes into `calls`, a file
    edit into `files`, a `cost-state` line into `cost`, and so on.
 6. The **recorder** appends the raw lines to `archive/<session-id>.jsonl` and the

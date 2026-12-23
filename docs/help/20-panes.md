@@ -167,6 +167,13 @@ prompt for Claude Code; {key:copy_more} copies its full path. The pane says "pat
 while the list shows it: when {key:files_touched} or a filter hides it they act on the
 open file, or do nothing when none is open.
 
+The pane reads files of the session's folder only, and never Claude Code's or ccboard's
+own. When the session was started in your home folder (or a folder above it), it does
+not read a hidden file of your home folder (`~/.netrc`, `~/.npmrc`) nor anything in a
+hidden folder of it (`~/.ssh`, `~/.aws`): the name is listed, and in place of the text
+the pane says "a hidden file or folder of your home folder: not read". A project's own
+hidden files (`.env`, `.github`) are read.
+
 ## History (`history`)
 
 The earlier sessions that changed the file selected in the files pane. A row shows that
