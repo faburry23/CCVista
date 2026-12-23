@@ -3201,7 +3201,19 @@ mod tests {
         for bad in [".", ".keep", ".x"] {
             assert!(!safe_id(bad), "{bad:?}");
         }
-        for good in ["s1", "0f8fad5b-d9cb-469f-a165-70867728950e", "agent-a1b2"] {
+        // the second review of 2026-12-23: Windows drops the blanks and dots a name ends
+        // in, so `archive\abc ` is `archive\abc`, another session's file
+        for bad in ["abc ", "abc.", "abc. .", "abc\t", " ", "abc\n"] {
+            assert!(!safe_id(bad), "{bad:?}");
+        }
+        for good in [
+            "s1",
+            "0f8fad5b-d9cb-469f-a165-70867728950e",
+            "agent-a1b2",
+            "a b",
+            "a.b",
+            " a",
+        ] {
             assert!(safe_id(good), "{good:?}");
         }
     }

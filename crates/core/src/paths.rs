@@ -309,12 +309,14 @@ pub fn debug_log(app: &Path, commit: &str) -> bool {
 /// A session's id that names a file inside the folder it is joined to (the archive, the
 /// hook's `sessions`). No colon: on Windows `C:x` joined to a folder is a file on drive C
 /// (issue 37). No dot first: `.` joined to the archive is the archive folder itself, which
-/// a delete then emptied (issue 39).
+/// a delete then emptied (issue 39). No blank or dot last: Windows drops them from a
+/// name's end, so `abc ` joined to a folder is the file of `abc`.
 pub fn safe_id(session: &str) -> bool {
     !session.is_empty()
         && !session.starts_with('.')
         && !session.contains(['/', '\\', ':'])
         && !session.contains("..")
+        && !session.ends_with(|c: char| c == '.' || c.is_whitespace())
 }
 
 /// Now, in seconds since 1970 (wall clock; used only to order sessions, never for
