@@ -83,6 +83,23 @@ impl Rates {
         total
     }
 
+    /// The tokens of models without a price, of every kind: what [`Rates::cost`] skips.
+    pub fn unpriced(&self, usage: &TokenSums) -> u64 {
+        usage
+            .0
+            .iter()
+            .filter(|(model, _)| !self.0.contains_key(*model))
+            .flat_map(|(_, tokens)| tokens)
+            .fold(0, |sum, n| sum.saturating_add(*n))
+    }
+
+    /// The cost of a turn's tokens: none when it has no tokens, or when some are of a
+    /// model without a price (a part of the cost would read as the whole, and $0.00 as
+    /// free).
+    pub fn turn_cost(&self, usage: &TokenSums) -> Option<f64> {
+        (!usage.is_empty() && self.unpriced(usage) == 0).then(|| self.cost(usage))
+    }
+
     /// True when `newer` prices a model these do not, no longer prices one they do, or
     /// prices one at least `share` (0.005: half a percent) away from here.
     pub fn moved(&self, newer: &Rates, share: f64) -> bool {
@@ -162,6 +179,12 @@ struct Totals<'a> {
     known_window: Option<u64>,
     context_share: f64,
     turns_to_compact: Option<u64>,
+    #[serde(skip_serializing_if = "is_zero")]
+    unpriced_tokens: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// The cost slice.
@@ -185,6 +208,10 @@ pub struct Cost {
     pub context_share: f64,
     /// Turns left before auto-compaction, when it can be told.
     pub turns_to_compact: Option<u64>,
+    /// Tokens since the saved total of models it has no price for: they are in neither
+    /// `since_saved` nor `total_usd`. Absent when 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unpriced_tokens: u64,
     /// Tokens per turn.
     pub per_turn: BTreeMap<u32, TurnTokens>,
     #[serde(skip)]
@@ -217,10 +244,9 @@ impl Cost {
 
     fn recompute(&mut self) {
         let saved = self.saved.as_ref().map_or(0.0, |s| s.total_usd);
-        self.since_saved = self
-            .saved
-            .as_ref()
-            .map_or(0.0, |s| since_saved(s, &self.unsaved));
+        let rates = self.saved.as_ref().map(Rates::of);
+        self.since_saved = rates.as_ref().map_or(0.0, |r| r.cost(&self.unsaved));
+        self.unpriced_tokens = rates.as_ref().map_or(0, |r| r.unpriced(&self.unsaved));
         self.total_usd = saved + self.since_saved;
         // the window the model's id says, unless the context is already larger than it
         // (then the size is the better witness); with no id, the guess from the size
@@ -281,6 +307,7 @@ impl Cost {
             known_window: self.known_window,
             context_share: self.context_share,
             turns_to_compact: self.turns_to_compact,
+            unpriced_tokens: self.unpriced_tokens,
         }
     }
 }
@@ -343,6 +370,11 @@ mod tests {
         let mut other = TokenSums::default();
         other.add(&usage("other", 0, 1_000, 0));
         assert_eq!(since_saved(&state, &other), 0.0, "unknown model: skipped");
+        let rates = Rates::of(&state);
+        assert_eq!((rates.unpriced(&later), rates.unpriced(&other)), (0, 1_000));
+        assert_eq!(rates.turn_cost(&other), None, "and its turn has no cost");
+        assert_eq!(rates.turn_cost(&TokenSums::default()), None);
+        assert!((rates.turn_cost(&later).unwrap() - 0.061).abs() < 1e-9);
     }
 
     #[test]

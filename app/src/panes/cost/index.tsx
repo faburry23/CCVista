@@ -41,6 +41,8 @@ interface Cost {
   known_window?: number;
   context_share: number;
   turns_to_compact: number | null;
+  /** Tokens of models the saved total has no price for; absent when none. */
+  unpriced_tokens?: number;
   per_turn: Record<string, TurnTokens>;
 }
 
@@ -67,11 +69,27 @@ export const tokens = (n: number) =>
 
 const useCost = () => useWhole<Cost>("cost");
 
-/** "≈ $4.21" when part of it is an estimate, else "$4.21". */
+/** "≈ $4.21" when part of it is an estimate, else "$4.21"; "+ ?" after it while tokens
+ * of a model with no price yet are missing from it. */
 function total(c: Cost): string {
-  return c.since_saved >= 0.005
-    ? `≈ ${money(c.total_usd)}`
-    : money(c.total_usd);
+  const known =
+    c.since_saved >= 0.005 ? `≈ ${money(c.total_usd)}` : money(c.total_usd);
+  return c.unpriced_tokens ? `${known} + ?` : known;
+}
+
+/** What the total is made of, in brackets: the saved part and the estimate, and the
+ * tokens it leaves out. */
+function parts(c: Cost): string {
+  const out: string[] = [];
+  if (c.saved && c.since_saved >= 0.005)
+    out.push(
+      `${money(c.saved.total_usd)} saved by Claude Code + ≈${money(c.since_saved)} since`,
+    );
+  if (c.unpriced_tokens)
+    out.push(
+      `${tokens(c.unpriced_tokens)} tokens of a model with no price yet are not counted`,
+    );
+  return out.join("; ");
 }
 
 /** The context warning's threshold (`notify.compaction_share`, phase 9.11); 0 is off. */
@@ -202,7 +220,7 @@ function Full(props: PaneProps) {
   const blocks = present([
     {
       key: "total",
-      h: (w) => (w < 520 && c.since_saved >= 0.005 ? 2 : 1) * ROW,
+      h: (w) => (w < 520 && parts(c) ? 2 : 1) * ROW,
     },
     !!c.context && {
       key: "context",
@@ -224,13 +242,7 @@ function Full(props: PaneProps) {
             <th>Total cost:</th>
             <td>
               <strong className="diff-plus">{total(c)}</strong>
-              {s && c.since_saved >= 0.005 ? (
-                <span className="dim">
-                  {" "}
-                  ({money(s.total_usd)} saved by Claude Code + ≈
-                  {money(c.since_saved)} since)
-                </span>
-              ) : null}
+              {parts(c) ? <span className="dim"> ({parts(c)})</span> : null}
             </td>
           </tr>
         </tbody>

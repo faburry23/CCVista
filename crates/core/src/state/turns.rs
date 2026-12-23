@@ -80,7 +80,8 @@ pub struct TurnStats {
     /// Findings about this turn.
     pub flags: u32,
     /// Estimated cost in US dollars at the session's own rates (none before the first
-    /// saved total).
+    /// saved total, and none while the turn has tokens of a model the saved total has no
+    /// price for).
     pub cost_usd: Option<f64>,
     #[serde(skip)]
     usage: TokenSums,
@@ -130,7 +131,7 @@ impl Turns {
         }
         let mut out = Vec::new();
         for t in self.turns.values_mut() {
-            let cost = (!t.usage.is_empty()).then(|| newer.cost(&t.usage));
+            let cost = newer.turn_cost(&t.usage);
             if cost != t.cost_usd {
                 t.cost_usd = cost;
                 out.push(t.turn);
@@ -281,7 +282,7 @@ impl Turns {
             && let Some(rates) = &self.rates
             && let Some(t) = self.turns.get_mut(&turn)
         {
-            t.cost_usd = Some(rates.cost(&t.usage));
+            t.cost_usd = rates.turn_cost(&t.usage);
         }
         vec![turn]
     }

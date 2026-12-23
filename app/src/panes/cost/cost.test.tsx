@@ -105,6 +105,29 @@ test("a 1M window: known from the log's model line, or assumed from the size (is
   expect(line()).toContain("(20%) · assuming a 1M window");
 });
 
+test("tokens of a model with no price yet are named, not counted as $0", () => {
+  const base = (live as { delta: { value: object } }).delta.value;
+  const unpriced: ServerFrame = {
+    type: "state",
+    sub: "main",
+    slice: "cost",
+    delta: { op: "set", value: { ...base, unpriced_tokens: 2_000_000 } },
+  };
+  const t = showPane("cost", FULL);
+  act(() => t.push(unpriced));
+  expect(document.querySelector(".cost-full")!.textContent).toContain(
+    "Total cost:≈ $4.21 + ? ($4.00 saved by Claude Code + ≈$0.21 since; 2.0M tokens of a model with no price yet are not counted)",
+  );
+  expect(document.querySelector(".pane-counters")?.textContent).toContain(
+    "≈ $4.21 + ? · 62 %",
+  );
+  // every model priced: as before
+  act(() => t.push(live));
+  expect(document.querySelector(".cost-full")!.textContent).toContain(
+    "Total cost:≈ $4.21 ($4.00 saved by Claude Code + ≈$0.21 since)",
+  );
+});
+
 test("full: the /cost lines, models, context and tokens per turn", () => {
   const t = showPane("cost", FULL);
   act(() => t.push(live));

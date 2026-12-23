@@ -427,3 +427,60 @@ fn a_subagents_usage_counts_as_tokens_but_leaves_the_context_gauge() {
     );
     assert_eq!(state.turns.get(1).unwrap().output_tokens, 60);
 }
+
+#[test]
+fn cost_of_a_model_the_saved_total_does_not_know_is_not_zero() {
+    use super::made_up::{M, cost_state, prompt};
+    // the saved total knows opus only ($10 for 200,000 output tokens); the user
+    // switches to sonnet and spends 2,000,000 tokens. There is no price to estimate
+    // from, so the honest answer is "not known", never $0.00
+    let opus = |cost: f64| json!({"inputTokens": 0, "outputTokens": 200_000, "costUSD": cost});
+    let mut lines = vec![
+        prompt(0, "one"),
+        answer(1, "m1", M, [10, 5, 0, 0]),
+        cost_state(5, 10.0, json!({M: opus(10.0)})),
+        prompt(10, "two"),
+        answer(11, "m2", "claude-sonnet-5-6", [1_000_000, 1_000_000, 0, 0]),
+        // an opus message in the same turn: priced, but the turn's cost is still not
+        // known, only a part of it
+        answer(12, "m3", M, [0, 20_000, 0, 0]),
+    ];
+    let (state, deltas, _) = state_of_events(events_of(lines.clone()));
+    assert_eq!(
+        state.turns.get(2).unwrap().cost_usd,
+        None,
+        "a turn of two million unpriced tokens has no cost, not $0.00 or a part"
+    );
+    let c = &state.cost;
+    assert_eq!(c.unpriced_tokens, 2_000_000);
+    assert!(
+        (c.since_saved - 1.0).abs() < 1e-12,
+        "the opus message: {}",
+        c.since_saved
+    );
+    assert!((c.total_usd - 11.0).abs() < 1e-12, "{}", c.total_usd);
+    assert_eq!(state.cost.snapshot()["unpriced_tokens"], 2_000_000);
+    let last = deltas.iter().rfind(|d| d.slice == "cost").unwrap();
+    let ccboard_core::state::Op::Upsert { key, value } = &last.op else {
+        panic!("{last:?}");
+    };
+    assert_eq!(
+        (key.as_str(), &value["unpriced_tokens"]),
+        ("totals", &json!(2_000_000))
+    );
+    // the turn before, all on a known model, keeps its cost
+    assert!(state.turns.get(1).unwrap().cost_usd.is_some());
+    // Claude Code saves again, sonnet now in it ($6 for its 6,000,000 weighted tokens):
+    // nothing is unpriced, and the turn has its cost: $6 of sonnet and $1 of opus
+    lines.push(cost_state(
+        20,
+        17.0,
+        json!({M: opus(10.0),
+               "claude-sonnet-5-6": {"inputTokens": 1_000_000, "outputTokens": 1_000_000, "costUSD": 6.0}}),
+    ));
+    let (state, _, _) = state_of_events(events_of(lines));
+    let cost = state.turns.get(2).unwrap().cost_usd.unwrap();
+    assert!((cost - 7.0).abs() < 1e-9, "{cost}");
+    assert_eq!(state.cost.unpriced_tokens, 0);
+    assert!(state.cost.snapshot().get("unpriced_tokens").is_none());
+}
