@@ -354,9 +354,9 @@ test("the errors pane has a label for every kind the errors slice makes", () => 
 
 test("a test run has the fields the tests slice sends", () => {
   const run = /export interface Run \{([^}]*)\}/.exec(
-    read("app/src/panes/tests/index.tsx"),
+    read("app/src/panes/tests/data.ts"),
   );
-  expect(run, "Run is in panes/tests/index.tsx").not.toBeNull();
+  expect(run, "Run is in panes/tests/data.ts").not.toBeNull();
   const fields = [...run![1].matchAll(/^\s*(\w+)(\??): ([^;]+);/gm)].map(
     (m) => ({ name: m[1], optional: m[2] === "?", type: m[3] }),
   );
@@ -445,10 +445,6 @@ test("the pane menu describes the built-in panes the core lists", () => {
 test("the numbers the panes repeat are the core's", () => {
   expect(AUTOCOMPACT_SHARE).toBe(contract.limits.autocompact_share);
   expect(SHOW_RESULTS).toBe(contract.limits.web_show_results);
-  const lines = /const COMMAND_LINES = (\d+);/.exec(
-    read("app/src/panes/commands/Full.tsx"),
-  );
-  expect(Number(lines?.[1])).toBe(contract.limits.command_lines);
 });
 
 // ---- user panes: the core, the board's host, the SDK, the document ----
@@ -649,7 +645,7 @@ test("docs/USER_PANES.md says the limits the code has", () => {
     // the core's
     `Rows: ${l.query_default_rows} when \`limit\` is left out, ${en(l.query_max_rows)} at most`,
     `stopped after ${l.query_time_ms / 1000} seconds`,
-    `may hold ${l.query_max_bytes / 1024 / 1024} MiB together`,
+    `may be ${l.query_max_bytes / 1024 / 1024} MiB as the JSON it is sent as`,
     `a folder of more than ${l.pane_folder_max_bytes / 1024 / 1024} MB`,
     `keep their newest ${en(l.slice_max_entries)} entries`,
     `its first ${en(l.prompt_max)} characters`,

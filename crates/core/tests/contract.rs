@@ -210,7 +210,6 @@ fn contract() -> Value {
             "git_max_dirty": state::git::MAX_DIRTY,
             "questions_risks_max": state::questions::RISKS_MAX,
             "web_show_results": state::web::SHOW_RESULTS,
-            "command_lines": state::calls::COMMAND_LINES,
             "autocompact_share": state::cost::AUTOCOMPACT_SHARE,
         },
     })

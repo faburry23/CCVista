@@ -122,7 +122,6 @@
     "git_max_dirty": 1000,
     "questions_risks_max": 50,
     "web_show_results": 5,
-    "command_lines": 3,
     "autocompact_share": 0.92
   }
 }
