@@ -899,25 +899,25 @@ fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> b
     true
 }
 
-/// Remove a session's log, meta, keep marker and folder (never its lock file: the caller
-/// removes that last). Returns the names of those that are still there: one that was
-/// not there is not a failure.
+/// Remove a session's log, meta, keep marker and folder, in that order (never its lock
+/// file: the caller removes that last), stopping at the first that stays: a session that
+/// is still listed keeps the rest. Returns the name of the one that stayed, in a list
+/// (empty when all are gone); one that was not there is not a failure.
 fn remove_files(dir: &Path, session_id: &str) -> Vec<String> {
     let gone = |r: std::io::Result<()>| match r {
         Ok(()) => true,
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
     };
-    let mut left = Vec::new();
     for ext in ["jsonl", "meta.json", "keep"] {
         let name = format!("{session_id}.{ext}");
         if !gone(std::fs::remove_file(dir.join(&name))) {
-            left.push(name);
+            return vec![name];
         }
     }
     if !gone(std::fs::remove_dir_all(dir.join(session_id))) {
-        left.push(session_id.to_string());
+        return vec![session_id.to_string()];
     }
-    left
+    Vec::new()
 }
 
 /// A session's lock, taken to remove the session: made when it is not there, locked, and

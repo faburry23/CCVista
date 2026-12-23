@@ -2082,3 +2082,29 @@ fn a_session_whose_files_cannot_be_removed_is_not_reported_deleted_and_keeps_its
     );
     assert_eq!((cleaned.len(), old.exists(), rows(TASKS)), (1, false, 0));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_refused_delete_stops_at_the_first_file_that_stays() {
+    // the log is tried first: when it stays, the meta and the keep marker are not taken
+    // from a session that is still listed. A log that cannot be removed while the rest
+    // could is made here with a folder at its name (`remove_file` refuses a folder)
+    use ccboard_core::store::archive::{Refused, delete_session, set_kept};
+    let s = store();
+    let held = s.archive.join("held.jsonl");
+    std::fs::create_dir_all(&held).unwrap();
+    std::fs::write(s.archive.join("held.meta.json"), "{}").unwrap();
+    set_kept(&s.archive, "held", true).unwrap();
+    assert_eq!(
+        delete_session(&s.archive, &s.conn, "held", false),
+        Err(Refused::Left(vec!["held.jsonl".into()]))
+    );
+    for stays in ["held.jsonl", "held.meta.json", "held.keep"] {
+        assert!(s.archive.join(stays).exists(), "{stays}");
+    }
+    std::fs::remove_dir(&held).unwrap();
+    assert_eq!(delete_session(&s.archive, &s.conn, "held", false), Ok(()));
+    for gone in ["held.meta.json", "held.keep", "held.lock"] {
+        assert!(!s.archive.join(gone).exists(), "{gone}");
+    }
+}
