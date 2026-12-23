@@ -5134,4 +5134,40 @@ fn a_process_trying_for_a_lock_another_holds_posts_nothing() {
         [],
         "posted beside the recorder"
     );
+
+#[test]
+fn system_off_stops_the_samples_of_the_client_that_sent_it_only() {
+    // samples go out once a second at most, so a tick right after `system_off` sends
+    // none either way: the ticks here are two seconds apart, and a second client that
+    // still asks shows a sample was due
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(false);
+    let (a, rx_a) = hub.connect();
+    let (b, rx_b) = hub.connect();
+    subscribe(&hub, a, "main");
+    subscribe(&hub, b, "main");
+    hub.receive(a, r#"{"type": "system_on", "sub": "main"}"#);
+    hub.receive(b, r#"{"type": "system_on", "sub": "main"}"#);
+    drain(&rx_a);
+    drain(&rx_b);
+    let samples =
+        |rx: &Receiver<String>| drain(rx).iter().filter(|f| f["type"] == "system").count();
+    let t0 = Instant::now();
+    hub.tick_at(t0);
+    assert_eq!((samples(&rx_a), samples(&rx_b)), (1, 1), "both asked");
+    hub.receive(a, r#"{"type": "system_off", "sub": "main"}"#);
+    hub.tick_at(t0 + Duration::from_secs(2));
+    assert_eq!(
+        (samples(&rx_a), samples(&rx_b)),
+        (0, 1),
+        "one turned it off"
+    );
+    hub.receive(b, r#"{"type": "system_off", "sub": "main"}"#);
+    hub.tick_at(t0 + Duration::from_secs(4));
+    assert_eq!((samples(&rx_a), samples(&rx_b)), (0, 0), "nobody asks");
+    // and on again
+    hub.receive(a, r#"{"type": "system_on", "sub": "main"}"#);
+    hub.tick_at(t0 + Duration::from_secs(6));
+    assert_eq!((samples(&rx_a), samples(&rx_b)), (1, 0), "asked again");
 }
