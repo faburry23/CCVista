@@ -127,6 +127,10 @@ function savedKeys(values: Record<string, unknown>) {
   );
 }
 
+/** The id of the words beside a setting's control (its row's heading): the control is
+ * named by them, and keeps its key in the settings file as its `name`. */
+const lab = (key: string) => `set-${key}`;
+
 function useSave() {
   const api = useBoardApi();
   return (values: Record<string, unknown>) =>
@@ -284,7 +288,8 @@ function FontPicker({
   return (
     <>
       <select
-        aria-label={`font_${kind}`}
+        name={`font_${kind}`}
+        aria-labelledby={lab(`font_${kind}`)}
         value={shown}
         onChange={(e) => {
           const v = e.target.value;
@@ -299,6 +304,8 @@ function FontPicker({
       {shown === "custom" ? (
         <TextField
           name={`font_${kind}_custom`}
+          row={`font_${kind}`}
+          word="custom font"
           placeholder={
             kind === "sans"
               ? "a font installed here, e.g. Avenir"
@@ -329,7 +336,8 @@ function EditorPicker({
   return (
     <>
       <select
-        aria-label="editor"
+        name="editor"
+        aria-labelledby={lab("editor_url")}
         value={shown}
         onChange={(e) => {
           const v = e.target.value;
@@ -345,6 +353,8 @@ function EditorPicker({
       {shown === "custom" ? (
         <TextField
           name="editor_url"
+          row="editor_url"
+          word="custom address"
           placeholder="vscode://file/{path}:{line}"
           value={value}
           onSave={onChange}
@@ -358,11 +368,16 @@ function EditorPicker({
  * `NumberField`, not a `settings_put` per keystroke (review BRD-29). */
 function TextField({
   name,
+  row,
+  word,
   value,
   placeholder,
   onSave,
 }: {
   name: string;
+  /** The setting whose row this field is in, and this field's own word after the row's. */
+  row: string;
+  word: string;
   value: string;
   placeholder: string;
   onSave(v: string): void;
@@ -370,7 +385,10 @@ function TextField({
   return (
     <input
       key={value} // a value changed elsewhere shows
-      aria-label={name}
+      name={name}
+      id={`in-${name}`}
+      aria-label={word}
+      aria-labelledby={`${lab(row)} in-${name}`}
       placeholder={placeholder}
       defaultValue={value}
       onBlur={(e) => {
@@ -609,7 +627,8 @@ function NumberField({
     <input
       key={value} // a value changed elsewhere shows
       type="number"
-      aria-label={name}
+      name={name}
+      aria-labelledby={lab(name)}
       min={min}
       step={cents ? 0.01 : 1}
       disabled={disabled}
@@ -659,7 +678,8 @@ function Settings() {
     <select
       value={String(setting(values, key))}
       onChange={(e) => set(key, e.target.value)}
-      aria-label={key}
+      name={key}
+      aria-labelledby={lab(key)}
     >
       {options.map((o) => (
         <option key={o}>{o}</option>
@@ -669,7 +689,8 @@ function Settings() {
   const toggle = (key: string) => (
     <input
       type="checkbox"
-      aria-label={key}
+      name={key}
+      aria-labelledby={lab(key)}
       checked={Boolean(setting(values, key))}
       onChange={(e) => set(key, e.target.checked)}
     />
@@ -699,10 +720,14 @@ function Settings() {
       onSave={(n) => set(key, n)}
     />
   );
-  const time = (key: string) => (
+  // two in one row: the row's words, then this one's own
+  const time = (key: string, word: string, row: string) => (
     <input
       type="time"
-      aria-label={key}
+      name={key}
+      id={`in-${key}`}
+      aria-label={word}
+      aria-labelledby={`${lab(row)} in-${key}`}
       value={String(setting(values, key) ?? "")}
       onChange={(e) => set(key, e.target.value)}
     />
@@ -712,15 +737,17 @@ function Settings() {
       <table>
         <tbody>
           <tr>
-            <th>Theme</th>
+            <th id={lab("theme")}>Theme</th>
             <td>{choice("theme", ["system", "dark", "light"])}</td>
           </tr>
           <tr>
-            <th>Density</th>
+            <th id={lab("density")}>Density</th>
             <td>{choice("density", ["comfortable", "compact"])}</td>
           </tr>
           <tr>
-            <th>Mark costly turns (⬆ in turns, recap and cost)</th>
+            <th id={lab("outliers")}>
+              Mark costly turns (⬆ in turns, recap and cost)
+            </th>
             <td>{toggle("outliers")}</td>
           </tr>
           <tr>
@@ -748,7 +775,7 @@ function Settings() {
             </td>
           </tr>
           <tr>
-            <th>Font (text)</th>
+            <th id={lab("font_sans")}>Font (text)</th>
             <td>
               <FontPicker
                 kind="sans"
@@ -758,7 +785,7 @@ function Settings() {
             </td>
           </tr>
           <tr>
-            <th>Font (code)</th>
+            <th id={lab("font_mono")}>Font (code)</th>
             <td>
               <FontPicker
                 kind="mono"
@@ -768,77 +795,82 @@ function Settings() {
             </td>
           </tr>
           <tr>
-            <th>Catch up after (s)</th>
+            <th id={lab("follow_again_seconds")}>Catch up after (s)</th>
             <td>{number("follow_again_seconds", 1)}</td>
           </tr>
           <tr>
-            <th>Come back to the pinned tab</th>
+            <th id={lab(RETURN_ON_KEY)}>Come back to the pinned tab</th>
             <td>{toggle(RETURN_ON_KEY)}</td>
           </tr>
           <tr>
-            <th>Back to the pinned tab after (s)</th>
+            <th id={lab(RETURN_KEY)}>Back to the pinned tab after (s)</th>
             <td>{number(RETURN_KEY, 10)}</td>
           </tr>
           <tr>
-            <th>When a new session starts</th>
+            <th id={lab(ON_NEW_SESSION)}>When a new session starts</th>
             <td>{choice(ON_NEW_SESSION, [...FOLLOW_CHOICES])}</td>
           </tr>
           <tr>
-            <th>When the session on the board ends</th>
+            <th id={lab(ON_SESSION_END)}>When the session on the board ends</th>
             <td>{choice(ON_SESSION_END, [...FOLLOW_CHOICES])}</td>
           </tr>
           <tr>
-            <th>Notify: needs approval</th>
+            <th id={lab("notify.approval")}>Notify: needs approval</th>
             <td>{toggle("notify.approval")}</td>
           </tr>
           <tr>
-            <th>Notify: a question</th>
+            <th id={lab("notify.question")}>Notify: a question</th>
             <td>{toggle("notify.question")}</td>
           </tr>
           <tr>
-            <th>Notify: finished</th>
+            <th id={lab("notify.finished")}>Notify: finished</th>
             <td>{toggle("notify.finished")}</td>
           </tr>
           <tr>
-            <th>Notify: a dangerous command</th>
+            <th id={lab("notify.danger")}>Notify: a dangerous command</th>
             <td>{toggle("notify.danger")}</td>
           </tr>
           <tr>
-            <th>Notify: a secret in the log</th>
+            <th id={lab("notify.secret")}>Notify: a secret in the log</th>
             <td>{toggle("notify.secret")}</td>
           </tr>
           <tr>
-            <th>Notify: a background task ended</th>
+            <th id={lab("notify.task")}>Notify: a background task ended</th>
             <td>{toggle("notify.task")}</td>
           </tr>
           <tr>
-            <th>Notify: a budget passed</th>
+            <th id={lab("notify.budget")}>Notify: a budget passed</th>
             <td>{toggle("notify.budget")}</td>
           </tr>
           <tr>
-            <th>Notify: context nearly full</th>
+            <th id={lab("notify.compaction")}>Notify: context nearly full</th>
             <td>{toggle("notify.compaction")}</td>
           </tr>
           <tr>
-            <th>Notification sound</th>
+            <th id={lab("notify.sound")}>Notification sound</th>
             <td>{choice("notify.sound", ["default", "none"])}</td>
           </tr>
           <tr>
-            <th>Quiet hours (local; findings still notify)</th>
+            <th id={lab("notify.quiet")}>
+              Quiet hours (local; findings still notify)
+            </th>
             <td>
-              {time("notify.quiet_from")} to {time("notify.quiet_to")}
+              {time("notify.quiet_from", "from", "notify.quiet")} to{" "}
+              {time("notify.quiet_to", "to", "notify.quiet")}
             </td>
           </tr>
           <tr>
-            <th>Remind me after Claude waited (min, 0: never)</th>
+            <th id={lab("notify.idle_minutes")}>
+              Remind me after Claude waited (min, 0: never)
+            </th>
             <td>{number("notify.idle_minutes")}</td>
           </tr>
           <tr>
-            <th>Daily budget (USD, 0: none)</th>
+            <th id={lab("budget.day_usd")}>Daily budget (USD, 0: none)</th>
             <td>{money("budget.day_usd")}</td>
           </tr>
           <tr>
-            <th>Weekly budget (USD, 0: none)</th>
+            <th id={lab("budget.week_usd")}>Weekly budget (USD, 0: none)</th>
             <td>{money("budget.week_usd")}</td>
           </tr>
           <tr>
@@ -852,7 +884,9 @@ function Settings() {
             </td>
           </tr>
           <tr>
-            <th>Open in editor ({hint("open_editor", keys)})</th>
+            <th id={lab("editor_url")}>
+              Open in editor ({hint("open_editor", keys)})
+            </th>
             <td>
               <EditorPicker
                 value={String(setting(values, "editor_url") ?? "")}
@@ -861,12 +895,13 @@ function Settings() {
             </td>
           </tr>
           <tr>
-            <th>Webhook URL</th>
+            <th id={lab("webhook_url")}>Webhook URL</th>
             <td>
               <input
                 ref={webhookBox}
                 type="url"
-                aria-label="webhook_url"
+                name="webhook_url"
+                aria-labelledby={lab("webhook_url")}
                 aria-invalid={webhookRefused ? true : undefined}
                 aria-describedby={webhookRefused ? "webhook-why" : undefined}
                 placeholder="https://… (empty: none)"
@@ -951,11 +986,11 @@ function Settings() {
             </td>
           </tr>
           <tr>
-            <th>Launch at login (desktop app)</th>
+            <th id={lab("launch_at_login")}>Launch at login (desktop app)</th>
             <td>{toggle("launch_at_login")}</td>
           </tr>
           <tr>
-            <th>Recording (archive and index)</th>
+            <th id={lab("recording")}>Recording (archive and index)</th>
             <td>
               {toggle("recording")}
               {stopped && (
@@ -967,19 +1002,21 @@ function Settings() {
             </td>
           </tr>
           <tr>
-            <th>Keep the archive (days)</th>
+            <th id={lab("archive_days")}>Keep the archive (days)</th>
             <td>{number("archive_days")}</td>
           </tr>
           <tr>
-            <th>Keep the archive (MB)</th>
+            <th id={lab("archive_max_mb")}>Keep the archive (MB)</th>
             <td>{number("archive_max_mb")}</td>
           </tr>
           <tr>
-            <th>Keep debug logs (days; the current run is always kept)</th>
+            <th id={lab("debug.keep_days")}>
+              Keep debug logs (days; the current run is always kept)
+            </th>
             <td>{number("debug.keep_days", 1)}</td>
           </tr>
           <tr>
-            <th>Keep debug logs (MB)</th>
+            <th id={lab("debug.keep_mb")}>Keep debug logs (MB)</th>
             <td>{number("debug.keep_mb", 1)}</td>
           </tr>
         </tbody>
@@ -1038,7 +1075,7 @@ function RiskRules({
       <label>
         <input
           type="checkbox"
-          aria-label="rules.enabled"
+          name="rules.enabled"
           checked={on}
           onChange={(e) => set("rules.enabled", e.target.checked)}
         />{" "}
@@ -1050,8 +1087,8 @@ function RiskRules({
             <tr>
               <th>rule</th>
               <th>what it catches</th>
-              <th>level</th>
-              <th>notify</th>
+              <th id="rules-level">level</th>
+              <th id="rules-notify">notify</th>
             </tr>
           </thead>
           <tbody>
@@ -1060,13 +1097,14 @@ function RiskRules({
               const notify = `rules.${r.name}.notify`;
               return (
                 <tr key={r.name}>
-                  <td>
+                  <td id={`rule-${r.name}`}>
                     <code>{r.name}</code>
                   </td>
                   <td>{r.reason}</td>
                   <td>
                     <select
-                      aria-label={level}
+                      name={level}
+                      aria-labelledby={`rule-${r.name} rules-level`}
                       value={
                         typeof values[level] === "string"
                           ? String(values[level])
@@ -1085,7 +1123,8 @@ function RiskRules({
                   <td>
                     <input
                       type="checkbox"
-                      aria-label={notify}
+                      name={notify}
+                      aria-labelledby={`rule-${r.name} rules-notify`}
                       checked={values[notify] !== false}
                       onChange={(e) => set(notify, e.target.checked)}
                     />
@@ -1151,7 +1190,7 @@ function WatcherSwitches({
           <label>
             <input
               type="checkbox"
-              aria-label={k}
+              name={k}
               checked={values[k] !== false}
               onChange={(e) => set(k, e.target.checked)}
             />{" "}

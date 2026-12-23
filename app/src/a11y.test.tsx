@@ -418,3 +418,54 @@ test("a webhook address that is not saved says so: the field is invalid and desc
   expect(box.getAttribute("aria-describedby")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("a control in Settings is named by the words beside it, not by its key in the settings file", () => {
+  showPane("commands", FULL);
+  press(",");
+  const settings = screen.getByRole("dialog", { name: "Settings" });
+  const named = (role: string, name: string) =>
+    screen.getByRole(role, { name }).getAttribute("name");
+  expect(named("checkbox", "Notify: needs approval")).toBe("notify.approval");
+  expect(named("spinbutton", "Catch up after (s)")).toBe(
+    "follow_again_seconds",
+  );
+  expect(named("combobox", "Theme")).toBe("theme");
+  expect(named("combobox", "Font (text)")).toBe("font_sans");
+  expect(named("spinbutton", "Daily budget (USD, 0: none)")).toBe(
+    "budget.day_usd",
+  );
+  expect(named("textbox", "Webhook URL")).toBe("webhook_url");
+  expect(named("checkbox", "Recording (archive and index)")).toBe("recording");
+  // two fields in one row: the row's words, then each one's own
+  // (it names itself last, by its own aria-label: Testing Library does not follow
+  // that, so the name is put together here as the rule for names does)
+  const nameOf = (el: Element) =>
+    (el.getAttribute("aria-labelledby") ?? "")
+      .split(" ")
+      .map((id) =>
+        id === el.id
+          ? el.getAttribute("aria-label")
+          : document.getElementById(id)?.textContent,
+      )
+      .join(" ");
+  const quiet = "Quiet hours (local; findings still notify)";
+  expect(
+    ["notify.quiet_from", "notify.quiet_to"].map((k) =>
+      nameOf(settings.querySelector(`[name="${k}"]`)!),
+    ),
+  ).toEqual([`${quiet} from`, `${quiet} to`]);
+  // and none is left with a key for a name
+  const keyed = Array.from(
+    settings.querySelectorAll("input[name], select[name], textarea[name]"),
+  );
+  expect(keyed.length).toBeGreaterThan(30);
+  expect(
+    keyed
+      .filter(
+        (el) =>
+          el.getAttribute("aria-label") === el.getAttribute("name") ||
+          !(el.hasAttribute("aria-labelledby") || el.closest("label")),
+      )
+      .map((el) => el.getAttribute("name")),
+  ).toEqual([]);
+});

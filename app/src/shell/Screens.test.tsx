@@ -52,6 +52,15 @@ function board() {
 }
 const key = (k: string, extra: object = {}) =>
   act(() => void fireEvent.keyDown(window, { key: k, ...extra }));
+// a setting's control, by its key in the settings file (its `name`): a screen reader is
+// given the words beside it instead (a11y.test.tsx)
+const setting = (name: string) => {
+  const found = document.querySelectorAll<HTMLElement>(
+    `.settings [name="${name}"]`,
+  );
+  expect(found).toHaveLength(1);
+  return found[0];
+};
 
 test("settings: changing a key updates its hint; a clash is refused with its reason", () => {
   const { sent } = board();
@@ -180,7 +189,7 @@ test("settings: saved keys that clash are not used, and Keys says which action l
 test("settings: the theme applies at once and is saved", () => {
   const { sent } = board();
   key(",");
-  fireEvent.change(screen.getByLabelText("theme"), {
+  fireEvent.change(setting("theme"), {
     target: { value: "light" },
   });
   expect(document.documentElement.dataset.theme).toBe("light");
@@ -193,7 +202,7 @@ test("settings: the theme applies at once and is saved", () => {
 test("settings: the notification sound is default until none is chosen, and is saved (step 6.3)", () => {
   const { sent } = board();
   key(",");
-  const sound = screen.getByLabelText("notify.sound") as HTMLSelectElement;
+  const sound = setting("notify.sound") as HTMLSelectElement;
   expect(sound.value).toBe("default");
   expect([...sound.options].map((o) => o.value)).toEqual(["default", "none"]);
   fireEvent.change(sound, { target: { value: "none" } });
@@ -206,7 +215,7 @@ test("settings: the notification sound is default until none is chosen, and is s
 test("settings: the two following choices are ask and ask with nothing saved, and are saved (FLW-5a)", () => {
   const { sent } = board();
   key(",");
-  const pick = (k: string) => screen.getByLabelText(k) as HTMLSelectElement;
+  const pick = (k: string) => setting(k) as HTMLSelectElement;
   for (const k of ["follow.on_new_session", "follow.on_session_end"]) {
     expect(pick(k).value).toBe("ask");
     expect(Array.from(pick(k).options).map((o) => o.value)).toEqual([
@@ -227,7 +236,7 @@ test("settings: the two following choices are ask and ask with nothing saved, an
 test("settings: the webhook URL is saved when it is http or https (step 6.2)", () => {
   const { sent } = board();
   key(",");
-  const box = screen.getByLabelText("webhook_url");
+  const box = setting("webhook_url");
   fireEvent.change(box, { target: { value: "ftp://nope" } });
   fireEvent.blur(box);
   expect(sent.some((f) => f.type === "settings_put")).toBe(false);
@@ -276,7 +285,7 @@ test("settings: with no token held, the address is not offered (issue 13)", () =
 test("settings: Send a test posts the address typed and shows the answer (owner's note 31)", () => {
   const { t, sent } = board();
   key(",");
-  const box = screen.getByLabelText("webhook_url");
+  const box = setting("webhook_url");
   fireEvent.change(box, { target: { value: " https://ntfy.sh/mine " } });
   fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
   expect(sent.filter((f) => f.type === "webhook_test").pop()).toEqual({
@@ -943,7 +952,7 @@ test("settings: Export… does not wait for ever for a layout that never comes (
 test("settings: a font applies at once as a CSS variable and is saved", () => {
   const { sent } = board();
   key(",");
-  fireEvent.change(screen.getByLabelText("font_mono"), {
+  fireEvent.change(setting("font_mono"), {
     target: { value: "System (SF Mono, Menlo)" },
   });
   expect(sent.filter((f) => f.type === "settings_put").pop()).toEqual({
@@ -953,17 +962,17 @@ test("settings: a font applies at once as a CSS variable and is saved", () => {
   expect(
     document.documentElement.style.getPropertyValue("--font-mono"),
   ).toContain("ui-monospace");
-  fireEvent.change(screen.getByLabelText("font_sans"), {
+  fireEvent.change(setting("font_sans"), {
     target: { value: "custom" },
   });
-  fireEvent.change(screen.getByLabelText("font_sans_custom"), {
+  fireEvent.change(setting("font_sans_custom"), {
     target: { value: "Avenir" },
   });
-  fireEvent.blur(screen.getByLabelText("font_sans_custom"));
+  fireEvent.blur(setting("font_sans_custom"));
   expect(document.documentElement.style.getPropertyValue("--font-sans")).toBe(
     '"Avenir", "Inter", system-ui, -apple-system, sans-serif',
   );
-  fireEvent.change(screen.getByLabelText("font_sans"), {
+  fireEvent.change(setting("font_sans"), {
     target: { value: "Inter (bundled)" },
   });
   expect(document.documentElement.style.getPropertyValue("--font-sans")).toBe(
@@ -975,18 +984,18 @@ test("settings: a custom font or editor is saved when its field is left, not per
   const { sent } = board();
   key(",");
   const puts = () => sent.filter((f) => f.type === "settings_put");
-  fireEvent.change(screen.getByLabelText("font_mono"), {
+  fireEvent.change(setting("font_mono"), {
     target: { value: "custom" },
   });
-  fireEvent.change(screen.getByLabelText("editor"), {
+  fireEvent.change(setting("editor"), {
     target: { value: "custom" },
   });
   const before = puts().length;
-  const font = screen.getByLabelText("font_mono_custom");
+  const font = setting("font_mono_custom");
   for (const typed of ["F", "Fi", "Fira", "Fira Code "]) {
     fireEvent.change(font, { target: { value: typed } });
   }
-  const editor = screen.getByLabelText("editor_url");
+  const editor = setting("editor_url");
   for (const typed of ["v", "vscode://", "vscode://file/{path}:{line}"]) {
     fireEvent.change(editor, { target: { value: typed } });
   }
@@ -1002,7 +1011,7 @@ test("settings: a custom font or editor is saved when its field is left, not per
     },
   ]);
   // left again unchanged: nothing more
-  fireEvent.blur(screen.getByLabelText("font_mono_custom"));
+  fireEvent.blur(setting("font_mono_custom"));
   expect(puts().length).toBe(before + 2);
 });
 
@@ -1025,7 +1034,7 @@ test("settings: why recording stopped for the session is shown by its toggle", (
 test("settings: a number is saved when the field is left with a whole number (BRD-20)", () => {
   const { sent } = board();
   key(",");
-  const days = screen.getByLabelText("archive_days") as HTMLInputElement;
+  const days = setting("archive_days") as HTMLInputElement;
   const puts = () => sent.filter((f) => f.type === "settings_put");
   // emptied to type a new one: nothing saved while typing, nor when left empty
   fireEvent.change(days, { target: { value: "" } });
@@ -1047,9 +1056,7 @@ test("settings: a number is saved when the field is left with a whole number (BR
     { type: "settings_put", values: { archive_days: 30 } },
   ]);
   // follow-again takes 1 second at least: 0 is put back
-  const follow = screen.getByLabelText(
-    "follow_again_seconds",
-  ) as HTMLInputElement;
+  const follow = setting("follow_again_seconds") as HTMLInputElement;
   fireEvent.change(follow, { target: { value: "0" } });
   fireEvent.blur(follow);
   expect(puts()).toHaveLength(1);
@@ -1136,14 +1143,14 @@ test("settings → Advanced: the risk rules come from the server; a level and a 
   expect(sent).toContainEqual({ type: "rules" });
   act(() => t.push(rulesReply));
   const puts = () => sent.filter((f) => f.type === "settings_put");
-  fireEvent.change(screen.getByLabelText("rules.rm-recursive.level"), {
+  fireEvent.change(setting("rules.rm-recursive.level"), {
     target: { value: "caution" },
   });
   expect(puts().pop()).toEqual({
     type: "settings_put",
     values: { "rules.rm-recursive.level": "caution" },
   });
-  fireEvent.click(screen.getByLabelText("rules.sql-drop.notify"));
+  fireEvent.click(setting("rules.sql-drop.notify"));
   expect(puts().pop()).toEqual({
     type: "settings_put",
     values: { "rules.sql-drop.notify": false },
@@ -1157,7 +1164,7 @@ test("settings → Advanced: the secrets, claims and loops watchers each have a 
   key(",");
   const puts = () => sent.filter((f) => f.type === "settings_put");
   for (const k of ["secrets.enabled", "claims.enabled", "loops.enabled"]) {
-    const box = screen.getByLabelText(k) as HTMLInputElement;
+    const box = setting(k) as HTMLInputElement;
     expect(box.checked).toBe(true);
     fireEvent.click(box);
     expect(puts().pop()).toEqual({
@@ -1461,21 +1468,21 @@ test("settings: the daily and weekly budgets save; today's and this week's spend
     "today ≈ $4.20 · this week ≈ $18.90",
   );
   const puts = () => sent.filter((f) => f.type === "settings_put");
-  const day = screen.getByLabelText("budget.day_usd") as HTMLInputElement;
+  const day = setting("budget.day_usd") as HTMLInputElement;
   fireEvent.change(day, { target: { value: "10.5" } });
   fireEvent.blur(day);
   expect(puts().pop()).toEqual({
     type: "settings_put",
     values: { "budget.day_usd": 10.5 },
   });
-  const week = screen.getByLabelText("budget.week_usd") as HTMLInputElement;
+  const week = setting("budget.week_usd") as HTMLInputElement;
   fireEvent.change(week, { target: { value: "50" } });
   fireEvent.blur(week);
   expect(puts().pop()).toEqual({
     type: "settings_put",
     values: { "budget.week_usd": 50 },
   });
-  fireEvent.click(screen.getByLabelText("notify.budget"));
+  fireEvent.click(setting("notify.budget"));
   expect(puts().pop()).toEqual({
     type: "settings_put",
     values: { "notify.budget": false },
@@ -1486,8 +1493,6 @@ test("settings: the daily and weekly budgets save; today's and this week's spend
       settings: { ...s.settings, recording: false },
     })),
   );
-  expect(
-    (screen.getByLabelText("budget.day_usd") as HTMLInputElement).disabled,
-  ).toBe(true);
+  expect((setting("budget.day_usd") as HTMLInputElement).disabled).toBe(true);
   expect(screen.getByLabelText("spend").textContent).toBe("needs Recording on");
 });
