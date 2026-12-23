@@ -298,7 +298,7 @@ pub const COMMENTS: &[(&str, &str)] = &[
     ("turns.errors", "Results that were errors."),
     (
         "turns.tests_ok",
-        "1 when the turn's last test run passed, 0 when it failed, empty when none ran.",
+        "1 when the turn's last test run passed, 0 when it failed, empty when none ran or the last one's result is not known.",
     ),
     (
         "turns.tests_failed",
@@ -381,14 +381,17 @@ pub const COMMENTS: &[(&str, &str)] = &[
     ("tests.seq", "The log line of the result."),
     (
         "tests.framework",
-        "pytest, unittest, jest, vitest, cargo, go or npm.",
+        "The test runner: pytest, unittest, jest, vitest, cargo, go, npm, make and the others the tests pane knows.",
     ),
     ("tests.command", "The command's first line."),
     ("tests.passed", "Tests passed."),
     ("tests.failed", "Tests failed."),
     ("tests.skipped", "Tests skipped or ignored."),
     ("tests.errors", "Errors outside tests."),
-    ("tests.ok", "1 when a summary was found and nothing failed."),
+    (
+        "tests.ok",
+        "1 when the run passed (by its summary, or with none by the runner's own exit status), 0 when it failed or ended in an error, empty when its result is not known.",
+    ),
     ("tests.failing", "Names of failing tests, one per line."),
     ("findings", "Everything the watchers noticed."),
     ("findings.session_id", "The session."),

@@ -34,11 +34,11 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 
 | Path | When | What |
 |---|---|---|
-| `~/.claude/settings.json` | only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` | the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions) |
+| `~/.claude/settings.json` | only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` or `yes` (`ccboard init --yes` does not ask) | the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions) |
 | `~/.claude/settings.json` | only when you say yes to the app's Help → Turn on Claude Code's to-do tools… (or Turn off…) | one line in `env`, `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"`, added or taken out; shown before it is written; a value you set yourself, or a file or `env` of another shape, is left as it is and said so |
 | `~/.claude/.settings.json.<pid>.tmp` | for a moment, while settings.json is written | the new file before it replaces the old one; removed if the write fails |
 | `<app dir>/rules.toml` | only when you press Settings → Advanced → Edit rules… and there is none | a template: every built-in rule named, as comments, and two example rules, commented out; never over your file |
-| `<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it) | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; and `ccboard panes remove <id>` (that pane's settings) | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
+| `<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it) | while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; `ccboard reindex` (the index, rebuilt), `ccboard clean` (the rows of the archived sessions it removes) and `ccboard import-ccview` (what it brings in); and `ccboard panes remove <id>` (that pane's settings) | your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics |
 | `<app dir>/archive/<session-id>.jsonl` and `<app dir>/archive/<session-id>/tool-results/` | while recording is on | copies of the session logs |
 | `<app dir>/archive/<session-id>.meta.json` | while recording is on, after each copy | the session's id, folder, title, Claude Code version, times, turns, the original log's path and the archived size |
 | `<app dir>/archive/<session-id>.lock` | while recording is on | an empty file one process holds locked, so only one records a session (`ccboard clean` removes one nobody holds) |
@@ -65,7 +65,13 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 directory on Linux and Windows, `$CCBOARD_DIR` when that is set, or, with no home
 folder at all, `ccboard-<your user name>` in the system's temp folder (never Claude
 Code's). When ccboard makes that folder it makes it for your user only (mode 0700 on
-macOS and Linux); one already there keeps the mode it has. Nothing else is written.
+macOS and Linux); one already there keeps the mode it has. `owner.lock` is empty, made
+0600 on macOS and Linux, and never removed. With no home folder, when `ccboard-<your user name>` in the temp
+folder is already there as a link or belongs to another user, ccboard uses no data
+folder, saves nothing and says so on stderr: set `CCBOARD_DIR` (macOS and Linux). To
+learn its own user id for that check it makes and removes one empty file,
+`.ccboard-owner-<pid>-<n>`, in the temp folder; that file is not a row of the table
+above. Nothing else is written.
 
 ## What it deletes
 
@@ -82,11 +88,16 @@ macOS and Linux); one already there keeps the mode it has. Nothing else is writt
 - `127.0.0.1` on a random free port: the local server the board connects to. Every
   WebSocket connection must present a random token created at start. Requests whose
   `Origin` does not match their `Host` are refused. So is, on every route, a request
-  whose `Host` does not name this server: `127.0.0.1`, `localhost` or `[::1]` with the
-  server's port, or, with `--tailscale`, this machine's tailnet name, which `ccboard
-  serve` reads from Tailscale before it starts. A page on another name that resolves to
-  this machine (DNS rebinding) is therefore not served. The headers a proxy adds are not
-  trusted for this. (Not run against a real `tailscale serve`.)
+  whose `Host` does not name this server: `127.0.0.1`, `localhost` or `[::1]` at any
+  port (the port in `Host` is the one your browser asked for, which differs behind a
+  forwarded port: `ssh -L 9000:127.0.0.1:<port>`), with `--tailscale` this machine's
+  tailnet name, which `ccboard serve` reads from Tailscale before it starts, or a host
+  given with `ccboard serve --allow-host NAME` (`NAME` at any port, `NAME:PORT` at that
+  one only). A page on another name that resolves to this machine (DNS rebinding) is
+  therefore not served. The headers a proxy adds are not trusted for this, and
+  `X-Forwarded-Host` is believed for the `Origin` check only when it is one of those
+  added names (the tailnet name or an allowed host). (Not run against a real `tailscale
+  serve`.)
   The token gives full control of ccboard's own data, not only reading: whoever has it
   can read your sessions, change the settings (the webhook address among them), delete
   archived sessions and export.
@@ -149,8 +160,11 @@ macOS and Linux); one already there keeps the mode it has. Nothing else is writt
   Support`, `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers` and `Group
   Containers`; on Windows `~/AppData`, except `AppData\Local\Temp`. The names are
   listed; the text is not read. So a session started in `~/.config/nvim` previews
-  nothing. A project's own hidden files (`.env`, `.github`) are previewed. The Windows
-  rule was not run on Windows.
+  nothing. A project's own hidden files (`.env`, `.github`) are previewed. On macOS and
+  Linux the folders never previewed are recognised by what they are (device and inode),
+  not only by their path, so a second path to the same folder, such as
+  `/System/Volumes/Data/…` on macOS, is refused too. The Windows rule was not run on
+  Windows.
 - It never reads `~/.claude/.credentials*`, any keychain, or any environment variable
   ending in `_API_KEY`.
 - The core library contains no network code. CI fails if it ever depends on an HTTP or
@@ -162,9 +176,13 @@ macOS and Linux); one already there keeps the mode it has. Nothing else is writt
   content filters defined in the repository's config (and the files it includes) are
   turned off, a submodule's uncommitted changes are not looked for, and a partial
   clone's missing objects are not fetched. What git may still run: the filters in your
-  own global or system config (git-lfs, for one). ccboard does not check git's version:
-  a git too old to know `GIT_NO_LAZY_FETCH` still fetches a partial clone's missing
-  objects, and one too old to know `GIT_CONFIG_COUNT` still runs the repository's
+  own global or system config (git-lfs, for one), unless the repository's config
+  defines a filter of the same name (`git lfs install --local`): that name is turned
+  off. With a git older than 2.26 ccboard cannot read the repository's config: it then
+  runs neither `status` nor `log` there, and the git pane says "git 2.25 is too old for the
+  git pane (2.26 needed)". Above that, ccboard does not check git's version: a git too
+  old to know `GIT_NO_LAZY_FETCH` still fetches a partial clone's missing objects, and
+  one too old to know `GIT_CONFIG_COUNT` (2.26 to 2.30) still runs the repository's
   filters.
 - Notifications and webhooks carry the state (for example "needs approval") and the pane
   name, never the content of the session. A system notification's title also names the

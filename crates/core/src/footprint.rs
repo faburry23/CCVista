@@ -165,7 +165,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`~/.claude/settings.json`",
-        "only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y`",
+        "only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` or `yes` (`ccboard init --yes` does not ask)",
         "the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions)",
     ),
     row(
@@ -195,7 +195,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it)",
-        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; and `ccboard panes remove <id>` (that pane's settings)",
+        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; `ccboard reindex` (the index, rebuilt), `ccboard clean` (the rows of the archived sessions it removes) and `ccboard import-ccview` (what it brings in); and `ccboard panes remove <id>` (that pane's settings)",
         "your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics",
     ),
     row(
