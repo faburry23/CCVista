@@ -196,6 +196,9 @@ struct Entry {
     empty_since: Option<Instant>,
     skipped_sent: u64,
     owner: bool,
+    /// The board was last told the session is left to the data folder's owner
+    /// ([`LEFT_TO_OWNER`]).
+    left_said: bool,
     project: Option<String>,
     /// The git slice needs reading (a new session, or a tool result since).
     git_due: bool,
@@ -235,6 +238,13 @@ pub const BUDGET_EVERY: Duration = Duration::from_secs(60);
 pub const ARCHIVE_DAYS: f64 = 90.0;
 /// See [`ARCHIVE_DAYS`].
 pub const ARCHIVE_MAX_MB: f64 = 2000.0;
+
+/// Why a guest records nothing with Recording on, in the `recorder` frame's `stopped`
+/// (the settings screen shows it).
+pub const LEFT_TO_OWNER: &str =
+    "another ccboard on this data folder is the one that records; this one only shows the session";
+/// A guest's answer to `sessions_delete` while an owner runs.
+pub const NOT_OWNER: &str = "another ccboard owns this data folder: delete it there";
 
 /// The hub. Share it with `Arc`; every method takes `&self`.
 pub struct Hub {
@@ -1016,6 +1026,8 @@ impl Inner {
         // `--no-record` holds whatever the settings or the tray say (review PRO-17)
         let on = on && !self.cfg.forced_off;
         self.cfg.record = on;
+        // a guest keeps what is asked and records nothing: the owner does
+        let on = on && self.folder_owner;
         let archive = crate::store::archive_dir(&self.cfg.dirs.app);
         for entry in self.entries.values_mut() {
             if !on {
@@ -1516,6 +1528,7 @@ impl Inner {
             empty_since: None,
             skipped_sent: 0,
             owner: false,
+            left_said: false,
             project,
             git_due: true,
             git_at: None,
@@ -1545,7 +1558,7 @@ impl Inner {
     /// Ask the entry's locator for its session: what to build when it is a new one. The
     /// entry counts as building until [`Inner::install`].
     fn find(&mut self, key: &str, now: Instant) -> Option<Build> {
-        let (dirs, record) = (self.cfg.dirs.clone(), self.cfg.record);
+        let (dirs, record) = (self.cfg.dirs.clone(), self.records_here());
         let config = watch_config(self.db.as_ref());
         let entry = self.entries.get_mut(key)?;
         entry.next_locate = Some(now + LOCATE_EVERY);
@@ -1594,6 +1607,7 @@ impl Inner {
 
     /// Follow what a worker read. False when the entry is gone or already follows it.
     fn install(&mut self, built: Built) -> bool {
+        let record = self.records_here();
         let Some(entry) = self.entries.get_mut(&built.key) else {
             return false;
         };
@@ -1619,19 +1633,21 @@ impl Inner {
             .watchers_mut()
             .configure(&watch_config(self.db.as_ref()));
         // recording may have been turned off while the worker read
-        entry.recorder = built.recorder.filter(|_| self.cfg.record);
+        entry.recorder = built.recorder.filter(|_| record);
         entry.recorder_job = None;
         entry.follower = Some(follower);
         entry.git_job = None;
         entry.last_status = None;
         entry.skipped_sent = 0;
         entry.owner = false;
+        entry.left_said = false;
         true
     }
 
     /// Everything a new subscription needs, in order: the session, its history in
     /// chunks, every slice, the status.
     fn greet(&mut self, id: u64, sub: &str, key: &str, history: &HistorySpec, switched: bool) {
+        let left = self.cfg.record && !self.folder_owner;
         let Some(entry) = self.entries.get(key) else {
             return;
         };
@@ -1653,7 +1669,7 @@ impl Inner {
             }
         };
         greeting(f, sub, history, switched, &mut push);
-        for frame in extras(entry, sub) {
+        for frame in extras(entry, sub, left) {
             push(frame);
         }
         if let Some(status) = entry.last_status.clone() {
@@ -1987,12 +2003,13 @@ impl Inner {
         }
     }
 
-    /// Remove archived sessions past the retention settings. Only while recording (with
+    /// Remove archived sessions past the retention settings. Only the data folder's
+    /// owner, and only while recording (with
     /// recording off the archive is left as the user left it); `clean_archive` never
     /// takes a session a recorder holds or one updated in the last 24 hours, and keeps
     /// notes and bookmarks. A session this hub follows or replays stays too.
     fn clean(&mut self, now: f64) -> usize {
-        let Some(db) = self.db.as_ref().filter(|_| self.cfg.record) else {
+        let Some(db) = self.db.as_ref().filter(|_| self.records_here()) else {
             return 0;
         };
         let settings = crate::store::settings::get_all(db).unwrap_or_default();
@@ -2100,7 +2117,7 @@ impl Inner {
         self.send_batch(key, batch.events, batch.replay, batch.deltas);
         self.notify(key, notices);
         // of two processes on one data folder, the one that records it counts it (issue 39)
-        let approved = approved.filter(|_| self.cfg.record && self.speaks_for(key));
+        let approved = approved.filter(|_| self.records_here() && self.speaks_for(key));
         if let (Some((project, command)), Some(db)) = (approved, self.db.as_ref()) {
             let at = crate::paths::now_secs();
             if let Err(e) =
@@ -2118,7 +2135,7 @@ impl Inner {
     /// A recorder without the archive's lock tries for it on a worker: taking it re-reads
     /// and re-indexes the whole archive (review STO-6). Back on a later tick.
     fn recorder_takeover(&mut self, key: &str) {
-        let (app, record) = (self.cfg.dirs.app.clone(), self.cfg.record);
+        let (app, record) = (self.cfg.dirs.app.clone(), self.records_here());
         let wake = self.wake_tx.clone();
         let Some(entry) = self.entries.get_mut(key) else {
             return;
@@ -2268,6 +2285,7 @@ impl Inner {
 
     /// The entry's session changed (or its log was replaced): greet every subscriber again.
     fn switched(&mut self, key: &str) {
+        let left = self.cfg.record && !self.folder_owner;
         let Some(entry) = self.entries.get(key) else {
             return;
         };
@@ -2285,7 +2303,7 @@ impl Inner {
                     }
                 };
                 greeting(f, sub, &HistorySpec::default(), true, &mut push);
-                for frame in extras(entry, sub) {
+                for frame in extras(entry, sub, left) {
                     push(frame);
                 }
                 (*id, texts)
@@ -2479,7 +2497,14 @@ impl Inner {
     /// which is how it was. A process with Recording off beside one that records the
     /// session leaves it to that one. Asked only when there is something to count or
     /// post: the lock is tried (and let go at once) when no recorder here holds it.
+    ///
+    /// Ownership of the data folder comes first: a guest counts and posts nothing while
+    /// an owner runs, and the rule above is the owner's (and that of a hub alone on the
+    /// folder that never owns it: `ccboard serve --no-record`).
     fn speaks_for(&self, key: &str) -> bool {
+        if self.owner_elsewhere() {
+            return false;
+        }
         let Some(f) = self.entries.get(key).and_then(|e| e.follower.as_ref()) else {
             return true;
         };
@@ -2494,10 +2519,42 @@ impl Inner {
     /// [`Inner::speaks_for`] for what is no session's (the budget alert): this process
     /// holds a session's archive lock, or nobody holds any.
     fn speaks_for_all(&self) -> bool {
+        if self.owner_elsewhere() {
+            return false;
+        }
         if self.records(None) {
             return true;
         }
         !crate::store::archive::any_held(&crate::store::archive_dir(&self.cfg.dirs.app))
+    }
+
+    /// This hub records now: Recording is on and it owns the data folder.
+    fn records_here(&self) -> bool {
+        self.cfg.record && self.folder_owner
+    }
+
+    /// Another ccboard owns the data folder now: this hub does not, and one that does is
+    /// alive (the lock is tried and let go at once, so asked only when something hangs
+    /// on it).
+    fn owner_elsewhere(&self) -> bool {
+        !self.folder_owner && crate::store::owner::alive(&self.cfg.dirs.app)
+    }
+
+    /// The data folder, owned for as long as the value returned is kept: what only an
+    /// owner does (deleting a session) is done under it. An owner has it already (None).
+    /// A guest gets it only while no owner runs (`ccboard serve --no-record` alone on
+    /// the folder, or the moment after the owner quit); `Err` while one does.
+    pub(super) fn own_for_now(&self) -> Result<Option<crate::store::owner::OwnerLock>, ()> {
+        use crate::store::owner::{Take, take};
+        if self.folder_owner {
+            return Ok(None);
+        }
+        match take(&self.cfg.dirs.app) {
+            Take::Held(lock) => Ok(Some(lock)),
+            Take::Taken => Err(()),
+            // nothing says there is an owner: as before there were owners
+            Take::Unknown(_) => Ok(None),
+        }
     }
 
     /// A recorder of this hub holds the archive lock: of the session whose log is at
@@ -2732,6 +2789,7 @@ impl Inner {
 
     /// The recorder's state and the drift counters, when they changed.
     fn send_extras(&mut self, key: &str) {
+        let left = self.cfg.record && !self.folder_owner;
         let Some(entry) = self.entries.get_mut(key) else {
             return;
         };
@@ -2748,14 +2806,13 @@ impl Inner {
                 .collect::<BTreeMap<_, _>>(),
         );
         // no recorder (recording turned off) is "off" (review PRO-1)
-        let recorder = entry
-            .recorder
-            .as_ref()
-            .map_or((false, None), |r| (r.owner, r.stopped.clone()));
-        let owner_changed = recorder.0 != entry.owner;
+        let (on, stopped, left) = recorder_state(entry, left).unwrap_or((false, None, false));
+        let recorder = (on, stopped);
+        let owner_changed = recorder.0 != entry.owner || left != entry.left_said;
         let skipped_changed = total != entry.skipped_sent;
         entry.skipped_sent = total;
         entry.owner = recorder.0;
+        entry.left_said = left;
         if skipped_changed {
             self.broadcast(key, None, |sub| ServerFrame::Skipped {
                 sub: sub.into(),
@@ -2909,7 +2966,7 @@ fn notifier<'a>(
 
 /// The drift counters and the recorder's state as they are now, for a board greeted on an
 /// entry (review PRO-1): otherwise they go out only when they change.
-fn extras(entry: &Entry, sub: &str) -> Vec<ServerFrame> {
+fn extras(entry: &Entry, sub: &str, left: bool) -> Vec<ServerFrame> {
     let Some(f) = entry.follower.as_ref() else {
         return Vec::new();
     };
@@ -2919,14 +2976,28 @@ fn extras(entry: &Entry, sub: &str) -> Vec<ServerFrame> {
         counts: skipped.most_common().into_iter().collect(),
         shapes: skipped.shapes(),
     }];
-    if let Some(r) = entry.recorder.as_ref() {
+    if let Some((on, stopped, _)) = recorder_state(entry, left) {
         out.push(ServerFrame::Recorder {
             sub: sub.into(),
-            on: r.owner,
-            stopped: r.stopped.clone(),
+            on,
+            stopped,
         });
     }
     out
+}
+
+/// What a board is told of an entry's recorder: whether it holds the session, why it
+/// stopped, and whether that is "left to the data folder's owner" (`left`: this hub is a
+/// guest with Recording on; never said of a replay, which nobody records). None with no
+/// recorder and nothing to say.
+fn recorder_state(entry: &Entry, left: bool) -> Option<(bool, Option<String>, bool)> {
+    match entry.recorder.as_ref() {
+        Some(r) => Some((r.owner, r.stopped.clone(), false)),
+        None if left && entry.pace.is_none() && entry.recorder_job.is_none() => {
+            Some((false, Some(LEFT_TO_OWNER.to_string()), true))
+        }
+        None => None,
+    }
 }
 
 /// The local minute of the day (quiet hours, phase 9.2d): the machine's own offset, read

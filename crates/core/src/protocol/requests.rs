@@ -201,6 +201,13 @@ impl Inner {
                 day,
                 req,
             } => {
+                // only the data folder's owner deletes: what another ccboard replays has
+                // no lock, and its running sessions are not this hub's (`running_ids`)
+                let Ok(_own) = self.own_for_now() else {
+                    let refused = error("not_owner", super::hub::NOT_OWNER, None);
+                    self.send(id, &refused.with_req(req.as_deref()));
+                    return self.sessions_reply(query, day);
+                };
                 let running = self.running_ids();
                 let dir = archive_dir(&self.cfg.dirs.app);
                 let mut removed = false;

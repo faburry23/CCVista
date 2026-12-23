@@ -219,8 +219,8 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`<app dir>/owner.lock`",
-        "when the app, `ccboard serve` or `ccboard panes dev` starts (not `serve --no-record`); never removed",
-        "an empty file the first of them holds locked for as long as it runs: that one records, applies the retention, deletes and posts to the webhook; one started beside it only follows and shows",
+        "when the app, `ccboard serve` or `ccboard panes dev` starts (`serve --no-record`: when a session is deleted from its board); never removed",
+        "an empty file the first of them holds locked for as long as it runs: that one records, applies the retention, deletes and posts to the webhook; one started beside it only follows and shows, until the first ends",
     ),
     row(
         Write,
