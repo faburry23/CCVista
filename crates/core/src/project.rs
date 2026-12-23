@@ -111,8 +111,8 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
 /// Nothing under a folder in `never` either, nor a file named there (Claude Code's own
 /// and ccboard's own: a session started in the home folder has both inside its project
 /// folder, with the credentials file and the server's token; issue 39), and no hidden file
-/// of `home` nor anything in a hidden folder of it when the project folder is the home
-/// folder or one above it.
+/// of `home` nor anything in a hidden folder of it, wherever the project folder is
+/// ([`home_hidden`]).
 pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>) -> Preview {
     let none = |note: &str| Preview {
         content: None,
@@ -128,7 +128,7 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>)
     if never.iter().any(own) {
         return none("Claude Code's or ccboard's own folder: not read");
     }
-    if home.is_some_and(|h| home_hidden(root, &real, h)) {
+    if home.is_some_and(|h| home_hidden(&real, h)) {
         return none("a hidden file or folder of your home folder: not read");
     }
     // only a regular file is opened: opening a named pipe waits for a writer, for ever,
@@ -172,19 +172,18 @@ pub fn never_previewed(claude: &Path, app: &Path, home: Option<&Path>) -> Vec<Pa
     never
 }
 
-/// True when the project folder is the home folder or one above it (`/Users`, `/`) and
-/// `real` (a file inside it, links resolved) is a hidden file of the home folder or lies
-/// in one of its hidden folders: `~/.ssh`, `~/.aws`, `~/.config` hold keys and tokens, so
-/// do `~/.netrc`, `~/.git-credentials`, `~/.npmrc`, `~/.pgpass`, `~/.zsh_history`, and a
-/// session started there has them all inside its project (issue 39, the owner's choices
-/// of 2026-12-22). A project's own hidden files and folders, further down, are read.
-fn home_hidden(root: &Path, real: &Path, home: &Path) -> bool {
-    let (Ok(root), Ok(home)) = (root.canonicalize(), home.canonicalize()) else {
+/// True when `real` (a file inside the project folder, links resolved) is a hidden file
+/// of the home folder or lies in one of its hidden folders: `~/.ssh`, `~/.aws`,
+/// `~/.config`, `~/.gnupg`, `~/.kube`, `~/.docker` hold keys and tokens, so do `~/.netrc`,
+/// `~/.git-credentials`, `~/.npmrc`, `~/.pgpass`, `~/.zsh_history` (issue 39, the owner's
+/// choices of 2026-12-22). Wherever the project folder is: the home folder, one above it
+/// (`/Users`, `/`), or the hidden folder itself or one inside it (a session started in
+/// `~/.ssh` or `~/.config/gh`; the review of 2026-12-23). A project's own hidden files and
+/// folders, further down in a folder of home that is not hidden, are read.
+fn home_hidden(real: &Path, home: &Path) -> bool {
+    let Ok(home) = home.canonicalize() else {
         return false;
     };
-    if !home.starts_with(&root) {
-        return false;
-    }
     let Ok(rest) = real.strip_prefix(&home) else {
         return false;
     };
@@ -353,6 +352,85 @@ mod tests {
             "src/a.py",
         ] {
             assert!(read(path).content.is_some(), "{path}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A made-up home folder with `files` in it, each holding "made-up secret".
+    fn home_with(name: &str, files: &[&str]) -> (PathBuf, PathBuf) {
+        let d = scratch(name);
+        let home = d.join("home");
+        for f in files {
+            let path = home.join(f);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "made-up secret").unwrap();
+        }
+        (d, home)
+    }
+
+    const HIDDEN: &str = "a hidden file or folder of your home folder: not read";
+
+    #[test]
+    fn a_project_in_a_hidden_folder_of_home_is_listed_and_never_previewed() {
+        // the review of 2026-12-23: a session started in `~/.ssh` or `~/.config` (to edit
+        // a dotfile) has the keys inside its project folder, and they were read
+        let (d, home) = home_with(
+            "inhidden",
+            &[
+                ".config/gh/hosts.yml",
+                ".ssh/id_made_up",
+                ".aws/credentials",
+                ".gnupg/deep/key",
+                "code/app/.env",
+                "code/app/.github/ci.yml",
+                "code/app/.gitignore",
+                "code/app/main.rs",
+            ],
+        );
+        let never = never_previewed(&home.join(".claude"), &home.join("data"), Some(&home));
+        let read = |root: &str, file: &str| {
+            preview(&home.join(root), &home.join(file), &never, Some(&home))
+        };
+        for (root, file) in [
+            (".config", ".config/gh/hosts.yml"),
+            // the project folder lies deeper in the hidden folder
+            (".config/gh", ".config/gh/hosts.yml"),
+            (".ssh", ".ssh/id_made_up"),
+            (".aws", ".aws/credentials"),
+            (".gnupg", ".gnupg/deep/key"),
+            (".gnupg/deep", ".gnupg/deep/key"),
+            // with `..` in the root and in the path
+            ("code/../.ssh", "code/../.ssh/id_made_up"),
+            (".ssh", ".ssh/../.ssh/id_made_up"),
+        ] {
+            let p = read(root, file);
+            assert_eq!(
+                (p.content, p.note.as_str()),
+                (None, HIDDEN),
+                "{root}: {file}"
+            );
+        }
+        // the project folder is a link to the hidden folder, or has a link into it
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(home.join(".ssh"), home.join("keys")).unwrap();
+            std::os::unix::fs::symlink(home.join(".aws"), home.join("code/app/aws")).unwrap();
+            let p = read("keys", "keys/id_made_up");
+            assert_eq!((p.content, p.note.as_str()), (None, HIDDEN));
+            // (out of the project folder: the older refusal answers first)
+            assert_eq!(read("code/app", "code/app/aws/credentials").content, None);
+        }
+        // the names are listed, as the home folder's hidden files are in a session
+        // started there: only the text is withheld
+        let (paths, _) = files(&home.join(".ssh"));
+        assert!(
+            paths.iter().any(|p| p.ends_with("/id_made_up")),
+            "{paths:?}"
+        );
+        // an ordinary project under home keeps its own hidden files and folders
+        for file in [".env", ".github/ci.yml", ".gitignore", "main.rs"] {
+            let p = read("code/app", &format!("code/app/{file}"));
+            assert_eq!(p.content.as_deref(), Some("made-up secret"), "{file}");
         }
         let _ = std::fs::remove_dir_all(&d);
     }
