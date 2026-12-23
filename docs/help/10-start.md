@@ -179,7 +179,8 @@ refused it (the window was not in front, for one). {key:mark}
 bookmarks the selected turn with a label, {key:next_mark} jumps to the next bookmark.
 The strip says "bookmarked" once the server has answered; with no connection it says
 "not saved yet: disconnected", and the bookmark is sent when the board is connected to
-that session again.
+that session again. If the server could not save it, the strip says "… · not saved:"
+and why; with no answer within 5 seconds, "… · not saved: no answer".
 
 {key:copy_board} (and View → Copy board as text in the desktop app) copies the whole board
 as plain text, ready to paste in a chat: the state, what Claude waits for, the last five
@@ -198,7 +199,9 @@ shows what Claude Code will run, asks, then asks about the to-dos; the same item
 Update hook… when the hook points to another copy of the app, and Remove hook… once it is
 in. Run from outside Applications (a build folder, Downloads), it first says the hook would
 point into a folder that can change, and offers Install anyway or Cancel: move ccboard to
-Applications and install from there. From a terminal, `ccboard init` does the same. Nothing asks you about it otherwise.
+Applications and install from there. On Linux, the app run from an AppImage refuses:
+"An AppImage has no ccboard command that stays after it quits: install the .deb package
+to use the hook" (not run on Linux). From a terminal, `ccboard init` does the same. Nothing asks you about it otherwise.
 
 ## Help
 

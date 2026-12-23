@@ -67,7 +67,9 @@ way.
 
 ## A webhook
 
-Settings → Webhook URL (an `https://` or `http://` address): ccboard posts the same
+Settings → Webhook URL (an `https://` or `http://` address; any other is not saved, and
+the line under the field says "not saved: a webhook address starts with http:// or
+https://"): ccboard posts the same
 events to that address as JSON (`event`, `session`, `turn`, `state`, `kind`; `event` is
 `approval`, `question`, `finished`, `finding`, `task`, `idle`, `compaction` or `budget`),
 from the server, never with the session's
@@ -86,8 +88,10 @@ quiet hours (those are for the system notifications), also while the board's win
 in front; it never gets the "While you were away" summary, which would repeat them.
 
 **The app and `ccboard serve` side by side.** Both read the same settings, so both know
-the webhook. For a session that is being recorded, only the one that records it posts
-(and counts a command you approved by hand), so the webhook gets each event once; the
-app still shows its system notifications (`ccboard serve` shows none). With Recording off in both, both post. The
-budget's alert can still arrive twice: when each of the two records a different session,
-or neither is recording a session at that moment.
+the webhook. The one you started first owns the data folder: only it posts to the
+webhook (and counts a command you approved by hand), so the webhook gets each event
+once; the app still shows its system notifications (`ccboard serve` shows none). When
+the first quits, the other takes over within a couple of seconds. A session open only in
+the second one's board is neither recorded nor posted while the first runs. `ccboard
+serve --no-record` never owns the folder: beside an owner it posts nothing, alone it
+posts as before.

@@ -11,10 +11,17 @@
 - `approvals`: the commands you approved by hand, and the allow rules to paste.
 - `export`: a session as Markdown, HTML, JSON or a review.
 - `clean`: remove stale lock files, and old archived sessions when asked (`--dry-run`
-  shows what would go).
+  shows what would go). `--archive-days` leaves a running session, and says so when a
+  ccboard is running on the data folder (that one applies the retention itself).
 - `serve`: serve the board on this machine (and, with `--tailscale`, your tailnet; when
   `tailscale serve` ends at once, `serve` stops with an error before it prints an
-  address).
+  address). `serve --allow-host NAME` also answers requests that name that host: use it
+  for a reverse proxy or tunnel of your own, or a container (`host.docker.internal`).
+  `NAME` counts at any port; `NAME:PORT` only at that one. A forwarded local port (`ssh
+  -L 9000:127.0.0.1:<port>`) needs no flag. Beside the app (or another `serve`) on the
+  same data folder it prints a note: the first one started records, applies the
+  retention and deletes; this one shows the sessions and takes over by itself when that
+  one quits.
 - `reindex`: rebuild the database from the archive.
 - `query`: a read-only SQL query on the database (1,000 rows and an answer of 8 MiB as
   JSON at most; one text value is cut at 1 MiB, and a statement that builds a value over

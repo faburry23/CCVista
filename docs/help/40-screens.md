@@ -10,7 +10,15 @@ ends (switch, ask, stay: [which session](10-start.md)), which notifications you 
 webhook, launch at login (off unless you turn it on; desktop app only; it acts at once and the tray's item follows), recording (it acts at once, the tray's Recording follows, and
 `ccboard serve` starts with it), how long the archive is kept (days and MB, 0 for no
 limit), a daily and a weekly budget with today's and this week's spend under them
-([budget](50-notifications.md#budget)), and the keys.
+([budget](50-notifications.md#budget)), and the keys. A webhook address that does not
+start with `http://` or `https://` is not saved, and the line under the field says so.
+
+**Two ccboards at once** (the app and `ccboard serve` on one data folder): the one you
+started first records and cleans up. The other shows your sessions, says so here under
+Recording ("another ccboard owns this data folder: this one only shows the session and
+records nothing of it"), and cannot delete sessions: delete them in the first. Quit the
+first and the other takes over in a couple of seconds. A session open only in the
+second one's board is not recorded while the first runs.
 
 **Advanced: risk rules.** The switch turns every risk rule off or on. Below it, each
 built-in rule with what it catches: its level (its own by default; off, caution or danger)
@@ -22,7 +30,13 @@ also `bash <(curl …)`. The rules come in families: deleting (`rm -r`, `find -d
 infrastructure and cloud, publishing, disks and the system. A command is judged by what
 it runs, not by the words it carries: a commit message or an `echo` that names `rm -rf`
 is not marked, nor is a dry run (`--dry-run`). Publishing (`npm publish`) is a caution:
-marked ⚠, not notified. Under the table, your own rules in `rules.toml` and **Edit rules…**, which
+marked ⚠, not notified. `--help` or `--version` clears a command only before `--`, and
+never for `rm`. Text between single quotes runs nothing; backticks and `$( )` between
+double quotes do. What `find -exec` runs, what a shell reads from a here-string or from
+`echo` or `printf`, and a download piped into `( … )` are judged as commands. Of one
+Bash command the first 10,000 simple commands are read, and each looks 64 commands back
+along a pipe; what lies beyond is not judged, and the debug log says so. A path written
+`C:/…`, `C:\…` or `/c/…` is read as one folder when compared with the project. Under the table, your own rules in `rules.toml` and **Edit rules…**, which
 creates the file (every built-in rule named in its comments, and two examples) if it is
 not there and opens it; in a browser tab it shows where the file is.
 
@@ -92,7 +106,11 @@ with its id; ccboard only copies it, and Claude Code resumes a session only whil
 still keeps that session's log), and **Delete…**, which asks first, with "their
 notes and bookmarks too" unticked by default. Tick rows in the first column (Shift+click
 ticks a range) and the menu acts on all of them. A session still running, or on a board,
-is never deleted; you are told which. Under the table: the archive's size and the
+is never deleted; you are told which. The question opens with the focus on Cancel, and
+Escape closes the question, not the screen. When a file of a session cannot be removed,
+the strip says "not deleted: could not be removed: …" with the file, and the session
+stays listed. Beside another ccboard that owns the data folder it says "not deleted:
+another ccboard owns this data folder: delete it there". Under the table: the archive's size and the
 index's; a delete gives the space back.
 
 The replay bar's buttons: ⏮ starts the replay again, ⏸ and ▶ pause and resume, ⏭

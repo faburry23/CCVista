@@ -21,7 +21,9 @@ output (all of a short one), its status (✓, ✗, ~ for a harmless non-zero exi
 was risky (⚠ caution, ☠ danger), and ↻ on the call that closed a loop (see errors). Other tools are one line each. A rule per turn shows the
 prompt; a click on it selects the turn, and while a long turn scrolls by its rule stays
 at the top of the pane. {key:expand} (or a double-click) opens an entry (the full output of an old one is read
-from the log), {key:failures_only} shows failures only. {key:copy} copies the command (another tool's
+from the log). An output longer than 1,000 lines opens on its last 1,000 ("… N lines
+above · Enter to show all"); {key:expand} again shows all of it, and once more closes
+it. A filter with a match further up shows the whole output. {key:failures_only} shows failures only. {key:copy} copies the command (another tool's
 line), {key:copy_more} its output. On a file edit {key:open_editor} opens the file in your
 editor at the first changed line ([open in editor](40-screens.md#open-in-editor)); on
 anything else it says "not a file edit". Progress notes are in the messages pane, not here.
@@ -34,7 +36,10 @@ prompt and what it asks for, and your last answers.
 ## Diffs (`diffs`)
 
 Every file change as a diff, coloured by line, with a mark when you edited the change
-yourself before accepting it. {key:expand} opens or closes a change; {key:open_editor}
+yourself before accepting it. {key:expand} opens or closes a change; a file of more
+than 1,000 lines opens on its first 1,000, {key:expand} again shows all of it, and once
+more closes it. With a filter, the change's header says how many matches it has while
+lines are left out. {key:copy_more} still copies all of it. {key:open_editor}
 opens the file in your editor at the first changed line, or this turn's or the session's
 diff of it ([open in editor](40-screens.md#open-in-editor)). {key:diff_side} shows the changes
 side by side (old on the left, new on the right) and back; the pane keeps the choice with
@@ -76,7 +81,8 @@ Everything that needed you: failed commands, denied ones, tool errors, API error
 (Claude's request failed: a login that expired, an overloaded server), interruptions,
 compactions (the conversation was summarized to make room), findings (a dangerous
 command, a secret in the output, a claim of success with nothing to show for it (a
-claim is backed only by a passing run that started after the last file change), a loop)
+claim is backed only by a passing run that started after the last file change; a change
+to a Markdown file after the run does not unback it, any other file does), a loop)
 and, when the log has lines ccboard does not understand, one "log format" entry. A
 secret's finding names what it is and where, never the value: a key or a token of a
 known service, a private key, a password in a URL, a secret assignment, and also a password on
@@ -108,14 +114,24 @@ failing tests. A run is a command whose program is a test runner (cargo, pytest,
 unittest, jest, vitest, go, a package manager's test script, make or just with a test
 target, mocha, rspec, dotnet, maven, gradle, phpunit, deno, swift, ctest, tox, nox,
 playwright), not one that only names it. A run sent to the background is listed when it
-ends.
+ends. Test runs are also seen when captured (`OUT=$(cargo test)`), in a container
+(`docker compose exec app pytest`), over `ssh`, and behind `caffeinate`, `time`, `nix
+develop -c`, `mise exec` and `direnv exec`; `mvn -DskipTests` and `gradle -x test` are
+no test run.
 
-A run that ended in an error is never shown as passed: after printing good counts it
-reads "stopped: exit N · 5 passed before it stopped". A runner whose summary is not read
-is listed by its exit status: "passed (no counts read)" or "failed (exit N)". When the
-exit status is not the runner's (`cargo test | tail -5`, `… || true`) and no summary was
-read, the run reads "ran; result not known (exit status hidden)" and backs no "tests
-pass" claim; start the command with `set -o pipefail` to make the status count.
+A run counts as passed when its summary says so, or, with no summary, when the
+command's exit status is the runner's own: the runner ends the line, or only `&&`
+follows it. A run that ended in an error is never shown as passed: after printing good
+counts it reads "stopped: exit N · 5 passed before it stopped". Output that says the
+build broke (`error: could not compile`, with cargo or make) is a failed run, whatever
+the command's status says. A runner whose summary is not read is listed by its exit
+status: "passed (no counts read)" or "failed (exit N)". When that status is not the
+runner's (after `;`, `||`, `&` or a pipe, as in `cargo test | tail -5` or `cargo test;
+echo done`, or inside `if` or `!`) and no summary was read, the run reads "ran; result
+not known (exit status hidden)" and backs no "tests pass" claim; start the command with
+`set -o pipefail` to make the status count through a pipe, with `set -e` to make it
+count before `;`. A run whose summary counts no test (every test filtered out or
+skipped) reads "ran no test; result not known".
 The head ("last: …", "N runs, G green"), the trend and the title's counter describe the
 last run, whatever its kind; a run nobody knows the result of is dim in the trend.
 
@@ -150,7 +166,8 @@ the title counts the running tasks and the failures you have not cleared.
 
 The branch, the uncommitted files (those Claude changed are marked) and the commits made
 during this session. Read-only: ccboard never runs a git command that changes anything.
-A submodule's own uncommitted changes are not listed.
+A submodule's own uncommitted changes are not listed. On a git older than 2.26 the pane
+says so ("git 2.25 is too old for the git pane (2.26 needed)") and shows nothing.
 
 ## Timeline (`timeline`)
 
@@ -173,7 +190,10 @@ Your notes for the session, kept with it. {key:new_entry} starts a new timestamp
 The editor's head says *saving…* from your last keystroke until the server has answered,
 then *saved*. With no connection it says *not saved yet: disconnected*: what you typed is
 kept, also when you leave the editor, and is sent when the board is connected to that
-session again.
+session again. If the server could not save them, the head says *not saved:* and why;
+if no answer comes within 5 seconds on an open connection it says *not saved: no
+answer*. Either way what you typed stays in the editor and the next keystroke sends
+it again; after *no answer*, so does a connection that comes back.
 Bookmarks are listed here too. On a pane showing another session the box says "loading…"
 and takes no typing until that session's notes have come. When they cannot be read
 (ccboard has no database to keep them in), it says "notes cannot be read".
@@ -195,7 +215,8 @@ while the list shows it: when {key:files_touched} or a filter hides it they act 
 open file, or do nothing when none is open.
 
 The pane reads files of the session's folder only, and never Claude Code's or ccboard's
-own. Wherever the session was started, it does not read a hidden file of your home
+own, whichever path leads to them (on macOS and Linux a folder is known by what it is,
+so `/System/Volumes/Data/Users/…` is your home folder too). Wherever the session was started, it does not read a hidden file of your home
 folder (`~/.netrc`, `~/.npmrc`) nor anything in a hidden folder of it (`~/.ssh`,
 `~/.aws`, `~/.config`): the name is listed, and in place of the text the pane says "a
 hidden file or folder of your home folder: not read". The same goes for an application

@@ -56,6 +56,17 @@ A browser tab was left open while `ccboard serve` was updated. Reload the tab.
 Archived sessions are indexed again by the first command that searches or lists:
 run `ccboard sessions` once, or `ccboard reindex`.
 
+## "git … is too old for the git pane"
+
+The git pane needs git 2.26 or newer to read a repository safely. Update git; the rest
+of the board works without it.
+
+## "not deleted: another ccboard owns this data folder"
+
+Two ccboards run on one data folder (the app and `ccboard serve`): the one started first
+deletes. Delete the session there, or quit it: the other takes over in a couple of
+seconds.
+
 ## Which port?
 
 `ccboard audit` prints the port in use. `ccboard ps` lists the running ccboard processes.
