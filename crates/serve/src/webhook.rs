@@ -17,6 +17,19 @@ pub fn payload(alert: &Alert) -> String {
     serde_json::to_string(alert).unwrap_or_default()
 }
 
+/// The agent every post goes out with: 5 s in all, any status is an answer (the caller
+/// reads it), and a redirect is not followed: the server posts to the address in the
+/// settings and nowhere else, so a 3xx comes back as its status (security review,
+/// 2026-12-23).
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(5)))
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .new_agent()
+}
+
 /// A Shell that posts alerts and hands everything else to the host's own Shell.
 pub struct WebhookShell {
     inner: Arc<dyn Shell>,
@@ -28,10 +41,7 @@ impl WebhookShell {
     pub fn new(inner: Arc<dyn Shell>) -> Self {
         let (queue, rx) = sync_channel::<(String, String)>(64);
         std::thread::spawn(move || {
-            let agent = ureq::Agent::config_builder()
-                .timeout_global(Some(Duration::from_secs(5)))
-                .build()
-                .new_agent();
+            let agent = agent();
             while let Ok((url, body)) = rx.recv() {
                 let sent = agent
                     .post(&url)
@@ -40,6 +50,10 @@ impl WebhookShell {
                     .send(body);
                 let host = shown_host(&url);
                 match sent {
+                    // a redirect (not followed) or a refusal: the post did not arrive
+                    Ok(r) if r.status().as_u16() >= 300 => {
+                        tracing::warn!(to = %host, status = r.status().as_u16(), "webhook post refused")
+                    }
                     Ok(r) => {
                         tracing::debug!(to = %host, status = r.status().as_u16(), "webhook posted")
                     }
@@ -125,11 +139,7 @@ pub fn test_post(url: &str) -> Result<u16, String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("the address must start with https:// or http://".into());
     }
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(5)))
-        .http_status_as_error(false)
-        .build()
-        .new_agent();
+    let agent = agent();
     let sent = agent
         .post(url)
         .header("Content-Type", "application/json")

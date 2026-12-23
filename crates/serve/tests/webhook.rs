@@ -174,7 +174,8 @@ fn every_shell_method_reaches_the_host() {
 }
 
 /// One request answered with `status`; the body it carried comes back on the channel.
-fn endpoint(status: &'static str) -> (String, std::sync::mpsc::Receiver<String>) {
+fn endpoint(status: &str) -> (String, std::sync::mpsc::Receiver<String>) {
+    let status = status.to_string();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/s3cret-topic", listener.local_addr().unwrap());
     let (got, received) = channel();
@@ -233,4 +234,33 @@ fn a_failed_test_post_never_shows_the_secret() {
     assert!(!err.contains("s3cret"), "{err}");
     let err = ccboard_serve::webhook::test_post("ntfy.sh/s3cret").unwrap_err();
     assert!(err.contains("https://"), "{err}");
+}
+
+#[test]
+fn a_redirect_is_not_followed_and_is_reported_as_its_status() {
+    // security review, 2026-12-23: the post followed a 3xx, so the address in the
+    // settings was not the only place the server would post to
+    let second = TcpListener::bind("127.0.0.1:0").unwrap();
+    second.set_nonblocking(true).unwrap();
+    let elsewhere = format!("http://{}/next", second.local_addr().unwrap());
+    let found = format!("302 Found\r\nlocation: {elsewhere}");
+    // the test post: the status as it is
+    let (url, received) = endpoint(&found);
+    assert_eq!(ccboard_serve::webhook::test_post(&url), Ok(302));
+    received.recv_timeout(Duration::from_secs(10)).unwrap();
+    // an alert's post: the posts go out one after the other, so once the one after it
+    // has arrived, the redirected one is over
+    let (url, received) = endpoint(&found);
+    let (after, arrived) = endpoint("200 OK");
+    let shell = WebhookShell::new(Arc::new(NoopShell));
+    shell.alert(&alert(url));
+    shell.alert(&alert(after));
+    received.recv_timeout(Duration::from_secs(10)).unwrap();
+    arrived.recv_timeout(Duration::from_secs(20)).unwrap();
+    let contacted = second.accept().map(|_| ()).map_err(|e| e.kind());
+    assert_eq!(
+        contacted,
+        Err(std::io::ErrorKind::WouldBlock),
+        "the address the redirect named was contacted"
+    );
 }
