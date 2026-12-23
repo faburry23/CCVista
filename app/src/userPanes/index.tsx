@@ -302,7 +302,7 @@ export function useBridge(
           break;
         }
         case "copy": {
-          // a `copy` without a `req` (a pane built with SDK 0.3.0 or older) is held
+          // a `copy` without a `req` (a pane built before the SDK's copy asked) is held
           // to the same limits and gets no answer, as before
           const refuse = (error: string, limit?: Limit) => {
             if (m.req !== undefined) reply(m.req, undefined, error, limit);

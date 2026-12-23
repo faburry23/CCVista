@@ -182,10 +182,11 @@ export interface Pane {
    * copy in one second ("too many copy in one second (3 at most)"). With a plain Error:
    * a pane the user is not in ("copy is taken only from the focused pane (click in the
    * pane first)"): the board takes a copy from the pane focused on the board, or from
-   * a frame the user clicked in. It returned nothing up
-   * to SDK 0.3.0. A board from before these limits (ccboard 0.2.0) never answers a
-   * copy: the promise rejects with "no answer from the board" although the text was
-   * copied. */
+   * a frame that has the keyboard focus (a click inside the pane gives it). `copy`
+   * returned nothing before it returned a promise: a call whose promise nobody
+   * catches is an unhandled rejection when it is refused. A board from before these
+   * limits (ccboard 0.2.0) never answers a copy: the promise rejects with "no answer
+   * from the board" although the text was copied. */
   copy(text: string): Promise<void>;
   /** What the filter box's counter shows: the match you show as current (0-based, -1 for
    * none) of how many your pane holds for `props.filter`; null for no counter. The

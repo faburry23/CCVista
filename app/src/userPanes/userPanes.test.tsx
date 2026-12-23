@@ -947,7 +947,7 @@ test("copy is taken three times a second, a text of 1,048,576 characters at most
         );
     });
     expect(copied.length).toBe(3);
-    // a copy without a `req` (a pane built with SDK 0.3.0) is not answered
+    // a copy without a `req` (a pane built before the SDK's copy asked) is not answered
     expect(got.filter((m) => m.type === "reply")).toEqual([]);
     // the next second: the size. One with a `req` is answered either way
     vi.setSystemTime(new Date("2026-12-23T10:00:01Z"));
