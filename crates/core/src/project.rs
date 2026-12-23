@@ -124,11 +124,16 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>)
     let Some(real) = inside(root, path) else {
         return none("outside the project folder: not read");
     };
-    let own = |dir: &PathBuf| dir.canonicalize().is_ok_and(|d| real.starts_with(d));
+    // the refusals compare the file's place, in one spelling of it ([`one_place`])
+    let place = one_place(&real);
+    let own = |dir: &PathBuf| {
+        let dir = dir.canonicalize();
+        dir.is_ok_and(|d| place.starts_with(one_place(&d)))
+    };
     if never.iter().any(own) {
         return none("Claude Code's or ccboard's own folder: not read");
     }
-    if let Some(rest) = home.and_then(|h| below_home(&real, h)) {
+    if let Some(rest) = home.and_then(|h| below_home(&place, h)) {
         if home_hidden(&rest) {
             return none("a hidden file or folder of your home folder: not read");
         }
@@ -177,11 +182,33 @@ pub fn never_previewed(claude: &Path, app: &Path, home: Option<&Path>) -> Vec<Pa
     never
 }
 
-/// `real` (a file inside the project folder, links resolved) from the home folder on;
-/// None outside it.
-fn below_home(real: &Path, home: &Path) -> Option<PathBuf> {
-    let home = home.canonicalize().ok()?;
-    real.strip_prefix(&home).ok().map(Path::to_path_buf)
+/// `place` (a file inside the project folder, links resolved, in [`one_place`]'s
+/// spelling) from the home folder on; None outside it.
+fn below_home(place: &Path, home: &Path) -> Option<PathBuf> {
+    let home = one_place(&home.canonicalize().ok()?);
+    place.strip_prefix(&home).ok().map(Path::to_path_buf)
+}
+
+/// A path with its links resolved, in the one spelling the refusals compare. On macOS
+/// every file of the data volume has a second path that is no link and that
+/// `canonicalize` leaves as asked: `/System/Volumes/Data/Users/x` is `/Users/x`. A
+/// session started in `/System/Volumes/Data` or below it had `~/.ssh`, `~/.claude` and
+/// the application data read by that path (the second review of 2026-12-23).
+fn one_place(real: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        without_data_volume(real)
+    } else {
+        real.to_path_buf()
+    }
+}
+
+/// `real` without a leading `/System/Volumes/Data` (macOS's second path to the data
+/// volume); any other path as it is.
+fn without_data_volume(real: &Path) -> PathBuf {
+    match real.strip_prefix("/System/Volumes/Data") {
+        Ok(rest) => Path::new("/").join(rest),
+        Err(_) => real.to_path_buf(),
+    }
 }
 
 /// True when `rest` (a file's path from the home folder on, [`below_home`]) is a hidden
@@ -411,6 +438,74 @@ mod tests {
     }
 
     const HIDDEN: &str = "a hidden file or folder of your home folder: not read";
+
+    #[cfg(unix)]
+    #[test]
+    fn the_data_volumes_second_path_is_the_same_place() {
+        // the second review of 2026-12-23: the refusals compared paths as written
+        let same = |asked: &str, place: &str| {
+            assert_eq!(without_data_volume(Path::new(asked)), Path::new(place));
+        };
+        same(
+            "/System/Volumes/Data/Users/made-up/.ssh/id",
+            "/Users/made-up/.ssh/id",
+        );
+        same("/System/Volumes/Data", "/");
+        same("/Users/made-up/.ssh/id", "/Users/made-up/.ssh/id");
+        // a name that only starts like it, and the same words further down
+        same("/System/Volumes/Database/x", "/System/Volumes/Database/x");
+        same(
+            "/Users/made-up/System/Volumes/Data/x",
+            "/Users/made-up/System/Volumes/Data/x",
+        );
+        // both spellings of a made-up home folder are one place below it
+        let home = Path::new("/Users/made-up");
+        for asked in [
+            "/Users/made-up/.ssh/id",
+            "/System/Volumes/Data/Users/made-up/.ssh/id",
+        ] {
+            let place = without_data_volume(Path::new(asked));
+            let rest = place.strip_prefix(without_data_volume(home)).unwrap();
+            assert!(home_hidden(rest), "{asked}");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn what_is_never_previewed_is_not_read_by_the_data_volumes_second_path() {
+        // the second review of 2026-12-23: a session started in `/System/Volumes/Data`
+        // or below it read `~/.ssh`, `~/.claude.json`, Claude Code's logs and the
+        // application data by that path (made-up files in the temp folder)
+        let files = [
+            ".ssh/id_made_up",
+            ".claude.json",
+            ".claude/projects/x/s.jsonl",
+            "Library/Application Support/made-up/keys.json",
+        ];
+        let (d, home) = home_with("secondpath", &files);
+        let home = home.canonicalize().unwrap();
+        std::fs::write(home.join("notes.txt"), "made-up text").unwrap();
+        let never = never_previewed(&home.join(".claude"), &home.join("data"), Some(&home));
+        let other = Path::new("/System/Volumes/Data").join(home.strip_prefix("/").unwrap());
+        assert!(
+            other.join(files[0]).exists(),
+            "{} is there",
+            other.display()
+        );
+        // the home folder itself may be given by either path
+        for asked_home in [&home, &other] {
+            for root in [other.as_path(), Path::new("/System/Volumes/Data")] {
+                for f in files {
+                    let p = preview(root, &other.join(f), &never, Some(asked_home));
+                    assert_eq!(p.content, None, "{f} below {}", root.display());
+                }
+            }
+        }
+        // an ordinary file is read by that path as by the first
+        let p = preview(&other, &other.join("notes.txt"), &never, Some(&home));
+        assert_eq!(p.content.as_deref(), Some("made-up text"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn a_project_in_a_hidden_folder_of_home_is_listed_and_never_previewed() {
