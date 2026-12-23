@@ -36,17 +36,72 @@ pub struct TurnTime {
     pub by_kind: BTreeMap<String, u64>,
     /// Milliseconds from the turn's end to the next prompt (capped at 30 minutes).
     pub waiting_ms: u64,
+    /// Per kind, the time at least one call of that kind ran.
     #[serde(skip)]
-    tools: BTreeMap<String, u64>,
+    tools: BTreeMap<String, Spans>,
+    /// The time at least one call of any kind ran.
+    #[serde(skip)]
+    busy: Spans,
+}
+
+/// Stretches of time, apart from each other and in order, and their length in all:
+/// calls that ran side by side count the time once.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Spans {
+    spans: Vec<(i64, i64)>,
+    ms: u64,
+}
+
+impl Spans {
+    /// Add the stretch from `from` to `to`; what it shares with those kept counts once.
+    fn add(&mut self, mut from: i64, mut to: i64) {
+        if to <= from {
+            return;
+        }
+        // the usual case: after everything kept
+        if self.spans.last().is_none_or(|last| last.1 < from) {
+            self.spans.push((from, to));
+            self.ms += (to - from) as u64;
+            return;
+        }
+        let mut merged = 0;
+        self.spans.retain(|&(a, b)| {
+            let apart = b < from || a > to;
+            if !apart {
+                from = from.min(a);
+                to = to.max(b);
+                merged += (b - a) as u64;
+            }
+            apart
+        });
+        let at = self.spans.partition_point(|s| s.0 < from);
+        self.spans.insert(at, (from, to));
+        self.ms = self.ms - merged + (to - from) as u64;
+    }
 }
 
 impl TurnTime {
+    /// A call of `kind` ran from `from` to `to` in this turn.
+    fn ran(&mut self, kind: &str, from: i64, to: i64) {
+        self.tools
+            .entry(kind.to_string())
+            .or_default()
+            .add(from, to);
+        self.busy.add(from, to);
+    }
+
+    /// Each kind's own time (two kinds side by side each keep theirs), and for the
+    /// model the turn's length less the time any tool ran: calls in parallel were
+    /// added up, 20 s of bash in a turn of 12 s, and the model had none.
     fn refresh(&mut self) {
         let total = (self.end_ms - self.start_ms).max(0) as u64;
-        let tools: u64 = self.tools.values().sum();
-        self.by_kind = self.tools.clone();
+        self.by_kind = self
+            .tools
+            .iter()
+            .map(|(kind, spans)| (kind.clone(), spans.ms))
+            .collect();
         self.by_kind
-            .insert("model".into(), total.saturating_sub(tools));
+            .insert("model".into(), total.saturating_sub(self.busy.ms));
     }
 }
 
@@ -122,8 +177,7 @@ impl Slice for Timing {
                     let before = (turn != now).then(|| self.turns.get_mut(&turn)).flatten();
                     ended = Some((kind, if before.is_some() { begun } else { start }));
                     if let Some(old) = before {
-                        *old.tools.entry(kind.to_string()).or_default() +=
-                            (old.end_ms - start).max(0) as u64;
+                        old.ran(kind, start, old.end_ms);
                         old.refresh();
                         out.push(upsert(Self::NAME, old.turn, &*old));
                     }
@@ -136,7 +190,7 @@ impl Slice for Timing {
         };
         cur.end_ms = cur.end_ms.max(t);
         if let Some((kind, from)) = ended {
-            *cur.tools.entry(kind.to_string()).or_default() += (t - from).max(0) as u64;
+            cur.ran(kind, from, t);
         }
         cur.refresh();
         out.push(upsert(Self::NAME, cur.turn, &*cur));

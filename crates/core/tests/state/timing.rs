@@ -132,3 +132,47 @@ fn a_call_whose_result_never_comes_adds_no_tool_time() {
     assert_eq!(two.by_kind.get("bash"), None, "{two:?}");
     assert_eq!(two.by_kind["model"], 3000);
 }
+
+#[test]
+fn timing_parallel_calls_are_not_counted_twice() {
+    use super::made_up::{M, asst, bash, prompt, result, text, usage};
+    // two Bash calls start together and both end 10 s later, in a turn of 12 s: 20 s
+    // of bash were shown, and none for the model
+    let (state, _, _) = super::state_of_events(super::events_of(vec![
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), bash("a", "sleep 10")),
+        asst(1, "m1", 1, M, usage(10, 5), bash("b", "sleep 10")),
+        result(11, "a", ""),
+        result(11, "b", ""),
+        asst(12, "m2", 0, M, usage(10, 5), text("done")),
+    ]));
+    let t = state.timing.get(1).unwrap();
+    assert_eq!(t.end_ms - t.start_ms, 12_000);
+    assert_eq!(
+        t.by_kind["bash"], 10_000,
+        "10 s of wall time: {:?}",
+        t.by_kind
+    );
+    assert_eq!(t.by_kind["model"], 2_000, "{:?}", t.by_kind);
+}
+
+#[test]
+fn timing_overlapping_calls_do_not_pass_the_turns_length() {
+    use super::made_up::{M, asst, bash, prompt, result, text, usage};
+    // a Bash and a Read start together; the Read ends after 10 s, the Bash after 20 s,
+    // in a turn of 22 s. Tools ran for 20 s of it, whatever each one took
+    let read = serde_json::json!({"type": "tool_use", "id": "b", "name": "Read",
+                                  "input": {"file_path": "/x"}});
+    let (state, _, _) = super::state_of_events(super::events_of(vec![
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), bash("a", "sleep 20")),
+        asst(1, "m1", 1, M, usage(10, 5), read),
+        result(11, "b", ""),
+        result(21, "a", ""),
+        asst(22, "m2", 0, M, usage(10, 5), text("done")),
+    ]));
+    let t = state.timing.get(1).unwrap();
+    // each kind's own time is its own: they may add up to more than the tools' 20 s
+    assert_eq!((t.by_kind["read"], t.by_kind["bash"]), (10_000, 20_000));
+    assert_eq!(t.by_kind["model"], 2_000, "22 s less the 20 s a tool ran");
+}
