@@ -773,6 +773,68 @@ fn a_windows_home_is_taken_out_however_its_path_is_spelled() {
 }
 
 #[test]
+fn more_common_shapes_of_a_secret_are_gone() {
+    // the second security review of 2026-12-23: shapes in common use with a clean rule
+    let gone = [
+        // tokens known by their start
+        "token is glpat-Zq7kQ2mW7pLr4Tn9Vb3Y ok",
+        "CI uses glpat-Zq7_Y8kQ2mW7pLr4Tn-Vb3 here",
+        "SLACK=xapp-1-A0123456789-1234567890123-Zq7def0123456789abcdef0123456789",
+        // cookies
+        "curl -H 'Cookie: session=Zq7kQ2mW7pLr4Tn9Vb3YcD6f' https://a.example",
+        "curl -H \"Cookie: a=1; session=Zq7kQ2mW7pLr4Tn9Vb3YcD6f\" https://a.example",
+        "Set-Cookie: sessionid=Zq7kQ2mW7pLr4Tn9Vb3YcD6f; HttpOnly; Path=/",
+        // a name in small or mixed letters, inside a line
+        "Server=db;Database=app;User Id=sa;Password=Zq7rS3cret!x;Encrypt=true",
+        "psql \"host=db user=ana password=Zq7rS3cretx dbname=app\"",
+        "db_password=Zq7rS3cretx ./run.sh",
+        "export api_key=Zq7kQ2mW7pLr4Tn9",
+        // .netrc, on one line and on three
+        "machine api.example.com login ana password Zq7rS3cretx",
+        "machine api.example.com\n  login ana\n  password Zq7rS3cretx\n",
+        "default login ana password Zq7rS3cretx",
+        // .npmrc
+        "//registry.npmjs.org/:_authToken=Zq7b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d",
+        "//registry.example/:_auth=Zq7hOnBhc3N3b3JkMQ==",
+        // Kubernetes and compose YAML
+        "  - name: DB_PASSWORD\n    value: Zq7rS3cretx",
+        "        - name: \"API_TOKEN\"\n          value: \"Zq7 with a blank\"",
+    ];
+    assert_eq!(shown(&gone), [0usize; 0]);
+    let hex = "0123456789abcdef".repeat(4);
+    let text = format!("doctl auth init -t dop_v1_{hex}");
+    assert!(!redact_secrets(&text, &mut Report::default()).contains(&hex));
+    let lines = [
+        "the glpat- prefix names a GitLab token",
+        "glpat-<your-token-goes-here-123>",
+        "xapp-1 is the first app",
+        "dop_v1_0123 is too short",
+        "Cookie: the browser sends name=value pairs with every request2",
+        "Set-Cookie: theme=dark; Path=/",
+        "Set-Cookie: sessionid=<session id 123>; HttpOnly",
+        "curl -H 'Cookie: lang=en' https://a.example/v2",
+        "conn = connect(host=h1, password=pw1234abc)",
+        "password=os.environ['DB_PASSWORD_1']",
+        "password=$DB_PASSWORD1 ./run.sh",
+        "if password==expected1234:",
+        "token_type=Bearer1234 grant=x",
+        "Set-Cookie: v=1; Max-Age=3600; Path=/",
+        "max_tokens=4096abc",
+        "set password=<password1234> in the file",
+        "machine api.example.com login ana password <password>",
+        "the machine asks for a login and a password1234",
+        "//registry.npmjs.org/:_authToken=${NPM_TOKEN_1}",
+        "_authority=example1234",
+        "  - name: DB_HOST\n    value: db1.internal.example",
+        "  - name: DB_PASSWORD\n    valueFrom: secret1234",
+        "  - name: DB_PASSWORD\n    value: ${{ secrets.DB_PASSWORD_1 }}",
+        "  - name: MAX_TOKENS\n    value: \"4096\"",
+        "  - name: USE_API_KEY\n    value: false",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+}
+
+#[test]
 fn many_hits_are_found_once_each_in_order_and_reported_on_their_lines() {
     // what the linear paths must keep (the second reviews of 2026-12-23): an earlier
     // rule's span wins, the spans come in the text's order, each hit names its line

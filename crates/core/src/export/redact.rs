@@ -64,9 +64,16 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})",
             0,
         ),
+        rule("gitlab-token", r"\bglpat-[A-Za-z0-9_\-]{20,}", 0),
+        rule("digitalocean-token", r"\bdo[por]_v1_[a-f0-9]{64}\b", 0),
         rule("npm-token", r"\bnpm_[A-Za-z0-9]{36}\b", 0),
         rule("aws-access-key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", 0),
-        rule("slack-token", r"\bxox[abposr]-[A-Za-z0-9\-]{10,}", 0),
+        // `xapp-1-…` is an app's token
+        rule(
+            "slack-token",
+            r"\b(?:xox[abposr]|xapp-[0-9]+)-[A-Za-z0-9\-]{10,}",
+            0,
+        ),
         // an incoming webhook's address is its own credential: the three parts after
         // `/services/`, and after `/triggers/` (a workflow's webhook)
         rule(
@@ -183,6 +190,37 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             r"(?im)(?:\b(?:proxy-)?authorization['\x22]?\s*[:=]\s*['\x22]?(?:[a-z][a-z0-9_\-]*[ \t]+)?|(?:^|[^a-z0-9_\-])(?:(?:[a-z0-9]+-)*api-?key|(?:[a-z0-9]+-)*(?:auth|secret|access)-key|(?:[a-z0-9]+-)+token)['\x22]?\s*[:=]\s*['\x22]?|['\x22]token:[ \t]+)([a-z0-9_~+/.\-]{8,}[0-9][a-z0-9_~+/.\-]*=*|[a-z0-9_~+/.\-]*[0-9][a-z0-9_~+/.\-]{8,}=*)(?:$|[\s'\x22\\,;&)}\]])",
             1,
         ),
+        // Cookies sent or set in a header: what a `Cookie:` header holds, whole (to the
+        // quote or the line's end), and the first pair's value of a `Set-Cookie:` (its
+        // attributes stay). Eight characters or more with a digit among them, and no
+        // `<placeholder>` or `$VARIABLE` ([`is_secret`])
+        rule(
+            "cookie",
+            r"(?im)\bset-cookie['\x22]?\s*:\s*['\x22]?[^\s=;'\x22]+=([^\s;'\x22]{8,})|(?:^|[^a-z0-9_\-])cookie['\x22]?\s*:\s*['\x22]?([^\s=;'\x22]+=[^'\x22\n]{8,})",
+            1,
+        ),
+        // `machine HOST login USER password VALUE` (or `default login …`) as ~/.netrc
+        // writes it, on one line or several; any value but a word that stands for one
+        rule(
+            "netrc-password",
+            r"\b(?:machine[ \t]+\S+|default)\s+login\s+\S+\s+password\s+(\S+)",
+            1,
+        ),
+        // `//registry/:_authToken=VALUE`, `_auth=`, `_password=` as ~/.npmrc writes them
+        // (an older npm token is a UUID, which no other rule takes); not a `${VARIABLE}`
+        rule(
+            "npm-auth",
+            r"(?m)(?:^|[\s:])_(?:authToken|auth|password)[ \t]*=[ \t]*['\x22]?([^\s'\x22$]{8,})",
+            1,
+        ),
+        // `- name: DB_PASSWORD` and `value: …` on the next line, as Kubernetes and
+        // compose files write a variable: the name decides as an assignment's does
+        // ([`named`]); a switch, a `$VARIABLE` and a `{{ template }}` are none
+        rule(
+            "named-value",
+            r"(?m)^[ \t]*(?:-[ \t]+)?name:[ \t]*['\x22]?(?P<name>[A-Za-z0-9_.\-]+)['\x22]?[ \t]*\r?\n[ \t]*value:[ \t]*(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|([^\s'\x22#][^\s]{3,}))",
+            2,
+        ),
         // KEY=value / KEY: value where the name says it is secret (.env files, configs),
         // also on a diff's added or removed line (review STO-18). The name in upper case,
         // as an environment variable is: in any case, a declaration in code (`tokens:
@@ -200,6 +238,17 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             // not every value is one: [`named`], [`is_secret`]
             r"(?m)(?:^[ \t]*(?:[+\-][ \t]*)?(?:export[ \t]+)?(?P<name>[A-Z0-9_]*(?:PASSWORD|PASSWD|PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)[ \t]*[=:][ \t]*|[ \t'\x22](?P<name2>[A-Z0-9_]*(?:PASSWORD|PASSWD|PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*)=)(?:\x22([^\x22\n]{4,})\x22|'([^'\n]{4,})'|['\x22]?([^\s'\x22#][^\s'\x22]{3,}))",
             3,
+        ),
+        // `name=value` inside a line, the name in any case and ending in password,
+        // passwd, secret, token or api_key: `…;Password=x;…` (a connection string),
+        // `host=db password=x`, `export api_key=x`, `db_password=x ./run.sh`. After a
+        // blank, `;` or a quote; the value has no blank, quote, bracket, comma or `$`,
+        // ends at a blank, `;`, `&` or a quote (a call's argument, `password=pw)`, does
+        // not), and must look like a secret ([`looks_secret`])
+        rule(
+            "inline-assignment",
+            r"(?im)(?:^|[\s;'\x22])(?P<name>(?:[a-z0-9]+_)*(?:password|passwd|secret|token|api_?key))=([^\s;&'\x22()\[\]{}<>,$=][^\s;&'\x22()\[\]{}<>,$]{5,})(?:$|[\s;&'\x22])",
+            2,
         ),
         // `password: value`, `passwd = "value"` at a line's start, the name in any case,
         // as YAML, TOML and ini files write a setting. A name in lower case is also a
@@ -243,6 +292,14 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
             Regex::new(r"(?i)password|passwd|secret|token|api_?key").unwrap(),
         ),
         ("curl-user", Regex::new(r"curl").unwrap()),
+        ("cookie", Regex::new(r"(?i)cookie").unwrap()),
+        ("netrc-password", Regex::new(r"login").unwrap()),
+        ("npm-auth", Regex::new(r"_auth|_password").unwrap()),
+        ("named-value", Regex::new(r"value:").unwrap()),
+        (
+            "inline-assignment",
+            Regex::new(r"(?i)password|passwd|secret|token|api_?key").unwrap(),
+        ),
         (
             "password-option",
             Regex::new(r"mysql|mariadb|sshpass|login|redis-cli|mongo").unwrap(),
@@ -336,7 +393,10 @@ fn is_secret(rule: &str, name: Option<&str>, value: &str) -> bool {
     match rule {
         // `docker build --secret id=npm,src=.npmrc` names a mount
         "password-flag" => !value.starts_with("id=") && !describes_a_value(value),
-        "api-key-header" | "secret-setting" => looks_secret(value),
+        "api-key-header" | "secret-setting" | "inline-assignment" => looks_secret(value),
+        "cookie" => value.bytes().any(|b| b.is_ascii_digit()) && !value.contains(['<', '$']),
+        "netrc-password" => !stands_for_a_value(value),
+        "named-value" => !is_switch(value) && !value.starts_with(['$', '{']),
         // `docker run --name mysql -p3306:3306` maps a port
         "password-option" => {
             !stands_for_a_value(value)
