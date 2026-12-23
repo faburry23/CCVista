@@ -87,4 +87,4 @@ the webhook. For a session that is being recorded, only the one that records it 
 (and counts a command you approved by hand), so the webhook gets each event once; each
 still shows its own system notification. With Recording off in both, both post. The
 budget's alert can still arrive twice: when each of the two records a different session,
-or neither records one.
+or neither is recording a session at that moment.
