@@ -125,14 +125,16 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             1,
         ),
         // The short flags of the programs that take a password that way, each on its own
-        // command: `mysql -pVALUE` (joined only: after `-p` and a blank mysql asks, and
-        // the next word is the database), `sshpass -p VALUE`, `docker login -p VALUE`,
-        // `redis-cli -a VALUE`. Any value but a `$VARIABLE` and a word that stands for
-        // one ([`stands_for_a_value`])
+        // command (the program's name after a blank or one of `| ; & (`, then a blank:
+        // `/var/lib/mysql` and `mysql-host` are none): `mysql -pVALUE` (joined only:
+        // after `-p` and a blank mysql asks, and the next word is the database),
+        // `sshpass -p VALUE` (as its first option: a later `-p` is ssh's port),
+        // `docker login -p VALUE`, `redis-cli -a VALUE`. Any value but a `$VARIABLE`, a
+        // word that stands for one ([`stands_for_a_value`]) and a port mapping
         rule(
             "password-option",
             &format!(
-                r"\b(?:(?:mysql[a-z]*|mariadb[a-z\-]*){GAP}[ \t]-p|sshpass{GAP}[ \t]-p[ \t]*|docker[ \t]+login\b{GAP}[ \t]-p[ \t]+|redis-cli{GAP}[ \t](?:-a|--pass)[ \t]+)(?:\x22([^\x22\n$][^\x22\n]*)\x22|'([^'\n]+)'|([^\s'\x22$<>|&;\-][^\s'\x22<>|&;]*))"
+                r"(?m)(?:^|[\s|;&(])(?:(?:mysql[a-z]*|mariadb[a-z\-]*)(?:[ \t]{GAP})??[ \t]-p|sshpass[ \t]+-p[ \t]*|docker[ \t]+login(?:[ \t]{GAP})??[ \t]-p[ \t]+|redis-cli(?:[ \t]{GAP})??[ \t](?:-a|--pass)[ \t]+)(?:\x22([^\x22\n$][^\x22\n]*)\x22|'([^'\n]+)'|([^\s'\x22$<>|&;\-][^\s'\x22<>|&;]*))"
             ),
             1,
         ),
@@ -266,7 +268,11 @@ fn is_secret(rule: &str, name: Option<&str>, value: &str) -> bool {
         // `docker build --secret id=npm,src=.npmrc` names a mount
         "password-flag" => !value.starts_with("id=") && !describes_a_value(value),
         "api-key-header" | "secret-setting" => looks_secret(value),
-        "password-option" => !stands_for_a_value(value),
+        // `docker run --name mysql -p3306:3306` maps a port
+        "password-option" => {
+            !stands_for_a_value(value)
+                && !(value.contains(':') && value.bytes().all(|b| b.is_ascii_digit() || b == b':'))
+        }
         // `USE_API_KEY=false` is a switch. A number under a name whose only secret word
         // is "token" is a count (`MAX_TOKEN=4096`); a password made of digits is one
         "secret-assignment" => {
@@ -276,16 +282,13 @@ fn is_secret(rule: &str, name: Option<&str>, value: &str) -> bool {
                     .iter()
                     .any(|w| n.contains(w))
             });
-            !is_switch(value)
-                && !describes_a_value(value)
-                && !(counts && value.bytes().all(|b| b.is_ascii_digit()))
+            !is_switch(value) && !(counts && value.bytes().all(|b| b.is_ascii_digit()))
         }
-        "secret-field" => !is_switch(value) && !describes_a_value(value),
         _ => true,
     }
 }
 
-/// Words between quotes that say what goes there: `--password "the password you
+/// Words between a flag's quotes that say what goes there: `--password "the password you
 /// chose"`, `"your token here"`. Several words, no digit, and "password",
 /// "passphrase", "token" or "your" among them; `"correct horse battery"` and `'it is a
 /// secret'` are passphrases.
@@ -345,13 +348,11 @@ fn names_secret(name: &str) -> bool {
         "apikeys",
     ];
     // what a name ends in when its value is about the secret
-    const ABOUT: [&str; 48] = [
+    const ABOUT: [&str; 46] = [
         "type",
         "types",
         "name",
         "names",
-        "id",
-        "ids",
         "hint",
         "expiry",
         "expires",

@@ -170,6 +170,13 @@ fn a_secret_given_to_a_command_s_flag_is_gone() {
         "sshpass -p \"$SSH_PASS\" ssh host",
         "sshpass -p password ssh host",
         "docker login -u me && docker run -p 8080:80 image",
+        // the program's name where it is no command
+        "find /var/lib/mysql -print",
+        "find /var/lib/mysql -path '*.ibd'",
+        "ssh mysql-host -p2222",
+        "docker run --name mysql -p3306:3306 mysql:8",
+        "sshpass -e ssh -p 2222 host",
+        "ls redis-cli -a",
     ];
     assert_eq!(touched(&lines), [0usize; 0]);
 }
@@ -375,6 +382,7 @@ fn a_setting_that_counts_tokens_is_no_secret() {
         "GITHUB_TOKEN_2=ghx-1234",
         "DB_PASSWORD=48291537",
         "AWS_SECRET_ACCESS_KEY=madeUp/value+made/up0001",
+        "VAULT_SECRET_ID=made-up-0001",
     ]
     .iter()
     .enumerate()
@@ -382,6 +390,22 @@ fn a_setting_that_counts_tokens_is_no_secret() {
         let out = redact_secrets(line, &mut Report::default());
         assert!(out.ends_with("=[REDACTED:secret-assignment]"), "line {i}");
     }
+    // only a flag's value is taken for a description of one: an assignment's and a
+    // field's are replaced whatever their words
+    assert_eq!(
+        redact_secrets(
+            "export DB_PASSWORD=\"open your eyes wide\"",
+            &mut Report::default()
+        ),
+        "export DB_PASSWORD=\"[REDACTED:secret-assignment]\""
+    );
+    assert_eq!(
+        redact_secrets(
+            "{\"password\": \"this token is mine\", \"secret_id\": \"true\"}",
+            &mut Report::default()
+        ),
+        "{\"password\": \"[REDACTED:secret-field]\", \"secret_id\": \"[REDACTED:secret-field]\"}"
+    );
 }
 
 #[test]
