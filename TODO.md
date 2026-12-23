@@ -45,7 +45,7 @@ steps: `docs/plans/phase-N-*.md` (linked below). Done lines are deleted here (gi
 them); what the owner still has to check is under "Owner checks".
 
 **First, what the session of 2026-12-23 left** (the hand-over,
-`docs/plans/handover-2026-12-23.md`, says how to do each; in this order).
+[handover-2026-12-23.md](docs/plans/handover-2026-12-23.md), says how to do each; in this order).
 - [ ] **The full check on `dev`:** `make lint && make test` on the merged `dev`, on a
   quiet machine. Each batch of 2026-12-23 ran only its own tests in its worktree; no
   note says the full check ran on the merged branch. Record the counts in the hand-over.

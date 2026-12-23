@@ -1460,7 +1460,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   nothing: what shows in the app is the owner's check (TODO, "Owner checks"). Each
   batch ran its own tests in its worktree; the full `make lint && make test` on the
   merged `dev` had not been run when this was written
-  (`docs/plans/handover-2026-12-23.md` says where that stands). Nothing
+  ([handover-2026-12-23.md](handover-2026-12-23.md) says where that stands). Nothing
   here ran on Windows or Linux, and nothing was seen in a window.
   - **Fixed in code, review 1 (the breaker: the fixes of 2026-12-22):**
     - *1, an import makes the retention remove the user's own sessions*: "sessions kept

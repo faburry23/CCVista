@@ -13,6 +13,11 @@ untested packages. The cost features 9.10 to 9.12 and the Web page pane are in. 
 stay a Help item that opens the releases page (the app never connects); the signed updater
 (note 32) is after v1.
 
+**Before the phases, since 2026-12-23:** TODO.md's "Next for Claude" begins with what the
+session of 2026-12-23 left (the full check on the merged `dev`, the batches in worktrees,
+the push); [handover-2026-12-23.md](handover-2026-12-23.md) says how to do each. The
+phases below follow it.
+
 ## 0. How to work this plan (read first, every session, every time)
 
 1. **You execute; you do not decide.** The plan files were written by a session that read
