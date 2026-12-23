@@ -129,3 +129,19 @@ test("with every key at its default nothing clashes: 'all to defaults' can leave
   for (const d of DEFAULT_KEYS.filter((k) => !k.fixed))
     expect([d.id, clash(d.id, d.key, {})]).toEqual([d.id, null]);
 });
+
+test("with CapsLock on a letter is read as typed without it: f still catches up, Shift+f still follows the newest", () => {
+  // what a browser sends for the f key with CapsLock on: key "F", no Shift
+  const caps = (key: string, more: KeyboardEventInit = {}) =>
+    keyName(
+      new KeyboardEvent("keydown", { key, modifierCapsLock: true, ...more }),
+    );
+  expect(caps("F")).toBe("f");
+  expect(actionFor(caps("F"), {}, null)).toBe("catch_up");
+  expect(caps("F", { shiftKey: true })).toBe("F");
+  expect(caps("P", { ctrlKey: true })).toBe("Ctrl+p");
+  expect(caps("?")).toBe("?");
+  expect(caps("Enter")).toBe("Enter");
+  // without CapsLock a capital with no Shift is left as it came
+  expect(keyName(new KeyboardEvent("keydown", { key: "F" }))).toBe("F");
+});

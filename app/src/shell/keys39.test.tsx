@@ -127,3 +127,11 @@ test("with the pane menu open, z, Ctrl+w, End and a screen's key do nothing to t
   onPage("Escape");
   expect(useUi.getState().menu).toBe(false);
 });
+
+test("with CapsLock on, f catches up: it does not follow the newest session and unpin", () => {
+  const told = board();
+  act(
+    () => void fireEvent.keyDown(window, { key: "F", modifierCapsLock: true }),
+  );
+  expect(told).toEqual(["catch_up"]);
+});

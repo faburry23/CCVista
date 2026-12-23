@@ -430,18 +430,42 @@ export function changesToStore(
   return out;
 }
 
+/** The modifier flags of a key event, as plain values (an event's are not its own
+ * properties: a spread of it would lose them). */
+const modifiers = (e: {
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
+}) => ({
+  ctrlKey: e.ctrlKey,
+  altKey: e.altKey,
+  metaKey: e.metaKey,
+  shiftKey: e.shiftKey,
+});
+
 /** A keyboard event as a key name: "z", "Y", "Ctrl+n", "Alt+ArrowLeft", "Enter". On
  * keyboards where a character needs Option (a Spanish Mac types `[` as Option+`), the
  * Option is part of typing it, not a chord: a printable key with Alt alone is that
- * character (found 2026-12-01: `[` and `]` did nothing on the owner's keyboard). */
+ * character (found 2026-12-01: `[` and `]` did nothing on the owner's keyboard). With
+ * CapsLock on and no Shift a letter comes as its capital: it is read as the small one,
+ * so `f` stays catch up and does not become `F`, follow the newest session and unpin. */
 export function keyName(e: {
   key: string;
   ctrlKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
   shiftKey?: boolean;
+  getModifierState?: (key: string) => boolean;
 }): string {
   const printable = e.key.length === 1;
+  const small = e.key.toLowerCase();
+  const capsOnly =
+    printable &&
+    !e.shiftKey &&
+    small.length === 1 &&
+    e.getModifierState?.("CapsLock") === true;
+  if (capsOnly) return keyName({ ...modifiers(e), key: small });
   if (printable && e.altKey && !e.ctrlKey && !e.metaKey) return e.key;
   const mods = [
     e.metaKey ? "Cmd" : "",
