@@ -951,7 +951,7 @@ export function Strip() {
   return (
     <>
       <div className={`strip state-${state}`} data-testid="strip">
-        <span className="strip-state">
+        <span className="strip-state" role="status">
           {icon} {word}
         </span>
         {working && status?.since ? (

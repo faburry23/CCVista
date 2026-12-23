@@ -5,6 +5,8 @@ import { act, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
 import { notify } from "./lib/notice";
+import { useBoard } from "./store/store";
+import { useUi } from "./store/ui";
 import { FULL, reset, showPane } from "./test/board";
 
 afterEach(reset);
@@ -17,4 +19,19 @@ test("a notice in the strip is a status region: its words are there for a polite
   expect(statuses()).not.toContain("copied 3 lines");
   act(() => notify("copied 3 lines"));
   expect(statuses()).toContain("copied 3 lines");
+});
+
+test("the session's state in the strip is a status region, and nothing that ticks is inside one", () => {
+  showPane("commands", FULL);
+  const state = document.querySelector(".strip > .strip-state")!;
+  expect(screen.getAllByRole("status")).toContain(state);
+  // the elapsed time, the offline line and the countdowns change every second: a live
+  // region around them would speak every second
+  act(() => useBoard.setState({ connection: "closed", lastUpdate: 1 }));
+  act(() => useUi.setState({ follow: { main: { paused: true, left: 12 } } }));
+  expect(document.querySelector(".strip-offline")).toBeTruthy();
+  expect(document.querySelector(".strip-paused")).toBeTruthy();
+  for (const ticking of [".strip-time", ".strip-offline", ".strip-paused"])
+    for (const el of document.querySelectorAll(ticking))
+      expect(el.closest('[role="status"], [aria-live]')).toBeNull();
 });
