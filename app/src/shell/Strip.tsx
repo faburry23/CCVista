@@ -916,6 +916,7 @@ export function Strip() {
     ),
   );
   const connection = useBoard((s) => s.connection);
+  const noStore = useBoard((s) => s.noStore);
   // read only while offline: it changes with every frame
   const lastUpdate = useBoard((s) =>
     s.connection === "open" ? null : s.lastUpdate,
@@ -969,6 +970,12 @@ export function Strip() {
                 : " · disconnected"}
             {lastUpdate ? ` · last update ${elapsed(lastUpdate, now)} ago` : ""}
           </span>
+        ) : null}
+        {noStore && !offline ? (
+          // the server runs without its database (a data folder a newer ccboard wrote):
+          // settings, layouts, notes and the index are not there, and the reason says
+          // what to do
+          <span className="strip-offline"> · no database: {noStore}</span>
         ) : null}
         {paused ? (
           <button

@@ -177,6 +177,10 @@ export interface BoardState {
   replayTabs: { session: string; label: string; speed: number }[];
   /** This connection's settings have arrived: a restart's restore waits for them. */
   settingsLoaded: boolean;
+  /** Why this connection's server has no database (its `no_store` error's message: a
+   * data folder written by a newer ccboard, a file that cannot be opened): the strip
+   * says it. Null when it has one, as far as this connection knows. */
+  noStore: string | null;
   /** The new session the strip asks about (FLW-5c `ask`), until answered, it ends, or
    * the board shows it. One at a time. */
   asking: string | null;
@@ -288,6 +292,7 @@ export const initialState = (): BoardState => ({
   rules: null,
   asking: null,
   settingsLoaded: false,
+  noStore: null,
   endedTabs: [],
   endedSeen: [],
   stayed: [],
