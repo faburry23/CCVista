@@ -438,7 +438,9 @@ fn a_redacted_json_export_always_parses() {
         .find(|e| e["id"] == "toolu_login")
         .unwrap();
     assert_eq!(login["input"]["api_key"], "[REDACTED:secret-field]");
-    assert_eq!(login["input"]["note"], "C:\\Users\\dev \"quoted\"");
+    // its neighbour keeps its backslashes and quotes; the user in its Windows path is
+    // taken out as after `/Users/` (read-through of 2026-12-23, W7)
+    assert_eq!(login["input"]["note"], "C:\\Users\\[user] \"quoted\"");
     assert!(!json.contains("/Users/dev"), "{json}");
 }
 

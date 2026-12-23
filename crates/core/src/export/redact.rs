@@ -1308,9 +1308,30 @@ pub fn redact_secrets(text: &str, report: &mut Report) -> String {
     out
 }
 
+/// The home folder as text may spell it. A Windows home (`C:\Users\ana`, from
+/// USERPROFILE) is also written with `/` (the core's own spelling) and, inside JSON, with
+/// each `\` doubled (read-through of 2026-12-23, W7). A home with no drive and no `\` has
+/// its one spelling.
+fn home_spellings(home: &str) -> Vec<String> {
+    let mut all = vec![home.to_string()];
+    let b = home.as_bytes();
+    let drive = b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
+    if drive || home.contains('\\') {
+        let back = home.replace('/', "\\");
+        for spelled in [home.replace('\\', "/"), back.replace('\\', "\\\\"), back] {
+            if !all.contains(&spelled) {
+                all.push(spelled);
+            }
+        }
+    }
+    all
+}
+
 fn anonymize(mut text: String, who: &Identity) -> String {
     if !who.home.is_empty() && who.home != "/" {
-        text = text.replace(&who.home, "~");
+        for home in home_spellings(&who.home) {
+            text = text.replace(&home, "~");
+        }
         let encoded: String = who
             .home
             .chars()
@@ -1337,7 +1358,11 @@ fn anonymize(mut text: String, who: &Identity) -> String {
     // short user names ("max", "dev") would scrub ordinary words: only where they are
     // clearly a user name; longer ones anywhere as a whole word
     let u = regex::escape(&who.user);
-    let in_path = Regex::new(&format!(r"(?i)(/(?:Users|home)/){u}")).unwrap();
+    // after `/Users/`, and as Windows and JSON write it: `\Users\`, `\\Users\\`
+    let in_path = Regex::new(&format!(
+        r"(?i)((?:/|\\{{1,2}})(?:Users|home)(?:/|\\{{1,2}})){u}"
+    ))
+    .unwrap();
     text = replace_checked(
         &text,
         &in_path,

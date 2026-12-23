@@ -526,3 +526,68 @@ fn a_secret_in_an_address_or_of_a_known_shape_is_gone() {
     ];
     assert_eq!(touched(&lines), [0usize; 0]);
 }
+
+#[test]
+fn a_windows_home_is_taken_out_however_its_path_is_spelled() {
+    // read-through of 2026-12-23, W7: the home was replaced only as the environment
+    // spells it (`C:\Users\ana`) and the user only after `/Users/`; the core itself
+    // sends `C:/Users/ana`, JSON holds `C:\\Users\\ana`, and a name under five letters
+    // is not looked for as a word
+    use ccboard_core::export::redact::redact;
+    let out = |home: &str, text: &str| {
+        let who = Identity {
+            home: home.into(),
+            user: "ana".into(),
+            host: String::new(),
+        };
+        redact(text, &who, &mut Report::default())
+    };
+    let rows = [
+        // the app started from Explorer or cmd: USERPROFILE
+        (r"C:\Users\ana", r"cd C:\Users\ana\proj", r"cd ~\proj"),
+        (r"C:\Users\ana", "cd C:/Users/ana/proj", "cd ~/proj"),
+        (
+            r"C:\Users\ana",
+            r#"{"cwd":"C:\\Users\\ana\\proj"}"#,
+            r#"{"cwd":"~\\proj"}"#,
+        ),
+        (
+            r"C:\Users\ana",
+            r"dir c:\users\ana\proj",
+            r"dir c:\users\[user]\proj",
+        ),
+        (
+            r"C:\Users\ana",
+            "ls /c/Users/ana/proj",
+            "ls /c/Users/[user]/proj",
+        ),
+        // the app started from Git Bash: HOME
+        ("/c/Users/ana", "ls /c/Users/ana/proj", "ls ~/proj"),
+        (
+            "/c/Users/ana",
+            r"cd C:\Users\ana\proj",
+            r"cd C:\Users\[user]\proj",
+        ),
+        (
+            "/c/Users/ana",
+            r#"{"cwd":"C:\\Users\\ana\\proj"}"#,
+            r#"{"cwd":"C:\\Users\\[user]\\proj"}"#,
+        ),
+        (
+            "/c/Users/ana",
+            "cd C:/Users/ana/proj",
+            "cd C:/Users/[user]/proj",
+        ),
+        // a home with no drive is as it was: only its own spelling is `~`
+        ("/Users/ana", "ls /Users/ana/proj", "ls ~/proj"),
+        ("/Users/ana", r"a \Users\anatomy\x", r"a \Users\anatomy\x"),
+    ];
+    let wrong: Vec<String> = rows
+        .iter()
+        .filter_map(|(home, text, want)| {
+            let got = out(home, text);
+            (got != *want).then(|| format!("home {home}: {text:?} gave {got:?}, want {want:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
