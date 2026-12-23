@@ -5,12 +5,12 @@ mod common;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use ccboard_core::follow::locator::encode_project;
 use ccboard_core::paths::Dirs;
 use ccboard_core::protocol::frames::parse_server;
-use ccboard_core::protocol::hub::{Hub, HubConfig};
+use ccboard_core::protocol::hub::{Hub, HubConfig, TICK_FAILURES_MAX};
 use ccboard_core::shell::NoopShell;
 use common::{TempDir, append, fixtures};
 use serde_json::{Value, json};
@@ -126,6 +126,68 @@ fn a_store_request_is_answered_after_a_tick_panicked() {
     assert_eq!(
         got.last().map(|f| f["text"].clone()),
         Some(json!("kept")),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn ticks_that_keep_failing_drop_every_client_and_let_none_in_until_one_runs() {
+    // a board shows only a closed socket ("disconnected · last update … ago"): a hub
+    // whose ticks fail answered every ping, and each pong counted as an update
+    let s = setup();
+    let (id, rx) = following(&s.hub);
+    let ping = || s.hub.receive(id, r#"{"type": "ping"}"#);
+    s.hub.panic_polls_for_test(TICK_FAILURES_MAX);
+    for _ in 1..TICK_FAILURES_MAX {
+        s.hub.tick();
+    }
+    // a few failed ticks cost nothing
+    ping();
+    let got = drain(&rx);
+    assert_eq!(
+        (got.len(), got[0]["type"].clone()),
+        (1, json!("pong")),
+        "{got:?}"
+    );
+    s.hub.tick();
+    // told why first, then dropped, as a silent client is
+    let told = drain(&rx);
+    assert_eq!(
+        (told.len(), told.first().map(|f| f["code"].clone())),
+        (1, Some(json!("tick_failing"))),
+        "{told:?}"
+    );
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Disconnected));
+    assert_eq!(s.hub.clients(), 0);
+    // no pong hides it
+    ping();
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Disconnected));
+    // nor a welcome: a frame would start the board's wait between tries over
+    let (_, refused) = s.hub.connect();
+    assert_eq!(refused.try_recv(), Err(TryRecvError::Disconnected));
+    assert_eq!(s.hub.clients(), 0);
+    // a tick that runs to its end: the hub takes clients again
+    s.hub.tick();
+    let (_, again) = s.hub.connect();
+    assert_eq!(drain(&again)[0]["type"], "welcome");
+    assert_eq!(s.hub.clients(), 1);
+}
+
+#[test]
+fn failed_ticks_are_counted_in_a_row_only() {
+    let s = setup();
+    let (id, rx) = following(&s.hub);
+    for _ in 0..2 * TICK_FAILURES_MAX {
+        s.hub.panic_polls_for_test(1);
+        s.hub.tick();
+        s.hub.tick();
+    }
+    drain(&rx);
+    s.hub.receive(id, r#"{"type": "ping"}"#);
+    let got = drain(&rx);
+    assert_eq!(
+        (got.len(), got[0]["type"].clone()),
+        (1, json!("pong")),
         "{got:?}"
     );
 }

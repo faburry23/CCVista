@@ -320,6 +320,12 @@ impl Drop for QuerySlot {
     }
 }
 
+/// After this many ticks in a row that ended in a panic the hub's state is stale and
+/// nothing says when it will not be: every client is told and dropped, and none is let
+/// in until a tick runs to its end. Five: a fault that passes in a few ticks (they come
+/// once a second, or sooner when a log changes) costs no connection.
+pub const TICK_FAILURES_MAX: u32 = 5;
+
 /// The most user panes' queries that run at once, over every pane and client: each may
 /// take 5 s and hold what SQLite builds for it (16 MiB a value). One more is answered
 /// "busy" (security review, 2026-12-23: a pane started a worker for every frame it sent).
@@ -413,10 +419,17 @@ impl Hub {
     }
 
     /// A new client: its id and the queue of frames (JSON text) to send it. `welcome`
-    /// and `live` are already queued.
+    /// and `live` are already queued. While the ticks keep failing
+    /// ([`TICK_FAILURES_MAX`]) the queue is closed and empty: the socket closes, and with
+    /// no frame the board waits longer before each new try.
     pub fn connect(&self) -> (u64, Receiver<String>) {
         let (tx, rx) = sync_channel(QUEUE_MAX);
         let mut inner = self.lock();
+        if inner.tick_failures >= TICK_FAILURES_MAX {
+            let id = inner.next_id;
+            inner.next_id += 1;
+            return (id, rx);
+        }
         // the board reads this first list as "none run" when it is empty (note 30): a hub
         // that has not looked yet (its first tick is up to a second away) looks now.
         // Before the client is added, so the change goes only to the others.
@@ -1673,6 +1686,29 @@ impl Inner {
                 .or_else(|| panic.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "no message".to_string());
             tracing::error!(%message, "the hub's tick panicked; the next one runs");
+        }
+        if self.tick_failures < TICK_FAILURES_MAX {
+            return;
+        }
+        // what the clients show is stale and a pong would say it is not: the reason goes
+        // first, the socket then closes, as for a silent client, and the board says
+        // "disconnected"
+        let ids: Vec<u64> = self.clients.keys().copied().collect();
+        if !ids.is_empty() {
+            tracing::error!(
+                failed = self.tick_failures,
+                clients = ids.len(),
+                "the hub's ticks keep panicking: its clients are dropped"
+            );
+        }
+        let why = error(
+            "tick_failing",
+            "the server cannot follow its sessions (see the debug log); it lets clients in again when it can",
+            None,
+        );
+        for id in ids {
+            self.send(id, &why);
+            self.drop_client(id);
         }
     }
 
