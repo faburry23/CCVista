@@ -576,7 +576,8 @@ One SQLite file, WAL mode. More than one process writes it: the app or `ccboard 
 while it runs (settings, layouts, notes and bookmarks; and, while recording is on, the
 index); the hook (to copy notes into a new session); the commands that search or list
 (`sessions`, `grep`, `stats`, `history`, `approvals`, `export`), which bring the index up
-to date first; `ccboard reindex`; `ccboard panes remove <id>` (that pane's settings) and
+to date first; `ccboard reindex`; `ccboard clean` when it removes archived sessions (their
+rows); `ccboard import-ccview`; `ccboard panes remove <id>` (that pane's settings) and
 `ccboard config import`. Tables:
 `sessions`, `turns`, `prompts` (text), `answers` (text), `calls` (command, status,
 duration, output head and tail), `files`, `file_versions`, `tests`, `findings`,
