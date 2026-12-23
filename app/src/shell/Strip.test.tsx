@@ -1462,6 +1462,23 @@ test("the strip's rule: what Claude is doing is the part that shrinks, ending in
   });
 });
 
+test("what Claude is doing, cut with … when the strip is narrow, has its whole text as the title", () => {
+  board();
+  const doing = "Bash: cargo test --workspace --all-features -- --nocapture";
+  act(() =>
+    setSub("main", {
+      status: {
+        ...useBoard.getState().subs.main.status,
+        state: "working",
+        doing,
+      },
+    } as never),
+  );
+  const part = document.querySelector(".strip-doing")!;
+  expect(part.textContent).toBe(` · ${doing}`);
+  expect(part.getAttribute("title")).toBe(doing);
+});
+
 test("the pin's button has its own plain rule, and what follows a question or a notice keeps 12 px", () => {
   // the two rules were fused by a slip (the pin's rule landed inside the other's
   // selector list): the pin kept a button's chrome, and a notice after a question took

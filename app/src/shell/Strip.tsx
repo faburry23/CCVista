@@ -958,7 +958,10 @@ export function Strip() {
           <span className="strip-time"> · {elapsed(status.since, now)}</span>
         ) : null}
         {status?.doing && (working || state === "needs_approval") ? (
-          <span className="strip-doing"> · {status.doing}</span>
+          <span className="strip-doing" title={status.doing}>
+            {" "}
+            · {status.doing}
+          </span>
         ) : null}
         {offline ? (
           <span className="strip-offline">
