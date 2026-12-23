@@ -710,6 +710,48 @@ test("a reconnect waits for the saved layout; the old one is not applied again (
   expect(frameViews()).toEqual(["commands", "turns"]);
 });
 
+/** A board of two panes whose connection dropped and came back. Returns a function that
+ * gives the board the server's `last` for the new connection and says where the focus
+ * and the zoom are then. */
+function reconnected(ui: { focused: string; zoomed: string | null }) {
+  render(
+    <BoardContext.Provider
+      value={{ send: () => {}, copy: () => {}, history: async () => [] }}
+    >
+      <Shell />
+    </BoardContext.Provider>,
+  );
+  const saved = {
+    split: "right",
+    size: 0.5,
+    first: { view: "commands" },
+    second: { view: "cost" },
+  };
+  act(() => useBoard.setState({ connection: "open" }));
+  act(() => useBoard.setState({ layout: { name: "last", tree: saved } }));
+  act(() => useUi.setState(ui));
+  act(() => useBoard.setState({ connection: "closed" }));
+  act(() => useBoard.setState({ connection: "open" }));
+  return (tree: unknown = saved) => {
+    act(() => useBoard.setState({ layout: { name: "last", tree } }));
+    return [useUi.getState().focused, useUi.getState().zoomed];
+  };
+}
+
+test("after a reconnect the focus stays on the pane the user was in, and its zoom with it", () => {
+  expect(reconnected({ focused: "s", zoomed: null })()).toEqual(["s", null]);
+  cleanup();
+  resetUi();
+  resetBoard();
+  expect(reconnected({ focused: "s", zoomed: "s" })()).toEqual(["s", "s"]);
+});
+
+test("after a reconnect a pane that is gone gives the focus to the first, and no zoom stays on a pane without it", () => {
+  // the layout that came back (changed in another window) has no pane at `s`
+  const answer = reconnected({ focused: "s", zoomed: "s" });
+  expect(answer({ view: "turns" })).toEqual(["", null]);
+});
+
 /** The board at startup as the app starts it: waiting for the saved layout. */
 function waitingBoard() {
   register(quiet("commands", { w: 0, h: 0 }));

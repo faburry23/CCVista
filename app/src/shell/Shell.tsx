@@ -474,10 +474,19 @@ export function Shell({
     const saved = parse(layout.tree);
     // the board draws now: the saved layout, or the default when there is none
     if (saved)
-      useUi.setState({
-        tree: saved,
-        focused: leaves(saved)[0].path,
-        layoutWait: false,
+      useUi.setState((ui) => {
+        // the pane the user was in keeps the focus while the layout still has a pane
+        // there (after a reconnect it jumped to the first); a zoom stays only on the
+        // focused pane, never on one that is gone or hidden behind another
+        const focused = leaves(saved).some((l) => l.path === ui.focused)
+          ? ui.focused
+          : leaves(saved)[0].path;
+        return {
+          tree: saved,
+          focused,
+          zoomed: ui.zoomed === focused ? ui.zoomed : null,
+          layoutWait: false,
+        };
       });
     else useUi.setState({ layoutWait: false });
   }, [layout, layoutRead]);
