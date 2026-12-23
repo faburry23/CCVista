@@ -29,12 +29,26 @@ fn totals_estimate_context_and_forecast() {
     let (state, _, _) = state_of_events(events_of(lines()));
     let c = &state.cost;
     assert_eq!(c.saved.as_ref().unwrap().total_usd, 1.2345);
-    assert!(c.since_saved > 0.0 && (c.total_usd - 1.2345 - c.since_saved).abs() < 1e-9);
+    // the saved $1.2345 bought 10 + 5×200 + 0.1×50,000 + 1.25×1,000 = 7,260 weighted
+    // tokens; turns two and three spent 8,260 and 9,260 since
+    let since = 1.2345 * (8_260.0 + 9_260.0) / 7_260.0;
+    assert!((c.since_saved - since).abs() < 1e-9, "{}", c.since_saved);
+    assert!(
+        (c.total_usd - 1.2345 - since).abs() < 1e-9,
+        "{}",
+        c.total_usd
+    );
     assert_eq!((c.context, c.window), (71_010, 200_000));
     assert_eq!(c.per_turn.len(), 3);
     assert_eq!(c.turns_to_compact, Some(11)); // (184,000 - 71,010) / 10,000
-    let turn_cost = state.turns.get(2).unwrap().cost_usd.unwrap();
-    assert!(turn_cost > 0.0);
+    for (turn, weighted) in [(1, 7_260.0), (2, 8_260.0), (3, 9_260.0)] {
+        let cost = state.turns.get(turn).unwrap().cost_usd.unwrap();
+        let want = 1.2345 * weighted / 7_260.0;
+        assert!(
+            (cost - want).abs() < 1e-9,
+            "turn {turn}: {cost}, not {want}"
+        );
+    }
 }
 
 #[test]
@@ -325,4 +339,91 @@ fn the_deltas_rebuild_the_snapshot() {
     // an API message: its turn, then the totals; anything else: the totals alone
     assert_eq!(keys[..3], ["totals", "1", "totals"], "{keys:?}");
     assert_eq!(keys.iter().filter(|k| *k != "totals").count(), 4);
+}
+
+/// An answer of `model` with these token counts: input, output, cache read, cache write.
+fn answer(at: u64, msg: &str, model: &str, tokens: [u64; 4]) -> serde_json::Value {
+    use super::made_up::{asst, text};
+    let usage = json!({"input_tokens": tokens[0], "output_tokens": tokens[1],
+        "cache_read_input_tokens": tokens[2], "cache_creation_input_tokens": tokens[3]});
+    asst(at, msg, 0, model, usage, text("ok"))
+}
+
+#[test]
+fn a_turns_cost_is_its_tokens_at_the_saved_price() {
+    use super::made_up::{M, cost_state, prompt};
+    // the saved total: $10 for 1,000,000 input tokens, so $0.00001 per weighted token
+    let saved = cost_state(
+        5,
+        10.0,
+        json!({M: {"inputTokens": 1_000_000, "outputTokens": 0, "costUSD": 10.0}}),
+    );
+    let lines = vec![
+        prompt(0, "one"),
+        answer(1, "m1", M, [10, 5, 0, 0]),
+        saved,
+        prompt(10, "two"),
+        // 1,000 + 5×200 + 0.1×10,000 + 1.25×400 = 3,500 weighted tokens: $0.035
+        answer(11, "m2", M, [1_000, 200, 10_000, 400]),
+        // and 2,000 more in a second message: $0.055 for the turn
+        answer(12, "m3", M, [2_000, 0, 0, 0]),
+    ];
+    let events = events_of(lines);
+    let saved_at = events
+        .iter()
+        .position(|e| matches!(e.body, ccboard_core::model::EventBody::CostState(_)))
+        .unwrap();
+    let (early, _, _) = state_of_events(events[..saved_at].to_vec());
+    assert_eq!(
+        early.turns.get(1).unwrap().cost_usd,
+        None,
+        "no saved total yet: no price"
+    );
+    let (state, _, _) = state_of_events(events);
+    let cost = |turn: u32| state.turns.get(turn).unwrap().cost_usd.unwrap();
+    // turn one ended before the saved total came: 10 + 5×5 = 35 weighted tokens
+    assert!((cost(1) - 0.00035).abs() < 1e-12, "{}", cost(1));
+    assert!((cost(2) - 0.055).abs() < 1e-12, "{}", cost(2));
+    let c = &state.cost;
+    assert!((c.since_saved - 0.055).abs() < 1e-12, "{}", c.since_saved);
+    assert!((c.total_usd - 10.055).abs() < 1e-12, "{}", c.total_usd);
+    let two = &c.per_turn[&2];
+    assert_eq!(
+        (
+            two.input,
+            two.output,
+            two.cache_read,
+            two.cache_create,
+            two.calls
+        ),
+        (3_000, 200, 10_000, 400, 2)
+    );
+}
+
+#[test]
+fn a_subagents_usage_counts_as_tokens_but_leaves_the_context_gauge() {
+    use super::made_up::{M, prompt};
+    // the gauge is the main conversation's context; a sub-agent has its own
+    let mut sub = answer(3, "s1", M, [100, 40, 5_000, 0]);
+    sub["isSidechain"] = json!(true);
+    let lines = vec![
+        prompt(0, "go"),
+        answer(1, "m1", M, [1_000, 20, 48_000, 1_000]),
+        sub,
+    ];
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    assert_eq!(c.context, 50_000, "the main conversation's, not 5,100");
+    assert!(
+        (c.context_share - 0.25).abs() < 1e-12,
+        "{}",
+        c.context_share
+    );
+    let one = &c.per_turn[&1];
+    assert_eq!(
+        (one.input, one.output, one.cache_read, one.calls),
+        (1_100, 60, 53_000, 2),
+        "its tokens are the turn's all the same"
+    );
+    assert_eq!(state.turns.get(1).unwrap().output_tokens, 60);
 }
