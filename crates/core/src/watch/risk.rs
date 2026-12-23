@@ -3,7 +3,9 @@
 //!
 //! [`classify`] splits a Bash command into simple commands (on `&&`, `||`, `;`, `|`, `&`
 //! and newlines, quotes respected: `echo "rm -rf /"` is an echo) and checks each against
-//! [`RULES`]. A heuristic: it flags, it never blocks.
+//! [`RULES`]. A command is judged by what it runs, not by the text it carries: the string
+//! given to `sh -c` or `eval` and what a `$( … )` substitutes are read as commands, an
+//! argument of `echo` or a commit's message is not. A heuristic: it flags, it never blocks.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -86,6 +88,8 @@ pub struct Simple {
     pub sudo: bool,
     /// The command whose output is piped into this one.
     pub piped_from: Option<Box<Simple>>,
+    /// The `VAR=value` words before it (`x=$(cmd)` alone is a command with no words).
+    pub assigns: Vec<String>,
 }
 
 impl Simple {
@@ -273,6 +277,13 @@ fn pipe_to_shell(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
 }
 
 fn sudo(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
+    if c.cmd() == "sudo" {
+        // nothing after it: a root shell (`-s`, `-i`), not a question (`-l`, `-v`, `-k`)
+        let shell = |a: &String| {
+            a == "--shell" || a == "--login" || (!a.starts_with("--") && a.contains(['s', 'i']))
+        };
+        return c.args().iter().any(shell).then_some(CAUTION);
+    }
     c.sudo.then_some(CAUTION)
 }
 
@@ -439,26 +450,14 @@ fn operators(run: &str) -> Vec<String> {
     out
 }
 
-/// The tokens with each run of punctuation cut into its operators, and a backtick
-/// substitution's ends as `(` and `)` (issue 20).
+/// The tokens with each run of punctuation cut into its operators.
 fn pieces(tokens: Vec<String>) -> Vec<String> {
     let mut out = Vec::new();
     for t in tokens {
         if t.chars().all(|c| "<>&()|;".contains(c)) {
             out.extend(operators(&t));
-            continue;
-        }
-        let opens = t.starts_with('`');
-        let closes = t.len() > 1 && t.ends_with('`');
-        let word = t.trim_matches('`');
-        if opens {
-            out.push("(".into());
-        }
-        if !word.is_empty() {
-            out.push(word.to_string());
-        }
-        if closes || (t == "`") {
-            out.push(")".into());
+        } else {
+            out.push(t);
         }
     }
     out
@@ -510,14 +509,8 @@ pub fn split(command: &str) -> Vec<Simple> {
                 close(&mut out, &mut current, &mut pipe_from, Some(&t));
             }
         } else if t == "(" || t == ")" {
-            // a subshell, `$( … )` or backticks: its commands are commands (issue 20)
-            if t == "(" && current.words.last().is_some_and(|w| w.ends_with('$')) {
-                let last = current.words.len() - 1;
-                current.words[last].pop();
-                if current.words[last].is_empty() {
-                    current.words.pop();
-                }
-            }
+            // a subshell or `<( … )`: its commands are commands (issue 20); a `$( … )`
+            // and backticks stay in their word, read by `substitutions`
             let before = out.len();
             close(&mut out, &mut current, &mut pipe_from, None);
             if t == "(" {
@@ -565,8 +558,15 @@ fn close(
     let mut words = std::mem::take(&mut current.words);
     let redirects = std::mem::take(&mut current.redirects);
     let mut sudo = false;
+    let mut assigns = Vec::new();
+    // the last prefix as written, for when nothing follows it (`sudo -s`, `env`)
+    let mut alone: Vec<String> = Vec::new();
     while let Some(first) = words.first() {
-        if ASSIGN.is_match(first) || KEYWORDS.contains(&first.as_str()) {
+        if ASSIGN.is_match(first) {
+            assigns.push(words.remove(0));
+            continue;
+        }
+        if KEYWORDS.contains(&first.as_str()) {
             words.remove(0);
             continue;
         }
@@ -574,7 +574,7 @@ fn close(
             break;
         };
         sudo |= *name == "sudo" || *name == "doas";
-        words.remove(0);
+        alone = vec![words.remove(0)];
         // its options (`sudo -u root`, `env -i`, `nice -n 10`), and `env`'s assignments
         while let Some(w) = words.first() {
             if w == "--" {
@@ -586,9 +586,9 @@ fn close(
                 break;
             }
             let takes = with_value.contains(&w.as_str());
-            words.remove(0);
+            alone.push(words.remove(0));
             if takes && !words.is_empty() {
-                words.remove(0);
+                alone.push(words.remove(0));
             }
         }
         for _ in 0..*plain {
@@ -597,7 +597,13 @@ fn close(
             }
         }
     }
-    if words.is_empty() && redirects.is_empty() {
+    if words.is_empty() {
+        // a prefix with nothing to run is the command itself: `sudo -s` is a root shell,
+        // `env` prints the environment
+        words = alone;
+    }
+    let substitutes = assigns.iter().any(|a| a.contains("$(") || a.contains('`'));
+    if words.is_empty() && redirects.is_empty() && !substitutes {
         *pipe_from = None;
         return;
     }
@@ -606,6 +612,7 @@ fn close(
         redirects,
         sudo,
         piped_from: pipe_from.take().map(Box::new),
+        assigns,
     };
     *pipe_from = matches!(op, Some("|") | Some("|&")).then(|| simple.clone());
     out.push(simple);
@@ -700,7 +707,8 @@ pub fn classify_with(
     if !overrides.enabled {
         return None;
     }
-    let read = without_heredoc_bodies(command);
+    let text = heredoc_arguments(command);
+    let read = without_heredoc_bodies(&text);
     let found = classify_depth(&read, project, user, overrides, 0);
     if read == command {
         return found;
@@ -782,6 +790,87 @@ fn runs_nothing(text: &str) -> bool {
             .iter()
             .all(|c| !c.sudo && RUN_NOTHING.contains(&c.cmd()))
         && !text.contains(['`', '$'])
+}
+
+/// `command` with each `$(cat <<'EOF' … EOF)` written as the text it stands for, one quoted
+/// word: how a commit's message is given (`git commit -m "$(cat <<'EOF' … )"`). The body
+/// is then an argument like any other: text to `git commit`, a command to `bash -c`. Only
+/// a heredoc that `cat` alone reads, closed by its end word and then the `)`; when the end
+/// word is not quoted and the body substitutes (`$(`, a backtick), the shell runs that
+/// first, and the command is left as written.
+fn heredoc_arguments(command: &str) -> std::borrow::Cow<'_, str> {
+    if !command.contains("$(") || !command.contains("<<") {
+        return command.into();
+    }
+    let mut out = String::new();
+    let mut rest = command;
+    while let Some(at) = rest.find("$(") {
+        let after = &rest[at + 2..];
+        let Some((body, tail)) = cat_heredoc(after) else {
+            out.push_str(&rest[..at + 2]);
+            rest = after;
+            continue;
+        };
+        out.push_str(&rest[..at]);
+        // inside double quotes (an odd number of them before): close, quote, open again
+        let before = command.len() - rest.len() + at;
+        let inside = command[..before].matches('"').count() % 2 == 1;
+        let literal = format!("'{}'", body.replace('\'', "'\\''"));
+        if inside {
+            out.push('"');
+            out.push_str(&literal);
+            out.push('"');
+        } else {
+            out.push_str(&literal);
+        }
+        rest = tail;
+    }
+    if out.is_empty() {
+        return command.into();
+    }
+    out.push_str(rest);
+    out.into()
+}
+
+/// The body of `cat <<EOF … EOF )` at the start of `text` and what follows the `)`.
+fn cat_heredoc(text: &str) -> Option<(String, &str)> {
+    let (line, mut rest) = text.split_once('\n')?;
+    let start = line.trim_start().strip_prefix("cat")?.trim_start();
+    if !start.starts_with("<<") {
+        return None;
+    }
+    let (word, dash, quoted) = heredoc_end(line)?;
+    // nothing after the end word on its line (`cat <<EOF | sh` is another thing)
+    if !line
+        .trim_end()
+        .trim_end_matches(['\'', '"'])
+        .ends_with(&word)
+    {
+        return None;
+    }
+    let mut body: Vec<&str> = Vec::new();
+    loop {
+        let (l, after) = rest.split_once('\n').unwrap_or((rest, ""));
+        let l = if dash { l.trim_start_matches('\t') } else { l };
+        if l == word {
+            rest = after;
+            break;
+        }
+        if after.is_empty() {
+            // the end word may share its line with the `)`: `EOF)`
+            let tail = l.strip_prefix(word.as_str())?.trim_start();
+            return (tail.starts_with(')') && body_is_text(&body, quoted))
+                .then(|| (body.join("\n"), &tail[1..]));
+        }
+        body.push(l);
+        rest = after;
+    }
+    let tail = rest.trim_start().strip_prefix(')')?;
+    body_is_text(&body, quoted).then(|| (body.join("\n"), tail))
+}
+
+fn body_is_text(body: &[&str], quoted: bool) -> bool {
+    quoted || !body.iter().any(|l| l.contains("$(") || l.contains('`'))
 }
 
 /// `command` without the bodies of the heredocs nothing runs (issue 20): a script only
@@ -883,6 +972,9 @@ fn substitutions(word: &str) -> Vec<String> {
     out
 }
 
+/// How deep a substitution inside a substitution is still read.
+const SUBSTITUTIONS: u8 = 4;
+
 fn classify_depth(
     command: &str,
     project: Option<&str>,
@@ -930,9 +1022,12 @@ fn classify_depth(
                 .unwrap_or(&RULES[0]);
             offer(Some(DANGER), reason, name);
         }
-        // what a quoted word substitutes runs too: `echo "x $(rm -rf ~)"` (issue 20)
-        for run in c.words.iter().flat_map(|w| substitutions(w)) {
-            if depth < 2
+        // what a word substitutes runs too, quoted or not, and so what an assignment or
+        // a redirect's target does: `echo "x $(rm -rf ~)"`, `x=$(rm -rf ~)` (issue 20)
+        let words = c.words.iter().chain(&c.assigns).chain(&c.redirects);
+        for run in words.flat_map(|w| substitutions(w)) {
+            let run = without_heredoc_bodies(&run);
+            if depth < SUBSTITUTIONS
                 && let Some(r) = classify_depth(&run, project, user, overrides, depth + 1)
             {
                 offer(Some(r.level), &r.reason, &r.rule);

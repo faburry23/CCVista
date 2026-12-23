@@ -4,7 +4,10 @@
 //! backslashes as in POSIX. Unlike shlex, and like a shell (review STA-3): a newline
 //! outside quotes ends a command (a `;` token, none after `|`, `&&` and the like), `#`
 //! starts a comment only at the start of a word and only to the end of its line, and a
-//! backslash before a newline joins the lines.
+//! backslash before a newline joins the lines. And a substitution stays in its word, as
+//! written: `$( … )` to its matching paren and a pair of backticks, quoted or not, so
+//! `rm -rf $(pwd)/x` is one command with one argument (the risk watcher reads what the
+//! substitution runs from the word).
 
 const PUNCTUATION: &str = "();<>|&";
 
@@ -69,11 +72,67 @@ fn word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Option<Option<Strin
                 '\n' => {}
                 next => token.push(next),
             },
+            '$' if chars.peek() == Some(&'(') => {
+                token.push('$');
+                substitution(chars, &mut token)?;
+            }
+            '`' => {
+                token.push('`');
+                loop {
+                    let q = chars.next()?;
+                    token.push(q);
+                    match q {
+                        '`' => break,
+                        '\\' => token.push(chars.next()?),
+                        _ => {}
+                    }
+                }
+            }
             // `#` inside a word is a character (a URL's fragment, `a#b`)
             other => token.push(other),
         }
     }
     Some(real.then_some(token))
+}
+
+/// A `$( … )` as written, to its matching paren (the `$` is taken, the `(` is next):
+/// quotes and escapes inside it hide a paren.
+fn substitution(
+    chars: &mut std::iter::Peekable<std::str::Chars>,
+    token: &mut String,
+) -> Option<()> {
+    let mut depth = 0usize;
+    loop {
+        let c = chars.next()?;
+        token.push(c);
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(());
+                }
+            }
+            '\'' => loop {
+                let q = chars.next()?;
+                token.push(q);
+                if q == '\'' {
+                    break;
+                }
+            },
+            '"' => loop {
+                let q = chars.next()?;
+                token.push(q);
+                match q {
+                    '"' => break,
+                    '\\' => token.push(chars.next()?),
+                    _ => {}
+                }
+            },
+            '\\' => token.push(chars.next()?),
+            _ => {}
+        }
+    }
 }
 
 fn double_quoted(
@@ -89,6 +148,11 @@ fn double_quoted(
                     token.push('\\'); // only a quote or a backslash is escaped inside "..."
                 }
                 token.push(next);
+            }
+            // a substitution's own quotes do not end the word: `"$(echo "a b")"`
+            '$' if chars.peek() == Some(&'(') => {
+                token.push('$');
+                substitution(chars, token)?;
             }
             q => token.push(q),
         }
@@ -125,5 +189,32 @@ mod tests {
         assert_eq!(t("make \\\n  test"), ["make", "test"]);
         assert_eq!(t("echo ''"), ["echo", ""]);
         assert_eq!(tokenize("echo \"open"), None);
+    }
+
+    #[test]
+    fn a_substitution_stays_in_its_word() {
+        assert_eq!(t("rm -rf $(pwd)/x y"), ["rm", "-rf", "$(pwd)/x", "y"]);
+        assert_eq!(
+            t("kill -9 $(pgrep -u $USER)"),
+            ["kill", "-9", "$(pgrep -u $USER)"]
+        );
+        assert_eq!(
+            t("x=$(git push --force) make"),
+            ["x=$(git push --force)", "make"]
+        );
+        assert_eq!(t("echo `rm -rf ~` b"), ["echo", "`rm -rf ~`", "b"]);
+        assert_eq!(
+            t(r#"echo "$(echo "a b")" c"#),
+            ["echo", r#"$(echo "a b")"#, "c"]
+        );
+        assert_eq!(
+            t("echo $(echo ')' $(date)) z"),
+            ["echo", "$(echo ')' $(date))", "z"]
+        );
+        assert_eq!(t("echo $((1 + 2))"), ["echo", "$((1 + 2))"]);
+        // a subshell and a process substitution are still punctuation
+        assert_eq!(t("(cd x && ls)"), ["(", "cd", "x", "&&", "ls", ")"]);
+        assert_eq!(t("bash <(curl u)"), ["bash", "<(", "curl", "u", ")"]);
+        assert_eq!(tokenize("echo $(open"), None);
     }
 }
