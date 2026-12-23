@@ -239,8 +239,8 @@ test("the click area of a button above a list stops at the row's own margin, not
   const border = px(rule(shellCss, ".pane-tools button").border);
   const margin = px(rule(shellCss, ".pane-tools")["margin-bottom"]);
   expect([border, margin]).toEqual([1, 2]);
-  // anchored at the bottom whatever the button's height: the 24 px grow upwards, into
-  // the pane's own padding (--pad, 6 px or more)
+  // anchored at the bottom whatever the button's height: the 24 px grow upwards (a
+  // full pane's scrolling box cuts what is above a row that comes first in it)
   expect(own.top).toBe("auto");
   expect(own.transform).toBe("translateX(-50%)");
   const below = -px(own.bottom) - border;

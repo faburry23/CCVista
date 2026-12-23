@@ -1558,7 +1558,10 @@ button.home-card {
 /* centred, the area passed the button by 3 px above and below, and .pane-tools keeps
    2 px under it: 1 px of the list's first row took the button's clicks. Its bottom is
    held 2 px under the button's edge (3 px under its padding box) and the rest grows
-   upwards, into the pane's own padding. Computed from these rules, not seen in a window */
+   upwards. Where the row is the first thing in a full pane, the pane's scrolling box
+   (overflow: auto) cuts what is above the row, as it did before: the area is then the
+   row and the 2 px under it, less than 24 px. Computed from these rules, not seen in a
+   window */
 .pane-tools button::after {
   top: auto;
   bottom: -3px;
