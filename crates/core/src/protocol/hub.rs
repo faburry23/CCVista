@@ -279,6 +279,9 @@ pub(super) struct Inner {
     /// The data folder's lock, for as long as this hub owns it. None in a guest, and in
     /// an owner whose lock file could not be opened.
     _folder_lock: Option<crate::store::owner::OwnerLock>,
+    /// When a guest tries for the data folder next (on its first tick, then every
+    /// [`crate::store::archive::RETRY_LOCK`]).
+    next_own: Option<Instant>,
     /// The settings `release_held` read, and the tick's time when it did: read again a
     /// minute later, not on every tick (issue 39). None while no left session holds.
     held_settings: Option<(Instant, BTreeMap<String, Value>)>,
@@ -415,6 +418,7 @@ impl Hub {
             too_new,
             folder_owner,
             _folder_lock: folder_lock,
+            next_own: None,
             clients: BTreeMap::new(),
             next_id: 1,
             entries: BTreeMap::new(),
@@ -1784,7 +1788,27 @@ impl Inner {
         }
     }
 
+    /// A guest tries for the data folder, as often as a recorder tries for its session:
+    /// the owner may have quit. When it gets it, it is the owner from here on: it
+    /// records what it follows (with Recording on), and its first sweep is as far away
+    /// as a hub's that just started. A hub that never records never tries.
+    fn try_own(&mut self, now: Instant) {
+        use crate::store::owner::{Take, take};
+        if self.folder_owner || self.cfg.forced_off || self.next_own.is_some_and(|t| now < t) {
+            return;
+        }
+        self.next_own = Some(now + crate::store::archive::RETRY_LOCK);
+        let Take::Held(lock) = take(&self.cfg.dirs.app) else {
+            return;
+        };
+        tracing::info!("the ccboard that owned this data folder is gone: this one owns it now");
+        (self.folder_owner, self._folder_lock) = (true, Some(lock));
+        self.set_record(self.cfg.record);
+        self.next_clean = None;
+    }
+
     fn tick(&mut self, now: Instant) {
+        self.try_own(now);
         // turns read again on workers since the last tick (review PRO-6)
         while let Ok((id, sub, session, turn, events)) = self.history_rx.try_recv() {
             // the answer names only the subscription and the turn: one read for a

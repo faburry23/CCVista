@@ -8,7 +8,7 @@ mod common;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ccboard_core::follow::locator::encode_project;
 use ccboard_core::paths::Dirs;
@@ -424,4 +424,80 @@ fn a_hub_that_never_records_leaves_both_to_an_owner_beside_it() {
     let delete = json!({"type": "sessions_delete", "ids": ["old"], "notes": false});
     assert_eq!(codes(&ask(&never, id, &rx, delete)), ["not_owner"]);
     assert!(old.exists());
+}
+
+#[test]
+fn a_guest_tries_for_the_folder_every_two_seconds_and_owns_it_once_the_owner_is_gone() {
+    // the clock is the ticks' own: nothing here waits
+    use ccboard_core::store::archive::RETRY_LOCK;
+    let s = setup();
+    let owner = s.hub(true);
+    let guest = s.hub(true);
+    let never = Hub::new(s.config(false, true));
+    let t0 = Instant::now();
+    guest.tick_at(t0);
+    never.tick_at(t0);
+    assert!(!guest.owner(), "the owner runs");
+    drop(owner);
+    guest.tick_at(t0 + Duration::from_secs(1));
+    assert!(!guest.owner(), "not tried on every tick");
+    never.tick_at(t0 + RETRY_LOCK);
+    assert!(!never.owner(), "a hub that never records never owns");
+    guest.tick_at(t0 + RETRY_LOCK);
+    assert!(guest.owner(), "the owner is gone");
+    assert!(owner::alive(&s.dirs.app), "it holds the lock");
+    // and it is the one that sweeps now
+    let old = s.old_session("old");
+    assert_eq!(guest.clean_at(NOW), 1);
+    assert!(!old.exists());
+}
+
+#[test]
+fn a_guest_that_becomes_the_owner_records_what_it_follows() {
+    use ccboard_core::store::archive::RETRY_LOCK;
+    let s = setup();
+    let log = s.session_with_a_call();
+    let owner = s.hub(true);
+    let guest = s.hub(true);
+    let (_a, rxa) = follow(&owner);
+    let (_b, rxb) = follow(&guest);
+    wait_until(
+        || recorder_said(&owner, &rxa).0,
+        Duration::from_secs(10),
+        "the owner records the session",
+    );
+    assert_eq!(
+        recorder_said(&guest, &rxb),
+        (false, Some(LEFT_TO_OWNER.to_string()))
+    );
+    let archived = s.archive().join("s1.jsonl");
+    let len = |p: &std::path::Path| std::fs::metadata(p).map_or(0, |m| m.len());
+    assert_eq!(len(&archived), len(&log), "the owner archived it");
+    // the owner quits: its locks go with it
+    drop(rxa);
+    drop(owner);
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "a1", "content": "4 passed"}]}});
+    common::append(&log, format!("{result}\n").as_bytes());
+    // a time past any the guest's ticks above set for its next try
+    let later = Instant::now() + RETRY_LOCK;
+    let mut said = Vec::new();
+    wait_until(
+        || {
+            guest.tick_at(later);
+            said.extend(
+                drain(&rxb)
+                    .into_iter()
+                    .filter(|f| f["type"] == "recorder")
+                    .map(|f| (f["on"].as_bool().unwrap(), f["stopped"].is_null())),
+            );
+            said.last() == Some(&(true, true)) && len(&archived) == len(&log)
+        },
+        Duration::from_secs(10),
+        "the guest to record the session as its owner",
+    );
+    assert!(guest.owner());
+    assert!(
+        said.iter().all(|(_, no_reason)| *no_reason),
+        "the board no longer says the session is left to another: {said:?}"
+    );
 }
