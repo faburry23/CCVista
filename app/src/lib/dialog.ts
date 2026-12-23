@@ -4,6 +4,8 @@
 // changes no key: it is for who follows the focus (a screen reader, Tab).
 import { useEffect, useRef, type RefObject } from "react";
 
+import { useUi } from "../store/ui";
+
 const STOPS =
   'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]';
 
@@ -15,6 +17,18 @@ export function tabStops(box: HTMLElement): HTMLElement[] {
       el.getAttribute("tabindex") !== "-1" &&
       el.closest("[hidden]") == null,
   );
+}
+
+/** Where the focus goes back to: where it was, except a button a click left it on (some
+ * browsers focus a clicked button). Given back after a key closed the screen, that button
+ * would show the keyboard's ring and take Enter and Space, which it did not before. */
+function backTo(at: Element | null): Element | null {
+  if (!at?.matches("button, a[href], [role=button]")) return at;
+  try {
+    return at.matches(":focus-visible") ? at : null;
+  } catch {
+    return null; // a browser without the selector
+  }
 }
 
 /** Keep the focus in `box` while `open`. `box` needs `tabIndex={-1}`: it takes the focus
@@ -30,7 +44,7 @@ export function useDialogFocus(
   // before any effect runs
   const opener = useRef<Element | null>(null);
   const was = useRef(false);
-  if (open && !was.current) opener.current = document.activeElement;
+  if (open && !was.current) opener.current = backTo(document.activeElement);
   was.current = open;
   useEffect(() => {
     if (!open) return;
@@ -78,7 +92,12 @@ export function useDialogFocus(
       opener.current = null;
       const at = document.activeElement;
       const lost = at == null || at === document.body || !at.isConnected;
-      if (lost && back instanceof HTMLElement && back.isConnected) back.focus();
+      if (!lost || !(back instanceof HTMLElement) || !back.isConnected) return;
+      // not into a pane the board's focus has left meanwhile (the pane menu added or
+      // changed one): a field there would take the keys meant for the pane now focused
+      const leaf = back.closest<HTMLElement>(".leaf");
+      if (leaf && leaf.dataset.leaf !== useUi.getState().focused) return;
+      back.focus();
     };
   }, [box, open]);
 }

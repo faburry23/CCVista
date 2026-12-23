@@ -11,6 +11,10 @@ import { useBoard } from "./store/store";
 import type { ServerFrame } from "./store/types";
 import { useUi } from "./store/ui";
 import { FULL, reset, showPane } from "./test/board";
+import { attach } from "./transport/connect";
+import { FakeTransport } from "./transport/fake";
+import frames from "../../tests/fixtures/frames/mixed.json";
+import { Shell } from "./shell/Shell";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -454,7 +458,16 @@ test("a control in Settings is named by the words beside it, not by its key in t
       nameOf(settings.querySelector(`[name="${k}"]`)!),
     ),
   ).toEqual([`${quiet} from`, `${quiet} to`]);
-  // and none is left with a key for a name
+  // and none is left with a key for a name, or named by words that are not there
+  const missing = (el: Element) =>
+    (el.getAttribute("aria-labelledby") ?? "")
+      .split(" ")
+      .filter(
+        (id) =>
+          id !== "" &&
+          id !== el.id &&
+          !document.getElementById(id)?.textContent,
+      );
   const keyed = Array.from(
     settings.querySelectorAll("input[name], select[name], textarea[name]"),
   );
@@ -464,7 +477,8 @@ test("a control in Settings is named by the words beside it, not by its key in t
       .filter(
         (el) =>
           el.getAttribute("aria-label") === el.getAttribute("name") ||
-          !(el.hasAttribute("aria-labelledby") || el.closest("label")),
+          !(el.hasAttribute("aria-labelledby") || el.closest("label")) ||
+          missing(el).length > 0,
       )
       .map((el) => el.getAttribute("name")),
   ).toEqual([]);
@@ -546,4 +560,32 @@ test("the trend of test runs says each run's result in words, not only in green 
       name: "recent runs: passed, failed, not known",
     }).className,
   ).toBe("trend");
+});
+
+test("the focus does not go back into a pane the board's focus has left: its field would take the next pane's keys", () => {
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "page", id: "l1" },
+      second: { view: "commands", id: "l2" },
+    } as never,
+    focused: "l1",
+  });
+  render(<Shell sizes={{ f: FULL, s: FULL }} />);
+  const address = screen.getByLabelText("address");
+  act(() => address.focus());
+  // Ctrl+p acts from a one-line field; closed with Escape, the focus is in it again
+  press("p", { ctrlKey: true });
+  expect(document.activeElement).toBe(screen.getByLabelText("menu filter"));
+  press("Escape");
+  expect(document.activeElement).toBe(address);
+  // closed by an action that moved the board's focus to another pane (Add pane…): not
+  press("p", { ctrlKey: true });
+  act(() => useUi.setState({ focused: "l2", menu: false }));
+  expect(address.isConnected).toBe(true);
+  expect(document.activeElement).toBe(document.body);
 });
