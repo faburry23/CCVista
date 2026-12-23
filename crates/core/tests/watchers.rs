@@ -989,6 +989,60 @@ fn tests_a_grep_for_a_runner_backs_no_claim() {
     assert_eq!(claim_findings(&events).len(), 1);
 }
 
+#[test]
+fn tests_a_runner_without_counts_is_listed_by_its_exit_status() {
+    let turn = |command: &str, content: &str, is_error: bool| {
+        run(&[
+            prompt(0, "go"),
+            asst(1, "m1", 0, M, usage(10, 5), bash("a", command), "tool_use"),
+            result(9, "a", content, is_error),
+            asst(
+                10,
+                "m2",
+                0,
+                M,
+                usage(10, 5),
+                text("All tests pass."),
+                "end_turn",
+            ),
+        ])
+    };
+    // exit 0 and an output no parser knows: passed, with no counts made up
+    let (state, events, _) = turn("make test", "core: ok\nboard: ok", false);
+    let runs = state.tests.all();
+    assert_eq!(runs.len(), 1);
+    let r = &runs[0];
+    assert_eq!(
+        (r.run.framework.as_str(), r.ok, r.is_error, r.run.parsed),
+        ("make", true, false, false)
+    );
+    assert_eq!((r.run.passed, r.run.failed, r.run.errors), (0, 0, 0));
+    let t = state.turns.get(1).unwrap();
+    assert_eq!((t.tests.as_deref(), t.tests_ok), (Some("ran"), Some(true)));
+    assert_eq!(claim_findings(&events), Vec::<String>::new());
+    // a non-zero exit: failed, again with no counts
+    let (state, events, _) = turn("dotnet test", "Exit code 1\nBuild FAILED.", true);
+    let r = &state.tests.all()[0];
+    assert_eq!(
+        (r.run.framework.as_str(), r.ok, r.is_error, r.run.parsed),
+        ("dotnet", false, true, false)
+    );
+    let t = state.turns.get(1).unwrap();
+    assert_eq!(
+        (t.tests.as_deref(), t.tests_ok),
+        (Some("failed"), Some(false))
+    );
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · last run failed: exit 1"]
+    );
+    // make's output is read when it is a runner's the parsers know
+    let out = "test result: ok. 7 passed; 0 failed; 0 ignored; finished in 0.10s";
+    let (state, _, _) = turn("make test", out, false);
+    let r = &state.tests.all()[0];
+    assert_eq!((r.run.parsed, r.run.passed, r.ok), (true, 7, true));
+}
+
 // ---- loops (phase 9.2e) -------------------------------------------------------------------
 
 #[test]

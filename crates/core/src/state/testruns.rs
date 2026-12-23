@@ -20,7 +20,7 @@ static PYTEST_FAILED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^(?:FAILED|ERR
 static JEST: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^Tests:\s+(.*?)\s*$"));
 static JEST_SUITES: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^Test Suites:\s+(.*?)\s*$"));
 static JEST_FAILED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*✕ (.+?)(?: \(\d+ ms\))?$"));
-static VITEST: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*Tests\s+(.*?)\s*$"));
+static VITEST: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*Tests\s+(\d.*?)\s*$"));
 static VITEST_FILES: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*Test Files\s+(.*?)\s*$"));
 static VITEST_FAILED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*(?:×|✗|FAIL)\s+(\S.*?)$"));
 static CARGO: LazyLock<Regex> = LazyLock::new(|| {
@@ -94,7 +94,7 @@ pub struct Outcome {
     /// The counts read from the output.
     pub run: TestRun,
     /// It passed: the command did not end in an error, and its summary, when one was
-    /// found, shows nothing failed. A run that stopped half-way (a test binary that
+    /// found, shows nothing failed. With no summary the exit status is all there is. A run that stopped half-way (a test binary that
     /// aborted after another one printed "ok. 5 passed") has not passed, whatever the
     /// counts of the part that ran say.
     pub ok: bool,
@@ -223,6 +223,29 @@ fn runner(words: &[String], depth: usize) -> Option<&'static str> {
             }
         }
         "go" => (plain(args).next() == Some("test")).then_some("go"),
+        // a target named for the tests (`make test`, `make -C app test-unit`); `-n`
+        // only prints what it would run
+        "make" | "gmake" | "just" => {
+            let dry = args.iter().any(|a| a == "-n" || a == "--just-print");
+            (!dry && plain(args).any(test_target)).then_some("make")
+        }
+        "mocha" => Some("mocha"),
+        "rspec" => Some("rspec"),
+        "phpunit" => Some("phpunit"),
+        "ctest" => Some("ctest"),
+        "tox" => Some("tox"),
+        "nox" => Some("nox"),
+        "dotnet" => (plain(args).next() == Some("test")).then_some("dotnet"),
+        "deno" => (plain(args).next() == Some("test")).then_some("deno"),
+        "swift" => (plain(args).next() == Some("test")).then_some("swift"),
+        "playwright" => (plain(args).next() == Some("test")).then_some("playwright"),
+        // a phase or task among others (`mvn clean test`, `./gradlew :app:test`)
+        "mvn" | "mvnw" => plain(args)
+            .any(|a| a == "test" || a == "verify")
+            .then_some("maven"),
+        "gradle" | "gradlew" => plain(args)
+            .any(|a| matches!(a.rsplit(':').next(), Some("test" | "check")))
+            .then_some("gradle"),
         "npm" | "pnpm" | "yarn" | "bun" => return package_script(program, args, depth),
         "uv" | "poetry" | "pipenv" | "hatch" | "pdm" | "bundle" => {
             let at = args.iter().position(|a| !a.starts_with('-'))?;
@@ -240,6 +263,7 @@ fn runner(words: &[String], depth: usize) -> Option<&'static str> {
             return match args.get(at + 1).map(String::as_str) {
                 Some("pytest") => runner(&args[at + 1..], depth + 1),
                 Some("unittest") => Some("unittest"),
+                Some("tox" | "nox") => runner(&args[at + 1..], depth + 1),
                 _ => None,
             };
         }
@@ -253,6 +277,15 @@ fn runner(words: &[String], depth: usize) -> Option<&'static str> {
         _ => None,
     };
     found.filter(|_| !args.iter().any(|a| NO_RUN.contains(&a.as_str())))
+}
+
+/// A make or just target named for the tests: `test`, `tests`, or a name with one of
+/// them as a part (`test-unit`, `core_tests`, `test:e2e`).
+fn test_target(target: &str) -> bool {
+    !target.contains('=')
+        && target
+            .split(['-', '_', ':', '.'])
+            .any(|part| part == "test" || part == "tests")
 }
 
 /// `npm test`, `pnpm run test:unit`, `pnpm exec vitest run`, `yarn jest`: the package
@@ -319,6 +352,18 @@ pub fn parse_output(framework: &str, output: &str) -> TestRun {
         "vitest" => vitest(&mut run, output),
         "cargo" => cargo(&mut run, output),
         "go" => go(&mut run, output),
+        // what make, tox and nox run is not known from the command: the summaries of
+        // the runners read above are tried
+        "make" => {
+            cargo(&mut run, output)
+                || pytest(&mut run, output)
+                || unittest(&mut run, output)
+                || jest(&mut run, output)
+                || vitest(&mut run, output)
+        }
+        "tox" | "nox" => pytest(&mut run, output) || unittest(&mut run, output),
+        // no summary is read for the other runners: they are listed by their exit
+        // status, with no counts
         _ => false,
     };
     run.parsed = parsed;

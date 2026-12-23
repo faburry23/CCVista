@@ -24,7 +24,9 @@ pub struct RunEntry {
     /// The summary read from the output.
     #[serde(flatten)]
     pub run: TestRun,
-    /// A summary was found, nothing failed and the command did not end in an error.
+    /// It passed: the command did not end in an error and its summary, when one was
+    /// found (`parsed`), shows nothing failed. Without a summary there are no counts and
+    /// the exit status alone says it.
     pub ok: bool,
     /// The command failed (when no summary was found, this is all there is).
     pub is_error: bool,
@@ -98,8 +100,7 @@ impl Slice for Tests {
                     turn: event.turn,
                     seq: event.seq,
                     command,
-                    // without a summary the pane says "finished" or "error", not passed
-                    ok: outcome.ok && run.parsed,
+                    ok: outcome.ok,
                     run,
                     is_error: r.is_error,
                     duration_ms: r.duration_ms,

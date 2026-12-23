@@ -60,6 +60,8 @@ const NEGATIONS: [&str; 20] = [
     "no", "fail", "fails", "failed", "failing", "if", "until", "once", "unless", "before",
 ];
 
+/// The commands that back a lint, build or type-check claim; tests are
+/// `testruns::detect`'s.
 static EVIDENCE: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
     vec![
         (
@@ -73,7 +75,6 @@ static EVIDENCE: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
             ),
         ),
         ("typecheck", re(r"\b(?:mypy|pyright|tsc)\b")),
-        ("tests", re(r"\bmake[^|;&\n]*\btest\b")), // besides testruns::detect
     ]
 });
 static WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[\w']+"));

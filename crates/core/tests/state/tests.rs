@@ -84,3 +84,31 @@ fn tests_commands_that_run_no_test_are_no_test_runs() {
     println!("taken for test runs: {wrong:#?}");
     assert!(wrong.is_empty());
 }
+
+#[test]
+fn tests_real_runners_are_seen() {
+    let runs = [
+        "make test",
+        "npx mocha",
+        "bundle exec rspec",
+        "dotnet test",
+        "mvn test",
+        "./gradlew test",
+        "deno test",
+        "bun test",
+        "python -m unittest",
+        "tox",
+        "uv run nox -s tests",
+        "swift test",
+        "npx playwright test",
+        "phpunit",
+        "ctest",
+    ];
+    let missed: Vec<&str> = runs
+        .iter()
+        .copied()
+        .filter(|c| detect(c).is_none())
+        .collect();
+    println!("runners not seen: {missed:#?}");
+    assert!(missed.is_empty());
+}
