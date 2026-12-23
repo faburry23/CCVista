@@ -44,6 +44,10 @@ pub struct ServeConfig {
     /// for `ccboard serve` and `panes dev`: a browser tab's web page pane frames other
     /// sites.
     pub frames_own_only: bool,
+    /// This machine's tailnet name, when the server is put behind `tailscale serve`
+    /// (`ccboard serve --tailscale`): a request may then name that host too. `None`: only
+    /// this machine's own names are the server's (`127.0.0.1`, `localhost`, `[::1]`).
+    pub tailnet_name: Option<String>,
 }
 
 /// A socket that has not said `hello` by then is closed with 4408 (review.md B.9).
@@ -246,7 +250,8 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
     let addr = listener.local_addr()?;
     let state = routes::AppState::new(hub, token.clone(), cfg.allow, cfg.dirs.clone())
         .with_hello_timeout(cfg.hello_timeout)
-        .with_frames_own_only(cfg.frames_own_only);
+        .with_frames_own_only(cfg.frames_own_only)
+        .with_hosts(addr.port(), cfg.tailnet_name);
     let (stop, stop_rx) = tokio::sync::oneshot::channel::<()>();
     let thread = std::thread::spawn(move || {
         runtime.block_on(async move {

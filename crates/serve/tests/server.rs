@@ -58,6 +58,20 @@ fn app_server() -> Server {
 }
 
 fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool) -> Server {
+    server_named(allow, hello, frames_own_only, None)
+}
+
+/// A server started as `ccboard serve --tailscale` on a machine with that tailnet name.
+fn server_behind(allow: &[&str], tailnet_name: &str) -> Server {
+    server_named(allow, HELLO, false, Some(tailnet_name))
+}
+
+fn server_named(
+    allow: &[&str],
+    hello: std::time::Duration,
+    frames_own_only: bool,
+    tailnet_name: Option<&str>,
+) -> Server {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let root = std::env::temp_dir().join(format!(
@@ -84,6 +98,7 @@ fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool
         shell: Arc::new(NoopShell),
         hello_timeout: hello,
         frames_own_only,
+        tailnet_name: tailnet_name.map(str::to_string),
     };
     Server {
         running: Some(start(cfg).unwrap()),
@@ -93,16 +108,35 @@ fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool
 
 /// A raw HTTP/1.1 GET: (status, headers and body as text).
 fn get(port: u16, path: &str, headers: &[(&str, &str)]) -> (u16, String) {
+    get_as(port, Some(&format!("127.0.0.1:{port}")), path, headers)
+}
+
+/// The same, with the `Host` the request names (`None`: no such header, HTTP/1.0).
+fn get_as(port: u16, host: Option<&str>, path: &str, headers: &[(&str, &str)]) -> (u16, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let mut request =
-        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+    let mut request = match host {
+        Some(host) => format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n"),
+        None => format!("GET {path} HTTP/1.0\r\n"),
+    };
+    let upgrade = headers.iter().any(|(k, _)| *k == "Upgrade");
+    if !upgrade {
+        request += "Connection: close\r\n";
+    }
     for (k, v) in headers {
         request += &format!("{k}: {v}\r\n");
     }
     request += "\r\n";
     stream.write_all(request.as_bytes()).unwrap();
+    // to the end; an upgrade's connection stays open, so only the answer's head is read
     let mut response = String::new();
-    stream.read_to_string(&mut response).unwrap();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let n = stream.read(&mut chunk).unwrap();
+        response += &String::from_utf8_lossy(&chunk[..n]);
+        if n == 0 || (upgrade && response.contains("\r\n\r\n")) {
+            break;
+        }
+    }
     let status = response
         .split_whitespace()
         .nth(1)
@@ -247,6 +281,105 @@ fn a_foreign_origin_is_refused() {
             Some(403)
         );
     });
+}
+
+const UPGRADE: [(&str, &str); 4] = [
+    ("Connection", "Upgrade"),
+    ("Upgrade", "websocket"),
+    ("Sec-WebSocket-Version", "13"),
+    ("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="),
+];
+
+#[test]
+fn a_request_for_another_host_is_refused_on_every_route() {
+    // security review, 2026-12-23: a page on a made-up name that resolves to 127.0.0.1
+    // (DNS rebinding) reaches the server as its own origin; its requests name that host
+    let s = server(&[]);
+    install_letters(&s);
+    let port = s.port();
+    let foreign = [
+        "evil.example:9".to_string(),
+        format!("evil.example:{port}"),
+        "127.0.0.1:9".to_string(),
+        "127.0.0.1".to_string(),
+        format!("127.0.0.1.evil.example:{port}"),
+        format!("localhost.evil.example:{port}"),
+        format!("user@127.0.0.1:{port}"),
+        String::new(),
+    ];
+    for host in &foreign {
+        for path in [
+            "/",
+            "/api/health",
+            "/panes/letters/index.html",
+            "/assets/x.js",
+        ] {
+            let (status, text) = get_as(port, Some(host), path, &[]);
+            assert_eq!(status, 403, "{path} as {host:?}: {text}");
+            assert!(
+                !text.contains("letters") && !text.contains("\"ok\""),
+                "{text}"
+            );
+        }
+        let (status, text) = get_as(port, Some(host), "/ws", &UPGRADE);
+        assert_eq!(status, 403, "the upgrade as {host:?}: {text}");
+    }
+    // no Host at all (HTTP/1.0)
+    assert_eq!(get_as(port, None, "/api/health", &[]).0, 403);
+    // the headers `tailscale serve` adds do not make a foreign host the proxy's: this
+    // server was not started behind it
+    let proxied = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("X-Forwarded-Host", "evil.example"),
+        ("Tailscale-User-Login", "me@example.com"),
+    ];
+    assert_eq!(get_as(port, Some("evil.example"), "/", &proxied).0, 403);
+}
+
+#[test]
+fn the_three_local_names_are_this_server() {
+    let s = server(&[]);
+    install_letters(&s);
+    let port = s.port();
+    for host in [
+        format!("127.0.0.1:{port}"),
+        format!("localhost:{port}"),
+        format!("LOCALHOST:{port}"),
+        format!("[::1]:{port}"),
+    ] {
+        for path in ["/", "/api/health", "/panes/letters/index.html"] {
+            let (status, text) = get_as(port, Some(&host), path, &[]);
+            assert_eq!(status, 200, "{path} as {host}: {text}");
+        }
+        let (status, text) = get_as(port, Some(&host), "/ws", &UPGRADE);
+        assert_eq!(status, 101, "the upgrade as {host}: {text}");
+    }
+}
+
+#[test]
+fn behind_tailscale_the_tailnet_name_is_this_server_too() {
+    // `ccboard serve --tailscale`: `tailscale serve` hands the request on with the
+    // name the visitor asked for
+    let s = server_behind(&[], "Mac.made-up.ts.net");
+    let port = s.port();
+    let me = [
+        ("X-Forwarded-For", "100.64.0.2"),
+        ("Tailscale-User-Login", "me@example.com"),
+    ];
+    for host in ["mac.made-up.ts.net", "mac.made-up.ts.net:443"] {
+        assert_eq!(get_as(port, Some(host), "/", &me).0, 200, "{host}");
+    }
+    assert_eq!(
+        get_as(port, Some(&format!("localhost:{port}")), "/", &[]).0,
+        200
+    );
+    for host in [
+        "evil.example",
+        "mac.made-up.ts.net.evil.example",
+        "mac.made-up.ts.net:9",
+    ] {
+        assert_eq!(get_as(port, Some(host), "/", &me).0, 403, "{host}");
+    }
 }
 
 #[test]
@@ -602,6 +735,7 @@ fn a_server_that_stops_leaves_the_running_ones_file() {
         shell: Arc::new(NoopShell),
         hello_timeout: HELLO,
         frames_own_only: false,
+        tailnet_name: None,
     };
     let first = start(config()).unwrap();
     let second = start(config()).unwrap();

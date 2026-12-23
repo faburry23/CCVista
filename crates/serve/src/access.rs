@@ -29,6 +29,31 @@ pub fn origin_ok(headers: &HeaderMap) -> bool {
     netloc.eq_ignore_ascii_case(host)
 }
 
+/// The request names this server: its one `Host` is `127.0.0.1`, `localhost` or `[::1]`
+/// with the server's port, or, behind `tailscale serve`, this machine's tailnet name
+/// (alone or with the HTTPS port). A page on any other name that resolves to this machine
+/// (DNS rebinding) is of that name's origin and is not served (security review,
+/// 2026-12-23). The headers a proxy adds prove nothing here: such a page can send them.
+pub fn host_ok(headers: &HeaderMap, port: u16, tailnet_name: Option<&str>) -> bool {
+    let mut hosts = headers.get_all("host").iter();
+    let (Some(host), None) = (hosts.next(), hosts.next()) else {
+        return false;
+    };
+    let Ok(host) = host.to_str() else {
+        return false;
+    };
+    let local = ["127.0.0.1", "localhost", "[::1]"].iter().any(|name| {
+        let named = |rest: &str| rest == format!(":{port}") || (port == 80 && rest.is_empty());
+        host.get(..name.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(name))
+            && named(&host[name.len()..])
+    });
+    let tailnet = tailnet_name.is_some_and(|name| {
+        host.eq_ignore_ascii_case(name) || host.eq_ignore_ascii_case(&format!("{name}:443"))
+    });
+    local || tailnet
+}
+
 /// Why a request is refused, or `None` to let it through. Requests from this machine
 /// (no proxy headers) pass. A proxied request without a login is refused (fail closed);
 /// with `allow` set, only those logins pass.
@@ -77,6 +102,45 @@ mod tests {
             ("origin", "https://mac.tail.ts.net"),
         ];
         assert!(origin_ok(&headers(&proxied)));
+    }
+
+    #[test]
+    fn host_rules() {
+        let ok = |host: &str, name: Option<&str>| host_ok(&headers(&[("host", host)]), 5000, name);
+        for host in [
+            "127.0.0.1:5000",
+            "localhost:5000",
+            "LocalHost:5000",
+            "[::1]:5000",
+        ] {
+            assert!(ok(host, None), "{host}");
+        }
+        for host in [
+            "127.0.0.1",
+            "127.0.0.1:5001",
+            "127.0.0.1:50000",
+            "localhost",
+            "localhost.evil.example:5000",
+            "evil.example:5000",
+            "::1:5000",
+            "mac.made-up.ts.net",
+            "é:5000",
+            "",
+        ] {
+            assert!(!ok(host, None), "{host}");
+        }
+        assert!(!host_ok(&headers(&[]), 5000, None), "no Host");
+        let mut two = headers(&[("host", "127.0.0.1:5000")]);
+        two.append("host", "evil.example".parse().unwrap());
+        assert!(!host_ok(&two, 5000, None), "two Hosts");
+        // port 80 is left out of a Host
+        assert!(host_ok(&headers(&[("host", "localhost")]), 80, None));
+        // behind `tailscale serve`
+        let name = Some("mac.made-up.ts.net");
+        assert!(ok("Mac.made-up.ts.net", name) && ok("mac.made-up.ts.net:443", name));
+        assert!(ok("127.0.0.1:5000", name));
+        assert!(!ok("mac.made-up.ts.net:5000", name) && !ok("x.mac.made-up.ts.net", name));
+        assert!(!ok("mac.made-up.ts.net.evil.example", name));
     }
 
     #[test]

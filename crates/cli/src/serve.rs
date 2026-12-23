@@ -38,6 +38,15 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
     warn_rules(&dirs);
     // the saved setting, unless --no-record (3.6)
     let record = !a.no_record && ccboard_core::store::settings::recording(&dirs.app);
+    // asked before the server starts: the server takes requests for this machine's
+    // tailnet name only when it is put behind `tailscale serve`
+    let tailnet = if a.tailscale {
+        let cli = cli().context("tailscale is not installed (https://tailscale.com/download)")?;
+        let name = dns_name(&cli).context("tailscale has no tailnet name: is it logged in?")?;
+        Some((cli, name))
+    } else {
+        None
+    };
     let cfg = ServeConfig {
         dirs,
         project,
@@ -48,15 +57,14 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         shell: Arc::new(NoopShell),
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
         frames_own_only: false,
+        tailnet_name: tailnet.as_ref().map(|(_, name)| name.clone()),
     };
     // watched before the server starts: a signal that comes while it starts is kept for
     // the wait below, not left to end the process with server.json behind
     let stop = ccboard_serve::Stop::watch().context("could not watch for a stop signal")?;
     let running = start(cfg).context("could not start the server")?;
     println!("{}", running.url());
-    let proxy = if a.tailscale {
-        let cli = cli().context("tailscale is not installed (https://tailscale.com/download)")?;
-        let name = dns_name(&cli).context("tailscale has no tailnet name: is it logged in?")?;
+    let proxy = if let Some((cli, name)) = tailnet {
         let mut proxy = Proxy::start(&cli, running.addr.port())?;
         // before the address with the token is printed: a `tailscale serve` that ended
         // at once serves nothing there, or something else does (sweep 4, finding 5)

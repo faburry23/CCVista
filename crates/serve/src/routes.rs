@@ -20,7 +20,7 @@ use ccboard_core::store::archive_dir;
 use rust_embed::RustEmbed;
 use serde_json::json;
 
-use crate::access::{LOGIN_HEADER, origin_ok, refuse, same};
+use crate::access::{LOGIN_HEADER, host_ok, origin_ok, refuse, same};
 
 /// The board's built files: `app/dist` when the board was built, else the placeholder
 /// page in `board/` (build.rs decides).
@@ -38,6 +38,9 @@ pub struct AppState {
     seen: Arc<Mutex<BTreeSet<String>>>,
     hello: std::time::Duration,
     frames_own_only: bool,
+    /// The port it listens on and, behind `tailscale serve`, the tailnet name: the hosts
+    /// a request may name. `None` (never told): every request is refused.
+    hosts: Option<(u16, Option<Arc<str>>)>,
 }
 
 impl AppState {
@@ -51,7 +54,15 @@ impl AppState {
             seen: Arc::default(),
             hello: crate::HELLO_TIMEOUT,
             frames_own_only: false,
+            hosts: None,
         }
+    }
+
+    /// The same state, serving requests that name this machine at `port` and, behind
+    /// `tailscale serve`, the tailnet name.
+    pub fn with_hosts(mut self, port: u16, tailnet_name: Option<String>) -> Self {
+        self.hosts = Some((port, tailnet_name.map(Arc::from)));
+        self
     }
 
     /// The same state with another wait for `hello`.
@@ -67,7 +78,7 @@ impl AppState {
     }
 }
 
-/// Every route behind the Tailscale identity gate.
+/// Every route behind the gate: the host the request names, then the Tailscale identity.
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
@@ -80,8 +91,20 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Refuse proxied requests without an allowed login; note each new login once.
+/// Refuse a request that names another host, and proxied requests without an allowed
+/// login; note each new login once.
 async fn gate(State(s): State<AppState>, request: Request, next: Next) -> Response {
+    let named = s
+        .hosts
+        .as_ref()
+        .is_some_and(|(port, name)| host_ok(request.headers(), *port, name.as_deref()));
+    if !named {
+        return (
+            StatusCode::FORBIDDEN,
+            "ccboard: this is not the board's address\n",
+        )
+            .into_response();
+    }
     if let Some(why) = refuse(request.headers(), &s.allow) {
         return (StatusCode::FORBIDDEN, why).into_response();
     }
