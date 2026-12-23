@@ -131,6 +131,7 @@ export function PaneFrame({
       data-view={view}
       data-mode={mode}
       aria-label={title}
+      aria-current={pane.focused ? "true" : undefined}
       onMouseDown={onFocus}
     >
       <header

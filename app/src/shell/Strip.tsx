@@ -489,6 +489,7 @@ export function SessionRows({ now }: { now: number }) {
       <button
         type="button"
         className={`strip-row home${home ? " current" : ""}`}
+        aria-current={home ? "true" : undefined}
         title="Home: every session"
         onClick={toHome}
       >
@@ -507,6 +508,7 @@ export function SessionRows({ now }: { now: number }) {
             type="button"
             key={r.id}
             className={`strip-row state-${r.state}${here ? " current" : ""}${over ? " ended" : ""}`}
+            aria-current={here ? "true" : undefined}
             data-session={r.id}
             title={here ? "on the board" : "show this session on the board"}
             onClick={() => show(r)}
@@ -570,6 +572,7 @@ export function SessionRows({ now }: { now: number }) {
             <button
               type="button"
               className={`strip-row replay${here ? " current" : ""}`}
+              aria-current={here ? "true" : undefined}
               data-replay={r.session}
               title={
                 here

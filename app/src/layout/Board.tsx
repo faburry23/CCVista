@@ -373,6 +373,7 @@ function Divider({
       style={direction === "right" ? { left: pct(size) } : { top: pct(size) }}
       onPointerDown={onPointerDown}
       role="separator"
+      aria-orientation={direction === "right" ? "vertical" : "horizontal"}
     />
   );
 }

@@ -81,3 +81,41 @@ test("the dot for news in a pane has a name", () => {
     screen.getByRole("img", { name: "new since you last looked" }).className,
   ).toBe("unread-dot");
 });
+
+test("the focused pane and the tab on the board say they are the current ones", () => {
+  showPane("commands", FULL);
+  const pane = screen.getByRole("region", { name: "Commands" });
+  expect(pane.getAttribute("aria-current")).toBe("true");
+  act(() => useUi.setState({ focused: "another" }));
+  expect(pane.getAttribute("aria-current")).toBeNull();
+  const home = screen.getByRole("button", { name: "🏠 Home" });
+  expect(home.getAttribute("aria-current")).toBeNull();
+  act(() => useUi.setState({ home: true }));
+  expect(home.getAttribute("aria-current")).toBe("true");
+});
+
+test("a divider says which way it lies", () => {
+  showPane("commands", FULL);
+  act(() =>
+    useUi.setState({
+      tree: {
+        split: "right",
+        size: 0.5,
+        first: { view: "commands" },
+        second: {
+          split: "down",
+          size: 0.5,
+          first: { view: "turns" },
+          second: { view: "git" },
+        },
+      } as never,
+    }),
+  );
+  const lie = screen
+    .getAllByRole("separator")
+    .map((d) => `${d.className} ${d.getAttribute("aria-orientation")}`);
+  expect(lie.sort()).toEqual([
+    "divider divider-down horizontal",
+    "divider divider-right vertical",
+  ]);
+});
