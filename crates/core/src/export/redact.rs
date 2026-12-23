@@ -1088,7 +1088,7 @@ impl Identity {
             .or_else(|_| std::env::var("USERPROFILE"))
             .unwrap_or_default();
         let user = home.rsplit(['/', '\\']).next().unwrap_or("").to_string();
-        let host = std::process::Command::new("hostname")
+        let host = crate::process::command("hostname")
             .output()
             .ok()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())

@@ -95,7 +95,7 @@ const NO_PROGRAMS: &[&str] = &[
 /// `git -C root` with nothing after it yet: the environment and the `-c` overrides every
 /// git command of ccboard's runs under.
 fn bare(root: &Path) -> Command {
-    let mut git = Command::new("git");
+    let mut git = crate::process::command("git");
     // `git status` may refresh and rewrite the index (taking index.lock) unless told not
     // to: that is a write, and it can make a git command Claude runs at the same moment fail
     git.env("GIT_OPTIONAL_LOCKS", "0");
