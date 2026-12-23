@@ -186,3 +186,20 @@ test("keyboard focus is a 2 px accent ring, 3:1 on every surface and on a select
   }
   expect(below).toEqual([]);
 });
+
+test("a disabled control in a screen is dimmer than a live one and still readable", () => {
+  const dimmed = rule(
+    shellCss,
+    `.screen button:disabled, .screen select:disabled, .screen input:disabled,
+     .pane-tools button:disabled`,
+  );
+  expect(dimmed.color).toBe("var(--fg-dim)");
+  for (const theme of ["dark", "light"] as const) {
+    const t = tokens(theme);
+    const live = contrast(t["--fg"], t["--panel-2"]);
+    const off = contrast(t["--fg-dim"], t["--panel-2"]);
+    expect(off).toBeGreaterThanOrEqual(4.5);
+    // far enough apart to tell: the live text has at least twice the contrast
+    expect(live / off).toBeGreaterThanOrEqual(2);
+  }
+});

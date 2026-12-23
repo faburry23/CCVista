@@ -1511,3 +1511,13 @@ button.home-card {
 .notes-editor {
   border-color: var(--border-control);
 }
+
+/* a control that cannot be used looks it: the rules above set the colour themselves, so
+   the browser's own grey for a disabled control never showed */
+.screen button:disabled,
+.screen select:disabled,
+.screen input:disabled,
+.pane-tools button:disabled {
+  color: var(--fg-dim);
+  cursor: default;
+}
