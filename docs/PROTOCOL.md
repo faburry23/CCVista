@@ -9,7 +9,7 @@ in [the event model](SPEC.md#appendix-a--events).
 1. The client connects to `ws://127.0.0.1:<port>/ws` and sends
    `{"type":"hello","v":1,"token":"<token>","client":"board"}`.
 2. The server answers
-   `{"type":"welcome","v":1,"server":{"version":"0.1.0","pid":4242,"started":"2026-12-03T10:00:00.000Z"}}`, or closes
+   `{"type":"welcome","v":1,"server":{"version":"<version>","pid":4242,"started":"2026-12-03T10:00:00.000Z"}}`, or closes
    the connection with code 4403 when the token is wrong, or 4408 when no `hello` came
    within 10 s (the board then reconnects as after any other drop).
 3. The client sends `{"type":"subscribe","sub":"main","project":null,"history":"all"}`.

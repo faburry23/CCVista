@@ -342,8 +342,9 @@ fixes the review of 2026-11-26 asked for):
   one whose recorder holds a session's archive lock counts that session's hand
   approvals and posts its notices to the webhook; when nobody holds the lock each
   posts, and an approval is counted only with recording on. The budget alert is posted
-  by a process that holds some session's lock, or by each while no lock is held. Every
-  process still shows its own system notifications.
+  by a process that holds some session's lock, or by each while no lock is held. The
+  desktop app still shows its own system notifications; `ccboard serve` shows none (its
+  shell is `NoopShell`, 7.7).
   Clicking a notification brings the board to the front (the window focused last; the
   session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
 
@@ -368,7 +369,7 @@ fixes the review of 2026-11-26 asked for):
 | Shell splitting | `shlex` | 1 | The risk watcher splits commands like the reference. |
 | Processes | `sysinfo` | 0.3x | The `ps` command, the system pane. |
 | CLI parsing | `clap` | 4 | |
-| Logging | `tracing`, `tracing-subscriber` | | To a file when `CCBOARD_DEBUG=1`. |
+| Logging | `tracing`, `tracing-subscriber` | | To a file when `CCBOARD_DEBUG=1` or the flag file `<app dir>/debug-log.on` exists (Help → Debug log, `ccboard debug on`). |
 | JSON | `serde`, `serde_json` | | |
 | Errors | `thiserror` (library), `anyhow` (binaries) | | |
 | Paths | `directories` | | The app directory per OS. |
@@ -536,7 +537,7 @@ including detection of a replaced or truncated file. `LiveStatus` reads
 or unreadable, infer: a tool call without result → `working`; the last event is an
 answer (`AssistantText.final`) → `your_turn`; an open AskUserQuestion → `needs_input`;
 no process → `not_running`. The wake file's mtime change triggers an immediate read.
-`Follower` ties these together and emits `Batch{events, replay, status, state_deltas}`.
+`Follower` ties these together and emits `Batch{events, replay, reset, status, meta_changed, read, deltas}`.
 
 ### 7.3 Derived state
 One struct per slice, each with `fn apply(&mut self, e: &Event) -> Vec<Delta>` and
@@ -571,7 +572,12 @@ tables **verbatim** from `ref:src/ccview/watch/risk.py` (`RULES`, `RAW_RULES`),
 contains the secret.
 
 ### 7.5 Store
-One SQLite file, WAL mode, one writer (the follower's recorder thread). Tables:
+One SQLite file, WAL mode. More than one process writes it: the app or `ccboard serve`
+while it runs (settings, layouts, notes and bookmarks; and, while recording is on, the
+index); the hook (to copy notes into a new session); the commands that search or list
+(`sessions`, `grep`, `stats`, `history`, `approvals`, `export`), which bring the index up
+to date first; `ccboard reindex`; `ccboard panes remove <id>` (that pane's settings) and
+`ccboard config import`. Tables:
 `sessions`, `turns`, `prompts` (text), `answers` (text), `calls` (command, status,
 duration, output head and tail), `files`, `file_versions`, `tests`, `findings`,
 `notes`, `bookmarks`, `layouts`, `settings`, `approvals` (the commands approved by
@@ -609,20 +615,24 @@ in crates/core/src/shell.rs (review DOC-14).
 
 ### 7.8 Hook
 `ccboard hook` reads JSON from stdin (`ref:NOTES.md` §9). On `SessionStart`: write
-`<app dir>/sessions/<session-id>.json` with `transcript_path`, `cwd`, `time`. On
-`Notification` and `Stop`: touch `<app dir>/wake`. On `SessionEnd`: write
+`<app dir>/sessions/<session-id>.json` with `transcript_path`, `session_id`, `cwd`, `source`, `time`. On
+`Notification` and `Stop`: touch `<app dir>/wake`, and write a pointer marked `late`
+(the same fields without `source`) for a session that has none (it started before the
+hook); an existing pointer is never rewritten. On `SessionEnd`: write
 `<app dir>/sessions/<session-id>.ended` (the time and the processes above the hook), so
 an `/exit`ed session reads as ended. Always exit 0. Print nothing.
 Finish in under 50 ms. Opt-in `--carry-over`: on `SessionStart`, print the previous
 session's open to-dos to stdout (this is the only thing that is ever printed; Claude
 Code adds stdout to the model's context). Port from `ref:src/ccview/hook.py`.
-Registration for `~/.claude/settings.json`:
+Registration for `~/.claude/settings.json` (`<ccboard>` is the binary's absolute path,
+quoted when it has spaces or characters a shell reads: hooks may not have your PATH; with
+`--carry-over`, SessionStart's command ends in ` --carry-over`):
 ```json
 {"hooks": {
-  "SessionStart": [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
-  "Notification": [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
-  "Stop":         [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}],
-  "SessionEnd":   [{"hooks": [{"type": "command", "command": "ccboard hook", "timeout": 5}]}]
+  "SessionStart": [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
+  "Notification": [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
+  "Stop":         [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
+  "SessionEnd":   [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}]
 }}
 ```
 
@@ -634,13 +644,14 @@ JSON frames over one WebSocket (Appendix B has every frame). The flow:
 
 1. Client connects to `ws://127.0.0.1:<port>/ws` and sends
    `{"type":"hello","v":1,"token":"<token>","client":"board"}`.
-2. Server answers `{"type":"welcome","v":1,"server":{"version":"0.1.0"}}` or closes
-   with code 4403 (bad token).
+2. Server answers `{"type":"welcome","v":1,"server":{"version":"<version>","pid":4242,"started":"2026-12-03T10:00:00.000Z"}}`
+   or closes with code 4403 (bad token).
 3. Client sends `{"type":"subscribe","sub":"main","project":null,"history":"all"}`.
    `project: null` means "the session the locator picks for the server's folder";
    a path means that project; `"any": true` means the newest live session anywhere.
 4. Server sends `session` (which session), then `snapshot` frames (history in chunks
-   under 1 MB, `more: true` until the last), then live `events`, `state`, `status`
+   under 1 MB, `more: true` until the last; with `history: "all"` the newest 2,000 events,
+   `FIRST_PAGE`, and the older turns come back through `history`), then live `events`, `state`, `status`
    frames as things happen.
 5. Client sends `select` when the user clicks; server broadcasts it to every other
    client on that session.
@@ -936,7 +947,7 @@ doing.
 | Rust compile times | Use `cargo check` in the editor; the board's dev server does not rebuild Rust. |
 | A network feature leaks a secret from a log | Core has no network code (CI). The server binds loopback or Tailscale with identity. Notifications and webhooks carry state only (a notification's title also the project folder's name, 3.7). Exports redact by default. |
 | Memory grows over the day | Bounded buffers everywhere: hub queues, mounted entries, the event ring buffer, state histories capped by turn count with history on demand. The eight-hour measurement in 4.5. |
-| SQLite corruption | WAL mode, one writer, `PRAGMA quick_check` at start, `ccboard reindex` from the archive. |
+| SQLite corruption | WAL mode, `PRAGMA quick_check` at start, `ccboard reindex` from the archive. |
 | A pane bug takes the board down | Every pane renders inside an error boundary. The pane shows "failed", the rest keeps running. |
 | The engineer drifts from the plan | Rules 3 and 4 in section 13. Review each phase against this file before starting the next. |
 | Several sessions at once | The strip stacks up to four rows, then becomes a list. Followers close 30 s after their last subscription. |

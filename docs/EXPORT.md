@@ -16,7 +16,7 @@ everything: read the export before you share it.
 | `--lines N` | lines kept of a long output or diff, its head and tail (default 40, at least 1) |
 | `--full` | whole outputs and diffs, not cut |
 | `--include-thinking` | Claude's thinking that has text |
-| `--redact` | redact; also writes `<FILE>.redact.txt`, the report of what was replaced (rule, line or "log", the first characters), never the secrets |
+| `--redact` | redact; also writes `<FILE>.redact.txt`, the report of what was replaced (rule, line or "log", the first characters), never the secrets; with `-o -` no report is written |
 
 One turn only (phase 9.3d) is an export from the board: its prompt, commands, diffs and
 answer, named `<id8>-turn-<N>.<format>`.
