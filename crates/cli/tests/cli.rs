@@ -1855,7 +1855,13 @@ fn panes_dev_says_what_it_allowed_without_asking() {
             .status()
             .unwrap();
         assert!(sent.success());
-        // everything it printed, read to the end: the signal ends it
+        // it ends by the signal, or the test fails here instead of waiting for ever
+        let deadline = Instant::now() + std::time::Duration::from_secs(20);
+        while dev.0.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "panes dev did not end");
+            std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+        }
+        // everything it printed (a few lines: the pipe never fills)
         let mut out = String::new();
         dev.0
             .stdout

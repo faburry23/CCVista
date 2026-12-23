@@ -195,7 +195,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it)",
-        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date",
+        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; and `ccboard panes remove <id>` (that pane's settings)",
         "your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics",
     ),
     row(
