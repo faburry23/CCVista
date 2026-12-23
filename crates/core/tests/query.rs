@@ -277,3 +277,206 @@ fn an_answer_inside_the_size_limit_is_not_a_frame_six_times_the_limit() {
     let rows = query_readonly(&mut conn, wide, &[], Some(1000)).unwrap();
     assert_eq!(rows.rows.len(), 1000);
 }
+
+// ---- second security review, 5: a pane's statement -------------------------------------
+
+/// What a pane's statement is answered: its rows, or its error's words.
+fn pane(conn: &mut rusqlite::Connection, sql: &str) -> Result<Vec<Vec<serde_json::Value>>, String> {
+    ccboard_core::store::query::query_pane(conn, sql, &[], None)
+        .map(|r| r.rows)
+        .map_err(|e| e.to_string())
+}
+
+const TOO_BIG: &str = "string or blob too big";
+
+#[test]
+fn a_panes_statement_builds_no_value_over_one_mebibyte_and_ccboard_query_keeps_its_own() {
+    use ccboard_core::store::query::PANE_MAX_BUILT_BYTES;
+    use serde_json::json;
+    let (_tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    let most = PANE_MAX_BUILT_BYTES as usize;
+    assert_eq!(most, 1024 * 1024);
+    let built = |bytes: usize| format!("SELECT length(hex(zeroblob({})))", bytes / 2);
+    // `hex` wants a byte more than it makes
+    assert_eq!(
+        pane(&mut conn, &built(most - 2)),
+        Ok(vec![vec![json!(most - 2)]])
+    );
+    assert_eq!(pane(&mut conn, &built(most + 2)), Err(TOO_BIG.into()));
+    // the review's row: 32 columns of 16 MB each are not built, the first is refused
+    let row = vec!["hex(zeroblob(8000000))"; 32].join(", ");
+    assert_eq!(
+        pane(&mut conn, &format!("SELECT {row}")),
+        Err(TOO_BIG.into())
+    );
+    // the user's own `ccboard query`, on a connection of its own, is held to 16 MiB as before
+    let mut own = open_readonly(&path).unwrap();
+    let rows = query_readonly(&mut own, &built(most + 2), &[], None).unwrap();
+    assert_eq!(rows.rows, [[json!(most + 2)]]);
+}
+
+#[test]
+fn a_panes_row_has_64_columns_at_most_so_64_mib_before_it_is_read() {
+    use ccboard_core::store::query::{PANE_MAX_BUILT_BYTES, PANE_MAX_COLUMNS};
+    let (_tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    let columns = |n: usize, of: &str| {
+        let list: Vec<String> = (0..n).map(|i| format!("{of} AS c{i}")).collect();
+        format!("SELECT {}", list.join(", "))
+    };
+    let most = PANE_MAX_COLUMNS as usize;
+    assert_eq!(
+        pane(&mut conn, &columns(most, "1")).map(|r| r[0].len()),
+        Ok(most)
+    );
+    assert_eq!(
+        pane(&mut conn, &columns(most + 1, "1")),
+        Err("too many columns in result set".into())
+    );
+    // what SQLite holds for one row: every column at its longest
+    assert_eq!(most * PANE_MAX_BUILT_BYTES as usize, 64 * 1024 * 1024);
+    // and the widest row of the longest values is refused for its size, as before
+    assert_eq!(
+        pane(&mut conn, &columns(most, "hex(zeroblob(500000))")),
+        Err(QueryError::TooLarge.to_string())
+    );
+}
+
+#[test]
+fn a_panes_like_and_glob_are_short_and_few() {
+    use ccboard_core::store::query::{PANE_MAX_PATTERN_BYTES, PANE_MAX_PATTERNS};
+    use serde_json::json;
+    let (_tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    let most = PANE_MAX_PATTERN_BYTES as usize;
+    assert_eq!((most, PANE_MAX_PATTERNS), (100, 10));
+    for word in ["LIKE", "GLOB"] {
+        let matched = |bytes: usize| format!("SELECT 'a' {word} '{}'", "a".repeat(bytes));
+        assert_eq!(pane(&mut conn, &matched(most)), Ok(vec![vec![json!(0)]]));
+        assert_eq!(
+            pane(&mut conn, &matched(most + 1)),
+            Err("LIKE or GLOB pattern too complex".into())
+        );
+    }
+    // ten in one statement, wherever they are written; not eleven
+    let many = |n: usize| {
+        let (with, rest) = (n / 2, n - n / 2);
+        format!(
+            "WITH t(x) AS (SELECT {}) SELECT x + {} FROM t",
+            vec!["('a' LIKE 'b')"; with].join(" + "),
+            vec!["('a' GLOB 'b')"; rest].join(" + ")
+        )
+    };
+    assert_eq!(
+        pane(&mut conn, &many(PANE_MAX_PATTERNS)),
+        Ok(vec![vec![json!(0)]])
+    );
+    assert_eq!(
+        pane(&mut conn, &many(PANE_MAX_PATTERNS + 1)),
+        Err("a pane's statement may hold 10 LIKE and GLOB at most".into())
+    );
+    // the count is one statement's: the next one starts at none
+    assert_eq!(
+        pane(&mut conn, &many(PANE_MAX_PATTERNS)),
+        Ok(vec![vec![json!(0)]])
+    );
+    // `ccboard query` counts none
+    let mut own = open_readonly(&path).unwrap();
+    assert!(query_readonly(&mut own, &many(PANE_MAX_PATTERNS + 1), &[], None).is_ok());
+}
+
+#[test]
+fn a_panes_statement_is_16_kib_at_most_and_attaches_nothing() {
+    use ccboard_core::store::query::PANE_MAX_SQL_BYTES;
+    let (tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    // with the `SELECT * FROM (` and `) LIMIT 50` around it: 26 bytes
+    let room = PANE_MAX_SQL_BYTES as usize - 26;
+    let long = |bytes: usize| format!("SELECT 1 {}", " ".repeat(bytes - 9));
+    assert_eq!(pane(&mut conn, &long(room)).map(|r| r.len()), Ok(1));
+    let over = pane(&mut conn, &format!("SELECT 1 + {}1", " ".repeat(room)));
+    assert_eq!(over, Err("statement too long".into()));
+    let other = tmp.join("other.sqlite");
+    drop(db::open(&other).unwrap());
+    let attach = format!("ATTACH DATABASE '{}' AS other", other.display());
+    assert!(pane(&mut conn, &attach).is_err());
+    assert!(pane(&mut conn, "SELECT count(*) FROM other.sessions").is_err());
+}
+
+#[test]
+fn a_pane_reads_every_table_and_a_stored_text_up_to_one_mebibyte() {
+    use ccboard_core::store::query::PANE_MAX_BUILT_BYTES;
+    use serde_json::json;
+    let (_tmp, path) = database();
+    let most = PANE_MAX_BUILT_BYTES as usize;
+    {
+        let conn = db::open(&path).unwrap();
+        conn.execute_batch(&format!(
+            "INSERT INTO prompts(session_id, turn, seq, text) VALUES
+               ('made-up', 1, 1, hex(zeroblob({})) || ' at'),
+               ('made-up', 2, 2, hex(zeroblob({})) || ' over');
+             INSERT INTO fts_prompts(text, session_id, turn, seq) VALUES ('short needle', 'made-up', 3, 3);",
+            (most - 3) / 2 ,
+            most / 2
+        ))
+        .unwrap();
+    }
+    let mut conn = open_readonly(&path).unwrap();
+    // every table and view of the schema, whole, and all of them joined to the sessions
+    let tables = pane(
+        &mut conn,
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'fts_%\\_%' ESCAPE '\\' AND name <> 'prompts'",
+    )
+    .unwrap();
+    assert!(tables.len() > 10, "{tables:?}");
+    for table in &tables {
+        let name = table[0].as_str().unwrap();
+        let all = pane(&mut conn, &format!("SELECT * FROM \"{name}\""));
+        assert!(all.is_ok(), "{name}: {all:?}");
+    }
+    let joined = pane(
+        &mut conn,
+        "SELECT * FROM sessions s JOIN turns t ON t.session_id = s.id JOIN calls c ON c.session_id = s.id",
+    );
+    assert!(joined.is_ok(), "{joined:?}");
+    let found = pane(
+        &mut conn,
+        "SELECT turn FROM fts_prompts WHERE fts_prompts MATCH 'needle' AND session_id = 'made-up'",
+    );
+    assert_eq!(found, Ok(vec![vec![json!(3)]]));
+    // a stored text a byte short of one mebibyte is read whole
+    let at = pane(
+        &mut conn,
+        "SELECT text FROM prompts WHERE session_id = 'made-up' AND turn = 1",
+    )
+    .unwrap();
+    let text = at[0][0].as_str().unwrap();
+    assert!(text.len() == most - 1 && text.ends_with(" at"));
+    // a longer one is not read at all, cut or measured; its row's other columns are
+    for sql in [
+        "SELECT text FROM prompts WHERE session_id = 'made-up' AND turn = 2",
+        "SELECT substr(text, 1, 10) FROM prompts WHERE session_id = 'made-up' AND turn = 2",
+        "SELECT length(text) FROM prompts WHERE session_id = 'made-up' AND turn = 2",
+        "SELECT * FROM prompts WHERE session_id = 'made-up'",
+    ] {
+        assert_eq!(pane(&mut conn, sql), Err(TOO_BIG.into()), "{sql}");
+    }
+    assert_eq!(
+        pane(
+            &mut conn,
+            "SELECT turn, seq FROM prompts WHERE session_id = 'made-up' ORDER BY turn"
+        ),
+        Ok(vec![vec![json!(1), json!(1)], vec![json!(2), json!(2)]])
+    );
+    // `ccboard query` reads it, cut at 1 MiB, as before
+    let mut own = open_readonly(&path).unwrap();
+    let cut = query_readonly(
+        &mut own,
+        "SELECT text FROM prompts WHERE session_id = 'made-up' AND turn = 2",
+        &[],
+        None,
+    )
+    .unwrap();
+    assert_eq!(cut.rows[0][0].as_str().unwrap().len(), most);
+}

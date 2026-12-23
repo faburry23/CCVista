@@ -2,8 +2,11 @@
 //! only read-only statements, a row limit, a time limit, and a size limit.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, params_from_iter};
@@ -30,6 +33,39 @@ pub const MAX_BUILT_BYTES: i32 = 16 * 1024 * 1024;
 /// One text value is cut to this many bytes.
 pub const MAX_VALUE_BYTES: usize = 1024 * 1024;
 
+/// What a user pane's statement is held to, on top of the limits above (second security
+/// review, 5). A pane is someone else's code; `ccboard query` is the user's own and keeps
+/// the limits above. The time limit is asked between the steps of SQLite's program:
+/// one function call is one step and the calls of one row have no question between
+/// them, so these bound how long a step is and how many a row has. Measured in a release
+/// build on a loaded machine: over 1 MiB, a `LIKE` with a 100-byte pattern took 0.2 s
+/// (with SQLite's 50,000 bytes, 78 s) and `hex`, `upper` or `json_quote` 1 ms.
+///
+/// The longest text or blob a pane's statement may build or READ: a stored value longer
+/// than this fails the statement that reads it ("string or blob too big"), `substr` or
+/// `length` of it too; the row's other columns are read.
+pub const PANE_MAX_BUILT_BYTES: i32 = 1024 * 1024;
+/// The longest `LIKE` or `GLOB` pattern in a pane's statement, in bytes: past it,
+/// SQLite's "LIKE or GLOB pattern too complex".
+pub const PANE_MAX_PATTERN_BYTES: i32 = 100;
+/// The most `LIKE` and `GLOB` in one statement of a pane
+/// ([`QueryError::TooManyPatterns`]): ten in one row are 2 s nothing interrupts.
+pub const PANE_MAX_PATTERNS: usize = 10;
+/// The most columns in a pane's answer, or in any list of its statement (SQLite's own
+/// limit is 2,000): a row is held whole, every column at its full length, before any of
+/// it is read, so a row is at most this many times [`PANE_MAX_BUILT_BYTES`] (64 MiB).
+pub const PANE_MAX_COLUMNS: i32 = 64;
+/// The longest statement of a pane, in bytes, with the `SELECT * FROM (…) LIMIT n` around
+/// it: how many calls one row can hold is bounded by how long the statement is.
+pub const PANE_MAX_SQL_BYTES: i32 = 16 * 1024;
+/// How deep an expression of a pane's statement nests, how many `SELECT` a compound one
+/// joins, and how many arguments a function takes.
+pub const PANE_MAX_DEPTH: i32 = 100;
+/// See [`PANE_MAX_DEPTH`].
+pub const PANE_MAX_COMPOUND: i32 = 100;
+/// See [`PANE_MAX_DEPTH`].
+pub const PANE_MAX_ARGUMENTS: i32 = 64;
+
 /// A query's result.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Rows {
@@ -48,6 +84,8 @@ pub enum QueryError {
     TooSlow,
     /// The answer holds more than [`MAX_BYTES`].
     TooLarge,
+    /// A pane's statement holds more than [`PANE_MAX_PATTERNS`] `LIKE` and `GLOB`.
+    TooManyPatterns,
     /// SQLite said no.
     Sql(rusqlite::Error),
 }
@@ -68,6 +106,10 @@ impl std::fmt::Display for QueryError {
                 f,
                 "the answer is larger than {} MB: ask for fewer rows or shorter values",
                 MAX_BYTES / (1024 * 1024)
+            ),
+            Self::TooManyPatterns => write!(
+                f,
+                "a pane's statement may hold {PANE_MAX_PATTERNS} LIKE and GLOB at most"
             ),
             Self::Sql(e) => write!(f, "{e}"),
         }
@@ -146,10 +188,37 @@ pub fn query_readonly(
     let before = conn
         .set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_BUILT_BYTES)
         .map_err(QueryError::Sql)?;
-    let result = query_limited(conn, sql, params, limit);
+    let result = query_limited(conn, sql, params, limit, false);
     conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, before)
         .map_err(QueryError::Sql)?;
     result
+}
+
+/// [`query_readonly`] for a user pane's statement, held to the `PANE_MAX_…` limits too,
+/// with no database attached beside the one opened. The limits stay on the connection:
+/// it is a pane's from here on.
+pub fn query_pane(
+    conn: &mut Connection,
+    sql: &str,
+    params: &[String],
+    limit: Option<usize>,
+) -> Result<Rows, QueryError> {
+    for (limit, most) in [
+        (Limit::SQLITE_LIMIT_LENGTH, PANE_MAX_BUILT_BYTES),
+        (
+            Limit::SQLITE_LIMIT_LIKE_PATTERN_LENGTH,
+            PANE_MAX_PATTERN_BYTES,
+        ),
+        (Limit::SQLITE_LIMIT_COLUMN, PANE_MAX_COLUMNS),
+        (Limit::SQLITE_LIMIT_SQL_LENGTH, PANE_MAX_SQL_BYTES),
+        (Limit::SQLITE_LIMIT_EXPR_DEPTH, PANE_MAX_DEPTH),
+        (Limit::SQLITE_LIMIT_COMPOUND_SELECT, PANE_MAX_COMPOUND),
+        (Limit::SQLITE_LIMIT_FUNCTION_ARG, PANE_MAX_ARGUMENTS),
+        (Limit::SQLITE_LIMIT_ATTACHED, 0),
+    ] {
+        conn.set_limit(limit, most).map_err(QueryError::Sql)?;
+    }
+    query_limited(conn, sql, params, limit, true)
 }
 
 fn query_limited(
@@ -157,6 +226,7 @@ fn query_limited(
     sql: &str,
     params: &[String],
     limit: Option<usize>,
+    pane: bool,
 ) -> Result<Rows, QueryError> {
     let inner = sql.trim().trim_end_matches(';').trim();
     let limit = limit.unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
@@ -173,9 +243,35 @@ fn query_limited(
     // of one row: the limits on a pane's statement bound those ([`query_pane`])
     conn.progress_handler(1, Some(move || start.elapsed() > TIME_LIMIT))
         .map_err(QueryError::Sql)?;
+    // a pane's `LIKE` and `GLOB` are counted as the statement is compiled: SQLite asks
+    // for each one written, in a subquery or a `WITH` too
+    let over = Arc::new(AtomicBool::new(false));
+    if pane {
+        let (over, mut seen) = (over.clone(), 0);
+        let count = move |ctx: AuthContext<'_>| {
+            if let AuthAction::Function { function_name } = ctx.action
+                && ["like", "glob"].contains(&function_name.to_ascii_lowercase().as_str())
+            {
+                seen += 1;
+                if seen > PANE_MAX_PATTERNS {
+                    over.store(true, Ordering::SeqCst);
+                    return Authorization::Deny;
+                }
+            }
+            Authorization::Allow
+        };
+        conn.authorizer(Some(count)).map_err(QueryError::Sql)?;
+    }
     let result = run(conn, &wrapped, params);
+    if pane {
+        conn.authorizer(None::<fn(AuthContext<'_>) -> Authorization>)
+            .map_err(QueryError::Sql)?;
+    }
     conn.progress_handler(1, None::<fn() -> bool>)
         .map_err(QueryError::Sql)?;
+    if over.load(Ordering::SeqCst) {
+        return Err(QueryError::TooManyPatterns);
+    }
     match result {
         Err(QueryError::Sql(e))
             if start.elapsed() > TIME_LIMIT

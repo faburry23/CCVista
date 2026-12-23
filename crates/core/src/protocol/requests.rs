@@ -575,7 +575,8 @@ fn page_op(args: &serde_json::Value) -> Option<(String, crate::shell::PageOp)> {
 
 impl Inner {
     /// A user pane's read-only SQL (step 8.1): only for a pane installed with the database
-    /// accepted, on a read-only connection, with the limits of `ccboard query`.
+    /// accepted, on a read-only connection, with the limits of `ccboard query` and a
+    /// pane's own (`store::query::query_pane`).
     pub(super) fn pane_query(
         &self,
         pane: String,
@@ -632,7 +633,7 @@ pub(super) fn pane_answer(
     let rows = crate::store::query::open_readonly(path)
         .map_err(|e| e.to_string())
         .and_then(|mut conn| {
-            crate::store::query::query_readonly(&mut conn, sql, params, limit)
+            crate::store::query::query_pane(&mut conn, sql, params, limit)
                 .map_err(|e| e.to_string())
         });
     let (result, error) = match rows {
