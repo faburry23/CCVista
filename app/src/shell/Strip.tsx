@@ -479,7 +479,9 @@ export function SessionRows({ now }: { now: number }) {
   );
   const show = (r: LiveSession) => {
     useUi.setState({ home: false });
-    if (r.id !== current) follow(r.id, api.send, "tab");
+    // also the session being replayed: its own tab leaves the replay for the live
+    // session (the click did nothing, the id being the one on the board)
+    if (r.id !== current || replaying != null) follow(r.id, api.send, "tab");
   };
   const toHome = () => useUi.setState({ home: true });
   return (
@@ -497,7 +499,8 @@ export function SessionRows({ now }: { now: number }) {
         const [icon, word] = over
           ? ["○", "ENDED"]
           : (WORDS[r.state] ?? WORDS.not_running);
-        const here = r.id === current && !home;
+        // during a replay the board shows the replay's tab, not this one
+        const here = r.id === current && !home && replaying == null;
         const isPin = r.id === pinned;
         const row = (
           <button

@@ -422,6 +422,23 @@ test("a row clicked during a replay ends the replay (BRD-12)", () => {
   expect(subs(sent).pop()).toMatchObject({ session: "other" });
 });
 
+test("during a replay of a session that has a tab, a click on that tab leaves the replay for the live session", () => {
+  const { t, sent } = board();
+  act(() => t.push(two));
+  const tab = () =>
+    document.querySelector<HTMLElement>('.strip-row[data-session="mixed"]')!;
+  expect(useBoard.getState().subs.main.session?.id).toBe("mixed");
+  expect(tab().className).toContain("current");
+  act(() => setSub("main", { replaying: { session: "mixed", speed: 1 } }));
+  // the board shows the replay, not the live session: its tab is not the current one
+  expect(tab().className).not.toContain("current");
+  const before = subs(sent).length;
+  fireEvent.click(tab());
+  expect(useBoard.getState().subs.main.replaying).toBeNull();
+  expect(subs(sent).slice(before)).toMatchObject([{ session: "mixed" }]);
+  expect(tab().className).toContain("current");
+});
+
 const banner = () => document.querySelector(".strip-ended");
 
 test("the pinned session on the board ends: the pin stays and the banner asks (FLW-4b, owner 2026-12-09)", () => {
