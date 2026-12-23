@@ -5,7 +5,7 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-use ccboard_core::paths::{Dirs, claude_dir, now_secs};
+use ccboard_core::paths::{Dirs, claude_dir, now_secs, safe_id};
 use ccboard_core::protocol::hub::ARCHIVE_DAYS;
 use ccboard_core::store::archive::{archived, archived_logs, session_size, set_kept};
 use ccboard_core::store::db::Connection;
@@ -51,7 +51,11 @@ fn ask(question: &str) -> anyhow::Result<bool> {
 pub fn run(args: &Args) -> anyhow::Result<u8> {
     let old = claude_dir().join("ccview");
     let old_archive = old.join("archive");
-    let logs = archived_logs(&old_archive);
+    // a log whose name is not a session's id is no session: `..jsonl` would be the
+    // session `.`, whose folder is the old archive itself, copied whole
+    let (logs, skipped): (Vec<_>, Vec<_>) = archived_logs(&old_archive)
+        .into_iter()
+        .partition(|l| safe_id(&stem(l)));
     let size: u64 = logs
         .iter()
         .map(|l| session_size(&old_archive, &stem(l)))
@@ -76,6 +80,16 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         .map(|l| stem(l))
         .filter(|id| !archive.join(format!("{id}.jsonl")).exists())
         .collect();
+    if !skipped.is_empty() {
+        let (logs, are, name) = match skipped.len() {
+            1 => ("log", "is", "its name is"),
+            _ => ("logs", "are", "their names are"),
+        };
+        println!(
+            "{} {logs} {are} skipped: {name} not a session's id.",
+            skipped.len()
+        );
+    }
     let days = retention_days(&dirs.app);
     let old_ones = older_than(&old_archive, &new, days, now_secs());
     if let Some(days) = days.filter(|_| !old_ones.is_empty()) {

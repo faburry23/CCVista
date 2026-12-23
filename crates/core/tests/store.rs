@@ -1845,3 +1845,41 @@ fn an_archive_is_indexed_a_chunk_at_a_time() {
         "current"
     );
 }
+
+#[test]
+fn the_retention_never_empties_the_archive_for_a_file_named_dot_dot_jsonl() {
+    // the retention's removal had not the floor `delete_session` has (`Refused::NotAnId`).
+    // A file `..jsonl` in the archive folder (its stem is `.`) was listed as a session;
+    // once it was old, the retention removed "its folder", `archive/.`: every session,
+    // the kept ones and the one recorded a minute ago too
+    use ccboard_core::store::archive::set_kept;
+    let tmp = TempDir::new();
+    let archive = tmp.join("archive");
+    std::fs::create_dir_all(archive.join("recent/tool-results")).unwrap();
+    let now = 1_767_225_600.0; // 2026-01-01 00:00 UTC
+    for id in ["kept", "recent"] {
+        let log = archive.join(format!("{id}.jsonl"));
+        std::fs::write(&log, "{\"type\": \"user\"}\n").unwrap();
+        set_mtime(&log, now - 60.0);
+    }
+    std::fs::write(archive.join("recent/tool-results/out.txt"), "made up").unwrap();
+    set_kept(&archive, "kept", true).unwrap();
+    let odd = archive.join("..jsonl");
+    std::fs::write(&odd, "{\"type\": \"user\"}\n").unwrap();
+    set_mtime(&odd, now - 200.0 * 86_400.0);
+    let gone: Vec<String> = clean_archive(&archive, None, Some(90.0), None, &[], false, now)
+        .into_iter()
+        .map(|a| a.session_id)
+        .collect();
+    let left = |name: &str| archive.join(name).exists();
+    assert_eq!(
+        (
+            left("kept.jsonl"),
+            left("kept.keep"),
+            left("recent.jsonl"),
+            left("recent/tool-results/out.txt")
+        ),
+        (true, true, true, true),
+        "removed as {gone:?}: the kept session's log, its marker, the recent log, its folder"
+    );
+}

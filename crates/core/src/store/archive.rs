@@ -24,7 +24,7 @@ use super::index::Indexer;
 use crate::adapter::Adapter;
 use crate::adapter::claude::ClaudeAdapter;
 use crate::model::{Event, EventBody};
-use crate::paths::{mtime, now_secs};
+use crate::paths::{mtime, now_secs, safe_id};
 use crate::watch::Watchers;
 
 /// The most bytes copied per poll, unless one line is longer.
@@ -731,24 +731,26 @@ pub(crate) fn any_held(dir: &Path) -> bool {
     })
 }
 
-/// Every archived session, oldest first.
+/// Every archived session, oldest first. A `.jsonl` file whose name is not a session's
+/// id ([`safe_id`]) is no session: `..jsonl` would be the session `.`, whose folder is
+/// the archive itself, and the retention emptied it.
 pub fn archived(dir: &Path) -> Vec<Archived> {
     let mut out: Vec<Archived> = archived_logs(dir)
         .iter()
         .map(|log| {
-            let id = log
-                .file_stem()
+            log.file_stem()
                 .unwrap_or_default()
                 .to_string_lossy()
-                .into_owned();
-            Archived {
-                updated: updated(dir, &id),
-                size: session_size(dir, &id),
-                held: held(dir, &id),
-                kept: keep_marker(dir, &id).exists(),
-                project: project_of(dir, &id),
-                session_id: id,
-            }
+                .into_owned()
+        })
+        .filter(|id| safe_id(id))
+        .map(|id| Archived {
+            updated: updated(dir, &id),
+            size: session_size(dir, &id),
+            held: held(dir, &id),
+            kept: keep_marker(dir, &id).exists(),
+            project: project_of(dir, &id),
+            session_id: id,
         })
         .collect();
     out.sort_by(|a, b| a.updated.total_cmp(&b.updated));
@@ -835,6 +837,10 @@ pub fn clean_archive_except(
 /// a recorder that took the lock since the sessions were listed keeps its session, and
 /// none takes it meanwhile (sweep 4, finding 9). True when it was removed.
 fn remove_archived(dir: &Path, conn: Option<&Connection>, session_id: &str) -> bool {
+    // the floor `delete_session` has: nothing outside one session's files
+    if !safe_id(session_id) {
+        return false;
+    }
     let path = dir.join(format!("{session_id}.lock"));
     let opened = OpenOptions::new()
         .create(true)

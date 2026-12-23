@@ -1884,3 +1884,23 @@ fn panes_dev_says_what_it_allowed_without_asking() {
         "{out}"
     );
 }
+
+#[test]
+fn import_ccview_skips_a_log_whose_name_is_not_a_sessions_id() {
+    // a file `..jsonl` in the old archive (its stem is `.`) was taken for the session `.`,
+    // whose folder is the old archive itself: all of it was copied into ccboard's archive
+    let env = Env::new();
+    let old = env.claude().join("ccview/archive");
+    ccview_session(&old, MIXED, Some("2999-01-01T00:00:00.000Z"));
+    std::fs::copy(fixtures().join("mixed.jsonl"), old.join("..jsonl")).unwrap();
+    std::fs::write(old.join("stray.txt"), "made up").unwrap();
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert_eq!(code, 0, "{out}");
+    let said = "1 log is skipped: its name is not a session's id.";
+    let (note, question) = (out.find(said), out.find("Imported 1 sessions"));
+    assert!(note.is_some() && note < question, "{out}");
+    let archive = env.app().join("archive");
+    assert!(archive.join(format!("{MIXED}.jsonl")).exists());
+    assert!(!archive.join("stray.txt").exists(), "a file of no session");
+    assert!(!archive.join("..jsonl").exists());
+}
