@@ -177,3 +177,84 @@ fn an_answer_has_a_size_limit_and_a_long_value_is_cut() {
     assert_eq!(text.len(), MAX_VALUE_BYTES - 1);
     assert!(text.ends_with('é') && !text.contains('\u{fffd}'));
 }
+
+// ---- security review, 2026-12-23 ---------------------------------------------------------
+
+#[test]
+fn a_statement_that_builds_a_400_mb_value_is_refused() {
+    // d25f5c2 ("a query's answer has a size limit (8 MiB), and one text value is cut at
+    // 1 MiB"; "one statement could take all the memory"): the limits are applied to the
+    // values SQLite hands back. What SQLite builds on the way is limited only by its own
+    // 1,000,000,000 bytes: this statement makes a 400 MB text inside SQLite and answers
+    // with one number, well inside the 5 seconds. Four at once (the bridge's cap per
+    // frame) are 1.6 GB; with 499999999 for 200000000, 4 GB.
+    use ccboard_core::store::query::{open_readonly, query_readonly};
+    let tmp = common::TempDir::new();
+    let path = tmp.join("ccboard.db");
+    drop(ccboard_core::store::db::open(&path).unwrap());
+    let mut conn = open_readonly(&path).unwrap();
+    let got = query_readonly(
+        &mut conn,
+        "SELECT length(hex(zeroblob(200000000))) AS n",
+        &[],
+        None,
+    );
+    assert!(
+        got.is_err(),
+        "SQLite built the 400 MB text and the query answered: {:?}",
+        got.map(|r| r.rows)
+    );
+    // the limit is the query's, not the connection's: what else reads through this
+    // connection (the search, an export) still reads a stored value of any size
+    let after: i64 = conn
+        .query_row("SELECT length(zeroblob(20000000))", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(after, 20_000_000);
+    // and a value under the limit is still built
+    let under = query_readonly(
+        &mut conn,
+        "SELECT length(hex(zeroblob(4000000))) AS n",
+        &[],
+        None,
+    );
+    assert_eq!(under.unwrap().rows, [[serde_json::json!(8_000_000)]]);
+}
+
+#[test]
+fn an_answer_inside_the_size_limit_is_not_a_frame_six_times_the_limit() {
+    // d25f5c2: the 8 MiB were counted in the values' bytes; the frame is their JSON. A
+    // control character is one byte in the value and six in JSON (`\u0001`): eight
+    // values of 1 MiB passed the limit and made a frame of 48 MiB for the board to parse
+    use ccboard_core::store::query::{MAX_BYTES, open_readonly, query_readonly};
+    let tmp = common::TempDir::new();
+    let path = tmp.join("ccboard.db");
+    drop(ccboard_core::store::db::open(&path).unwrap());
+    let mut conn = open_readonly(&path).unwrap();
+    let values = |n: usize| {
+        format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {n}) \
+             SELECT replace(hex(zeroblob(524288)), '0', char(1)) AS v FROM n"
+        )
+    };
+    let mut frame = |n: usize| {
+        query_readonly(&mut conn, &values(n), &[], None)
+            .map(|rows| serde_json::to_string(&rows).unwrap().len())
+    };
+    // one such value is 6 MiB of JSON: inside the limit, and counted as what it is
+    let one = frame(1).unwrap();
+    assert!(one > 6 * 1024 * 1024 && one <= MAX_BYTES + 64, "{one}");
+    // two are past it; eight were answered before
+    for n in [2, 8] {
+        let got = frame(n);
+        assert!(
+            matches!(got, Err(QueryError::TooLarge)),
+            "{n} values passed the 8 MiB limit: a frame of {:?} bytes",
+            got.ok()
+        );
+    }
+    // numbers count as their digits, and the brackets and commas count too
+    let wide = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) \
+                SELECT i, -9223372036854775807 AS a, 1.5 AS b, NULL AS c FROM n";
+    let rows = query_readonly(&mut conn, wide, &[], Some(1000)).unwrap();
+    assert_eq!(rows.rows.len(), 1000);
+}

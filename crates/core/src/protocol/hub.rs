@@ -288,7 +288,38 @@ pub(super) struct Inner {
     /// (issue 39).
     query_tx: Sender<(u64, ServerFrame)>,
     query_rx: Receiver<(u64, ServerFrame)>,
+    /// How many of those workers run now, at most [`MAX_PANE_QUERIES`].
+    query_running: Arc<std::sync::atomic::AtomicUsize>,
 }
+
+/// One running pane query's place among the [`MAX_PANE_QUERIES`]: given back when
+/// dropped, so also when the worker never started or its query panicked.
+struct QuerySlot(Arc<std::sync::atomic::AtomicUsize>);
+
+impl QuerySlot {
+    /// A place, when one is free.
+    fn take(running: &Arc<std::sync::atomic::AtomicUsize>) -> Option<Self> {
+        use std::sync::atomic::Ordering;
+        if running.fetch_add(1, Ordering::SeqCst) < MAX_PANE_QUERIES {
+            Some(Self(running.clone()))
+        } else {
+            running.fetch_sub(1, Ordering::SeqCst);
+            None
+        }
+    }
+}
+
+impl Drop for QuerySlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// The most user panes' queries that run at once, over every pane and client: each may
+/// take 5 s and hold what SQLite builds for it (16 MiB a value). One more is answered
+/// "busy" (security review, 2026-12-23: a pane started a worker for every frame it sent).
+/// Eight: the board lets one pane's frame have four open, so two panes' worth.
+pub const MAX_PANE_QUERIES: usize = 8;
 
 /// A turn read again on a worker: the client, its subscription, the session it was read
 /// for, the turn, the events.
@@ -337,6 +368,7 @@ impl Hub {
             history_rx,
             query_tx,
             query_rx,
+            query_running: Arc::default(),
         };
         Arc::new(Self {
             inner: Mutex::new(inner),
@@ -433,6 +465,17 @@ impl Hub {
         } = &frame
             && inner.pane_may_query(pane)
         {
+            // answered at once when no worker may start, or none can
+            let busy = ServerFrame::Query {
+                pane: pane.clone(),
+                req: *req,
+                result: serde_json::Value::Null,
+                error: Some("busy: too many queries are running, ask again in a moment".into()),
+            };
+            let Some(slot) = QuerySlot::take(&inner.query_running) else {
+                inner.send(id, &busy);
+                return;
+            };
             let path = crate::store::db_path(&inner.cfg.dirs.app);
             let (done, wake) = (inner.query_tx.clone(), inner.wake_tx.clone());
             drop(inner);
@@ -441,14 +484,18 @@ impl Hub {
             // the answer is sent by the next tick, which the worker wakes
             let run = move || {
                 let answer = super::requests::pane_answer(&path, pane, req, &sql, &params, limit);
+                // before the answer goes: who has it may ask again at once
+                drop(slot);
                 let _ = done.send((id, answer));
                 let _ = wake.send(());
             };
+            // a worker that cannot start drops `run`, and the slot with it
             if let Err(e) = std::thread::Builder::new()
                 .name("ccboard-query".into())
                 .spawn(run)
             {
                 tracing::warn!(error = %e, "cannot start a worker for a pane's query");
+                self.lock().send(id, &busy);
             }
             return;
         }

@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, params_from_iter};
 use serde::Serialize;
@@ -16,9 +17,16 @@ pub const MAX_LIMIT: usize = 1000;
 /// A query is stopped after this long.
 pub const TIME_LIMIT: Duration = Duration::from_secs(5);
 
-/// The most bytes an answer's values may hold together: past it the query fails with
-/// [`QueryError::TooLarge`] (issue 39: one statement could take all the memory).
+/// The most bytes an answer may be as JSON, which is how it is sent: past it the query
+/// fails with [`QueryError::TooLarge`] (issue 39: one statement could take all the
+/// memory). Counted as JSON because a value can be six times its length there (a control
+/// character is `\u0001`; security review, 2026-12-23).
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+/// The longest text or blob SQLite may build while a query runs (SQLite's own limit is
+/// 1,000,000,000 bytes): a statement past it fails with SQLite's "string or blob too
+/// big". The limits above are on what comes back; this one is on what is made on the way
+/// (`length(hex(zeroblob(200000000)))` made 400 MB and answered one number).
+pub const MAX_BUILT_BYTES: i32 = 16 * 1024 * 1024;
 /// One text value is cut to this many bytes.
 pub const MAX_VALUE_BYTES: usize = 1024 * 1024;
 
@@ -102,11 +110,46 @@ fn json(v: ValueRef) -> Value {
     }
 }
 
+/// A value's length as JSON, as `serde_json` writes it.
+fn json_len(v: &Value) -> usize {
+    match v {
+        Value::String(s) => {
+            let escapes: usize = s
+                .bytes()
+                .map(|b| match b {
+                    b'"' | b'\\' | b'\n' | b'\r' | b'\t' | 0x08 | 0x0c => 1,
+                    0..0x20 => 5,
+                    _ => 0,
+                })
+                .sum();
+            s.len() + escapes + 2
+        }
+        Value::Null => 4,
+        other => other.to_string().len(),
+    }
+}
+
 /// Run `sql` as `SELECT * FROM (<sql>) LIMIT n` with `params` bound in order. The
 /// statement must be read-only; it is stopped after [`TIME_LIMIT`]; `limit` is capped
-/// at [`MAX_LIMIT`]; a text is cut at [`MAX_VALUE_BYTES`] and an answer past [`MAX_BYTES`]
-/// is [`QueryError::TooLarge`].
+/// at [`MAX_LIMIT`]; a text is cut at [`MAX_VALUE_BYTES`], an answer past [`MAX_BYTES`]
+/// is [`QueryError::TooLarge`], and no value longer than [`MAX_BUILT_BYTES`] is built
+/// on the way. That last limit is the query's: the connection has its own back after.
 pub fn query_readonly(
+    conn: &mut Connection,
+    sql: &str,
+    params: &[String],
+    limit: Option<usize>,
+) -> Result<Rows, QueryError> {
+    let before = conn
+        .set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_BUILT_BYTES)
+        .map_err(QueryError::Sql)?;
+    let result = query_limited(conn, sql, params, limit);
+    conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, before)
+        .map_err(QueryError::Sql)?;
+    result
+}
+
+fn query_limited(
     conn: &mut Connection,
     sql: &str,
     params: &[String],
@@ -153,11 +196,8 @@ fn run(conn: &Connection, sql: &str, params: &[String]) -> Result<Rows, QueryErr
         let values: Vec<Value> = (0..n)
             .map(|i| row.get_ref(i).map(json).unwrap_or(Value::Null))
             .collect();
-        // a text counts its length, anything else a word
-        bytes += values
-            .iter()
-            .map(|v| v.as_str().map_or(8, str::len))
-            .sum::<usize>();
+        // as the row is sent: each value's JSON and its comma, and the row's brackets
+        bytes += 2 + values.iter().map(|v| json_len(v) + 1).sum::<usize>();
         if bytes > MAX_BYTES {
             return Err(QueryError::TooLarge);
         }
