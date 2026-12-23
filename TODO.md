@@ -349,7 +349,9 @@ window, heard in a screen reader or run on Windows or Linux).
 - [ ] **Windows and Linux** the walk-throughs are in
   [handover-platform-readthrough.md](docs/plans/handover-platform-readthrough.md); the
   steps with something new to confirm: Windows 3, 4, 6, 8, 10 and the W31 delete check;
-  Linux 2 and 6 (Install hook… from an AppImage is refused).
+  Linux 2 and 6 (Install hook… from an AppImage is refused). On both: with CapsLock on,
+  Shift+F follows the newest session; a character typed with AltGr (`[` on a Spanish
+  or German layout) is that character, not a board key.
 
 - [ ] **Issue 39, a pane's manifest** with the app open, `ccboard panes dev` on an
   example (`examples/panes/clock`), change its manifest's `title`, save: the pane shows
