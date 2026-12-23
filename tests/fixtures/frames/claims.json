@@ -427,6 +427,7 @@
           "parsed": true,
           "ok": false,
           "is_error": true,
+          "exit_code": 1,
           "duration_ms": 1000
         },
         {
@@ -444,6 +445,7 @@
           "parsed": true,
           "ok": true,
           "is_error": false,
+          "exit_code": 0,
           "duration_ms": 1000
         }
       ]

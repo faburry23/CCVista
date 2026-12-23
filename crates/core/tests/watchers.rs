@@ -972,6 +972,10 @@ fn tests_a_background_run_counts_once_its_end_is_known() {
         (1, Some(false), true)
     );
     assert_eq!(
+        serde_json::to_value(&runs[0]).unwrap()["exit_code"],
+        json!(101)
+    );
+    assert_eq!(
         claim_findings(&events),
         ["claims tests pass · last run failed: exit 101"]
     );
@@ -1078,6 +1082,8 @@ fn tests_a_runner_without_counts_is_listed_by_its_exit_status() {
         (r.run.framework.as_str(), r.ok, r.is_error, r.run.parsed),
         ("dotnet", Some(false), true, false)
     );
+    // the board says "failed (exit 1)": the entry carries the status
+    assert_eq!(serde_json::to_value(r).unwrap()["exit_code"], json!(1));
     let t = state.turns.get(1).unwrap();
     assert_eq!(
         (t.tests.as_deref(), t.tests_ok),

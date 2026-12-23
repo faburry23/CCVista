@@ -31,6 +31,9 @@ pub struct RunEntry {
     pub ok: Option<bool>,
     /// The command failed (when no summary was found, this is all there is).
     pub is_error: bool,
+    /// The command's exit status, when the log gives one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
     /// Milliseconds the command took.
     pub duration_ms: Option<u64>,
 }
@@ -113,6 +116,7 @@ impl Slice for Tests {
                     ok: outcome.ok,
                     run,
                     is_error: r.is_error,
+                    exit_code: r.exit_code,
                     duration_ms: r.duration_ms,
                 };
                 self.runs.push(entry.clone());
@@ -138,6 +142,7 @@ impl Slice for Tests {
                     // an exit 0 that is not the runner's says nothing
                     ok: (!ok || w.speaks).then_some(ok),
                     is_error: !ok,
+                    exit_code: b.exit_code,
                     duration_ms: duration_ms(w.started.as_deref(), event.ts.as_deref()),
                 };
                 self.runs.push(entry.clone());

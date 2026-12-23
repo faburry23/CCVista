@@ -1249,6 +1249,7 @@
           "parsed": true,
           "ok": true,
           "is_error": false,
+          "exit_code": 0,
           "duration_ms": 1500
         }
       ]

@@ -29,8 +29,10 @@ export interface Run {
   duration?: number | null;
   failing: string[];
   parsed: boolean;
-  ok: boolean;
+  /** null: it ran and nobody knows how it went (no summary, the exit status hidden). */
+  ok: boolean | null;
   is_error: boolean;
+  exit_code?: number | null;
   duration_ms?: number | null;
 }
 interface Claim {
@@ -55,7 +57,11 @@ const manifest: PaneManifest = {
 const useRuns = () => useEntries<Run>("tests");
 /** A run with counts: one the parser understood. */
 const finished = (r: Run) => r.parsed;
-const bad = (r: Run) => (r.parsed && !r.ok) || r.is_error;
+const bad = (r: Run) => r.ok === false || r.is_error;
+/** It ended in an error its counts do not show: they are of the part that ran. */
+const stopped = (r: Run) =>
+  r.parsed && r.ok === false && r.failed + r.errors === 0;
+const exit = (r: Run) => (r.exit_code == null ? "" : `exit ${r.exit_code}`);
 
 function Trend({ runs }: { runs: Run[] }) {
   return (
@@ -74,10 +80,13 @@ function Counters() {
   if (!last) return null;
   return (
     <span>
-      <span className="diff-plus">{last.passed} ✓</span>
+      <span className={stopped(last) ? "dim" : "diff-plus"}>
+        {last.passed} ✓
+      </span>
       {last.failed + last.errors ? (
         <span className="status-error"> {last.failed + last.errors} ✗</span>
       ) : null}
+      {stopped(last) ? <span className="status-error"> stopped ✗</span> : null}
     </span>
   );
 }
@@ -90,7 +99,16 @@ function Head({ runs, claim }: { runs: Run[]; claim: Claim | null }) {
       {last ? (
         <>
           <div>
-            <span className="diff-plus">last: {last.passed} passed</span>
+            {stopped(last) ? (
+              <>
+                <span className="status-error">last: stopped</span>
+                <span className="dim">
+                  , {last.passed} passed before it stopped
+                </span>
+              </>
+            ) : (
+              <span className="diff-plus">last: {last.passed} passed</span>
+            )}
             {last.failed + last.errors ? (
               <span className="status-error">
                 , {last.failed + last.errors} failed
@@ -150,7 +168,6 @@ function Block({
   useEffect(() => {
     if (open) onFetch({ id: r.call_id, turn: r.turn });
   }, [open, r.call_id, r.turn, onFetch]);
-  const running = !r.parsed && !r.is_error && r.duration_ms == null;
   const cls = bad(r) ? " bad" : r.parsed ? " ok" : "";
   const names = open ? r.failing : r.failing.slice(0, FAILING_SHOWN);
   const sub = useSubName();
@@ -166,8 +183,16 @@ function Block({
         <strong>
           <Marked text={r.framework} />
         </strong>{" "}
-        {running ? (
-          <span className="c-running">◐ running</span>
+        {stopped(r) ? (
+          <>
+            <span className="status-error">
+              stopped{exit(r) ? `: ${exit(r)}` : ""}
+            </span>
+            <span className="dim"> · {r.passed} passed before it stopped</span>
+            {r.skipped ? (
+              <span className="dim"> {r.skipped} skipped</span>
+            ) : null}
+          </>
         ) : r.parsed ? (
           <>
             <span className="diff-plus">{r.passed} passed</span>
@@ -184,10 +209,20 @@ function Block({
               <span className="dim"> {duration(r.duration * 1000)}</span>
             ) : null}
           </>
-        ) : r.is_error ? (
-          <span className="status-error">✗ error</span>
+        ) : bad(r) ? (
+          // no summary: the exit status is all there is
+          <span className="status-error">
+            failed{exit(r) ? ` (${exit(r)})` : ""}
+          </span>
+        ) : r.ok == null ? (
+          <span className="dim">
+            ran; result not known (exit status hidden)
+          </span>
         ) : (
-          <span className="dim">finished (no summary found)</span>
+          <>
+            <span className="diff-plus">passed</span>
+            <span className="dim"> (no counts read)</span>
+          </>
         )}
       </div>
       <div className="dim">
