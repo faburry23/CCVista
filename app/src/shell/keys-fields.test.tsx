@@ -305,3 +305,14 @@ test("in the pane menu's filter, Enter and Escape of a composition pick nothing 
     document.querySelector(".menu-items li"),
   );
 });
+
+test("the web page pane's address bar is a one-line field as the filter box is: Alt+arrow moves the pane focus from it (the owner, 2026-12-23)", () => {
+  board("turns", "page");
+  act(() => useUi.setState({ focused: "s" }));
+  const bar = document.querySelector<HTMLInputElement>(
+    '[aria-label="address"]',
+  )!;
+  act(() => bar.focus());
+  press("ArrowLeft", { altKey: true }, bar);
+  expect(useUi.getState().focused).toBe("f");
+});
