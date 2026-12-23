@@ -70,8 +70,9 @@ next start: "an earlier run ended without quitting", with `last_seen`, the time 
 line its log has. An app stopped from outside (`kill`, a tool that ends the process owning
 a port, a logout) writes "stopped from outside: quitting" with the signal's name and quits
 as Quit does; only a kill that cannot be caught (`kill -9`) leaves no line. Lines starting `board:` say why the window
-did what it did when a session started or ended: whether it asked, switched or stayed, and
-whether it came back to the pinned tab.
+did what it did: the running sessions it saw, whether a new one counted as a continuation
+(same process, same folder: yes or no, never the folder), whether it asked, switched or
+stayed, the pin put back or let go.
 
 ## macOS asks about your Desktop, Documents or Downloads
 
