@@ -138,3 +138,13 @@ Stale: README near 133 and FEATURES near 3671 ("lists every command"); SECURITY.
 - CHANGELOG Fixed: piped or `|| true` run with no summary no longer passed: "ran; result not known", claim flagged; pane and review say "stopped", "passed (no counts read)", "failed (exit N)".
 - USER_PANES tests slice: ok true/false/null; new row exit_code?; turns row tests "result not known", tests_ok null with tests set. SCHEMA: turns.tests_ok and tests.ok empty when not known.
 - Open: db.rs:323 column note stale; search.rs:497 reads NULL tests_ok as "no test ran"; app/src/lib/summary.ts prints counts directly; pane head/trend only look at runs with a summary.
+
+# Version checks batch (5 commits), docs owed (SCHEMA.md and PROTOCOL.md already edited by the batch)
+- Schema version 1 -> 2 (sessions.indexer); index::INDEXER = 1; protocol version stays 1; close code 4426.
+- SPEC store: "The database records its schema version. A ccboard that finds a version above its own refuses the folder: every command says 'this data folder was written by a newer ccboard (schema N; this one knows M): update ccboard, or point CCBOARD_DIR at another folder' and exits 1, `ccboard serve` does not start, the hook does nothing, and the app runs without a store, records nothing, and says so on the strip. Each session's index row records the indexer version that wrote it; a row from an older indexer is rebuilt from its archive the next time the index is brought up to date."
+- SPEC protocol: hello.v / welcome.v are the protocol version; server closes another version with 4426; board stops and says "this page is from another version of ccboard: reload"; unknown frame type, slice or delta op ignored, warned once.
+- DECISIONS: newer schema refused, not read-only | serve does not start, app starts without a store | stale = older indexer, not different | hello without v refused (4426) | the app does not re-index at start; CLI query commands and recorder take-over do.
+- CHANGELOG: older ccboard no longer runs on a newer folder; after an update archived sessions are indexed again at the first `ccboard` query command (once, can take a while); stale browser tab says reload; strip says when the server has no database and why.
+- Troubleshooting: the three messages (newer folder; another version: reload; old sessions' test results wrong after update: run `ccboard sessions` or `ccboard reindex`).
+- FEATURES ~1806-1862 still says SCHEMA_VERSION = 1.
+- OPEN (owner): app-only users never re-index (no hub-side sweep; needs one owner per data folder first); released 0.2.0 has no check so a downgrade to it still runs; 0.2.0 board retries forever on 4426.
