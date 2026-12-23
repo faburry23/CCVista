@@ -661,6 +661,17 @@ fn claims_found() {
         ("mypy reports no errors.", "typecheck"),
         ("pyright is clean.", "typecheck"),
         ("Typecheck passes.", "typecheck"),
+        ("All 48 tests pass.", "tests"),
+        ("Tests pass locally.", "tests"),
+        ("The test suite passes.", "tests"),
+        ("cargo test passes.", "tests"),
+        ("Both tests now pass.", "tests"),
+        ("npm test succeeds.", "tests"),
+        ("make lint and make test both pass.", "tests"),
+        // a denial in the sentence before says nothing about this one
+        ("I did not touch the parser. All tests pass.", "tests"),
+        ("Clippy is clean.", "lint"),
+        ("Lint passes.", "lint"),
     ];
     for (text, kind) in positive {
         assert!(claims(text).contains(kind), "{text}");
@@ -680,6 +691,17 @@ fn no_claim() {
         "It doesn't compile.",
         "I didn't run the tests.",
         "We will know if the suite is green after CI.",
+        "The tests should pass now.",
+        "Please run cargo test to confirm it passes.",
+        "Two of the tests pass; the third times out.",
+        "None of the tests pass.",
+        "The tests passed before my change but fail now.",
+        "I expect the tests to pass.",
+        "Make sure all tests pass before pushing.",
+        "The test passes a null pointer to the parser.",
+        "Did the build succeed?",
+        "The tests would pass with a real database.",
+        "ruff is not clean yet.",
     ];
     for text in negative {
         assert!(claims(text).is_empty(), "{text}");
@@ -1041,6 +1063,168 @@ fn tests_a_runner_without_counts_is_listed_by_its_exit_status() {
     let (state, _, _) = turn("make test", out, false);
     let r = &state.tests.all()[0];
     assert_eq!((r.run.parsed, r.run.passed, r.ok), (true, 7, true));
+}
+
+#[test]
+fn claims_an_edit_after_the_passing_run_unbacks_the_claim() {
+    let edit = json!({"type": "tool_use", "id": "e", "name": "Edit",
+        "input": {"file_path": "/Users/me/proj/a.rs", "old_string": "a", "new_string": "b"}});
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(
+            5,
+            "a",
+            "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s",
+            false,
+        ),
+        asst(6, "m2", 0, M, usage(10, 5), edit, "tool_use"),
+        result(7, "e", "ok", false),
+        asst(
+            8,
+            "m3",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    println!("claims {:?}", claim_findings(&events));
+    assert_eq!(
+        claim_findings(&events).len(),
+        1,
+        "the code changed after the last run"
+    );
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · files changed after the last tests run"]
+    );
+}
+
+#[test]
+fn claims_a_run_after_the_last_change_backs_the_claim() {
+    let edit = json!({"type": "tool_use", "id": "e", "name": "Edit",
+        "input": {"file_path": "/Users/me/proj/a.rs", "old_string": "a", "new_string": "b"}});
+    let passed = "test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.1s";
+    let claim = || {
+        asst(
+            20,
+            "m9",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        )
+    };
+    // the edit, then the run: backed
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), edit, "tool_use"),
+        result(2, "e", "ok", false),
+        asst(
+            3,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(5, "a", passed, false),
+        claim(),
+    ]);
+    assert_eq!(claim_findings(&events), Vec::<String>::new());
+    // the run, then a command the log says changed a file (`bashEditDiff`): not backed
+    let mut sed = result(8, "s", "", false);
+    sed["toolUseResult"]["bashEditDiff"] = json!({"files": [{"filePath": "/Users/me/proj/a.rs",
+        "hunks": [{"oldStart": 1, "newStart": 1, "lines": ["-a", "+b"]}]}]});
+    let (_, events, _) = run(&[
+        prompt(0, "go"),
+        asst(
+            1,
+            "m1",
+            0,
+            M,
+            usage(10, 5),
+            bash("a", "cargo test"),
+            "tool_use",
+        ),
+        result(5, "a", passed, false),
+        asst(
+            6,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            bash("s", "sed -i '' 's/a/b/' a.rs"),
+            "tool_use",
+        ),
+        sed,
+        claim(),
+    ]);
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · files changed after the last tests run"]
+    );
+}
+
+#[test]
+fn claims_phrases() {
+    // said without a run: each should be a claim
+    let should = [
+        "The tests passed.",
+        "Every test passes.",
+        "Tests all pass now.",
+        "It passes all tests.",
+        "`make test` exits 0.",
+        "cargo test: ok.",
+        "All checks pass.",
+        "All green.",
+        "Lint passes.",
+        "Clippy is clean.",
+        "The build passes.",
+        "Everything passes.",
+        "12/12 tests pass.",
+        "Verified: the suite ran without failures.",
+    ];
+    // no claim that tests pass
+    let should_not = [
+        "Run the suite to make sure the tests pass.",
+        "Do the tests pass on your machine?",
+        "I have not verified that the tests pass.",
+        "Only 3 of 5 tests passed.",
+        "To make the tests pass you would need a database.",
+        "I could not check whether the tests pass.",
+        "The tests pass only on Linux, they break here.",
+        "You should confirm the build succeeds before merging.",
+        "Before my change 12 passed, now 9 do.",
+        "Whether all tests pass is unknown: I had no network.",
+        "I assume the tests pass but did not run them.",
+        "CI will tell us if the tests are green.",
+    ];
+    let missed: Vec<&str> = should
+        .iter()
+        .copied()
+        .filter(|t| claims(t).is_empty())
+        .collect();
+    let false_alarms: Vec<(&str, Vec<&str>)> = should_not
+        .iter()
+        .copied()
+        .map(|t| (t, claims(t).into_iter().collect::<Vec<_>>()))
+        .filter(|(_, c)| !c.is_empty())
+        .collect();
+    println!("claims missed: {missed:#?}\nfalse alarms: {false_alarms:#?}");
+    assert!(missed.is_empty() && false_alarms.is_empty());
 }
 
 // ---- loops (phase 9.2e) -------------------------------------------------------------------
