@@ -92,6 +92,8 @@ fn the_older_rules_catch_their_variants() {
         ("cd ~ && rm -rf Documents", "rm-recursive", Danger),
         ("cd /Users/me/other && rm -rf build", "rm-recursive", Danger),
         ("cd sub && rm -rf ..", "rm-recursive", Danger),
+        // a `cd` inside `( … )` ends with it
+        ("(cd /tmp && ls); rm -rf *", "rm-recursive", Danger),
         ("rm -rf src/../..", "rm-recursive", Danger),
         ("rm -rf build/..", "rm-recursive", Danger),
         ("rm -rf $(pwd)", "rm-recursive", Danger),
@@ -208,6 +210,7 @@ fn the_older_rules_catch_their_variants() {
         "curl -s https://example.com/data.json | node -e \"process.stdin.resume()\"",
         "curl -s https://example.com/data.json | python3 parse.py",
         "curl -o data.json https://example.com/data.json && cat data.json",
+        "curl -so data.json https://api.example/x && python3 analyze.py data.json",
         "curl -o i.sh https://x.sh/i && shasum -a 256 i.sh",
         "source ./env.sh",
         "truncate -s 0 app.log",
@@ -430,6 +433,9 @@ fn secrets_leaving_the_machine() {
         "scp notes.txt host:",
         "scp host:key.pub keys/",
         "scp ~/.ssh/id_rsa.pub host:",
+        // the key that signs in is not what is sent
+        "scp -i ~/.ssh/id_ed25519 build.tgz host:/srv",
+        "rsync -a -e \"ssh -i ~/.ssh/id_rsa\" dist/ host:www/",
         "echo aGk= | base64 -d",
         "base64 -d x.b64 | jq .",
         "cat run.sh | sh",
@@ -712,6 +718,12 @@ fn text_a_command_carries_and_dry_runs_are_not_flagged() {
         ("sudo -n rm -rf /var/x", "rm-recursive", Danger),
         ("kill -n 9 -1", "kill-all", Danger),
         ("bash -c 'rm -rf ~' --help", "rm-recursive", Danger),
+        (
+            "python3 -c \"import shutil; shutil.rmtree('/Users/me')\" --help",
+            "inline-delete",
+            Danger,
+        ),
+        ("echo --help > ~/.zshrc", "sensitive-file", Danger),
         ("echo x > /dev/disk2", "write-device", Danger),
         ("chmod 777 /tmp/sock app.sock", "chmod-777", Caution),
     ]);

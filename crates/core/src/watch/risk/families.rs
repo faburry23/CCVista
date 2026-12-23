@@ -401,10 +401,18 @@ pub(super) fn secret_upload(c: &Simple, _: Option<&str>) -> Option<FindingLevel>
             environment || f.args().iter().any(|x| secret(f, x))
         })
     };
+    // what is copied, not the key or the config that signs in (`-i`, `-e`, `-F`, `-o`)
     let to_remote = || {
-        p.len() >= 2
-            && p[p.len() - 1].contains(':')
-            && p[..p.len() - 1].iter().any(|s| secret(c, s))
+        let mut copied: Vec<&String> = Vec::new();
+        let mut skip = false;
+        for w in a {
+            if !skip && !w.starts_with('-') {
+                copied.push(w);
+            }
+            skip = ["-i", "-e", "-F", "-o", "--rsh"].contains(&w.as_str());
+        }
+        let n = copied.len();
+        n >= 2 && copied[n - 1].contains(':') && copied[..n - 1].iter().any(|s| secret(c, s))
     };
     let hit = match c.cmd() {
         "curl" => {

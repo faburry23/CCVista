@@ -119,6 +119,8 @@ pub struct Simple {
     pub fetched: bool,
     /// The variables the line set to a `mktemp` folder so far.
     pub temps: Vec<String>,
+    /// How many `( … )` it is inside.
+    pub group: usize,
 }
 
 impl Simple {
@@ -935,7 +937,13 @@ pub fn split(command: &str) -> Vec<Simple> {
     // per open `(`: the command a `<( … )` feeds, by its place in `out` (issue 39)
     let mut fed: Vec<Option<usize>> = Vec::new();
     let mut after_read = false;
+    let (mut depth, mut marked) = (0usize, 0usize);
     for t in pieces(tokens) {
+        // the commands this word closes were written at the depth before it
+        for c in &mut out[marked..] {
+            c.group = depth;
+        }
+        marked = out.len();
         let was_grouped = std::mem::take(&mut grouped);
         let was_read = std::mem::replace(&mut after_read, t == "<");
         let redirect = t.starts_with('>') || t.starts_with('<') || t.starts_with("&>");
@@ -957,6 +965,15 @@ pub fn split(command: &str) -> Vec<Simple> {
             // and backticks stay in their word, read by `substitutions`
             let before = out.len();
             close(&mut out, &mut current, &mut pipe_from, None);
+            for c in &mut out[marked..] {
+                c.group = depth;
+            }
+            marked = out.len();
+            depth = if t == "(" {
+                depth + 1
+            } else {
+                depth.saturating_sub(1)
+            };
             if t == "(" {
                 // `bash <(curl u)`: what the group prints is read by the command before it
                 fed.push((was_read && out.len() > before).then_some(before));
@@ -990,26 +1007,38 @@ pub fn split(command: &str) -> Vec<Simple> {
         }
     }
     close(&mut out, &mut current, &mut pipe_from, None);
+    for c in &mut out[marked..] {
+        c.group = depth;
+    }
     in_context(&mut out);
     out
 }
 
 /// What each command knows of the ones before it on the line: where a `cd` left it,
 /// the files downloaded so far, the variables set to a `mktemp` folder. A `cd` inside
-/// `( … )` is taken to last, which errs toward a finding.
+/// `( … )` ends with it.
 fn in_context(simple: &mut [Simple]) {
     let mut cwd: Option<String> = None;
     let mut saved: Vec<String> = Vec::new();
     let mut temps: Vec<String> = Vec::new();
     let name = |file: &str| file.trim_start_matches("./").to_string();
+    let mut cd_group = 0;
     for c in simple.iter_mut() {
+        if c.group < cd_group {
+            (cwd, cd_group) = (None, 0); // the group the `cd` was in has closed
+        }
         c.cwd = cwd.clone();
         c.temps = temps.clone();
         let runs =
             interpreter(c.cmd()) || SHELLS.contains(&c.cmd()) || [".", "source"].contains(&c.cmd());
         let program = c.words.first().map(|w| name(w));
         c.fetched = program.is_some_and(|p| saved.contains(&p))
-            || (runs && c.args().iter().any(|a| saved.contains(&name(a))));
+            // the script is its first plain word: a later one is data it reads
+            || (runs
+                && c.args()
+                    .iter()
+                    .find(|a| !a.starts_with('-'))
+                    .is_some_and(|a| saved.contains(&name(a))));
         for a in &c.assigns {
             if let Some((var, value)) = a.split_once('=')
                 && (value.starts_with("$(mktemp") || value.starts_with("`mktemp"))
@@ -1018,6 +1047,7 @@ fn in_context(simple: &mut [Simple]) {
             }
         }
         if c.cmd() == "cd" {
+            cd_group = c.group;
             cwd = match c.args().iter().find(|a| *a == "-" || !a.starts_with('-')) {
                 None => Some("~".into()),
                 Some(dash) if dash == "-" => None,
@@ -1553,8 +1583,12 @@ fn classify_depth(
     }
     for c in &simple {
         // a program asked about itself does nothing (a shell's `-c` still runs)
-        let asks = !SHELLS.contains(&c.cmd())
-            && c.args().iter().any(|a| a == "--help" || a == "--version");
+        // (nor does `-c` code or a redirect wait for the answer)
+        let runs = SHELLS.contains(&c.cmd())
+            || interpreter(c.cmd())
+            || ["echo", "printf"].contains(&c.cmd())
+            || !c.redirects.is_empty();
+        let asks = !runs && c.args().iter().any(|a| a == "--help" || a == "--version");
         for (name, reason, check) in RULES {
             if !asks {
                 offer(check(c, project), reason, name);
