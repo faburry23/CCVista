@@ -169,7 +169,7 @@ function Full(props: PaneProps) {
           </div>
           {g.dirty.length === 0 ? <div className="diff-plus">clean</div> : null}
           {g.dirty.slice(0, DIRTY_SHOWN).map((d) => (
-            <div key={d.path} className="git-row">
+            <div key={d.path} className="git-row" title={rel(d.path, root)}>
               <span
                 className={d.status.trim() === "??" ? "dim" : "status-input"}
               >
@@ -189,7 +189,7 @@ function Full(props: PaneProps) {
           </div>
           {g.commits.length === 0 ? <div className="dim">none yet</div> : null}
           {g.commits.map((c) => (
-            <div key={c.hash} className="git-row">
+            <div key={c.hash} className="git-row" title={c.subject}>
               <span className="status-input">{c.hash} </span>
               <span className="dim">{clock(c.time)} </span>
               {c.subject.slice(0, 90)}

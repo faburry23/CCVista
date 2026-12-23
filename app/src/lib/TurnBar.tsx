@@ -29,7 +29,13 @@ export function TurnHead({
 }) {
   if (turn == null) return <div className="turn-head empty" aria-hidden />;
   return (
-    <div className="turn-head" data-turn={turn} onClick={onSelect}>
+    // one line, cut with "…": the whole preview on hover
+    <div
+      className="turn-head"
+      data-turn={turn}
+      title={preview}
+      onClick={onSelect}
+    >
       <strong>turn {turn}</strong> <em className="dim">{preview}</em>
     </div>
   );

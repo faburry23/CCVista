@@ -111,3 +111,10 @@ test("y copies the selected turn's prompt (SPEC 3.3; changes.md B10)", () => {
   fireEvent.keyDown(window, { key: "y" });
   expect(copied).toEqual([line.querySelector("em")?.textContent]);
 });
+
+test("a turn's line is cut where the pane ends: the whole preview is its title", () => {
+  showPane("turns", FULL);
+  const preview = document.querySelector('.turn-line[data-turn="1"] em');
+  expect(preview?.textContent).not.toBe("");
+  expect(preview?.getAttribute("title")).toBe(preview?.textContent);
+});

@@ -34,3 +34,12 @@ test("full: totals, a legend, one bar per turn scaled to the longest; click sele
   fireEvent.click(document.querySelector('[data-turn="2"]')!);
   expect(useBoard.getState().subs.main.selection?.turn).toBe(2);
 });
+
+test("a row's preview is cut where the pane ends: the whole of it is its title", () => {
+  showPane("timeline", FULL);
+  const previews = Array.from(document.querySelectorAll(".tl-row .tl-p"));
+  expect(previews.length).toBe(3);
+  for (const p of previews)
+    expect(p.getAttribute("title") ?? "").toBe(p.textContent);
+  expect(previews.some((p) => p.textContent !== "")).toBe(true);
+});

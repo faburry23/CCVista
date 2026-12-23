@@ -133,7 +133,9 @@ function Full(props: PaneProps) {
             <strong className="tl-n">{t.turn}</strong>
             <span className="dim tl-d">{duration(span(t))}</span>
             <Bar t={t} scale={scale} />
-            <em className="dim tl-p">{preview.get(t.turn) ?? ""}</em>
+            <em className="dim tl-p" title={preview.get(t.turn)}>
+              {preview.get(t.turn) ?? ""}
+            </em>
           </div>
         )}
       />
