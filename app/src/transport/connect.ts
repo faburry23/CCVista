@@ -23,7 +23,15 @@ const FRESH: Partial<BoardState> = {
 
 export function attach(t: Transport, now: () => number = Date.now): () => void {
   const offFrame = t.onFrame((frame) =>
-    useBoard.setState((s) => applyFrame(s, frame, now())),
+    useBoard.setState((s) => {
+      const next = applyFrame(s, frame, now());
+      // with no database the hub answers `settings_get` with the error `no_store`
+      // and never with the settings: that is "the settings came, empty", or the
+      // app's window, which waits for them, never subscribes by itself
+      return frame.type === "error" && frame.code === "no_store"
+        ? { ...next, settingsLoaded: true }
+        : next;
+    }),
   );
   const offState = t.onState((connection) =>
     useBoard.setState((s) =>

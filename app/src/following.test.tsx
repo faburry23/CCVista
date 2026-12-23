@@ -221,6 +221,37 @@ test("the_app_window_subscribes_nothing_before_the_list_and_the_settings", () =>
   expect(subs()).toEqual([]);
 });
 
+test("with no database the app's window still subscribes: the no_store answer counts as settings that came, empty", () => {
+  const { t, sent, subs } = appWindow();
+  act(() => t.push(twoRunning));
+  expect(sent.some((f) => f.type === "settings_get")).toBe(true);
+  expect(subs()).toEqual([]);
+  // what the hub answers to settings_get (and layout_get) when it has no database
+  act(() =>
+    t.push({
+      type: "error",
+      code: "no_store",
+      message: "the database could not be opened (see the debug log)",
+    } as ServerFrame),
+  );
+  // nothing saved to go back to: the running session started last
+  expect(subs()).toMatchObject([{ session: "B" }]);
+  // once per connection: the answer to layout_get, the same error, asks nothing more
+  act(() =>
+    t.push({ type: "error", code: "no_store", message: "…" } as ServerFrame),
+  );
+  expect(subs()).toHaveLength(1);
+});
+
+test("another error is not the settings: the app's window goes on waiting for them", () => {
+  const { t, subs } = appWindow();
+  act(() => t.push(twoRunning));
+  act(() =>
+    t.push({ type: "error", code: "bad_frame", message: "…" } as ServerFrame),
+  );
+  expect(subs()).toEqual([]);
+});
+
 test("the_first_subscribe_is_by_id_when_a_session_runs", () => {
   const last = appWindow();
   act(() => last.t.push(twoRunning));
