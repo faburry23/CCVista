@@ -33,6 +33,9 @@ in [the event model](SPEC.md#appendix-a--events).
 6. The client sends `ping` every 20 s; the server closes a connection that is silent for
    60 s, after an `error` with code `silent`. The client reconnects with backoff (1, 2, 4,
    8, 15 s) and shows "last update N s ago".
+7. When the server's ticks keep failing (5 in a row) it sends every client an `error`
+   with code `tick_failing` and closes; until a tick succeeds, new sockets are closed
+   (1013) after `hello` with no `welcome`. The client reconnects with the same backoff.
 
 ## Rules
 
@@ -45,9 +48,12 @@ in [the event model](SPEC.md#appendix-a--events).
   `deltas` (a slice's changes of one tick, in order: one frame per slice per tick, so a
   burst never floods a client's queue). A change is
   `{"op": "upsert", "key": "<entry key>", "value": {...}}`, `{"op": "remove", "key": "..."}`
-  or `{"op": "set", "value": {...}}` (the whole slice replaced). The key is a call id
+  or `{"op": "set", "value": {...}}` (the whole slice replaced). The `cost` slice sends
+  no `set`: an API message sends an `upsert` keyed by its turn number (that turn's entry
+  of `per_turn`) and an `upsert` keyed `totals` (every other field of the slice); any
+  other change sends `totals` alone. The key is a call id
   (`calls`, `diffs`, `tests`, `web`), a path (`files`), a turn number (`turns`,
-  `timing`), a background task's `task_id` (`background`; a background agent's is its call id), or (`findings`, `errors`) the
+  `timing`, `cost`'s turns), a background task's `task_id` (`background`; a background agent's is its call id), or (`findings`, `errors`) the
   entry's number in the session, depending on the slice.
 - `git` lists at most 1,000 uncommitted files in `dirty` (past that, those Claude changed
   first) and counts them all in `dirty_count`.
@@ -128,8 +134,8 @@ in [the event model](SPEC.md#appendix-a--events).
 | `recorder` | `sub`, `on: bool`, `stopped?: string` | |
 | `system` | `sub`, `sample{cpu_per_core[], mem, swap, load, claude{cpu, rss}}` | |
 | `skipped` | `sub`, `counts`, `shapes: {kind: [shape]}` (keys and JSON types, never values; up to three per kind) | drift counters, on change |
-| `notes` | `sub`, `text` | reply to `notes_get` and `notes_set` |
-| `marks` | `sub`, `turns: number[]`, `marks: [{turn, line, label}]` | reply to `marks_get` and `marks_set` |
+| `notes` | `sub`, `text` | reply to `notes_get` and `notes_set`, sent to the asking client only; no answer when the subscription follows no session or the write failed. The board says "saved" when this frame comes back with the text it sent |
+| `marks` | `sub`, `turns: number[]`, `marks: [{turn, line, label}]` | reply to `marks_get` and `marks_set`, sent to the asking client only; no answer when the subscription follows no session or the write failed |
 | `layouts` | `names: string[]` | reply to `layouts_list` |
 | `layout` | `name`, `tree` (null when none) | reply to `layout_get` and `layout_put` |
 | `settings` | `values` | reply to `settings_get` and `settings_put` |
@@ -148,16 +154,20 @@ in [the event model](SPEC.md#appendix-a--events).
 | `stats` | `rows[]` | reply to `stats` |
 | `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |
 | `pane_reload` | `id` | a file of the pane `ccboard pane dev` serves changed: reload it; the board also asks `panes` again, since the file may be `manifest.json` |
-| `query` | `pane`, `req`, `result` (`{columns, rows}` or null), `error?` | reply to `query`; refused unless the pane's install accepted the database |
+| `query` | `pane`, `req`, `result` (`{columns, rows}` or null), `error?` | reply to `query`; refused unless the pane's install accepted the database. Eight pane queries run at once, over every client: one more is answered at once with `error` "busy: too many queries are running, ask again in a moment" |
 | `export` | `session`, `format`, `name`, `content`, `req?` | reply to `export`; `req` is the request's id, when the request gave one |
 | `error` | `code`, `message`, `sub?`, `req?` | non-fatal; `req` when the request that caused it gave one ("Request ids" below) |
 | `pong` | | |
 | `live` | `sessions[{id, cwd, state, since, started, pid, has_log, turns?, cost_usd?, title?}]` (`since`, `started`, `pid` null when unknown) | every Claude Code session running now, newest first (3.2): a live process and no ended mark from the hook newer than its start; `pid` is the process (a `/clear` keeps it, with a new `id`); `cost_usd` only once the log has a `cost-state` line (issue 4: before it the total is unknown, not 0); `has_log`: its log exists (none until a first prompt; never for `claude --resume`'s picker, note 34); on change, and always right after `welcome` (an empty list when none runs, so the board can tell none from not yet; computed on the spot when the hub has not looked yet; note 30); `turns?`, `cost_usd?`, `title?` for a session the hub follows (Home's cards, note 35); the strip shows a tab per session that has a log |
-| `webhook_test` | `ok`, `message` | the answer to `webhook_test`, to that client only: `ok` when the address answered 2xx; `message` "sent (STATUS)", or the error with only the address's scheme and host |
+| `webhook_test` | `ok`, `message` | the answer to `webhook_test`, to that client only: `ok` when the address answered 2xx; `message` "sent (STATUS)" (a redirect is not followed: its 3xx is the status), or the error with only the address's scheme and host |
 | `rules` | `builtin: [{name, reason, level}]`, `user: [{name, level, notify}]`, `error?`, `path`, `req?` | reply to `rules` and `rules_init`: a built-in rule's `level` is null when its check decides it per command; `user` is the rules file's (`notify` false: marked, never notified); `error` what is wrong with the file; `path` the file's |
 
 ## HTTP
 
+- Every request, the WebSocket's upgrade included, must name the server in its one
+  `Host`: `127.0.0.1`, `localhost` or `[::1]` with the server's port, or, behind
+  `tailscale serve`, this machine's tailnet name (alone or with `:443`). Any other is
+  answered 403.
 - `GET /` and static files, with `Cache-Control: no-store`.
 - `GET /api/health`, without a token.
 - `GET /api/export/<id>?format=&redact=&full=&turn=` (`turn`: that turn only), with the

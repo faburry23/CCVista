@@ -564,12 +564,23 @@ One struct per slice, each with `fn apply(&mut self, e: &Event) -> Vec<Delta>` a
 The reference pane files tell you what each slice must contain: everything the pane
 shows must be in the slice, because the board computes nothing from raw events.
 
+`turns`: a turn's end is its latest timestamp (a line with an earlier time never moves it
+back). `timing`: a kind's time is the time at least one call of that kind ran, so calls
+side by side count once; the model's time is the turn's length less the time any tool
+ran; the kinds can add up to more than the turn. `tests`: a run is a command whose
+program is a test runner; it passed only when the command did not end in an error and
+its summary, when one was read, shows nothing failed; with no summary the exit status
+says it, and when a pipe or `|| true` hides the runner's status nobody knows (`ok` is
+null; `state/testruns.rs` `outcome`). `cost`: a turn with tokens of a model the saved
+total has no price for has no cost, and those tokens are `unpriced_tokens`.
+
 ### 7.4 Watchers
-Pure functions `fn feed(&mut self, events: &[Event]) -> Vec<Finding>`. Port the rule
-tables **verbatim** from `ref:src/ccview/watch/risk.py` (`RULES`, `RAW_RULES`),
-`secrets.py`, `claims.py`, with their tests `ref:tests/test_risk.py`,
-`ref:tests/test_secrets_watch.py`, `ref:tests/test_claims.py`. A secret finding never
-contains the secret.
+Pure functions `fn feed(&mut self, events: &[Event]) -> Vec<Finding>`. The rule tables
+began as the reference's (`ref:src/ccview/watch/risk.py`, `secrets.py`, `claims.py`) and
+have grown since: `watch/risk.rs` and `watch/risk/families.rs` are the list,
+`crates/core/tests/risk.rs` the cases. The secrets watcher reads with the export's
+redaction rules (`export/redact.rs` `find`). A claim is backed only by a passing run
+that started after the last file change. A secret finding never contains the secret.
 
 ### 7.5 Store
 One SQLite file, WAL mode. More than one process writes it: the app or `ccboard serve`
@@ -622,6 +633,9 @@ in crates/core/src/shell.rs (review DOC-14).
 hook); an existing pointer is never rewritten. On `SessionEnd`: write
 `<app dir>/sessions/<session-id>.ended` (the time and the processes above the hook), so
 an `/exit`ed session reads as ended. Always exit 0. Print nothing.
+On a `SessionStart` whose `source` is `startup` or `clear`, it copies the notes of the
+previous session in the same folder into the new one, when the new one has none (under
+a first line `<!-- carried over from session <id8> -->`).
 Finish in under 50 ms. Opt-in `--carry-over`: on `SessionStart`, print the previous
 session's open to-dos to stdout (this is the only thing that is ever printed; Claude
 Code adds stdout to the model's context). Port from `ref:src/ccview/hook.py`.
@@ -1029,6 +1043,7 @@ CSS custom properties on `:root`; the light column under `[data-theme="light"]`.
 | `--find-claim` | unverified claim | `#FF8F4C` | `#B24F1A` |
 | `--accent` | active edge, focus ring, links | `#39C5CF` | `#0D7981` |
 | `--bg` / `--panel` / `--panel-2` / `--border` | surfaces | `#0E1116` / `#151A21` / `#1B2129` / `#2A313B` | `#F6F7F9` / `#FFFFFF` / `#EEF1F5` / `#D5DAE1` |
+| `--border-control` | the edge of a field one types in or picks from (3:1 on every surface) | `#5C6C82` | `#7C8CA2` |
 | `--fg` / `--fg-muted` / `--fg-dim` | text | `#E6E9EF` / `#A7AEBA` / `#818996` | `#14181E` / `#4C5563` / `#656D78` |
 | `--diff-add` / `--diff-del` | diff line backgrounds | `#16351F` / `#3D1A1E` | `#E3F6E8` / `#FBE4E6` |
 
@@ -1265,7 +1280,7 @@ below are kept as the reference's:
   entry, expanding, a selection arriving from another pane, a filter being set, `[`/`]`.
 - **Catch up** (follow again) on: `End` (the focused pane) or `f` (every paused pane), a click on the
   paused marker, 20 s without interaction (the follow-again setting; each interaction
-  restarts the countdown), or when the user scrolls **down** to the bottom (`_resume_at_
+  restarts the countdown, a scroll down that stops short of the bottom too), or when the user scrolls **down** to the bottom (`_resume_at_
   bottom`: scrolling down arms it; reaching the bottom follows). An **active filter keeps
   its pane paused** until Escape clears it: the countdown does not apply, and `f` skips
   filtered panes.

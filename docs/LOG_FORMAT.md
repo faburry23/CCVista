@@ -207,6 +207,13 @@ Other flags seen: `toolDenialKind`, `interruptedMessageId`, `promptId`,
 
 - **No exit code field for Bash.** It appears only as the `Exit code N` prefix
   in `content` on errors. A successful result means exit code 0.
+- **A Bash result with `backgroundTaskId`** says nothing about how the command ended:
+  it was sent to the background (or moved there after a timeout) and has not ended. Its
+  end comes as a `<task-notification>` (§4): `<status>` (`completed` or `failed`
+  in the logs surveyed; the adapter takes any other word as not passed) and, in
+  `<summary>`, "(exit code N)". **Unverified:** the exit code in the
+  summary is tested with made-up lines only.
+- **`bashEditDiff.files`** on a Bash result lists the files the command changed.
 - **Duration:** there's no per-tool duration field. Compute it as
   `result.timestamp − tool_use line timestamp`. A `system`/`turn_duration`
   line gives whole-turn time.
@@ -257,8 +264,8 @@ last Agent call of `agents.jsonl` (made up), launched without the flag and still
 [{old_string,new_string}]`) defensively, since it's cheap.
 
 **Bash can also edit files** (`toolUseResult.bashEditDiff` on 658 results,
-e.g. `sed -i`). This is out of scope for now, but it could feed the diffs pane
-later.
+e.g. `sed -i`). Its `files` feed the diffs pane, and count as a file change for the
+claims watcher.
 
 ## 7. To-do list: differs from the brief
 

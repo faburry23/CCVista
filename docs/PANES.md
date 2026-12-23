@@ -31,6 +31,9 @@ export interface PaneManifest {
   tile?: false;                    // a list pane: no tile, the full view at every size
   timeline?: boolean;              // false for one current state (cost, to-dos): a selection
                                    // made elsewhere never pauses it; default true
+  filter?: boolean;                // true for a pane that reads props.filter: only there does
+                                   // the filter key open the box; elsewhere the strip says
+                                   // "<title> has no filter"
 }
 ```
 

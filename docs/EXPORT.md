@@ -5,6 +5,14 @@ JSON (`json`) or a pull-request-style review (`review`). Redaction replaces secr
 anonymizes the home folder, user, host and e-mail addresses. It cannot promise to catch
 everything: read the export before you share it.
 
+What it knows: the key formats of known services; a password in a URL, and a secret in a
+URL's parameter; a secret given to a flag (`--db-password`, `curl -u`, `mysql -p…`,
+`sshpass -p`, `docker login -p`, `redis-cli -a`); a key or a token in a header; a
+`NAME=value` or `password: value` settings line; and what stands under a key whose name
+says secret. What stays: a password written in a sentence, a flag's bare value that has
+no digit in it, and a secret with no label at all. The secrets watcher reads with the
+same rules.
+
 ## Options (`ccboard export [SESSION]`)
 
 | Option | What |
