@@ -92,6 +92,7 @@ board frame, PAN panes, user panes and SDK.
 - F-55 Copy: an entry, the board as text, the resume command
 - F-56 User panes and the pane SDK
 - F-57 Active panes: the loop that runs only while visible and focused
+- F-82 Accessibility: roles and names, dialog focus, the live region
 
 ### G. The panes (a slice in Rust, a pane in React)
 - F-58 Commands (`calls`)
@@ -915,6 +916,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - `app/src-tauri/src/hook_menu.rs:295` `notice` / `:307` `check_moved` — at start on a thread: an info line for the debug log, and at most one notification (moved first, else missing events).
 - `app/src-tauri/src/menu.rs:396` `hook_program` / `:407` `hook_command` — shared with F-33.
 - (2026-12-23) `crates/cli/src/init.rs`: `init --yes` adds the hook without asking; without it nothing changes; `--yes` with `--print` is a usage error (`conflicts_with`).
+- (2026-12-23) `app/src-tauri/src/hook_menu.rs` `in_appimage`: Install hook… from an AppImage is refused, as from a translocated app, with "An AppImage has no ccboard command that stays after it quits: install the .deb package to use the hook" (the AppImage file starts the app, not the `ccboard` command; `APPDIR` tells).
 
 #### Tests (SYS)
 - `app/src-tauri/src/hook_menu.rs::tests::the_label_follows_what_is_registered` — none → Install, another path → Update, ours → Remove.
@@ -930,6 +932,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - `app/src-tauri/src/menu.rs::tests::the_hook_runs_the_command_next_to_the_app` — see F-33.
 - **No automated test**: `act` (the dialogs and their order), `ask_install`, `finish`, `check_moved`, `item`, `refresh`, `read`/`settings_path` against the real `~/.claude` (rightly: tests never touch it).
 - (2026-12-23) `crates/cli/tests/cli.rs::init_yes_adds_the_hooks_without_asking`, `::init_yes_refuses_what_init_refuses_and_print_never_writes`.
+- (2026-12-23) `app/src-tauri/src/hook_menu.rs::install_is_refused_from_an_appimage_whose_folder_goes_when_it_quits`.
 
 #### Shares
 - `ccboard_core::hook_setup::{snippet, merge, remove, registered, parse, command_for, Hook, EVENTS}` with F-08's CLI half (`crates/cli/src/init.rs`) and the core.
@@ -945,6 +948,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - Sequence: `~/.claude/settings.json` is a symlink → `write_atomic_synced` (core) keeps the link per SECURITY; not tested here (STO).
 - Sequence: the hook was installed by `ccboard init` from a `cargo install` path → `state` sees another program → "Update hook…" and the start-up notification says "needs an update" only when events are missing (`notice` checks `moved` and `missing`, not Elsewhere). Right: two valid installs coexist in intent; the label says Update anyway.
 - `check_moved` notifies at every start while the condition holds (no "do not tell me again"). Acceptable; by the module comment.
+- (2026-12-23) The AppImage refusal was never run from an AppImage (the test gives the paths by hand). The hook command's quoting on Windows is unchanged: no form is certain in bash, PowerShell and cmd until the shell Claude Code runs hooks through is known.
 
 #### Findings for changes.md
 - **Nice to have.** `hook_menu.rs:227`: the macOS gate on `outside_applications` leaves other platforms without the warning note 9 asked for; either widen the check (per-platform application folders) or state the macOS-only scope in help.
@@ -984,6 +988,7 @@ Beyond SPEC: `RiskWatch.risky` bounded at 1,000 (risk.rs:700); `inner` recursion
 - `crates/core/src/watch/shell.rs:9` `PUNCTUATION`, `:12` `tokenize`, `:49` `word`, `:79` `double_quoted` — the shlex-like tokenizer (STA-3): newline → `;` unless after `|`/`&`; `#` comment at a word start to end of line; `\`-newline joins; `None` on an open quote.
 - `crates/core/src/follow/follower.rs:328-331` — after a batch with findings/events the follower publishes `rules::current(path).error` to the state (`set_rules_problem`).
 - (2026-12-23) `crates/core/src/watch/risk/families.rs` (new): 22 built-in rules (find-delete, sensitive-file, delete-outside, chmod-recursive, rsync-delete, inline-delete, git-push-delete, git-stash-drop, git-rewrite-history, git-no-verify, secret-upload, decode-to-shell, db-wipe, docker-prune, kubectl-delete, infra-destroy, cloud-delete, publish (a caution: marked, not announced), disk-erase, crontab-remove, shutdown, system-config), listed for Settings and `rules.toml` through `RULES` as the older ones. `watch/risk.rs`: the older rules catch the variants they missed; text a command carries, dry runs and questions (`--help`, `--version`) are not flagged; a substitution is read where it stands (`watch/shell.rs`); a commit message given as a heredoc is text; a `cd` inside a group ends with it. No built-in rule is named `terraform-destroy` or `npm-publish`, the names the rules file's examples use. The line numbers above predate these changes.
+- (2026-12-23) `crates/core/src/watch/risk.rs`: a pipeline is read in a loop, not by recursion (one pipeline of thousands of commands overflowed the stack and ended the process); bounds `SEGMENTS` 10,000 simple commands of one Bash command, `FEEDERS` 64 commands back along a pipe, `TEMPS` 64 variables set to a `mktemp` folder; past a bound nothing is judged and a debug-log line says so. The heredoc reader's work grows with the text. `watch/shell.rs`: a word after `--` or between single quotes clears no command and runs none (`--help`/`--version` never clear `rm`); backticks and `$( )` between double quotes run. `risk.rs` `drive`: `C:/…`, `C:\…` and Git Bash's `/c/…` are one folder when compared with the project. `watch/risk/families.rs`: the variants the second review found (what `find -exec` runs, a here-string or `echo`/`printf` read by a shell, a download piped into `( … )`), and four of its false alarms ended.
 #### Tests (FOL)
 - `crates/core/tests/watchers.rs::classify_cases` — 57 commands with their expected level or None (rm variants, git, SQL, pipe-to-shell, chmod, sudo, dd, device write, kill, fork bomb, cp outside, comments/newlines STA-3, prefixes/shells/eval/`$HOME` STA-4, safe look-alikes).
 - `crates/core/tests/watchers.rs::a_shell_fed_a_download_by_process_substitution_is_flagged` (issue 39) — `bash <(curl …)`, `sh <(wget …)`, `bash < <(curl …)`, after `cd … &&`, with a `cd` inside the group, and a shell that is also at the end of a pipe: danger, `pipe-to-shell`; `diff <(curl …) <(curl …)`, `bash <(cat install.sh)`, `bash < install.sh` and a plain group after `&&`: nothing (`risk.rs` `split`: `fed`, the reader's `piped_from`).
@@ -1000,6 +1005,7 @@ Beyond SPEC: `RiskWatch.risky` bounded at 1,000 (risk.rs:700); `inner` recursion
 - `crates/core/src/watch/shell.rs::tests::like_python_shlex` — tokenizer cases incl. STA-3 (comment per line, `#` in a word, `|` across lines, quoted newline, `\`-join, `''`, open quote → None).
 - (2026-12-23) `crates/core/tests/risk.rs` (new): `a_substitution_is_read_where_it_stands`, `the_older_rules_catch_their_variants`, `deletes_and_changes_outside_the_project`, `git_history_and_remote_branches`, `secrets_leaving_the_machine`, `databases_clouds_and_the_system`, `no_built_in_rule_takes_a_name_the_rules_file_s_examples_use`, `a_user_s_rule_beside_a_built_in_one_for_the_same_command`, `text_a_command_carries_and_dry_runs_are_not_flagged`; `the_review_s_lists_are_printed_not_asserted` prints the review's two lists and asserts nothing about them.
 - (2026-12-23) `crates/core/src/watch/shell.rs::tests::a_substitution_stays_in_its_word`. Changed: `crates/core/tests/watchers.rs::user_rules_flag_what_the_built_in_rules_do_not` uses `fly deploy` and `make release`, commands no built-in rule knows.
+- (2026-12-23) `crates/core/tests/risk.rs::a_pipeline_of_any_length_is_read_on_a_small_stack`, `::what_a_long_command_costs_is_bounded`, `::the_variants_the_second_review_found`, `::a_folder_is_the_same_folder_spelled_with_a_drive_letter_or_as_git_bash_spells_it`, and cases added to `::text_a_command_carries_and_dry_runs_are_not_flagged` (a word after `--`, single quotes); `::how_long_the_worst_commands_take` is ignored (a measurement, run by hand in a release build). `crates/core/src/watch/risk.rs::tests::the_heredoc_readers_work_grows_with_the_text_not_its_square`; `crates/core/src/watch/shell.rs::tests::a_word_says_what_it_substitutes`.
 #### Shares
 - Settings keys `rules.enabled`, `rules.<name>.level`, `rules.<name>.notify`, `secrets.enabled`, `claims.enabled`, `loops.enabled` — stored by F-24; `WatchConfig::is_key` at `crates/core/src/protocol/requests.rs:171` makes a `settings_put` reconfigure every follower (hub.rs:741); the Settings → Advanced table (F-51) and the `rules`/`rules_init` frames (F-29, `protocol/frames.rs:825,933`).
 - `rules::template()` → `requests.rs:294` writes `<app dir>/rules.toml` (`rules_init`); `Shell::open_path` (`requests.rs:389`) opens it (F-51, the Shell trait below).
@@ -1023,6 +1029,7 @@ Beyond SPEC: `RiskWatch.risky` bounded at 1,000 (risk.rs:700); `inner` recursion
 - **Watcher state across a session switch**: a new session gets a new `Follower` from the hub's `Build::run` (hub.rs:719-723) with fresh `Watchers`, so `RiskWatch.risky`, `SecretsWatch.seen`, `ClaimsWatch.evidence/pending` and `LoopsWatch.*` never carry over; the only process-wide watcher state is `rules::CACHE` (rules.rs:183), shared by path by every follower (and by two entries following the same log). Right by construction; no test switches sessions and asserts it.
 - `template()` is not tested against `parse` (that the template, uncommented, parses) — nice to have.
 - (2026-12-23) The review's lists after the fixes, by the batch's own count (printed, not asserted): of 78 dangerous commands 4 unflagged (70 before; 61 Danger, 13 Caution), of 49 harmless ones 5 marked (27 before). Unflagged on purpose: `find -name … -exec rm`, `git rebase -i`, `: > package.json && … push`, `killall -9 node`. A user who silenced their own `terraform-destroy` rule is now told by the built-in `infra-destroy`.
+- (2026-12-23) What lies past the reader's bounds is not judged and no finding says the command was cut (only the debug log). A Windows temp folder is not "temporary": `rm -rf C:/Users/me/AppData/Local/Temp/x` is a danger. The drive-letter rule was never run on Windows.
 #### Findings for changes.md
 - **Overrides and switches kept on `Follower::restart`** — fixed (changes.md A5), filed under F-07: a rule turned off stays off after a log replacement (`crates/core/tests/watchers.rs::a_rule_turned_off_stays_off_after_the_log_is_replaced`).
 - **Level overrides reach user rules** (risk.rs:619-622 via :589): either intended ("an advanced user's tool") and then SPEC 12's "another is refused" should say "built-in or user", or `offer` should apply `levels` only to built-in names. Needs the owner's word; nice to have.
@@ -1082,6 +1089,7 @@ by a command is not an assignment). Beyond SPEC: `OUTPUT_MAX` 200,000 chars; one
 - `crates/core/src/watch/secrets.rs:86` `scan` — `export::redact::find(text, tokens)` spans → one `Finding{kind: Secret, level, text: "<kind> in <place> (turn N)", detail: "It is in the log and the archive: rotate it, and export with --redact.", call_id, quiet: false}` per unseen (rule, turn, place); the event envelope is the source event's.
 - `crates/core/src/watch/secrets.rs:122` `feed` — prompts (`prompt`, tokens on), Bash commands (`command`), edit tools' written text (`file`); results: cut at `OUTPUT_MAX` chars, place `file` for a `Read`, skipped for an edit tool (its echo), else `output`; tokens off when `HASH_LINE` matches.
 - (2026-12-23) `crates/core/src/watch/secrets.rs` reads the same rule table as the redaction (F-25): the new rules of 2026-12-23 (a settings line, a secret given to a flag, a key in a header, a secret in an address's parameter, the Slack, npm and Azure shapes) are findings too. No test of the watcher's own was added for them; `tests/redact.rs` holds the rules.
+- (2026-12-23) `crates/core/src/watch/secrets.rs` reads the same `SECRET_RULES` as the redaction (F-25), so the rules added by the second reviews (GitLab, Slack app and DigitalOcean tokens, cookies, `.netrc`, `.npmrc`, `name=value` inside a line, a YAML `name:`/`value:` pair) raise findings too; finding takes time in proportion to the text.
 #### Tests (FOL)
 - `crates/core/tests/watchers.rs::two_hits_with_rule_and_place_and_none_for_hashes` — secrets.jsonl: AWS key in the prompt, GitHub token in command output (call id), neither value in text or detail.
 - `crates/core/tests/watchers.rs::one_finding_per_rule_turn_and_place` — three results with the same token in one turn → one finding.
@@ -1090,6 +1098,7 @@ by a command is not an assignment). Beyond SPEC: `OUTPUT_MAX` 200,000 chars; one
 - `crates/core/tests/watchers.rs::a_secret_written_with_multiedit_or_notebookedit_is_found` — STA-5: both report "in a file Claude wrote".
 - `crates/core/tests/watchers.rs::past_its_bound_the_secrets_watcher_forgets_the_oldest_call_only` — FOL-20: after 5,000 pending calls a Write's echo is still known as an edit.
 - `crates/core/tests/watchers.rs::each_watcher_switched_off_finds_nothing_and_the_others_still_do` — `secrets.enabled=false` → none.
+- (2026-12-23) The rules' cases are `crates/core/tests/redact.rs` (F-25); no new test feeds the new rules through the watcher itself.
 #### Shares
 - `export::redact::find` (F-25) — the same patterns redact exports and find secrets here; a rule id here is a redaction rule id there.
 - `adapter::claude::bounded::BoundedMap` (F-01) — the pending-call bound.
@@ -1120,6 +1129,7 @@ since a passing run in the previous turn" is backed, level Info, never notifies.
 - `crates/core/src/watch/claims.rs:179` `verdict`, `:199` `answer` — last evidence of this turn failed → "last run failed"; none this turn but a pass in the previous turn and no change this turn → backed; else "no run"; one `Finding{kind: Claim, level: Info, text: "claims <label> · <what>", detail: "<kind>: <verdict> (a phrase heuristic…)", call_id: the answer's uuid}` per (turn, kind), `sidechain: false`.
 - `crates/core/src/watch/claims.rs:234` `feed` — prompts set the turn; main-chain changers mark the turn changed; main-chain Bash with kinds → pending; results → `record`; final, non-error, main-chain `AssistantText` → `answer`; then everything older than `turn - 3` is dropped (evidence, changed, pending, reported).
 - (2026-12-23) `crates/core/src/watch/claims.rs`: a claim is backed only by a passing run with no file-changing call after it; evidence is `testruns::outcome`, so a run that stopped, a background run whose end is not known and a run of unknown result back nothing; "All checks pass", "All green" and "Everything passes" are claims; a phrase is judged within its own sentence (`sentence`). The line numbers and the "previous turn" rule above predate this: read the code.
+- (2026-12-23) `crates/core/src/watch/claims.rs` `feed`: a file-changing call on a `.md` file does not move `last_change`, so a Markdown file changed after a passing run leaves the claim backed (the agent's choice; the owner may drop it). A run the outcome calls failed only by a non-zero exit the log marks as accepted still backs a claim; output that says the build broke does not. Runs in a container, over `ssh`, captured in `$( )` or behind a wrapper are found (`testruns::programs`).
 #### Tests (FOL)
 - `crates/core/tests/watchers.rs::claims_found` — 15 positive phrases per kind.
 - `crates/core/tests/watchers.rs::no_claim` — 10 negated/conditional phrases.
@@ -1128,6 +1138,7 @@ since a passing run in the previous turn" is backed, level Info, never notifies.
 - `crates/core/src/watch/claims.rs::tests::a_test_run_that_never_ends_is_forgotten_with_its_turn` — FOL-20: a pending call from turn 1 is gone by turn 6.
 - `crates/core/tests/watchers.rs::each_watcher_switched_off_finds_nothing_and_the_others_still_do` — `claims.enabled=false` → none.
 - (2026-12-23) `crates/core/tests/watchers.rs::claims_an_edit_after_the_passing_run_unbacks_the_claim`, `::claims_a_run_after_the_last_change_backs_the_claim`, `::claims_phrases`, `::claims_a_run_of_unknown_result_after_a_pass_backs_nothing`, `::tests_a_grep_for_a_runner_backs_no_claim`.
+- (2026-12-23) `crates/core/tests/watchers.rs::a_markdown_file_changed_after_the_pass_leaves_the_claim_backed`, `::claims_a_passing_run_in_a_container_or_captured_backs_the_claim`.
 #### Shares
 - `state::testruns::{detect, parse_output}` (F-68, F-61) — the same test-framework detection that fills `turns.tests`.
 - `Finding{kind: Claim}` → errors slice (F-64), recap (F-63), `turns.flags` (F-61); `Notifier` ignores Info findings (F-13).
@@ -1331,6 +1342,7 @@ Step 6.2 (every notice, as `{event, session, turn, state, kind}`, whatever the `
 - `tests/hub.rs::of_two_processes_on_one_data_folder_the_one_that_records_counts_and_posts` (issue 39) — three hubs on one data folder, two recording (the first gets the lock, the second is told `recorder on: false`), one with `record: false`; a permission prompt, then the call's result: each hub's shell shows "Needs approval (questions pane)"; the webhook gets one `approval` post, from the first hub, none from the other two; `approvals` has one row and the first hub's `approvals` answer counts 1. Failed before (the second hub posted too; per the commit, two rows with only the webhook gated).
 - `tests/hub.rs::of_two_processes_on_one_data_folder_the_one_that_records_posts_the_budget_alert` (issue 39) — two recording hubs on one data folder, a day over its budget: both show "Budget passed", only the one that holds the session's lock posts `budget`; a hub alone on another data folder, following nothing, shows and posts it. Failed before (the second hub posted too). Its turns are written at the clock's now ± 1 s, as `a_day_over_its_budget_notifies_once` does.
 - (2026-12-23) `crates/core/tests/hub.rs::a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted`, `::a_process_trying_for_a_lock_another_holds_posts_nothing` (F-19, `records`).
+- (2026-12-23) `crates/core/tests/owner.rs::a_guest_posts_nothing_to_the_webhook_while_an_owner_runs`, `::a_hub_that_never_records_deletes_and_posts_when_it_is_alone`, `::a_hub_that_never_records_leaves_both_to_an_owner_beside_it` (one owner per data folder, F-19).
 #### Shares
 - `Shell::alert`/`Shell::webhook_test` with F-30 (serve's `webhook.rs` queue and `test_post`), `Alert` struct (`crate::shell`); setting `webhook_url` with F-24/F-51; `Notice` from F-13/F-14/F-16/F-17.
 #### Not covered
@@ -1340,6 +1352,7 @@ Step 6.2 (every notice, as `{event, session, turn, state, kind}`, whatever the `
 - Two processes, still open (issue 39): the budget alert goes twice when each process holds a different session's lock or neither holds any; Recording turned off in one process leaves the other recording (reading `recording` from the database on each tick is not built); by reading, nothing is posted or counted while a recorder that takes a session over is on its worker (`recorder_job`: the entry has no recorder, and the lock reads as held). None under a test. Two real processes were not run: the tests are hubs in one process, where the lock is per open file.
 - `state` for `Finding`/`Compaction`/`Idle`/`Task`/`Away` is the live state at delivery (or `"working"` when unknown), which may differ from the state when the event happened; not documented.
 - Many `webhook_test` frames in a row spawn one thread each (hub.rs:843), no bound.
+- (2026-12-23) `crates/core/tests/hub.rs::a_process_trying_for_a_lock_another_holds_posts_nothing` no longer exercises what its name says: since one owner per data folder a hub beside another holder is a guest and posts nothing for that reason (the one-owner batch's note). One post per approval with the app and `ccboard serve` side by side is the owner's check.
 #### Findings for changes.md
 - `hub.rs:843` unnamed unbounded thread (nice to have), see F-28.
 - `hub.rs:2130` `shell.alert` is called under the hub lock; serve's implementation is a `try_send` to a bounded queue (webhook.rs:86-96) so it does not block, but the contract is not stated on the `Shell` trait (docs, nice to have).
@@ -1618,6 +1631,7 @@ SPEC 12 `recording` (acts at once, the tray follows: 3.6), PROTOCOL.md `recorder
 - `hub.rs:543` `Hub::put_settings` — the tray's change saved and broadcast as `settings` (what it does, the caller did).
 - `hub.rs:1602` `Inner::clean` and `hub.rs:566` `clean_now` — see F-20.
 - (2026-12-23) `crates/core/src/protocol/hub.rs` `records`: a recorder out on a worker (a take-over) counts once that worker holds the archive lock (a flag the recorder sets as the lock is taken, `Recorder::holds`), not while it only tries.
+- (2026-12-23) One owner per data folder: `crates/core/src/protocol/hub.rs` takes `owner.lock` at its start unless it never records (`forced_off`); `try_own` (each tick, every `archive::RETRY_LOCK` 2 s) makes a guest the owner once the owner is gone, and it then records what it follows; `owner_elsewhere`, `own_for_now`; the `recorder` frame's `stopped` in a guest with Recording on is "another ccboard owns this data folder: this one only shows the session and records nothing of it". A session found while the hub was a guest is recorded once the hub owns the folder. When the lock file cannot be opened the hub acts as the folder's only ccboard.
 #### Tests (PRO)
 - `tests/hub.rs::recording_can_be_switched_while_running` — off → no archive; `set_recording(true)` → the archive appears (takeover on a worker); off again.
 - `tests/hub.rs::turning_recording_off_tells_the_boards_and_the_archive_stops_growing` — `recorder on:true` in the greeting of both boards; off → `on:false` frame; the archive's size stays after a new line.
@@ -1627,6 +1641,7 @@ SPEC 12 `recording` (acts at once, the tray follows: 3.6), PROTOCOL.md `recorder
 - `tests/hub.rs::without_recording_settings_and_layouts_still_work` — settings/layouts/notes with `record: false`; nothing archived.
 - `tests/hub.rs::re_reading_a_big_archive_never_holds_the_other_clients` — the takeover's re-read on a worker.
 - `tests/hub.rs::an_archived_session_replays_at_its_pace_times_the_speed` (its last lines) — a replay does not get a recorder (asserted indirectly: the live client is not switched). That the retention leaves a replayed session: F-20.
+- (2026-12-23) `crates/core/tests/owner.rs::the_first_hub_on_a_data_folder_owns_it_and_the_second_is_a_guest`, `::a_hub_that_never_records_does_not_own_and_the_next_one_does`, `::a_guest_shows_a_session_and_records_nothing_of_it`, `::a_guest_tries_for_the_folder_every_two_seconds_and_owns_it_once_the_owner_is_gone`, `::a_guest_that_becomes_the_owner_records_what_it_follows`, `::a_session_found_while_a_guest_is_recorded_once_the_hub_owns_the_folder`.
 #### Shares
 - `Entry.recorder`/`Entry.recorder_job` (`Recorder`, `store::archive`) with F-19's store half (lock file, meta.json, `copy_*`); `Inner.db` passed to `Recorder::poll` for indexing (F-21); `cfg.record` gates F-16 (`check_budget`), F-20 (`clean`), F-79 (`record_approval` at hub.rs:1701-1702); `Shell::recording` with F-32 (tray item); setting `recording` with F-24.
 #### Not covered
@@ -1635,6 +1650,7 @@ SPEC 12 `recording` (acts at once, the tray follows: 3.6), PROTOCOL.md `recorder
 - The `recorder` frame when `stopped` becomes `Some` (another process took the archive): `send_extras` compares only `owner`, so if `owner` flips to false at the same time the frame carries `stopped`; if `stopped` is set without an owner change, no frame. Untested; PROTOCOL.md's `stopped?` suggests it is always reported.
 - `put_settings` from the tray does not run the `unknown_rule`/`too_big` validation or the `WatchConfig` reconfiguration (hub.rs:543-562 vs requests.rs:137-177): the tray only sends `recording`/`launch_at_login`, so no harm today; untested.
 - (2026-12-23) By reading, still open: the build worker holds a lock while no recorder is in the entry (`speaks_for`); the instant between the worker's lock and its flag.
+- (2026-12-23) One owner: a hub records only the sessions its own boards follow, so a session only a guest's board follows is not recorded while an owner runs (the trade-off, the owner's to confirm). A guest still overwrites `server.json`. An older ccboard does not know `owner.lock` and records beside an owner. Nothing of it ran on Windows. Two real processes (the app and `ccboard serve`) side by side were not run: the tests hold two hubs in one process, and `crates/cli/tests/cli.rs` one `serve` beside a held lock.
 #### Findings for changes.md
 - `hub.rs:1660` `Recorder::poll` (file copy + meta write + index inserts) runs under the hub lock on every tick for every recorded entry; bounded by what the follower read this poll (`MAX_READ_PER_POLL` 64 MB worst case). Should fix eventually (worker like git), listed under Lock-held work.
 - `hub.rs:764` `set_record(true)` makes `Recorder::new` under the lock (cheap: no I/O until `take_over`), fine.
@@ -1675,6 +1691,7 @@ lock is retried every 2 s (`RETRY_LOCK`). None of these constants are in SPEC or
 - `crates/core/src/store/archive.rs:400` `temp_next_to` — `.<name>.<pid>[.n].tmp`, `create_new`, the target's mode before any byte (SYS-29, SYS-30).
 - `crates/core/src/store/archive.rs:436` `copy_if_grown` — copy when the destination's size differs, through `private()` and `io::copy`, no longer `fs::copy`, which gave the copy the mode of Claude Code's file (issue 39); `449` `copy_newer` — recursive.
 - `crates/core/src/store/archive.rs:541` `session_size` — log bytes + folder bytes (`folder_size`, 525).
+- (2026-12-23) `crates/core/src/store/owner.rs` (new): `lock_path` (`<app dir>/owner.lock`), `take` → `Take::{Held, Taken, Unknown}`, `alive`; an advisory lock (`File::try_lock`, the recorder's primitive) the system lets go when the process ends; the file is empty, 0600, never removed. `crates/core/src/paths.rs` `safe_id` also refuses an id that ends in a blank or a dot (Windows drops them from a name's end).
 #### Tests (STO)
 - `crates/core/tests/store.rs::the_recorder_archives_and_indexes` — a byte-for-byte mirror; 6 fts_commands, 3 prompts, 3 turns, the sessions row's turns/project; an appended prompt is archived and indexed; meta.json exists.
 - `crates/core/tests/store.rs::a_write_to_the_archive_cut_short_loses_no_line` and `::a_takeover_of_an_archive_that_ends_in_half_a_line_loses_no_line` (issue 31) — an archive left with half a line: after the rest is copied, or after a takeover and then the rest, all 5 prompts are indexed (`archive.rs` `Recorder.noted`: how far the archive is noted, the end of a whole line).
@@ -1693,6 +1710,7 @@ lock is retried every 2 s (`RETRY_LOCK`). None of these constants are in SPEC or
 - `crates/core/src/store/archive.rs::tests::the_temp_file_has_the_targets_mode_before_any_data` — the temp file is empty and 0600 before writing (SYS-29).
 - (2026-12-23) `crates/core/tests/store.rs::the_recorder_refuses_a_session_id_that_leaves_the_archive` — the recorder stops with "not a session id".
 - (2026-12-23) `crates/core/tests/store.rs::a_log_rewritten_with_other_content_stops_the_recorder_and_the_archive_stays` (the still-a-prefix check, a mutation the tests let live before).
+- (2026-12-23) `crates/core/tests/owner.rs::the_lock_is_held_by_one_holder_and_free_again_when_it_is_dropped`, `::the_lock_file_is_for_its_user_only`; `crates/core/src/protocol/hub.rs::tests::an_id_that_could_leave_the_archive_folder_is_refused` gained the ids that end in a blank or a dot.
 #### Shares
 - `<id>.lock` file + `File::try_lock` with F-20 (`held`, `remove_free_lock`, `delete_session` refuse a held lock) and F-28 (the hub polls `r.poll(db)` under its lock, `hub.rs:1659-1660`; takes over on the `ccboard-record` worker with its own connection, `hub.rs:1750-1756`).
 - `<id>.meta.json` with F-20 (`updated`, `project_of` read `last_update` and `project`), F-27 (replay's turn count from `turns`, DECISIONS note 15), F-39 (`import-ccview` reads a previous version's, and judges a session's age by `archived()`'s `updated` before it marks it with `set_kept`: issue 39).
@@ -1735,11 +1753,13 @@ SPEC 12 `archive_days` 90 / `archive_max_mb` 2000 (0 = no limit), review B.4 (sw
 - `requests.rs:241-260` `SessionsKeepProject` — rewrite `archive.keep_projects` in settings, then the reply.
 - `requests.rs:333` `sessions_reply` — `sessions(db, query, day with local offset, 500)`, `mark_kept(rows, dir, keep)`, `total` = `archive_bytes(dir)` + DB file + WAL sizes.
 - `requests.rs:802` `fn vacuum_later` — `db::vacuum(path)` on the `ccboard-vacuum` thread.
+- (2026-12-23) `crates/core/src/protocol/requests.rs` `SessionsDelete`: a guest's delete is refused once with `error` `not_owner` ("another ccboard owns this data folder: delete it there", with the request's `req`) and nothing is deleted; a session whose files cannot be removed answers `delete_failed` naming the file that stayed, and stays listed. Only the owner sweeps the retention.
 #### Tests (PRO)
 - `tests/hub.rs::the_archive_is_swept_with_the_retention_settings` — nothing at the first tick; at `CLEAN_FIRST + 1` the 100-day-old log goes, the 3-day-old stays, notes stay; `archive_days: 0` → none removed; recording off → `clean_now` 0; on → 1.
 - `tests/hub.rs::the_retention_leaves_a_session_that_is_being_replayed` (issue 39) — two old archived sessions, one replayed: `clean_at` removes one (two before: the replayed one went too).
 - `tests/hub.rs::sessions_are_kept_and_deleted_but_never_one_followed` — `kept`/`project_kept` false; `total` sizes > 0; `sessions_keep` writes `old1.keep`; `sessions_keep_project` sets the setting; the answer keeps `query`; delete: `bad_frame`, `session_running` (followed), `session_running` (replayed by another client), the free one goes with its keep marker; `sessions` last.
 - `tests/hub.rs::a_day_older_than_the_newest_500_sessions_still_lists_its_sessions` — `sessions` with `day` finds a session beyond the newest 500 (PRO-8).
+- (2026-12-23) `crates/core/tests/owner.rs::only_the_owner_sweeps_the_retention`, `::a_guest_deletes_nothing_while_an_owner_runs`.
 #### Shares
 - `store::archive::{clean_archive, delete_session, set_kept, mark_kept, archive_bytes}` with F-20's store half; `store::settings::keep_projects` and the key `archive.keep_projects` with F-24; `Inner.live` and `Entry.follower` (via `running_ids`) with F-28/F-42; `cfg.record` with F-19; the `sessions` frame with F-52 (the sessions screen).
 #### Not covered
@@ -1749,6 +1769,7 @@ SPEC 12 `archive_days` 90 / `archive_max_mb` 2000 (0 = no limit), review B.4 (sw
 - `sessions_keep_project` with `query`/`day` filters the reply but the `project_kept` mark on rows of *other* projects is unchanged: fine, untested.
 - `clean` with `record` off does nothing, as the doc comment says; the setting change `archive_days` reaches the next hourly sweep, not now; not documented.
 - `archive_max_mb` path (size limit) is not exercised through the hub (only `days`).
+- (2026-12-23) The owner's sweep or delete can still remove a session a guest is replaying (a replay holds no lock).
 #### Findings for changes.md
 - **`sessions_reply` walks the whole archive under the hub lock** (should fix): `requests.rs:345` `archive_bytes(&dir)` plus `requests.rs:340` `mark_kept` (a `stat` per row) on every `sessions`, `sessions_delete`, `sessions_keep`, `sessions_keep_project`. With a 2 GB archive of thousands of files this is a directory walk under the lock each time the sessions screen opens.
 - **`clean_archive` under the hub lock** (should fix): `hub.rs:1619-1627`, hourly and at `clean_now`; it walks the archive, deletes files and DB rows. Move to a worker like the recorder's takeover.
@@ -1786,6 +1807,7 @@ The code promises more: `KEEP_HOURS` 24 is a constant (`archive.rs:40`); a dry r
 - `crates/core/src/store/settings.rs:257` `keep_projects` — `archive.keep_projects` as a list of strings, else empty.
 - `crates/core/src/store/notes.rs:137` `drop_session` — `notes`, `fts_notes`, `bookmarks` of one session.
 - (2026-12-23) `crates/core/src/store/archive.rs`: sessions the user keeps (the keep marker or `archive.keep_projects`) do not count toward `archive_max_mb`; a `.jsonl` whose name `paths::safe_id` refuses is no session for `archived()`; `delete_session` takes the session's lock first and holds it until its files are gone, the lock file last. `crates/cli/src/import.rs`: `import-ccview` skips and counts a log whose name is no session's id, and says before its question when what it brings in is larger than the limit.
+- (2026-12-23) `crates/core/src/store/archive.rs` `delete_session`: the index rows go in a transaction that commits only once the files are gone; `remove_files` stops at the first file that stays (`Refused::Left`), so the session keeps its rows, meta and keep marker and can be deleted again; the retention does not report such a session removed. `crates/cli/src/queries.rs` `clean --archive-days`/`--archive-max-mb`: beside a ccboard that owns the folder it prints a note on stderr and proceeds, leaving sessions that run or are being recorded.
 #### Tests (STO)
 - `crates/core/tests/store.rs::retention_removes_only_what_it_should` — dry run lists but removes nothing; `days=30` removes the 40-day-old session, its rows and its `.diff`, keeps the recent one, keeps notes (searchable, also after `reindex`); `max_mb=Some(0.0)` with everything within 24 h removes nothing.
 - `crates/core/tests/store.rs::a_kept_session_and_a_kept_project_survive_the_retention` — `.keep` and `keep_projects` (project from meta.json) survive; unkept goes; `mark_kept` flags `kept`/`project_kept`.
@@ -1799,6 +1821,7 @@ The code promises more: `KEEP_HOURS` 24 is a constant (`archive.rs:40`); a dry r
 - `crates/core/tests/store.rs::a_limit_of_zero_is_no_limit_for_every_caller` — `clean_archive` with `days` or `max_mb` of 0 (or less), alone or together, removes nothing from two 40-day-old sessions; 30 days still removes both (changes.md A2).
 - (2026-12-23) `crates/core/tests/store.rs::the_retention_never_empties_the_archive_for_a_file_named_dot_dot_jsonl`, `::deleting_a_session_holds_its_lock_until_its_files_are_gone`.
 - (2026-12-23) `crates/cli/tests/cli.rs::an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_sessions`, `::import_ccview_skips_a_log_whose_name_is_not_a_sessions_id`.
+- (2026-12-23) `crates/core/tests/store.rs::a_session_whose_files_cannot_be_removed_is_not_reported_deleted_and_keeps_its_rows`, `::a_refused_delete_stops_at_the_first_file_that_stays`; `crates/cli/tests/cli.rs::clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder`.
 #### Shares
 - Settings keys `archive_days`, `archive_max_mb`, `archive.keep_projects` with F-24 (store) and F-51 (the settings screen, `app/src/shell/Screens.tsx:78-79, 799-803`); the hub reads them in `clean()` (`hub.rs:1606-1618`), 0 or unset → None.
 - `<id>.keep` and `project_kept` with F-52 (sessions screen: `SessionsKeep`, `SessionsKeepProject`, `SessionsDelete` frames, `requests.rs:190-259`; `sessions_reply` marks rows and sends `archive_bytes` + `db_bytes`, `requests.rs:333-349`).
@@ -1818,6 +1841,7 @@ The code promises more: `KEEP_HOURS` 24 is a constant (`archive.rs:40`); a dry r
 - `drop_acks` on a key `ack:a:b:<session>` (pane id with a colon) is kept on purpose (`settings.rs:111`); untested.
 - (2026-12-23) `archive_bytes` (`protocol/requests.rs`) and `index::ensure` (`store/index.rs`) still take `..jsonl` for a session: open, in no batch of 2026-12-23.
 - (2026-12-23) `deleting_a_session_holds_its_lock_until_its_files_are_gone` is not gated to Unix and was not run on Windows.
+- (2026-12-23) A file another program holds open (what Windows allows) was not produced on Windows: the tests make a file that cannot be removed on macOS. `clean` beside an owner proceeds (a refusal unless `--force` is the owner's decision); a session the owner is replaying may be removed under it.
 #### Findings for changes.md
 - **`ccboard clean --archive-days 0` / `--archive-max-mb 0` is no limit** — fixed (changes.md A2, 2026-12-11): a limit of 0 or less is no limit in `clean_archive` itself, so SECURITY.md's "0 for no limit" holds for the command line and the hub alike. Test: `crates/core/tests/store.rs::a_limit_of_zero_is_no_limit_for_every_caller`.
 - **`clean_archive`'s database removal is not one transaction** (`archive.rs:669-674`: 13 `DELETE`s + `drop_acks` autocommit each, per session), unlike `delete_session` (`archive.rs:710-718`). A crash between leaves partial rows that `ensure` repairs only if the files are gone too. Nice to have.
@@ -1861,7 +1885,7 @@ The code promises more: `busy_timeout` 5 s (200 ms for the hook), `synchronous=N
 - `crates/core/src/store/index.rs:134` `flush` — one transaction: `INSERT OR REPLACE` into `prompts`/`answers`, plain `INSERT` into `fts_*`, `findings`, then `write_turns`, `write_calls`, `write_files` (+ `file_versions`), `write_tests`, `write_session`.
 - `crates/core/src/store/index.rs:163-238` `write_turns`, `write_calls`, `write_files`, `write_tests`, `write_session` — `INSERT OR REPLACE` from the derived state; `sessions.cost` is the saved total.
 - `crates/core/src/store/index.rs:242` `word` — a serde name lowercased; `249` `first_int` — the first integer of the tests summary.
-- `crates/core/src/store/index.rs:260` `parse_with_watchers` — whole-file parse with watchers. It was the reindex path; since issue 39 `index_file` feeds the adapter and the watchers itself, a chunk at a time, and nothing in the workspace calls this function any more (a grep of `crates` and `app/src-tauri`; it is `pub`, so nothing warns).
+- `parse_with_watchers` (the whole-file parse with watchers, once the reindex path) was removed on 2026-12-23: `index_file` feeds the adapter and the watchers itself, a chunk at a time, and nothing called it.
 - `crates/core/src/store/index.rs:277` `index_file` — skip when `sessions.size == file size`, and when a recorder holds the session's lock (`recorded` → `archive::held`: the size differs between an append and the flush, and the rows went in twice); else `remove_session`, then the file is fed a chunk of whole lines at a time (`archive::CHUNK`) with a flush per chunk, never whole in memory; the file's size is stored only with the last chunk, so a run cut short is not "current" (issue 39; sweep 4, finding 6).
 - `crates/core/src/store/index.rs:303` `ensure` — `index_file` for every archived log; returns how many.
 - `crates/core/src/store/index.rs:318` `reindex` — `remove_session` for every `sessions.id` but a session being recorded, which keeps its rows (issue 39), then `ensure`.
@@ -1905,6 +1929,7 @@ The code promises more: `busy_timeout` 5 s (200 ms for the hook), `synchronous=N
 - `open_readonly` on a path that does not exist: `SQLITE_OPEN_READ_ONLY` fails (no create) — right; untested.
 - `schema_markdown` index column parsing (`rsplit_once('(')`) on a multi-column or expression index would mis-render — only two simple indexes exist.
 - (2026-12-23) The app does not re-index at start: only the command line's query commands and a recorder's take-over bring the index up to date, so a user of the app alone keeps rows an older indexer wrote (open, the owner's). The released 0.2.0 has no schema check: a downgrade to it still runs on a newer folder.
+- (2026-12-23) The owner's re-index at start is not built (`index_file` indexes without holding the session's lock, so it could double rows against a recorder's take-over): a user of the app alone still never re-indexes after an indexer change.
 #### Findings for changes.md
 - **SQL built with `format!`** in `remove_session` (`db.rs:147`), `flush` (`index.rs:140-146`), `drop_session` (`notes.rs:140`), `search` (`search.rs:188-201`), `history` (`search.rs:688-693`): every interpolated piece is a compile-time constant (table names, `kind`, `order`, `cond`); user text is always a bound parameter. No injection surface found. `query_readonly` runs user SQL by design, read-only, limited and timed; its `LIMIT {limit}` is a clamped integer.
 - **`index_file` same-size heuristic** (`index.rs:288`) — a rewritten archive of equal size is treated as current. Nice to have (compare the meta's `recorded_at` or an mtime too; low risk).
@@ -2081,11 +2106,13 @@ PROTOCOL.md `notes_get`/`notes_set{sub, session, text?}` and `marks_get`/`marks_
 - `requests.rs:355` `marks_frame` — `notes::marks` → `turns` (deduped, in the store's order) + `MarkWire` list.
 - `frames.rs:125-157` the four client variants; `frames.rs:630/637` `Notes`, `Marks`; `frames.rs:878` `MarkWire`.
 - `requests.rs:701-702` `export` — the notes and marks go into the transcript (F-25).
+- (2026-12-23) Request ids: `crates/core/src/protocol/requests.rs` `unsaved`, `unread`, `follows_none`; `notes_set`, `marks_set`, `layout_put`, `layout_delete` and `settings_put` (F-24) take an optional `req` and are then answered exactly once, with their answer or an `error` (`write_failed`, `read_failed`, `wrong_session`, `no_store`…), both carrying it; without one they behave as before. The messages never carry the database's words.
 #### Tests (PRO)
 - `tests/hub.rs::notes_for_another_session_are_refused` — `notes_set` for `other` → `wrong_session`; `s1`'s notes intact.
 - `tests/hub.rs::bookmarks_for_another_session_are_refused` — `marks_set` for `other` → `wrong_session`; `[1, 3]` intact.
 - `tests/hub.rs::requests_read_and_write_the_store` — `notes_set`/`notes_get` round trip; `marks_set turns [3, 1]` → `[1, 3]`.
 - `tests/hub.rs::bookmarks_keep_their_line_and_label` — `marks` with line/label; the plain `turns` form replaces the turns without a line → `[2, 3]`.
+- (2026-12-23) `crates/core/tests/requests_ack.rs::a_write_with_a_req_gets_its_answer_with_that_req_once`, `::a_write_without_a_req_is_answered_as_before`, `::a_failed_write_with_a_req_gets_one_error_with_that_req`, `::a_failed_write_without_a_req_gets_no_answer_as_before`, `::a_write_for_a_subscription_that_follows_nothing_says_so_when_it_has_a_req`, `::a_refused_write_carries_the_req`, `::without_a_database_a_write_with_a_req_gets_no_store_with_it`; the frame table in `crates/core/tests/frames.rs`.
 #### Shares
 - `store::notes::{notes_get, notes_set, marks, set_marks, replace_marks}` with F-23's store half and F-25 (export embeds them); `follower_for` (F-28) for the session check; `delete_session(..., notes)` (F-20) removes them; `clean_archive` keeps them.
 #### Not covered
@@ -2093,6 +2120,7 @@ PROTOCOL.md `notes_get`/`notes_set{sub, session, text?}` and `marks_get`/`marks_
 - `marks_set` with both `turns` and `marks`: `marks` wins (requests.rs:103-111), as PROTOCOL says "replaces every bookmark when given"; untested with both present.
 - Notes for a replayed session: `sub_session` gives the archived id, so notes typed during a replay are saved under it: by design, untested.
 - Two boards editing the same session's notes: last write wins, no broadcast of `notes` to the other client (only the writer gets the echo). Not documented.
+- (2026-12-23) The `read_failed` paths (a write made, its answer not read back) have no test. Read requests (`notes_get`, `marks_get`) carry no `req`.
 #### Findings for changes.md
 - None (store work under the lock is a single row read/write).
 
@@ -2153,11 +2181,13 @@ turn N" / "bookmarks are still loading" / "no bookmarks yet: b marks the selecte
 - `app/src/shell/Shell.tsx:205–207`, `:221–223` `boardKey("mark")`, `("next_mark")`.
 - `app/src/shell/Shell.tsx:360–366` — `marks_get` and `notes_get` for `main` on each session/connection.
 - (2026-12-23) `app/src/shell/Shell.tsx`: `b` says "bookmarked" once the server's `marks` answer has come back; with no connection "… · not saved yet: disconnected" ("not saved: refused" on a refused token). The transport holds the write (F-40).
+- (2026-12-23) `app/src/lib/req.ts` `nextReq` (the page's one counter), `ANSWER_WAIT_MS` 5 s; `app/src/shell/Shell.tsx`: `b` sends `marks_set` with a `req`; the server's error for it says "… · not saved:" and why at once, its answer "bookmarked: turn N"; with no answer in 5 s on an open connection "… · not saved: no answer"; each of two quick `b` presses gets its own notice.
 
 #### Tests (BRD)
 - `app/src/App.test.tsx` › "b bookmarks the selected entry with a label, B lands on the next one" — the `marks_set` frame with the label; `B` selects and sends `select`.
 - `app/src/App.test.tsx` › "after a session switch, b waits for that session's bookmarks (review PAN-27)" — the "still loading" guard.
 - (2026-12-23) `app/src/App.test.tsx`: the bookmark test now waits for the server's answer before "bookmarked" (changed with `3ed9fad`); the held writes: `app/src/transport/ws.test.ts` (F-40).
+- (2026-12-23) `app/src/App.test.tsx` › "b with no answer from the server says not saved after the wait; two quick b presses each get their notice", › "b the server answers with an error for its req says not saved and why, at once; an answer with its req says bookmarked"; `app/src/transport/ws.test.ts` › "notes held while disconnected go out with their req, and the answer with it comes through".
 
 #### Shares
 - Store fields `subs.main.marks`, `markList`, `marksLoaded`, `selection`, `events`, `meta.turns`, `slices.turns` with F-41, F-61 (turns stars marks), F-75 (notes pane); frames `marks_get`, `marks_set`, `notes_get`, `select` with F-23 core.
@@ -2168,7 +2198,8 @@ turn N" / "bookmarks are still loading" / "no bookmarks yet: b marks the selecte
 - `labelOf` when the selected `seq` is no longer in the 5,000-event ring: label "" (`:53–56`). Not tested.
 - `B` with a selection past the last mark wraps to the first (`:106`); with marks whose `line` is null the selection has `seq: null`. Not tested.
 - `marks_get`/`notes_get` are sent only for `main` (`:363–364`); a leaf on `s2` has no bookmarks (PAN area).
-- (2026-12-23) A write that fails on the server, or one for a session the subscription no longer follows, answers nothing: the editor stays on "saving…" for good (it needs a request id and an error: a protocol change, the architecture review's change 5, open).
+- (2026-12-23) A write that fails on the server, or one for a session the subscription no longer follows, is answered with an `error` carrying the request's `req` since the request ids of the same day, and the editor says "not saved:" and why at once; a server that sends no `req` back is waited on for 5 s ("not saved: no answer"). After a failed bookmark the star stays drawn; the `read_failed` paths have no test; read requests carry no `req`.
+- (2026-12-23) After a failed bookmark the star stays drawn until the next `marks` frame. Notes with a data folder that cannot be written were not tried in the app (the owner's check).
 
 #### Findings for changes.md
 - None beyond the shared observation that `Shell.tsx`'s module-level helpers (`moveTurn`, `labelOf`, `toggleMark`, `nextMark`, `lastTurn`, `:37–119`) are selection/bookmark logic living in the window component's file; they could move to `lib/marks.ts` with their own tests (today they are tested only through `App.test.tsx` with the whole Shell). Severity: nice to have.
@@ -2323,6 +2354,7 @@ chars, short user names only in paths and before `@`.
 - `crates/core/src/export/review.rs:21` `WHY_CHARS` 300; `25` `MATTERS` (builds/lints); `34` `rel(path, root, home)` (STO-16); `50` `changed_files` (order of first change, normalized); `79` `reasons` (the last non-sidechain answer before each change, deduped); `108` `unified`, `113` `unified_named` (difflib-style, 3 lines of context); `200` `file_section` (why-notes, the net diff or "no net difference", or change by change when it cannot be rebuilt); `253` `commands` (tests via `detect`/`parse_output`, builds via `MATTERS`, 160 chars); `304` `render` (title, "What you asked", files, "Commands that mattered", "Open to-dos").
 - `crates/core/src/export/redact.rs:11-71` `SECRET_RULES` (private-key, anthropic-key, openai-key, github-token, aws-access-key, slack-token, google-api-key, stripe-key, jwt, bearer-token, url-password, secret-assignment, secret-field); `75` `PREFILTER`; `87` `may_match`; `100` `tokens` (≥ 32 token chars + up to two `=`); `135` `entropy`; `149` `looks_random` (both cases + digit, entropy ≥ 4.3, not hex, ≤ 3 dashes/underscores); `166-173` `SecretSpan`; `177` `find(text, random_tokens)` (the watcher's entry); `315-364` `Report {hits: (rule, line, preview)}` / `add` / `summary` (line 0 = "log"); `368-392` `Identity` / `of_this_machine` (HOME/USERPROFILE, last path part as user, `hostname` first label); `394` `EMAIL`; `407` `replace_checked`; `431` `redact` (secrets then `anonymize`); `438` `redact_value` (every JSON string, keys kept); `455` `redact_in_log`; `469` `redact_secrets` (rules in order, never re-redacting `[REDACTED`, then random tokens); `508` `anonymize` (home → `~`, encoded home → `-~-`, e-mail, host ≥ 5, user in `/Users|home/`, before `@`, as a word when ≥ 5).
 - (2026-12-23) `crates/core/src/export/redact.rs`: new rules `password-option` (a secret given to a flag, long or short: `--db-password`, `-p` on its program's own command), `secret-setting` (a lower-case `password: value` line), `url-parameter`, `slack-webhook`, `npm-token`, `azure-key`; a key or token in a header (`Authorization: Token`, `api-key:`, `PRIVATE-TOKEN:`); `curl -u` however it is written; a value in JSON text up to its closing quote; under a secret-named key a number, a list and an object too. `names_secret` reads a name by its words (so `MAX_TOKENS`, `token_type`, `tokenizer` are none); `find` gives one span one rule. `crates/core/src/export/review.rs` says of a test run what the tests pane says (`testruns::outcome`, F-68).
+- (2026-12-23) `crates/core/src/export/redact.rs`: a quote written with a backslash ends no argument (a curl or mysql password after a JSON body); `named` → `Named::{Nothing, Secret, Tokens, About, Short}` and `Named::holds` judge a value under a name in the plural or about a secret by what it is (`AUTH_TOKENS`, `PASSWORD_FILE`, `MY_TOKEN_VAR`; a count, a path, a version stay), `PASS`/`PWD` only in a name of two words or more; rules added: `gitlab-token`, `digitalocean-token`, a Slack app token, `cookie`, `netrc-password`, `.npmrc` credentials, `name=value` inside a line, a Kubernetes or compose `name:`/`value:` pair, `curl --proxy-user`/`-U`, `--passphrase`, `--secret-access-key`, `mongosh -p`; `private_keys` finds a key between its nearest markers (`KEY_BETWEEN` 8,000), and finding and replacing take time in proportion to the text; `home_spellings`/`anonymize` take a Windows home and user name out in the `/`, `\` and JSON `\\` spellings. `crates/core/src/export/review.rs` says "· tests: failed" when the output shows the build broke and the status does not, and "· tests: result not known (no test ran)" when the summary counts no test (`testruns::outcome`).
 #### Tests (STO)
 - `crates/core/tests/export.rs::outputs_match_the_expected_files` — 5 fixtures × 4 formats equal `tests/expected/<fixture>.<format>` (export time and log path lines dropped).
 - `crates/core/tests/export.rs::markdown_and_review_match_the_reference` — md and review equal the reference's output (trailing spaces ignored, product name swapped).
@@ -2353,6 +2385,7 @@ chars, short user names only in paths and before `@`.
 - `crates/core/tests/export.rs::html_exports_load_no_image` — `html::markdown` of an `https:` image and a `data:` image: no `<img`, no `src=`; the text `[image https://host.example/p.png: a pixel]` (changes.md A3).
 - (2026-12-23) `crates/core/tests/redact.rs` (new, ten tests): `a_password_given_to_curl_is_gone_however_u_is_written`, `a_secret_given_to_a_command_s_flag_is_gone`, `a_value_in_json_text_is_gone_up_to_its_closing_quote`, `a_key_that_only_mentions_a_secret_is_left_alone`, `a_setting_that_counts_tokens_is_no_secret`, `the_fixtures_without_secrets_export_with_nothing_replaced`, `a_call_s_input_under_a_secret_s_name_is_replaced_whatever_its_shape`, `a_key_in_a_header_and_a_secret_in_a_settings_line_are_gone`, `ordinary_text_is_left_alone`, `a_secret_in_an_address_or_of_a_known_shape_is_gone`.
 - (2026-12-23) `crates/core/src/export/redact.rs::tests::a_name_inside_an_address_is_no_assignment_but_a_parameter`; `crates/core/tests/export.rs::the_review_says_of_a_test_run_what_the_tests_pane_says`.
+- (2026-12-23) `crates/core/tests/redact.rs::a_quote_written_with_a_backslash_ends_no_argument_before_the_password`, `::a_value_under_a_name_in_the_plural_or_about_a_secret_is_judged_by_what_it_is`, `::many_hits_are_found_once_each_in_order_and_reported_on_their_lines`, `::a_private_key_is_found_between_its_nearest_markers`, `::the_shapes_next_to_the_ones_a_rule_knew_are_gone_too`, `::more_common_shapes_of_a_secret_are_gone` (with the sentences and code the `.netrc` and `.npmrc` rules leave alone), `::a_windows_home_is_taken_out_however_its_path_is_spelled`; `::timing_of_texts_with_very_many_hits` is ignored (a measurement). `crates/core/tests/export.rs`: one expectation of the anonymized export changed on purpose (the Windows home), and the review's words for a run that did not build or ran no test.
 #### Shares
 - `SECRET_RULES`/`find` with F-10 (the secrets watcher names what it saw; `redact.rs:1-3`); `tokens`/`looks_random` are the watcher's long-token rule (DECISIONS 1.7).
 - `state::diff::{diffs_for, is_file_change, more_files, FileDiff, DiffKind}` (F-60/F-66) render every diff; `state::versions::{versions, changes_of, first_originals_from_log}` (F-66/F-26) give the review its net diff; `state::testruns::{detect, parse_output}` (F-68) the commands' counts; `state::status::result_status` (F-58) the statuses; `adapter::claude::summary::tool_summary` (F-01) the one-line tool summaries.
@@ -2377,6 +2410,7 @@ chars, short user names only in paths and before `@`.
 - `review::commands` counts `run.failed + run.errors`; `reasons` dedups identical "why" texts across files — right; untested directly.
 - The one-turn review when the turn's change is the file's *second* change: `only_turn` keeps the whole-log originals (`transcript.rs:91`), `versions` rebuilds from the first original though turn 1's events are gone → `CannotRebuild` or a diff from the wrong base. Untested; edge.
 - (2026-12-23) Still kept by a redacted export (the batch's list): `--token abcdefgh` (a flag's bare value with no digit), the first form field of `-d "password=VALUE"`, `API_TOKEN=12345678` (digits under a token-only name are read as a count), a numeric value in JSON text, keys named `tokens`, a short URL parameter, `mysql -p VALUE` with a blank, a password in a sentence, an unlabelled hex string. False alarms kept: `page_token` parameters, code that builds JSON loses `" + pw + "`, `password = password12` in code. Where a rule's syntax matches, the value goes even when it is no secret (`wget --password sha256sum.txt`).
+- (2026-12-23) Trade-offs kept by the second reviews' redaction fixes: a `Cookie:` header is replaced whole; a name like `LINT_PASS=skipped` is replaced; `;token=…` in an address is taken. Still not replaced: a password in a sentence, a flag's bare value with no digit, an unlabelled secret. The Windows spellings were not run on Windows.
 #### Findings for changes.md
 - **The HTML export loads no image** — fixed (changes.md A3, 2026-12-11): `html.rs` `markdown()` writes an image as text, `[image <address>: <alt>]`, never `<img src=…>`, so an answer or a note with `![](https://host/pixel.png)` or a `data:` image fetches nothing when the exported file is opened. Test: `crates/core/tests/export.rs::html_exports_load_no_image`.
 - **`Identity::of_this_machine` spawns `hostname`** (`redact.rs:384-388`): a program run that SECURITY.md/footprint does not list (the core promises never to run `claude`; it says nothing of other programs). Nice to have: list it, or read the host name from `sysinfo` (already a dependency, `diag.rs:257`).
@@ -2888,6 +2922,7 @@ not have is silently ignored (no `error`).
 - `hub.rs:2499` `with_sub` — a cached `status` re-addressed to a sub.
 - `hub.rs:2519` `fn error`, `hub.rs:2528` `fn value`.
 - (2026-12-23) `crates/core/src/protocol/hub.rs`: `Hub::tick_at` catches a panic per tick (`catch_unwind`, under the lock), logged once per run of failures; after `TICK_FAILURES_MAX` (5) failed ticks in a row every client gets the error `tick_failing` and is dropped, and a new connection gets a closed queue with no welcome until one tick runs to its end; the tick no longer takes the database out of the hub. Test seam: `Hub::panic_polls_for_test`. `MAX_PANE_QUERIES` 8: the most user panes' queries that run at once over every pane and client; one more is answered "busy" (F-56).
+- (2026-12-23) `crates/core/src/protocol/hub.rs`: each follower's turn of a tick is caught by itself; the rest of the tick (the other followers, the held frames, the list of running sessions, the budget check, the retention) runs, and the tick then ends as failed with the first panic, counted and logged as before.
 #### Tests (PRO)
 - `tests/hub.rs::a_new_client_gets_welcome_then_session_snapshot_slices_and_status` — frame order welcome, live, session, snapshot; ≥15 state frames; status; ping→pong.
 - `tests/hub.rs::a_session_followed_before_its_log_exists_is_read_once_the_log_comes` — a by-id subscription before the log exists gets the snapshot when it appears.
@@ -2917,6 +2952,7 @@ not have is silently ignored (no `error`).
 - `tests/hub.rs::a_request_id_comes_back_on_the_answer_and_on_the_error` — `replay` of an unknown session: `no_archive` with the `req`; `rules_init`: `rules` with it; `sessions_delete` of `../x`: `bad_frame` and the `sessions` answer, both with it; without a `req`, none (changes.md B5).
 - (2026-12-23) `crates/core/tests/hub_tick_panic.rs` (new): `the_tick_after_one_that_panicked_delivers_events`, `a_store_request_is_answered_after_a_tick_panicked`, `ticks_that_keep_failing_drop_every_client_and_let_none_in_until_one_runs`, `failed_ticks_are_counted_in_a_row_only`.
 - (2026-12-23) `crates/core/tests/hub.rs::system_off_stops_the_samples_of_the_client_that_sent_it_only` (F-31), `::an_unchanged_status_is_sent_again_after_five_seconds_and_not_a_millisecond_before` (two mutations the tests let live before).
+- (2026-12-23) `crates/core/tests/hub_tick_panic.rs::a_panic_in_one_followers_turn_leaves_the_others_their_tick`.
 #### Shares
 - `Entry.follower` (`Follower`) with F-07 (poll, catch_up, history, reread_plan), F-04 (`state()` snapshots/deltas), F-05 (`Locator::poll`), F-06 (`watch_into`, wake channel).
 - `Entry.recorder` (`Recorder`) with F-19; `Inner.db` (`Connection`) with F-21..F-24; `cfg.shell` (`Shell`) with F-13/F-15/F-32/F-34/F-80.
@@ -2934,6 +2970,7 @@ not have is silently ignored (no `error`).
 - `Hub::connect` racing `tick`: `connect` holds the lock, fine. Two connects before the first tick both call `live_sessions` only if `next_live` is still None — the first sets it. Fine.
 - (2026-12-23) A hung or dead tick thread is not detected, only a panic; the catch is per tick, not per entry; the board never shows `tick_failing`'s text (it shows "disconnected" and reconnects); the debug log that names the panic is opt-in; the board's behaviour was not run.
 - (2026-12-23) Of the changes the architecture review ranks ([handover-architecture-review.md](plans/handover-architecture-review.md), section 9), 1 (version checks, F-21 and F-29), 2 (ids for layout leaves, F-45) and 7's first half (the tick supervised) are built; one owner per data folder (4) and a request id on every request (5) are open.
+- (2026-12-23) A panic inside `Follower::poll` still loses the rest of that chunk (what the follower had read reaches no client as events); five failed ticks in a row still drop every client of every session, also when one follower alone panics each time.
 #### Findings for changes.md
 - **Build-race leak** — fixed (changes.md A6, 2026-12-11): a client dropped while its `subscribe`/`replay` Build runs off the lock no longer leaves a followed (recorded) entry that nothing closes; the entry closes as any entry nobody subscribes to. Test: `tests/hub.rs::a_client_gone_while_its_session_is_read_leaves_no_follower_behind`.
 - **`none` subscribers are greeted after a Build in `receive`** — fixed (changes.md A6): `receive` acts on `install`'s `true` and greets the entry's other subscribers with `switched`. Test: `tests/hub.rs::none_subscribers_are_greeted_when_another_clients_subscribe_finds_the_session`. A `replay` asked for again is greeted once, not twice (issue 38: `tests/hub.rs::a_replay_asked_for_again_is_greeted_once`).
@@ -2962,6 +2999,7 @@ SPEC 8 "Rules" and Appendix B; PROTOCOL.md is the one list; `the_protocol_docume
 - `frames.rs:894` `CLIENT_TYPES` (47), `frames.rs:945` `SERVER_TYPES` (38) — the names the tests and PROTOCOL.md are checked against.
 - `hub.rs:364-372` `Hub::receive` — a frame `parse_client` refuses is logged by its `type` only (a frame may carry notes) and dropped.
 - (2026-12-23) `crates/core/src/protocol/frames.rs`, `crates/serve/src/routes.rs`: `hello.v` and `welcome.v` are the protocol version (1), read on both sides; the server closes a hello of another version, or of none, with 4426, after the token check. `app/src/transport/ws.ts`: a welcome of another version, or a 4426, makes the board "outdated": no frame applied, no reconnect; the strip says the page is from another version of ccboard and to reload (`Strip.tsx`). `app/src/store/unknown.ts`, `apply.ts`, `slices.ts`: a delta op, a slice or a frame type the board does not know is ignored with one warning, never written. With no database the strip says the server's reason for as long as it has none (`connect.ts`, `store.ts`).
+- (2026-12-23) Error codes added on 2026-12-23: `not_owner`, `delete_failed`, `write_failed`, `read_failed` (`protocol/requests.rs`); `frames.rs`: the `req` of `notes_set`, `marks_set`, `layout_put`, `layout_delete`, `settings_put` and of their answers.
 #### Tests (PRO)
 - `tests/frames.rs::client_frames_round_trip` — one case per `CLIENT_TYPES` entry, serialize → `parse_client` → equal.
 - `tests/frames.rs::server_frames_round_trip` — the cases in `SERVER_TYPES` order via an exhaustive `match` (`fn place`), round trip.
@@ -2977,6 +3015,7 @@ SPEC 8 "Rules" and Appendix B; PROTOCOL.md is the one list; `the_protocol_docume
 - (2026-12-23) `crates/serve/tests/versions.rs` (new): `a_hello_of_another_protocol_version_is_closed_with_4426_and_told_to_reload`, `a_hello_of_this_protocol_version_is_welcomed_with_it`, `a_wrong_token_is_refused_before_the_version_is_looked_at`.
 - (2026-12-23) `app/src/transport/versions.test.ts` (new) › "hello says the board's protocol version", › "a welcome of another protocol version: outdated, no frame applied, no reconnect", › "a welcome of the board's protocol version goes through", › "a server that refuses the board's protocol version (4426): outdated, no reconnect"; `app/src/shell/versions.test.tsx` (new) › "outdated: the strip says the page is from another version and to reload", › "no database: the strip says the server's reason until a connection has one".
 - (2026-12-23) `app/src/store/unknown.test.ts` (new) › "an unknown delta op changes nothing and warns once", › "an upsert or a remove without a key changes nothing", › "the known ops still apply", › "a state frame whose only delta is unknown leaves the slice and its changed time", › "an unknown slice is not written and warns once", › "an unknown frame type is not written and warns once", › "the board knows every frame type the server sends".
+- (2026-12-23) **The contract tests.** The names and numbers that Rust, the board, the SDK and `docs/USER_PANES.md` each write down are tied by `app/src/contract.test.ts` (29 tests). It reads the Rust sources as text and `tests/fixtures/contract.json`, which `crates/core/tests/contract.rs` (`::contract_json_holds_what_the_code_says`, `::the_lists_are_whole`; regenerate with `CCBOARD_UPDATE_EXPECTED=1`) keeps equal to the code. It covers the protocol version, frame types, slices and their containers and keys, delta ops, error and close codes, states, call statuses, finding kinds and levels, the tests slice's run, settings keys and defaults, export formats, search kinds, editor schemes, the desktop menu's hashes, and the pane bridge's messages, fields and limits; four facts are pinned as relations (the board pings at least twice within the server's silence limit; it keeps at least the server's first page of events; the SDK's `ASK_MS` equals the board's query wait; that wait is no shorter than the server's query time limit). After a change to `hub.rs` constants, error codes, the tests slice or USER_PANES numbers, run both.
 #### Shares
 - `Event`/`SessionMeta` (`crate::model`) with F-01/F-02 (events on the wire are Appendix A with `kind`).
 - `Op` (`crate::state::Op`) with F-04 (`WireDelta` flattens it; `Remove.dropped`).
@@ -2989,6 +3028,7 @@ SPEC 8 "Rules" and Appendix B; PROTOCOL.md is the one list; `the_protocol_docume
 - Non-finite `speed` cannot arrive (JSON); negative speed is clamped to 0 at hub.rs:996/1163; `Replay.speed` negative → `replay_entry` `.max(0.0)`: not tested.
 - Deserialization of a `select.turn` that is negative or a float fails the whole frame (dropped silently with a debug line): by design (unknown shapes ignored), untested.
 - (2026-12-23) The released 0.2.0 board retries for ever on 4426 (it does not know the code). Not seen in a window or a browser tab.
+- (2026-12-23) The contract tests do not reach: the fields of each frame, the fields of slice entries other than a test run, client frames built away from their `send`, settings bounds. CI's path filter skips `docs/**` and `*.md`, so a change to `docs/USER_PANES.md` alone does not run the board test that reads it. Harmless gaps it found: the errors pane has a `format` label no entry uses; the pane host's `Limit` type allows `select`/`found`; the host skips a manifest slice named `session`.
 #### Findings for changes.md
 - None beyond documentation: PROTOCOL.md does not say that a malformed-but-typed frame (wrong field type) is dropped with no `error`, nor that `hello.v` is unchecked (nice to have, docs).
 
@@ -3042,7 +3082,8 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/build.rs:6` `main` — picks `app/dist` when `index.html` is there, else `board/`, canonicalises, emits `CCBOARD_BOARD_DIR`.
 - `crates/cli/src/serve.rs:32` `run` — the `ccboard serve` wiring: cwd as project, `Dirs::from_env`, `warn_rules`, recording from the saved setting unless `--no-record`, prints the URL (token included), `--tailscale` starts the proxy, waits `START_WAIT` for one that ends at once (then stops with "tailscale serve ended at once (<status>): the board is not on your tailnet" and exit code 1, before the address is printed; issue 39) and prints `https://<dns>/?token=…`, watches for a stop before the start (`ccboard_serve::Stop::watch`, `:53`) and waits on it (`Stop::wait`, `:67`), drops proxy then server.
 - `crates/cli/src/serve.rs:72` `warn_rules` — a bad `rules.toml` is said on stderr.
-- (2026-12-23) `crates/serve/src/access.rs` `host_ok`, `routes.rs` `with_hosts`: `Host` is checked on every route: the three local names with the server's port and, behind `tailscale serve`, the tailnet name read before the start (`ServeConfig::tailnet_name`, set by `crates/cli/src/serve.rs`); forwarded headers are not trusted for this. `crates/core/src/paths.rs` `make_app_dir`: the data folder is made for its user only (0700 on Unix), one already there keeps its mode; without a home folder it is `ccboard-<user>` in the temp folder. `crates/serve/src/lib.rs`: `server.json` is written 0600. `crates/core/src/panes.rs`: a pane's install record is not served under another spelling of its name.
+- (2026-12-23) `crates/serve/src/access.rs` `host_ok`, `routes.rs` `with_hosts`: `Host` is checked on every route: the three local names (with the server's port when this was written; at any port since the same day's later fix, below) and, behind `tailscale serve`, the tailnet name read before the start (`ServeConfig::tailnet_name`, set by `crates/cli/src/serve.rs`); forwarded headers are not trusted for this. `crates/core/src/paths.rs` `make_app_dir`: the data folder is made for its user only (0700 on Unix), one already there keeps its mode; without a home folder it is `ccboard-<user>` in the temp folder. `crates/serve/src/lib.rs`: `server.json` is written 0600. `crates/core/src/panes.rs`: a pane's install record is not served under another spelling of its name.
+- (2026-12-23) `crates/serve/src/access.rs` `Names { tailnet, allowed }`, `Names::has`, `at_any_port`, `host_ok`, `origin_ok`: `127.0.0.1`, `localhost` and `[::1]` are this server at any port (a forwarded port changes the port in `Host`); `ccboard serve --allow-host NAME` adds a name at any port, `NAME:PORT` at that one (`crates/cli/src/serve.rs`, `ServeConfig::allow_hosts`, `routes.rs` `with_hosts`); the refusal says "this is not the board's address (to serve it under another host's name: ccboard serve --allow-host NAME)". `origin_ok` believes `X-Forwarded-Host` only when it is the tailnet name or an allowed host. `crates/core/src/paths.rs` `not_this_users`, `this_user`, `usable_fallback`: the temp-folder data folder that is a link or another user's is not used: the data folder sinks to `/dev/null/ccboard`, nothing is saved, and stderr says so once; the user id is read from an empty probe file `.ccboard-owner-<pid>-<n>` made and removed in the temp folder (Unix).
 
 #### Tests (SYS)
 - `crates/serve/tests/server.rs::health_needs_no_token_and_the_page_is_not_cached` — 200 on `/api/health` with `"ok":true`; `/` 200 with `cache-control: no-store` and the placeholder `<title>ccboard</title>`; an unknown file 404.
@@ -3071,6 +3112,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/cli/tests/cli.rs::serve_stops_cleanly_on_sigterm` — `ccboard serve` writes `server.json`, exits 0 on SIGTERM and removes it. The child is held by a guard (`Reaped`) whose `Drop` kills it and waits for it: an assertion that failed before the last lines left `ccboard serve` running (issue 36; seen both ways).
 - (2026-12-23) `crates/serve/tests/server.rs::a_request_for_another_host_is_refused_on_every_route`, `::the_three_local_names_are_this_server`, `::behind_tailscale_the_tailnet_name_is_this_server_too`, `::a_panes_install_record_is_not_served_under_another_spelling`, `::the_data_folder_and_the_servers_file_are_their_users_only`; `crates/serve/src/access.rs::tests::host_rules`.
 - (2026-12-23) `crates/core/src/paths.rs::tests::the_fallback_folder_is_named_for_its_user`, `::tests::the_data_folder_is_made_for_its_user_only_and_one_already_there_is_left`.
+- (2026-12-23) `crates/serve/tests/server.rs::a_local_name_is_this_server_at_any_port`, `::a_name_given_with_allow_host_is_this_server_too`, `::a_forwarded_host_makes_no_foreign_origin_the_boards`; `crates/cli/src/serve.rs::tests::allow_host_takes_a_host_s_name_and_nothing_else`; `crates/core/src/paths.rs::tests::a_fallback_folder_that_is_a_link_or_another_users_is_not_used`, `::tests::app_fallback`.
 
 #### Shares
 - `Shell` trait (core) with F-13, F-15, F-25, F-26, F-32, F-34, F-80: `start` wraps `cfg.shell` in `WebhookShell` (`lib.rs:145`), so every host method passes through `webhook.rs`.
@@ -3098,7 +3140,8 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - Sequence: `Running::stop` while a board is connected → axum's graceful shutdown finishes once hyper hands the upgraded sockets off (the test proves it returns) → `shutdown_timeout(500 ms)` cancels the socket tasks. Right; the test covers it.
 - Sequence: two servers on one app dir with the *same* pid (impossible) or a `server.json` from a crashed server whose pid was reused by another program → `running_port` says a port that nobody serves → `audit` prints "in use now" for a dead server. Edge; harmless.
 - `new_token` `expect`s a random source: a system without one aborts the app at start with a panic. Acceptable; not tested.
-- (2026-12-23) The `Host` check behind a real `tailscale serve` was never seen (the tests give the tailnet name by hand): the owner's check. The temp-folder fallback's owner is not checked (it needs libc). An existing data folder keeps its mode (0755 from earlier versions; the release notes say so). The recorder calls `make_app_dir` when it is the first to write in the folder (`crates/core/src/store/archive.rs::tests::the_recorder_makes_the_data_folder_for_its_user_only_and_leaves_one_already_there`); `cli/import.rs` needs no call (the database's open makes the folder first: by reading, no test). By reading, not fixed: the token is a program argument when a browser is opened; a tailnet client has the token's full powers.
+- (2026-12-23) The `Host` check behind a real `tailscale serve` was never seen (the tests give the tailnet name by hand): the owner's check. The temp-folder fallback's owner was not checked when this was written; it is since the same day's later fix (below: a probe file gives the user id). An existing data folder keeps its mode (0755 from earlier versions; the release notes say so). The recorder calls `make_app_dir` when it is the first to write in the folder (`crates/core/src/store/archive.rs::tests::the_recorder_makes_the_data_folder_for_its_user_only_and_leaves_one_already_there`); `cli/import.rs` needs no call (the database's open makes the folder first: by reading, no test). By reading, not fixed: the token is a program argument when a browser is opened; a tailnet client has the token's full powers.
+- (2026-12-23) `--allow-host` behind a real reverse proxy, tunnel or container, and a real forwarded port (`ssh -L`), were not run: the tests set the `Host` header by hand. Files written into an old 0755 data folder keep their own modes (0600 per call site is not done). The temp fallback's check is Unix only.
 
 #### Findings for changes.md
 - **Should fix.** The board page is served with no `Content-Security-Policy` (`routes.rs:109-115` sets Content-Type and `no-store` only) and `tauri.conf.json:14` has `"csp": null`; only `/panes/` files get one (`routes.rs:164-169`). SECURITY.md promises none, so this is a gap in the promise, not a broken one; the board loads from its own origin and the inline style/script budget would need checking before adding one.
@@ -3778,6 +3821,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `crates/cli/src/hook.rs:30` `run` — the wiring only: reads stdin, dispatches by `hook_event_name`, exits 0 (FOL owns the logic).
 - `crates/cli/src/serve.rs` — F-30. `crates/cli/src/measure.rs`, `audit.rs` — F-37. `crates/cli/src/debug.rs` — F-36.
 - (2026-12-23) `crates/cli/src/main.rs`: every visible command's `--help` ends with examples. `crates/cli/src/answer.rs` `is_yes`: every `[y/N]` question (`init`, `import-ccview`, `config import`, `panes install`) takes `y`, `Y` or `yes`. `crates/cli/src/queries.rs`: an unknown value for `stats --format`, `grep --in` or `export --only` is an error that names the known ones.
+- (2026-12-23) `crates/cli/src/serve.rs`, `crates/cli/src/panes.rs`: `ccboard serve` and `ccboard panes dev` say on stderr when another ccboard owns the data folder (`hub.owner()`); `--allow-host` (F-30). `crates/cli/src/queries.rs`: `clean` beside an owner prints its note (F-20).
 
 #### Tests (SYS)
 - `crates/cli/tests/cli.rs::status_without_a_session` — "– no session" exit 5; `--json` `state: no_session`.
@@ -3814,6 +3858,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - **No binary test**: `panes install` (interactive and `--yes`), `panes list`, `panes remove`, `follow`, `serve --tailscale`, `serve --port`, `serve --no-record`, `init --print`, `init --carry-over` on a fresh file, `export --project`, `export --only`, `export --full`, `export --lines`, `export --include-thinking`, `export` with an ambiguous id prefix, `clean --archive-max-mb`, `stats` table format, `grep --in/--since/-i/--project/--limit`, `history --limit`, `sessions <query>`, `approvals --days`, `query --limit`, `ps --kill` with no pids (would kill real processes), `debug send` without a Desktop, `measure --find`, `config import` of a malformed file, `audit` with a running server ("in use now" branch), `status --project`, `status --short` for the other states, `status` elapsed text.
 - (2026-12-23) `crates/cli/src/main.rs::tests::every_visible_commands_help_ends_with_examples_that_parse`, `::tests::the_hidden_commands_are_the_internal_ones`; `crates/cli/src/answer.rs::tests::y_and_yes_are_yes_and_everything_else_is_no`.
 - (2026-12-23) `crates/cli/tests/cli.rs::help_lists_no_internal_command_and_each_still_answers`, `::a_spelled_out_yes_is_yes_wherever_a_command_asks`, `::an_unknown_value_is_an_error_that_names_the_known_ones`.
+- (2026-12-23) `crates/cli/tests/cli.rs::serve_says_when_another_ccboard_owns_the_data_folder`, `::clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder`.
 
 #### Shares
 - `Dirs::from_env` (`CLAUDE_CONFIG_DIR`, `CCBOARD_DIR`) with every core feature; the tests set both plus `HOME`.
@@ -3917,14 +3962,14 @@ SPEC 9.1 (`docs/SPEC.md:614-624`): one Zustand store, `events` ring of 5,000, `s
 - `store/slices.ts:62` `fromSnapshot(name, snapshot)` — a slice as the store keeps it (`{byKey, order, rest}` for keyed slices).
 - `store/slices.ts:83` `applyDelta(name, current, delta)` — `set`, `upsert`, `remove` (with `dropped` into `rest`); whole slices only take `set`.
 - `store/slices.ts:117` `entries(slice)` — a keyed slice's values in order.
-- `store/store.ts:68` `interface SubState` — the per-subscription fields (slices, events, tailSeq, loading, olderEvents, returnTo, session, meta, none, status, skipped, skippedShapes, recording, selection, changed, generation, notes, marks, markList, marksLoaded, replaying, project, file, taskOutput, fileChange, fileDiff, fileHistory, approvals).
+- `store/store.ts:68` `interface SubState` — the per-subscription fields (slices, events, loading, olderEvents, returnTo, session, meta, none, status, skipped, skippedShapes, recording, selection, changed, generation, notes, marks, markList, marksLoaded, replaying, project, file, taskOutput, fileChange, fileDiff, fileHistory, approvals).
 - `store/store.ts:133` `interface BoardState` — the board-wide fields and `subs`.
 - `store/store.ts:213` `emptySub()`, `:244` `initialState()`, `:279` `useBoard`, `:282` `resetBoard()`.
 - `store/sub.ts:8` `SubContext` (default `"main"`), `:11` `useSubName`, `:16` `subOf(s, name)` (a shared `EMPTY` for an unknown name), `:20` `useSub(selector)`, `:26` `getSub(name)`, `:32` `subPatch(s, name, patch)`, `:41` `setSub(name, patch)`.
 - `store/apply.ts:23` `PER_SUB` — the nineteen frame types that name a subscription.
 - `store/apply.ts:45` `withEvents` — the 5,000 ring; `:50` `tail`.
 - `store/apply.ts:55` `applyFrame(s, f, now)` — `lastUpdate` on every frame; a `PER_SUB` frame for a known sub → `applySub` and, for a new session on `main`, `ended`/`asking` (`:67-76`); an unknown sub → `touched` only; then the board-wide cases: `system` (`:84`), `settings` (`:92`, sets `settingsLoaded`), `panes`, `pane_reload`, `query`, `spend`, `sessions`, `search`, `days`, `export`, `layouts`, `layout`, `error` (`:134`, 20 kept), `live` (`:139`, F-42), `rules`, `webhook_test`; default ignores `welcome`, `pong`, unknown types.
-- `store/apply.ts:185` `applySub(s, f, now)` — `session` (switch: the whole session reset and `generation + 1`, `:188-212`; same id: events/tailSeq/olderEvents reset, `loading: true`, `:214-222`), `none` (`:223`), `snapshot` (`:232`, `before` → `olderEvents`, `loading: f.more`), `events` (`:240`; history answers ignored; replay does not bump `changed`), `state` (`:247`; `deltas`, `delta` or `snapshot`; a snapshot does not bump `changed`), `status` (`:264`, same object when unchanged), `select` (`:279`), `recorder`, `skipped`, `notes`, `marks` (`:296`, `marksLoaded`), `task_output`, `replay_state`, `approvals`, `project_files`, `file`, `file_change`, `file_diff`, `file_history`.
+- `store/apply.ts:185` `applySub(s, f, now)` — `session` (switch: the whole session reset and `generation + 1`, `:188-212`; same id: events/olderEvents reset, `loading: true`, `:214-222`), `none` (`:223`), `snapshot` (`:232`, `before` → `olderEvents`, `loading: f.more`), `events` (`:240`; history answers ignored; replay does not bump `changed`), `state` (`:247`; `deltas`, `delta` or `snapshot`; a snapshot does not bump `changed`), `status` (`:264`, same object when unchanged), `select` (`:279`), `recorder`, `skipped`, `notes`, `marks` (`:296`, `marksLoaded`), `task_output`, `replay_state`, `approvals`, `project_files`, `file`, `file_change`, `file_diff`, `file_history`.
 - `lib/slice.ts:7,12,19` `useWhole`, `useEntries`, `useRest` — how panes read a slice of their leaf's subscription.
 - `transport/connect.ts:24` `attach` — the only writer of frames into the store (F-40).
 - `test/board.tsx:20` `showPane(view, size, more)`, `:33` `reset()` — one pane on the board fed from `tests/fixtures/frames/mixed.json`; `reset` clears follow timers, the notice, both stores.
@@ -3933,7 +3978,7 @@ SPEC 9.1 (`docs/SPEC.md:614-624`): one Zustand store, `events` ring of 5,000, `s
 - `store/apply.test.ts` › "give the session, every event and every slice" — the recorded frames of mixed.jsonl give session `mixed`, `loading` false, > 30 events, all fifteen slices, turns `[1,5],[2,0],[3,1]`, `toolu_bash_fail` is `error`.
 - `store/apply.test.ts` › "session resets the panes on a switch" — events 0, generation 4, slices 0, loading true, taskOutput 0.
 - `store/apply.test.ts` › "none says there is no session yet, and forgets the last state" — `none` set, `status` null.
-- `store/apply.test.ts` › "snapshot and events append; the ring keeps the newest" — two chunks (`loading`, `tailSeq`, `olderEvents` 300 from `before`), `EVENTS_MAX + 10` events keep `EVENTS_MAX`, a history answer adds nothing.
+- `store/apply.test.ts` › "snapshot and events append; the ring keeps the newest" — two chunks (`loading`, `olderEvents` 300 from `before`), `EVENTS_MAX + 10` events keep `EVENTS_MAX`, a history answer adds nothing.
 - `store/apply.test.ts` › "a switch forgets the old session's drift counts and recording" — `skipped`, `skippedShapes`, `recording` cleared by a switch.
 - `store/apply.test.ts` › "a tick's changes to a slice arrive as one frame, applied in order" — `deltas` upsert b, c, remove a → `[b, c]`; `changed.calls` set.
 - `store/apply.test.ts` › "state snapshots and deltas" — upsert/remove on `calls`, map slice `turns`, `set` on `cost`, keyed `errors`, an unknown slice name ignored.
@@ -3956,13 +4001,13 @@ SPEC 9.1 (`docs/SPEC.md:614-624`): one Zustand store, `events` ring of 5,000, `s
 - `useBoard.settings`/`settingsLoaded` with F-24, F-42 (the strip waits for them, note 30), F-51, F-54 (theme/fonts/scale read from them in Shell), F-18 (`outliers`), F-26 (`editor_url`), F-64/F-69 (`ack:*`, `lib/ack.ts`), F-81 (scores).
 - `useBoard.layout`/`layouts` with F-45 (Shell applies `last`, PaneMenu lists them).
 #### Not covered
-- `none` after a session (`apply.ts:258-267`) clears `session`, `status`, `slices`, `events`, `loading` and `selection` (changes.md B11), but not `tailSeq`, `olderEvents`, `marks`/`markList`/`marksLoaded`, `replaying`, `recording`, `skipped`, `taskOutput`, `generation`. Panes keep their expanded entries (keyed by the old session's `seq`) until the next `session` frame bumps `generation`; harmless.
+- `none` after a session (`apply.ts:258-267`) clears `session`, `status`, `slices`, `events`, `loading` and `selection` (changes.md B11), but not `olderEvents`, `marks`/`markList`/`marksLoaded`, `replaying`, `recording`, `skipped`, `taskOutput`, `generation`. Panes keep their expanded entries (keyed by the old session's `seq`) until the next `session` frame bumps `generation`; harmless.
 - `state` with `deltas: []` (`apply.ts:250-262`): `ops` is `[]`, the slice is unchanged, `changed[slice] = now` → a 5 s accent edge for nothing. Narrow; the hub sends a tick's changes only when there are some.
 - `session` for `main` with the same id and `switched: false` (a reconnect): `apply.ts:214-222` keeps `slices`, `selection`, `changed`, `marks`; `events` empty until the snapshots refill. A pane reading `events` (messages) shows nothing for a moment while the slices panes stay full. Right (the snapshots come at once); no test.
 - A `PER_SUB` frame without a `sub` field (an older server) falls through to the `switch` and is ignored (`apply.ts:63` then `:83`, no case) — right, no test.
 - `applyDelta` `upsert` on a keyed slice whose `current` is null makes `{byKey:{k}, order:[k], rest:{}}` (`slices.ts:90`): a delta before any snapshot is accepted. No test.
 - `marks` with `f.marks` absent (an older server): `markList` built from `turns` (`apply.ts:299`); tested only with `turns` (the "status, select…" test) — the `f.marks` path is tested in App.test's bookmark tests through the Strip.
-- (2026-12-23) `tailSeq` (`store/store.ts`, `store/apply.ts`) is written and read by nothing but `apply.test.ts`: dead, a candidate for deletion (the mutation review of 2026-12-23). The lines above that list it describe a field no pane reads.
+- (2026-12-23) `tailSeq` is gone from `store/store.ts` and `store/apply.ts` (commit "Chore: the board's tailSeq is gone"): it was written at each frame and read by one assertion of `apply.test.ts`.
 #### Findings for changes.md
 - `store/apply.ts:77-81` builds a new `subs` object and a new `subs[f.sub]` object even when `applySub` returned `{}` (a repeated `status` every 5 s, a `history` `events` answer, an unknown slice). Every `useSub` selector re-runs on each; components re-render only if their selected value changed, so this is cost, not a bug. The test "a repeated status keeps the same object" checks `status` identity only. Nice to have: return `touched` when `Object.keys(sub).length === 0`.
 - `store/sub.ts:32-42` `subPatch`/`setSub` create `subs[name]` for a name not in `subs` (they spread the shared `EMPTY`), while `apply.ts:65` drops frames for one. After `backToMain` deleted `s2`, a late `setSub("s2", …)` (a `place()` or `select` closure from the leaf's previous render, `Board.tsx:161,170`; `useFileDiff`'s reply effect, `OpenMenu.tsx:143`) resurrects `subs.s2` with no `subTargets.s2`. Harmless today (the leaf is untargeted and shows the placeholder), but the guard is asymmetric. Nice to have: `setSub` no-ops for an unknown name.
@@ -4868,6 +4913,7 @@ SPEC 3.3 "Filter" (`docs/SPEC.md:185-189`): `/` opens a text box, only matching 
 - `store/ui.test.ts` (the five BRD-3 tests, listed under F-45) — filters move with their view.
 - `test/board.tsx:49` `counted(needle)` — a helper for the pane tests: the box's words against the marks drawn.
 - (2026-12-23) `app/src/shell/filter-panes.test.tsx` (new) › "the panes with a filter are the ones the help lists (help 20, its first paragraph)", › "/ opens the filter box in a pane that has a filter (the test's own check)", › "timeline has no filter (help 20): / opens no filter box there, and says so", › "a state pane with no filter (cost) shows no 'paused · filter active' marker", › "the menu bar's filter key opens no box in a pane with no filter either".
+- (2026-12-23) `app/src/shell/keys-fields.test.tsx` › "Escape and Enter of a composition in the filter box are the input method's: the filter stays, the box stays open"; `app/src/panes/scale.test.tsx` holds what the filter does with an entry opened at the 1,000-line cap (F-58, F-60).
 #### Shares
 - `useUi.filters[path]`, `filterOpen` with F-45 (`followViews`) and F-50 (`/` and Escape).
 - `Needle` context with every list pane (`Marked` reads it), F-48 (`useNewDivider`), F-59 (`rehypeMark` in messages).
@@ -4881,6 +4927,7 @@ SPEC 3.3 "Filter" (`docs/SPEC.md:185-189`): `/` opens a text box, only matching 
 - `useFind` with a filter on a leaf showing `s2` (per-leaf filters, per-sub lists): by construction; untested.
 - An entry the user re-collapsed after a step opened it: `opened` (`find.tsx:304`) remembers it for this needle, so the next step to a hidden match of that entry flags the last drawn mark instead (`:340`). Documented in the comment at `:336`; a small wrong.
 - `MARK_CAP` in `markTree` (`:150`) is per text node, so a Markdown answer with many paragraphs can draw more than 1000 marks in total. By design (the cap is per text); untested.
+- (2026-12-23) After Option+arrow from the filter box, the box stays open on the pane that was left (the second board review's R1b; it follows from the owner's rule for one-line fields).
 #### Findings for changes.md
 - `lib/find.tsx:286-287` `usePaneKey("find_next", () => step(1))` passes a new closure every render, and `paneKeys.ts:28` lists `fn` in its deps: the listener is removed and added on every render of every list pane with a filter. Not a leak; churn. Nice to have (`useCallback` or a ref).
 - `lib/find.tsx:308-350` the placing effect has no dependency array and runs after every render, querying `mark.match.current` across the pane each time. Cheap in practice (the pane's DOM is virtualised); nice to have.
@@ -5002,6 +5049,7 @@ Escape in a text field still acts when a screen or the menu is open (`:441–442
 - `app/src/shell/Help.tsx:79` `KeysTable` — the `{keys-table}` rendering (F-53).
 - `app/src/lib/keys.ts` `DEFAULT_KEYS`, `clash`, `actionFor`, `keyName`, `hint`, `current`, `shown`, `changesToStore`, `migrateKeys` (BRD-1; read `:350–480`).
 - (2026-12-23) `app/src/shell/Shell.tsx`, the key handler and `actsFromField`: Escape always leaves a text field and then does what Escape does (under a screen or the pane menu the field goes with it; the filter box keeps its own Escape). From a one-line field (`input`, `select`) a chord with Ctrl or Alt that is a board-scope action acts, never Cmd, never Ctrl+a, c, v, x, z, never a pane's own key. In a multi-line editor (a textarea or an editable element: the notes editor) only Escape is the board's (owner, 2026-12-23; DECISIONS). `app/src/lib/keys.ts` `keyName`: with CapsLock on and no Shift a letter is read as the small one. `app/src/shell/Screens.tsx`: a key's "default" button refuses a clash as an edit does, with the same reason.
+- (2026-12-23) `app/src/lib/keys.ts`: `composing` (a keydown with `isComposing` or key code 229 is never a board key: `Board.tsx`, `Shell.tsx`, `PaneMenu.tsx`, `Screens.tsx`, `Search.tsx` leave it to the input method); with Shift held a letter is its capital whichever case the platform sends with CapsLock on (CapsLock alone still folds); a character typed with AltGr (`getModifierState("AltGraph")`, also where it is reported as Ctrl+Alt) is that character; `checkedKeys` checks changes from the saved settings or an imported file as an edit is: one that clashes is not used and is listed with the reason. `app/src/shell/Screens.tsx` Keys: a key's "default" button takes the action that had taken that key back to its default too and a line names it (it refused before); a key changed there replaces saved keys that clashed; "all to defaults" is offered for them.
 
 #### Tests (BRD)
 - `app/src/shell/hash.test.ts` › "every hash the menu bar sends is one the board accepts (PLAN 9.1)" — `menu-actions.json` ⊆ grammar.
@@ -5021,8 +5069,9 @@ Escape in a text field still acts when a screen or the menu is open (`:441–442
 - `app/src/shell/Screens.test.tsx` › every `key(",")`, `key("s")`, `key("e")`, `key("S")` and `Help.test.tsx` › "? opens the help screen, Escape closes it" exercise the screen toggles.
 - `app/src/following.test.tsx` › "a filter keeps the pane paused past the countdown; f leaves it; Escape clears it" — `paneAction("filter")`, `paneAction("catch_up")` (BRD-1/PAN area; listed because `paneAction` is the shell's).
 - (2026-12-23) `app/src/shell/keys-fields.test.tsx` (new) › "Escape leaves Home with the keyboard in Home's search box", › "Escape leaves the zoom with the keyboard in the notes editor, and the editor lets the keyboard go", › "a letter typed in a field is the field's: z in the notes editor zooms nothing, Option+[ moves no turn", › "Alt+arrow and the board's Ctrl chords act from a one-line field", › "in the notes editor every chord is the editor's: Option+arrow moves the caret, Ctrl+p, Ctrl+y and Ctrl+w do nothing on the board", › "an editable element keeps its chords as the notes editor does", › "the notes editor's own new-entry key still works in the editor", › "Escape in the filter box of a zoomed pane clears the filter and stays zoomed", › "after Enter in the replay bar's go-to field the keyboard is the board's again: space pauses", › "a turn the replay cannot go to keeps the keyboard in the go-to field", › "Escape closes the pin's pop-up with the keyboard in its seconds field".
-- (2026-12-23) `app/src/lib/keys.test.ts` › "with CapsLock on a letter is read as typed without it: f still catches up, Shift+f still follows the newest", › "with every key at its default nothing clashes: 'all to defaults' can leave no two actions on one key"; `app/src/shell/keys39.test.tsx` › "with CapsLock on, f catches up: it does not follow the newest session and unpin"; `app/src/shell/Screens.test.tsx` › "settings: a key's 'default' button refuses a clash as an edit does, with the same reason".
+- (2026-12-23) `app/src/lib/keys.test.ts` › "with CapsLock on a letter is read as typed without it: f still catches up, Shift+f still follows the newest", › "with every key at its default nothing clashes: 'all to defaults' can leave no two actions on one key"; `app/src/shell/keys39.test.tsx` › "with CapsLock on, f catches up: it does not follow the newest session and unpin"; `app/src/shell/Screens.test.tsx` › "settings: a key's 'default' button refuses a clash as an edit does, with the same reason" (replaced the same day by › "settings: a key's 'default' button takes back with it the action that had taken that key, and says so": the button cascades, it no longer refuses).
 - (2026-12-23) Changed: `app/src/App.test.tsx` "keys typed in an editable element stay there (review B.14)" presses `z`, not Alt+ArrowRight.
+- (2026-12-23) `app/src/lib/keys.test.ts` › "Shift held makes a letter its capital whatever case the key came in; CapsLock alone never does", › "a character typed with AltGr is that character, however the system reports AltGr", › "key changes that come from the saved settings or a file are checked as an edit is: the one that clashes goes back to its default", › "after a swap either action can go back to its default: the other goes with it"; `app/src/shell/Screens.test.tsx` › "settings: a key's 'default' button takes back with it the action that had taken that key, and says so", › "settings: after a swap each 'default' button is accepted (the two refused each other)", › "settings: saved keys that clash are not used, and Keys says which action lost its key"; `app/src/shell/keys-fields.test.tsx` › "Escape that cancels an input method's composition in the notes editor leaves neither the editor nor the zoom", › "in the pane menu's filter, Enter and Escape of a composition pick nothing and close nothing", › "the web page pane's address bar is a one-line field as the filter box is: Alt+arrow moves the pane focus from it (the owner, 2026-12-23)".
 
 #### Shares
 - UI field `keys` (the user's changes) with F-51 (Settings), F-53 (Help's table and `{key:}`), every pane's hints (`hint(id, keys)`), F-42 (`hint("catch_up")` in the paused words), F-45 (the menu's help lines).
@@ -5043,6 +5092,7 @@ Escape in a text field still acts when a screen or the menu is open (`:441–442
 - Cmd+`=` is also what `Cmd+Shift+=` yields on US keyboards (`+`): both are in the step map. Fine; not tested for `+`.
 - (2026-12-23) Not seen in a window (jsdom only; owner's checks in TODO): the notes editor's keys on the Mac (Option+arrows move the caret by a word; Ctrl+p, Ctrl+y, Ctrl+w stay the editor's); CapsLock with Shift+f on Windows and Linux; Escape in the zoomed Web page pane's address bar.
 - (2026-12-23) Cmd+c, Cmd+v or Cmd+a can still be given to a board action in Settings → Keys (the review's test for it was dropped); not fixed.
+- (2026-12-23) No real input method, AltGr keyboard or Windows/Linux CapsLock was tried: the tests build the key events by hand (what Windows and Linux send with CapsLock and Shift is stated from how those platforms type, not checked on one: the test's comment). `Cmd+c`, `Cmd+v` and `Cmd+a` can still be given to a board action.
 
 #### Findings for changes.md
 - `boardKey` and `runHashAction` in `Shell.tsx` are the only places that know every board action (`:122–245`, `:248–284`); the Escape order (`:162–169`) is hand-maintained and has grown to six layers (pinPop, menu, screen, home, zoomed, filter). Severity: nice to have (a table of "what Escape closes" with a test per layer; today only menu, screen, home, filter are reached by tests).
@@ -5286,6 +5336,7 @@ SPEC 9.4 (`docs/SPEC.md:695-702`): CSS custom properties on `:root`, overridden 
 - `App.test.tsx` › "in the app, Cmd+ and Cmd- scale the board and save it; Cmd+0 resets" — `scale` 1.1/0.9/1, `document.documentElement.style.zoom`, `settings_put {ui_scale}`.
 - `lib/instruments.test.tsx` › "a gauge draws again when the theme shown or its size changes (BRD-18)" — `data-theme` change redraws (F-67).
 - (2026-12-23) `app/src/lib/theme.css.test.ts` (new; it reads the two style sheets and computes contrast) › "the style sheet's colours are the ones theme.ts lists", › "coloured text on a selected row reaches 4.5:1 in both themes", › "a diff line's text and gutter reach 4.5:1 on the added and removed backgrounds", › "the hint in an empty field is the dim text colour, not the browser's grey", › "the edge of a field reaches 3:1 on every surface in both themes", › "keyboard focus is a 2 px accent ring, 3:1 on every surface and on a selected row", › "a disabled control in a screen is dimmer than a live one and still readable", › "the small buttons take clicks on at least 24 by 24 px without growing", › "columns of figures and live counters use tabular figures", › "every var() in the two style sheets names a token the themes define", › "the delete confirmation's edge is the danger colour".
+- (2026-12-23) `app/src/lib/theme.css.test.ts` › "the click area of a button above a list stops at the row's own margin, not in the list's first row", › "the dim text colour is 4.5:1 on a page, a panel and a field, not on a selected row, where no rule puts it" (a game's focus ring is 2 px as every other: `shell.css`); `app/src/shell/Strip.test.tsx` › "what Claude is doing, cut with … when the strip is narrow, has its whole text as the title".
 #### Shares
 - `useUi.theme`, `density`, `fontSans`, `fontMono`, `scale` with F-51 (Settings writes them) and the Shell (applies them from `useBoard.settings` keys `theme`, `density`, `font_sans`, `font_mono`, `ui_scale`: F-24).
 - `document.documentElement.dataset.theme` with F-67 (`useCanvas` watches it), F-77/F-81 (canvas panes read `TOKENS`-named properties through `getComputedStyle`).
@@ -5510,12 +5561,13 @@ once called only `onChange`; it now calls every typed listener (changes.md B9; s
 - `sdk/pane-sdk/src/index.ts:7` `EVENTS_MAX` 5000; :10-83 the types (`LiveState`, `Status`, `Selection` with `soft` since 0.2.1, `Props`, `BoardEvent`, `SessionInfo`, `ListSlice`, `Rows`); :87-104 `Channel`, `windowChannel` (listens only to `win.parent`, PAN-25).
 - `sdk/pane-sdk/src/index.ts:148-308` `connect` — sends `hello` (:306), resolves on the first `init` (:216-218), answers `ping` (:206-208), keeps `props`/`slices`/`events` (newest `EVENTS_MAX`, PAN-16, :236)/`status`; `ask()` numbers requests from the module's `nextReq`, one counter for the page (issue 39: two `connect()` calls both sent a request 1), and resolves on `reply` (:164-169, :244-251), or rejects with "no answer from the board after 30 s" (`ASK_MS` 30,000; `connect(channel, { timeout })` gives another time in ms; an answer in time clears the timer, one after it is ignored: issue 39); `makePane()` (:258-304) exposes getters, `onProps/onSlice/onEvents/onStatus/onChange`, `select`, `copy`, `found`, `history`, `query`, `settings.get/all/set`.
 - `sdk/pane-sdk/src/index.ts:324-344` `render` — tile or full by `props.mode`, empties the root on a mode change, draws once per burst in a task of its own (`setTimeout(draw, 0)`, issue 39: as a microtask it drew after every message in a browser), returns a stop function with `.redraw()` that also clears a draw that waits.
-- `sdk/pane-sdk/package.json:2-8` `@ccboard/pane-sdk` 0.3.0, ESM, `dist/index.js` + `.d.ts`; `dist/` is not tracked (`git ls-files sdk/pane-sdk` lists `src`, `test`, `package.json`, `pnpm-lock.yaml`, `.gitignore` only).
+- `sdk/pane-sdk/package.json:2-8` `@ccboard/pane-sdk` 0.4.0 (since 2026-12-23: `copy()` returns a promise; 0.3.0 before), ESM, `dist/index.js` + `.d.ts`; `dist/` is not tracked (`git ls-files sdk/pane-sdk` lists `src`, `test`, `package.json`, `pnpm-lock.yaml`, `.gitignore` only).
 - `examples/panes/README.md:5-10` the four examples; `examples/panes/.gitignore:1` ignores the copied `pane-sdk.js` (`make examples`, `Makefile:94-96`, builds and copies it).
 - `examples/panes/letter-count/main.js:11-17` `perTurn` — "a" per `AssistantText` turn; :20-24 `tile`, :27-42 `full` (a bar per turn, click → `pane.select({turn})`); :45-48 `start(root, channel)`. `manifest.json`: passive, `["events"]`, `tileThreshold {300,160}`, no permissions.
 - `examples/panes/letter-count-sql/main.js:9-12` `SQL` on the `answers` table by `session_id`; :17-25 `ask` (errors shown as text); :49-56 `start` re-asks on `onSlice("turns")`. Manifest: `permissions.query: true`, slices `["turns"]`.
 - `examples/panes/clock/main.js:19-30` `follow` — the interval runs only while `props.visible`; :52-63 `start` returns `running()`/`ticks()` for the test. Manifest: `kind: "active"`, slices `["status"]`.
 - `examples/panes/plot/main.js:6-14` `SERIES` (tokens, cost, duration; a running turn's missing duration is left out, PAN-17); :38-57 `chart` (SVG, a dot's click selects the turn); :70-79 `full` saves the pick with `pane.settings.set("series", …)`; :81-87 `start` reads it back and ignores an unknown saved pick. Manifest id `plot-user` (the built-in owns `plot`).
+- (2026-12-23) `sdk/pane-sdk` 0.4.0: `copy(text)` returns a promise that resolves when the board took the text and rejects with a `LimitError` (`limit: "copy"`) or a plain error for a pane the user is not in; on a board from 0.2.0 it rejects after 30 s although the text was copied. The package is private, nothing was published; a pane keeps the SDK copy it was installed with. There is no `ccboard panes new`, and the examples never call `copy()`.
 #### Tests (PAN)
 - `app/src/userPanes/userPanes.test.tsx` › "an installed pane runs sandboxed from its own address, and gets its slices" — `src` is `/panes/letters/index.html`, `sandbox` is `allow-scripts`; `init` carries `turns.entries`, events and `mode: "full"`; a turns delta posts a `slice`, new events post `events`; a `select` from the page sets the sub's selection. Rendered at 800×500 only.
 - › "a query with a req the server cannot read is answered, never left waiting" — `req: 2.5` gets an error reply and no frame; `limit: 3.7` is floored to 3.
@@ -5554,6 +5606,7 @@ once called only `onChange`; it now calls every typed listener (changes.md B9; s
 - `userPanes/userPanes.test.tsx` › "a user pane is linked to the board's place unless its manifest says timeline false (changes.md B9)" — `registerUserPanes`: `PANES[id].manifest.timeline` true by default, false when the manifest says so.
 - (2026-12-23) `app/src/userPanes/userPanes.test.tsx` › "copy is taken three times a second, a text of 1,048,576 characters at most (issue 39)", › "copy is taken from the board's focused pane, or from a frame that has the keyboard focus (issue 39)", › "settings.get is answered twenty times a second, and twenty refusals a second are answered; the rest get nothing (issue 39)", › "select and found are taken fifty times a second each; a further one is left out (issue 39)", › "what one frame may ask is one table (issue 39)".
 - (2026-12-23) `sdk/pane-sdk/test/sdk.test.ts` › "calls: select and found are sent; copy, history, query and settings wait for the reply" (changed: `copy` waits for the board's reply).
+- (2026-12-23) The bridge's messages, fields and limits on both sides and in `docs/USER_PANES.md` are held by `app/src/contract.test.ts` (F-29): › "the SDK and the board's pane host know the same messages", › "the SDK reads the fields the board's pane host sends", › "the SDK repeats the board's limits", › "docs/USER_PANES.md says the limits the code has", › "a pane's queries fit what the server runs", › "a pane's settings: the key and the size are the server's", › "the slices a pane may list are the ones the board hands out".
 #### Shares
 - `pane:<id>` settings key (`settingsKey`) with F-24 (the store's settings) through `settings_put`.
 - `queryReplies` in the board store and the `query` frame with F-22/F-28/F-30 (the server runs the SQL read-only; the bridge forwards the text unchanged).
@@ -5647,7 +5700,7 @@ SPEC 7.3 row `calls` (status, duration, risk level, summary); SPEC 6 example (ru
 `LINE_MAX` (9.7), `output_cut`, `looped` (phase 9.2e), `Stale` status (review STA-11),
 `result_seq`, `command` (Bash only), `spilled_path`.
 #### Code (ADP/STA)
-- `crates/core/src/state/calls.rs:12-20` `COMMAND_LINES`, `OUTPUT_HEAD` 3, `OUTPUT_TAIL` 5, `LINE_MAX` 1,000.
+- `crates/core/src/state/calls.rs:12-20` `OUTPUT_HEAD` 3, `OUTPUT_TAIL` 5, `LINE_MAX` 1,000 (`COMMAND_LINES` was removed on 2026-12-23: the core never read it; the commands pane has its own in `app/src/panes/commands/Full.tsx`).
 - `crates/core/src/state/calls.rs:24-70` `CallEntry`.
 - `crates/core/src/state/calls.rs:74-87` `Calls` (`Keyed<CallEntry>` capped, `dropped`).
 - `crates/core/src/state/calls.rs:101-110` `mark_stale` — every Running call with `turn < new turn`.
@@ -5698,6 +5751,7 @@ click; `Y` copies the output; `Ctrl+O` opens a file edit's file.
 - `app/src/panes/commands/Full.tsx:47-146` `Entry` — risk mark, ↻ for `looped`, glyph, `$ ` for Bash, the first 3 command lines (all when open), "… N more lines", duration, exit code, note; the output `<pre>` with "… N lines above · Enter to expand" / "… long lines cut"; 9.9a swap and count; `data-call`.
 - `app/src/panes/commands/Full.tsx:148-338` `Full` — `OlderNote`, `useTooOld`; `failuresOnly` (`x`); `openAll` + per-seq `open` Map; `shown` by failures and `searchText`; sticky `TurnHead`; `useNewDivider`; `useJump` with `exact` by call; `useOldOutputs`; `useFind`; `current`; ↑/↓ (`next_entry`/`prev_entry`), `sync`, `expand`, `open_editor`, `copy` (command), `copy_more` (full output); "expand all"/"collapse all" button (pauses); `VirtualList` with `TurnBar` per turn and `onUserTop`.
 - Keys handled: `failures_only`, `next_entry`, `prev_entry`, `sync`, `expand`, `open_editor`, `copy`, `copy_more`, `find_next`, `find_prev` (via `useFind`).
+- (2026-12-23) `app/src/panes/commands/Full.tsx` `OPEN_LINES` 1,000: an opened command draws the last 1,000 lines of its output; `expand` again shows all, once more closes; "expand all" opens long entries at the cap; copy takes all; a filter with a match further up shows the whole output.
 #### Tests (PAN)
 `app/src/panes/commands/commands.test.tsx` (tile-size rendering at 300×150: test 1; full view at 900×600: all others):
 - › "at tile size: the full list, failures only works; the title's counter" — `data-mode="full"`, >3 `[data-call]`, `x` leaves only error/denied/interrupted, counter "2 ✗".
@@ -5721,6 +5775,7 @@ click; `Y` copies the output; `Ctrl+O` opens a file edit's file.
 - › "expand all reads an old call's output too, and says what is not loaded yet (PAN-8)".
 - › "a session switch starts the pane afresh: no entry stays open (PAN-7)".
 - 9.2 renderings: both (tile size = full view; full from `mixed.json`).
+- (2026-12-23) `app/src/panes/scale.test.tsx` (sets a 30 s timeout for the file) › "commands: an opened 20,000-line output draws its last 1,000 lines until Enter shows all".
 #### Shares
 - `calls` slice with F-03/F-04; `events` ring (`fullOutput`) with F-41; `requestHistory` with F-07.
 - `useOldOutputs` shared with F-68 (tests) and F-78 (agents).
@@ -5732,6 +5787,7 @@ click; `Y` copies the output; `Ctrl+O` opens a file edit's file.
 - A call whose `ToolResult` is in the ring but `output_cut` is true: `fullOutput` wins (`:77`), so the full text shows. Right.
 - `alert` for a running Danger call: no PAN test.
 - A sidechain call (`c.sidechain`): shown like any other (no badge in commands; diffs has one). Not tested.
+- (2026-12-23) Nothing of the cap was seen in a window (jsdom). Every list row still redraws on any pane render (measured: `docs/plans/handover-render-measure.md`); slash-command output, long prompts and other panes' opened outputs are not capped.
 #### Findings for changes.md
 - `fullOutput`/`drawnText` default `sub = "main"` (`data.ts:54, 87`): a safe default that hides a missing argument (see F-68). Should fix: make `sub` required.
 - `useOldOutputs.fetch` closes over `sub` with `useCallback([], …)` (`data.ts:109-119`); see F-47 Findings.
@@ -5783,6 +5839,7 @@ rows).
 - `:180-266` `Message` — notices/compactions, slash rows, prompt/answer rows ("You", "You (sent while Claude was working)", "Claude · note", "Claude · subagent"), a long prompt cut at 12 lines with the 9.9a swap, `rehypeMark` inside the Markdown, "[N image(s)]".
 - `:268-454` `Full` — `n` toggles notes; history on demand (`:286-305`: a selected turn below `live[0].turn` fetches `requestHistory`, shown detached with the "⟲ history from turn N … press f" bar; cleared when `atLatest`); the "older entries not shown" line when the ring is full or `olderEvents > 0` (`:309-310`); the revealed-note rule (`:311-325`); filter; `useNewDivider`; `useJump`; `useFind`; `current` = the prompt of the landed/stepped row; sticky `TurnHead`; ↑/↓ step prompts; `sync`, `expand` (a prompt), `copy` (the text); `VirtualList` with `onUserTop`.
 - Keys handled: `notes_toggle`, `next_entry`, `prev_entry`, `sync`, `expand`, `copy`, `find_next`, `find_prev`.
+- (2026-12-23) `app/src/panes/messages/index.tsx`: a message's Markdown is parsed once per text, not on each event or click.
 #### Tests (PAN)
 - `messages.test.tsx` › "an image named in a message is drawn as its address, never loaded (issue 21)" — `![alt](https://…)` and a reference-style image render no `img` and no `src`, only "[image: alt · address]" (`index.tsx` `Image`, in `MD` beside `Link`).
 `app/src/panes/messages/messages.test.tsx` (tile size `TILE` test 1; `FULL` the rest):
@@ -5797,6 +5854,7 @@ rows).
 `app/src/panes/messages/history.test.tsx` › "an older turn is loaded, shown detached, and End goes back to live" (900×600).
 `app/src/linking.test.tsx` › "a command clicked: messages lands on the note before it, shown though notes are off"; › "a wheel scroll in messages sets the board's turn softly: turns highlights it, nothing is sent; a click still is (note 38)".
 - 9.2 renderings: both.
+- (2026-12-23) `app/src/panes/scale.test.tsx` › "messages: Markdown runs once per message, and again only for a text that changed".
 #### Shares
 - `SubState.events`, `olderEvents`, `EVENTS_MAX` with F-41/F-07; `requestHistory` with F-07; `openUrl` via `linkProps` with F-30.
 - `useJump/landing` with F-47 (the `src === "commands"` reveal rule); `useFind/rehypeMark` with F-49; `useNewDivider/place` with F-48.
@@ -5888,6 +5946,7 @@ kept with the layout, title says "side by side"; Ctrl+O menu); phase 9.4c.
 - `:400-643` `Full` — `OlderNote`; open/openAll; filter on `searchText`; `TurnHead`; `useNewDivider`; `useJump` with `exact` = file selected in files; the notices effect (`:433-442`: too-old, else "no file changes in turn N" when the turn exists); `useFind` over `drawnText(d, side, call)`; ↑/↓, `sync`, `expand`, `diff_side` (toggles `args.side`), `open_editor` → `OpenMenu`, `copy` (paths), `copy_more` (a unified patch); "No file changes yet"; expand-all button; `VirtualList` (`estimate 160`) with `TurnBar`s and `isSelected` by file/call/turn.
 - `app/src/panes/diffs/side.ts:24-65` `sideBySide` — deletions pair with the insertions that follow, leftovers one-sided, `\` lines dropped.
 - Keys handled: `next_entry`, `prev_entry`, `sync`, `expand`, `diff_side`, `open_editor`, `copy`, `copy_more`, `find_next`, `find_prev`.
+- (2026-12-23) `app/src/panes/diffs/index.tsx` `OPEN_LINES` 1,000: an opened change draws the first 1,000 lines of each file, unified and side by side; `expand` again shows all, once more closes; with a filter, the change's header says how many matches it has in all of it while lines are left out, and a step to a match past the cap shows all.
 #### Tests (PAN)
 `app/src/panes/diffs/diffs.test.tsx` (`TILE` test 1; `FULL` the rest):
 - › "at tile size: the full view, diffs under turn bars (additions 9.1)".
@@ -5900,6 +5959,7 @@ kept with the layout, title says "side by side"; Ctrl+O menu); phase 9.4c.
 `app/src/panes/diffs/side.test.ts` › "a pure insert, a pure delete, and a change with unequal sides (phase 9.4c)".
 `app/src/linking.test.tsx` › "a file clicked in files: diffs highlights every change of it; diffs back to files"; › "a turn without file changes: diffs says so"; › "a filter typed in diffs pauses nothing; its pane says the filter is on (note 38)".
 - 9.2 renderings: both.
+- (2026-12-23) `app/src/panes/scale.test.tsx` › "diffs: an opened 10,000-line change draws 1,000 lines", › "diffs: Enter on an open long change shows all, then closes; a match past the lines shown is said, and a step to it shows all".
 #### Shares
 - `diffs`, `calls`, `turns` slices with F-04/F-03/F-02; `args.side` (leaf settings, F-45) read by `Counters` through `LeafArgs`.
 - `fileRows` and `FileDiff`/`DiffEntry` exported to F-76 (history) and F-66 (files, type only); `Call` type from F-58.
@@ -5909,6 +5969,7 @@ kept with the layout, title says "side by side"; Ctrl+O menu); phase 9.4c.
 - A `DiffEntry` with `files: []` (`more_files` only): `Block` draws nothing but the "… and N more" line; `copy_more` copies ""; `open_editor` does nothing (`:509`). Not tested.
 - `approximate` diffs (bash): gutters blank, "@@" without numbers (`:218, :238-240`). Not tested.
 - The too-old notice uses the unfiltered `diffs` while `missing` is computed on `shown` (`:423-440`): with a filter hiding the turn's changes, "no file changes in turn N" is said although the turn has some. Not tested; wrong wording in that corner.
+- (2026-12-23) Nothing of the cap was seen in a window (jsdom); the history pane's diffs are not capped.
 #### Findings for changes.md
 - `sideRows`/`fileRows` are computed for every file of every rendered block on every render (`Block` :283-289), and `fileRows` for collapsed blocks walks all hunks even after the budget is spent (`:214-215` returns per hunk but `texts`/`flatMap` at `:254-257` touch every line). With `estimate 160` and a 24-line budget this is bounded per screen, but a single huge hunk is O(n) per render. Nice to have (memoise per `d`+`open`+`side`+`needle`).
 - "no file changes in turn N" while a filter hides them (`:440`). Nice to have.
@@ -6287,6 +6348,7 @@ without counts (STA-9), `Version.seq` at the call's line (STA-10).
   patch else old/new strings, MultiEdit); `:219-258` `versions`; `:261-293`
   `originals_from_log`, `first_originals_from_log`; `:297-343` `scan_originals`.
 - (2026-12-23) `crates/core/src/project.rs`: the preview's home rule goes by the file's place under the home folder, not by the project's root: `home_hidden` (a hidden file or folder of home is never previewed, also when the session runs inside it), `LIBRARY_DATA` (`~/Library/{Application Support, Keychains, Cookies, Mail, Messages, Containers, Group Containers}`) and `~/AppData` but `AppData\Local\Temp` are application data, never previewed. Names are listed; the text is not read ("a hidden file or folder of your home folder: not read", "an application data folder of your home folder: not read"). A project's own hidden files are previewed.
+- (2026-12-23) `crates/core/src/project.rs` `same_place` (device and inode, Unix): the folders never previewed are recognised by what they are, so a second path to one (`/System/Volumes/Data/…` on macOS, a link) is refused too; on Windows the path alone decides.
 #### Tests (ADP/STA)
 - `crates/core/tests/state/files.rs::touch_map` — reads, edits, created, by_command, /etc/hosts listed, version counts.
 - `crates/core/tests/state/files.rs::snapshot` (insta `files`).
@@ -6302,6 +6364,7 @@ without counts (STA-9), `Version.seq` at the call's line (STA-10).
   `file_diff`, F-26; built on `versions`).
 - `crates/core/src/state/versions.rs::tests::a_hunk_that_does_not_fit_is_an_error`.
 - (2026-12-23) `crates/core/src/project.rs::tests::a_project_in_a_hidden_folder_of_home_is_listed_and_never_previewed`, `::tests::the_home_folders_application_data_is_never_previewed` (the second also holds that a project in Windows's temp folder under `AppData` is previewed).
+- (2026-12-23) `crates/core/src/project.rs::tests::the_data_volumes_second_path_is_the_same_place`, `::tests::what_is_never_previewed_is_not_read_by_the_data_volumes_second_path`, `::tests::a_file_never_previewed_is_not_read_under_another_name_of_it`; `crates/core/tests/panes.rs::a_second_name_of_the_install_record_is_not_served` (a hard link to a pane's install record, F-56).
 #### Shares
 - `versions::{changes_of, first_originals_from_log, versions}` → `export/review.rs:18,340`,
   `export/mod.rs:87` (F-25); `originals_from_log` → `protocol/requests.rs:620` (F-26, F-76).
@@ -6319,6 +6382,7 @@ without counts (STA-9), `Version.seq` at the call's line (STA-10).
 - Unicode paths: `normalize` is byte-safe on `/`; `a_staged_rename_is_one_row_even_of_a_non_ascii_file`
   covers git, not files.
 - (2026-12-23) Not run on Windows. A session in `~/.config/nvim` or `~/.dotfiles` previews nothing (the consequence, by design). Left out of the `~/Library` list: `Preferences`, `Safari`, `Caches`, `HTTPStorages`, `Calendars`, `Accounts`, `Logs`.
+- (2026-12-23) A project under a dot folder of home (`~/.dotfiles`) has every file refused (open: the owner's decision). The device-and-inode rule has no Windows counterpart.
 #### Findings for changes.md
 - `Touch.versions` grows without a cap (`files.rs:54`): a loop editing one file thousands of
   times grows one `Set`-sized upsert per edit. Nice to have (see F-04).
@@ -6509,6 +6573,7 @@ jest, vitest, cargo, go, npm (`testruns.rs:14-28`); `skipped`, `errors`, `durati
   `:52-86` `apply` — Bash call with a detected runner → pending; result → `RunEntry` upsert.
 - (2026-12-23) `crates/core/src/state/testruns.rs`: `runner` — a command is a test run by the program of each of its simple commands, read behind launchers and a shell's `-c` string, never by a runner's name somewhere in it; a build, list or help flag makes it no run. `outcome(framework, result, speaks)` → `Outcome { run, ok: Option<bool>, errored }` and `Outcome::label` ("N passed", "N failed", "ran", "failed", "result not known"): the one place that says how a run ended, read by the tests slice, `turns.rs`, the claims watcher and `export/review.rs`. A result that ended in an error is never passed. `status_speaks(command)`: the exit status is the runner's only when the runner ends its pipeline (or the command starts with `set -o pipefail`) and the next command is not `true` or `:`; with no summary read and a status that cannot speak, `ok` is `None`. Thirteen more runners are seen and listed by exit status (make with a test target, mocha, rspec, dotnet, maven, gradle, phpunit, deno, swift, ctest, tox, nox, playwright); `go` counts tests only; a pytest summary in colour is read; a jest suite or a vitest file that failed to run makes the run not passed. The line numbers above predate these changes.
 - (2026-12-23) `crates/core/src/state/tests.rs`: `RunEntry.ok` is true, false or null, and `exit_code` is new; a command sent to the background is listed when its end is known (the task notification's status and exit code).
+- (2026-12-23) Second core review: `testruns.rs` `outcome`: a summary that counts no test gives `ok` null (every test filtered out or skipped); `did_not_build`: for cargo and make, output with `error: could not compile` (or a compiler error code when no summary was read) is a failed run whatever the status says; `status_speaks`/`speaks_at`: the status is the runner's when it ends its pipeline (or `set -o pipefail`), only `&&` joins what follows (or `;` after `set -e`), it is not sent to the background, negated or a condition; a `-c` string, `eval` and `ssh`'s line are read the same way; a run captured alone in an assignment speaks; `behind`: runs behind `caffeinate`, `time`, `nix develop -c`, `mise exec`, `direnv exec`, in a container and over `ssh` are seen; `mvn -DskipTests` and `gradle -x test` are no run.
 #### Tests (ADP/STA)
 - `crates/core/tests/state/tests.rs::test_runs_from_commands` — mixed: one pytest run, 1 passed,
   ok; claims.jsonl has a run with 3 failed.
@@ -6518,6 +6583,7 @@ jest, vitest, cargo, go, npm (`testruns.rs:14-28`); `skipped`, `errors`, `durati
 - (2026-12-23) `crates/core/tests/watchers.rs::tests_a_cargo_run_that_stopped_is_not_passed`, `::tests_a_run_sent_to_the_background_has_not_passed`, `::tests_a_background_run_counts_once_its_end_is_known`, `::tests_a_runner_without_counts_is_listed_by_its_exit_status`, `::tests_a_pipe_or_a_mask_hides_the_exit_status`.
 - (2026-12-23) `crates/core/src/state/testruns.rs::tests::the_program_of_each_simple_command_decides`, `::tests::the_exit_status_speaks_for_a_runner_that_ends_its_pipeline`.
 - (2026-12-23) `crates/core/tests/export.rs::the_review_says_of_a_test_run_what_the_tests_pane_says` — the review export reads `testruns::outcome` (F-25).
+- (2026-12-23) `crates/core/tests/watchers.rs::tests_a_run_that_did_not_compile_or_ran_no_test_is_not_passed`, `::claims_a_passing_run_in_a_container_or_captured_backs_the_claim`; the tables of `crates/core/src/state/testruns.rs::tests::the_program_of_each_simple_command_decides` and `::tests::the_exit_status_speaks_for_a_runner_that_ends_its_pipeline` gained the review's commands.
 #### Shares
 - `detect`/`parse_output` with F-61 (`turns.rs:158-173`) and F-11 (claims watcher reads test outcomes).
 - `RunEntry.call_id` → the commands pane jump (F-47).
@@ -6529,7 +6595,7 @@ jest, vitest, cargo, go, npm (`testruns.rs:14-28`); `skipped`, `errors`, `durati
   the whole trimmed command (`testruns.rs:82`), fine; untested.
 - `vitest` names capped at 20, `pytest` names uncapped; untested.
 - `go` counts tests, not packages, since 2026-12-23 (`crates/core/tests/state/tests.rs::tests_go_counts_one_thing`).
-- (2026-12-23) `status_speaks` reads the risk watcher's split, which keeps pipes and does not tell `&&`, `;` and `||` apart: `cargo test && true` reads as masked; `; echo`, `; exit 0`, `$( )` and `if …; then` are not covered. The loops watcher (F-12) still goes by the exit status.
+- (2026-12-23) `status_speaks` reads each command's own joiner since the second core review's fix: only `&&` (and, after `set -e`, `;`) lets the status through, so `cargo test && true` speaks and `cargo test; echo done`, `… || true`, `… &`, `if cargo test`, `! cargo test` do not. Not covered: `exit 0` after the run on a later line of a script file the command runs; a runner inside a function or an alias. The loops watcher (F-12) still goes by the exit status.
 - (2026-12-23) Open after the fixes: `store/search.rs` (near 497) reads a NULL `tests_ok` as "no test ran"; the column note for `tests.ok` in `store/db.rs` (near 323) still says "1 when a summary was found and nothing failed"; a background run's end gives its turn no tests label.
 - (2026-12-23) `tests_ok` in an archive indexed before 2026-12-23 keeps its old value until `ccboard reindex`; no test.
 - (2026-12-23) The third fact about a background run (the task notification's "exit code N") is known from made-up tests only, not from a real log.
@@ -6551,6 +6617,7 @@ from the log), PAN-15 (marks and a count).
 - `:212-218` `useClaim` (the newest `Claim` finding, only while its turn is the current one); `:220-328` `Full` — `useOldOutputs`; filter on framework+command+failing; `useFindCount` (what is drawn, the open run's tail included); `useNewDivider`; `useJump`; `sync`, `expand`, `copy` (command), `copy_more` (output, again without `sub`); `VirtualList` (`estimate 60`) with plain "turn N" bars.
 - Keys handled: `sync`, `expand`, `copy`, `copy_more`.
 - (2026-12-23) `app/src/panes/tests/index.tsx` says in words how a run ended: "stopped: exit N · 5 passed before it stopped" (its counts not green), "passed (no counts read)", "failed (exit N)", "ran; result not known (exit status hidden)". The line numbers above predate this.
+- (2026-12-23) `app/src/panes/tests/data.ts`: a run whose summary counts no test reads "ran no test; result not known" (dim), in the pane and, through `lib/summary.ts`, in the board's text; never a green "0 passed". `app/src/panes/tests/index.tsx`: the trend is an image whose name says each run's result in words (F-82).
 #### Tests (PAN)
 `app/src/panes/tests/tests.test.tsx` (`TILE` test 1; `FULL` the rest; fixture `claims`):
 - › "at tile size: the full view, the head; the title's counter".
@@ -6560,6 +6627,7 @@ from the log), PAN-15 (marks and a count).
 - › "an old run opened reads its output from the log; Y copies it (PAN-9)".
 - 9.2 renderings: both.
 - (2026-12-23) `app/src/panes/tests/tests.test.tsx` › "a run that stopped says so, and its counts are not green", › "a run whose tests failed keeps its passed count green", › "a run with no summary: passed, failed, or not known, in words".
+- (2026-12-23) `app/src/panes/tests/data.test.ts` › "a run whose summary counts no test is not drawn as passed", › "a run with a summary and a result keeps its counts".
 #### Shares
 - `tests`, `findings`, `turns` slices with F-04/F-11; `events` ring via `fullOutput` and `useOldOutputs` with F-58/F-41/F-07; `useJump/useNewDivider/useFindCount` with F-47/F-48/F-49.
 #### Not covered
@@ -6745,6 +6813,7 @@ session's first event timestamp.
 - `crates/core/src/state/git.rs:278-318` `apply` — `since` from the first event; pending Bash/edit
   calls; prompt retain; result → `changed` set and mark dirty rows.
 - (2026-12-23) `crates/core/src/state/git.rs`: every git command is built in one place with overrides that let the repository's own config name no program (fsmonitor, hooks, the signature checker, external diff, text converters, the pager, the filters the repository's config and its included files define), `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0`; `status` runs with `--ignore-submodules=dirty`. `project.rs`'s `ls-files` goes through the same builder (`git::command`).
+- (2026-12-23) `crates/core/src/state/git.rs` `GIT_NEEDED` (2, 26), `version_of`, `too_old_text`, `too_old`: when git cannot answer `git config --show-scope` no git command is run and the slice's `error` says "git N.M is too old for the git pane (2.26 needed)". `crates/core/src/process.rs` `command`: every program the core starts (git, `ditto`, the host name) is made here; on Windows it sets `CREATE_NO_WINDOW`.
 #### Tests (ADP/STA)
 - `crates/core/tests/state/git.rs::branch_dirty_files_and_commits`, `::not_a_repository`,
   `::refresh_never_rewrites_the_index`, `::a_staged_rename_is_one_row_even_of_a_non_ascii_file`,
@@ -6754,6 +6823,7 @@ session's first event timestamp.
 - `crates/core/src/state/git.rs::tests::a_command_past_its_limit_is_killed` (unix).
 - (2026-12-23) `crates/core/tests/state/git.rs::a_refresh_runs_no_clean_filter_the_repository_names`, `::a_refresh_runs_no_filter_of_an_included_file_nor_one_with_an_odd_name`, `::a_refresh_runs_no_filter_a_submodule_names`, `::a_refresh_runs_no_signature_program_the_repository_names`, `::a_refresh_fetches_no_missing_object_and_still_lists_the_commits`, `::a_refresh_runs_no_diff_program_text_converter_or_pager_the_repository_names`.
 - (2026-12-23) `crates/core/src/state/git.rs::tests::every_command_is_built_with_the_overrides_and_its_own_flags`, `::tests::the_repositorys_filters_are_named_and_the_users_own_are_not`.
+- (2026-12-23) `crates/core/src/state/git.rs::tests::a_git_too_old_to_read_the_config_is_named_in_the_pane`; `::tests::every_command_is_built_with_the_overrides_and_its_own_flags` now writes each of the eleven `-c` overrides out (nine could be deleted with no test failing).
 #### Shares
 - `GitRead::read` on a worker and `git.apply_read` / `git.since` in `protocol/hub.rs:1840-1860`
   (F-28; refresh after a tool result, at most every `GIT_EVERY`).
@@ -6771,6 +6841,7 @@ session's first event timestamp.
 - A repository whose `cwd` is a subfolder: `-C root` with paths relative to `top`; covered by
   `rows()` only for `/repo/` suffix matching.
 - (2026-12-23) No git version is checked: by the batch's note, git older than 2.45 still fetches for a partial clone and older than 2.31 still runs the repository's filters. Filters in the user's own global or system config (git-lfs) still run, by design. A submodule's uncommitted changes are no longer listed.
+- (2026-12-23) git 2.26 to 2.30 ignore the config override of the repository's filters, so those would run there (open: the owner decides on a minimum of 2.31). The security review's nine marker scenarios (a repository whose config names a program; 12 s) are not in the suite. `process::command` was only compiled for macOS: CI is the first Windows compile, and no console window was looked for.
 #### Findings for changes.md
 - `read_status` treats a failed `git status` as an empty tree (`git.rs:171`, `unwrap_or_default`):
   the pane then shows "clean" with the previous branch. Nice to have: keep `ok=false` with an error.
@@ -6964,6 +7035,7 @@ additions 5 / review PAN-1, PAN-27 (`notes_set` carries `session`; a switch drop
 - `:67-181` `Full` — `text`/`state` ("saved"/"saving…"); `editFor` = the session the edit was typed for; the server's text replaces ours unless editing, and a session change drops the edit (`:84-91`); the 1 s autosave sends `notes_set {sub, session, text}` only while `editFor === session` (`:92-100`); `change`, `newEntry` (appends a stamp, focuses the end); `Ctrl+n` both as `usePaneKey("new_entry")` and inside the textarea's `onKeyDown` (board keys skip text fields); blocks `editor` / `marks` through `fit`; the bookmarks list (`markList`, a click selects `{turn, seq: line}`), or "bookmarks: none yet (b on a turn; B jumps to the next)".
 - Keys handled: `new_entry`.
 - (2026-12-23) `app/src/panes/notes/index.tsx`: the head says "saving…" from the last keystroke until the server has answered with the text, then "saved"; with no connection "not saved yet: disconnected" ("not saved: refused"); notes sent and not answered yet outlive the editor (`notesSent` in `store/store.ts`): left and shown again it still holds them. In the editor the new-entry key is the one set in Settings, not always Ctrl+n; a plain key types.
+- (2026-12-23) `app/src/panes/notes/index.tsx`: notes go out with a `req` (`lib/req.ts`); the server's error for it says "not saved:" and why at once, the text stays and the next keystroke saves again; with no answer within `ANSWER_WAIT_MS` (5 s) on an open connection the head says "not saved: no answer", and the next keystroke or a connection that comes back sends again; nothing is re-sent on a timer. `app/src/store/apply.ts`: the answer to the notes sent ends their wait whether the editor is shown or not.
 #### Tests (PAN)
 `app/src/panes/notes/notes.test.tsx`:
 - › "tile: the last entry's first line and the bookmark count" (`TILE`).
@@ -6975,6 +7047,7 @@ additions 5 / review PAN-1, PAN-27 (`notes_set` carries `session`; a switch drop
 - › "with no database the editor says the notes cannot be read, not loading… (issue 39)" — a `no_store` error and no `notes` frame: the head says "notes cannot be read" (it said "loading…" for good); the editor stays read-only. `index.tsx` `noStore`: any `no_store` among the board's newest errors counts while the notes have not come, since the error names no subscription and no request (the review of 2026-12-22, 7).
 - 9.2 renderings: both.
 - (2026-12-23) `app/src/panes/notes/notes.test.tsx` › "in the editor the new-entry key is the one set in Settings, not always Ctrl+n; a plain key types", › "the editor says saved once the server has answered with the text, saving… until then", › "typed with no connection: the editor says not saved yet, keeps the text, and says saved after the answer", › "the editor left and shown again before the answer still holds what was typed, not saved yet".
+- (2026-12-23) `app/src/panes/notes/notes.test.tsx` › "an answer that comes while the editor is not shown still ends the wait: shown again, the editor has the notes as they are now", › "notes sent and not answered on an open connection: not saved, no answer, after the wait; the next keystroke sends again, and a late answer says saved", › "notes not answered are sent again when the connection comes back; the editor shown again waits once more", › "notes the server answers with an error for their req: not saved and why, at once; the text stays, and the next save's answer says saved", › "a server that sends no req back: saved is said by the text, and no answer after the wait, as before".
 #### Shares
 - `SubState.notes`, `marks`, `markList` and the `notes_set` frame with F-23 (STO/PRO: `wrong_session` refusal); `turns.order` (undeclared) with F-02; `useUi.keys` hints with F-50; `select({turn, seq})` with F-47.
 #### Not covered
@@ -7046,12 +7119,14 @@ duration or context use); step 5.2.
 - `:157-235` `Chart` — uPlot loaded lazily (`chartLib.ts:3`), axes from theme tokens, whole-turn ticks, `ResizeObserver` → `setSize`, destroyed on unmount; a new chart per `pick`, `setData` per `data`.
 - `:237-263` `Full` — a `<select aria-label="series">` saving `args.series`; "sampled while the board is open" for context; "No data yet."; the chart.
 - Keys handled: none.
+- (2026-12-23) `app/src/panes/plot/index.tsx`: the chart is an image whose name says what it draws, from the numbers it draws.
 #### Tests (PAN)
 `app/src/panes/plot/plot.test.tsx` (`chartLib` replaced by the test):
 - › "series from the slices".
 - › "picking a series charts it, keeps the pick, and a new turn updates it" (`FULL`).
 - › "the tile: the current value and a sparkline" (`TILE`).
 - 9.2 renderings: both.
+- (2026-12-23) `app/src/panes/plot/plot.test.tsx` › "the chart is an image whose name says what it draws, from the numbers it draws".
 #### Shares
 - `turns`, `cost` slices with F-02/F-04; `args.series` (leaf settings) with F-45; `token()` from F-81's `games/common.tsx`; `SubState.generation` with F-42; `uplot` dependency (SPEC 4 / DECISIONS) with F-38 (bundle size).
 #### Not covered
@@ -7296,6 +7371,36 @@ PAN-22 (a best sent once under StrictMode).
 - Runner has no tile test; cheap to add. Nice to have.
 - `useBest` with recording off keeps the best until reload (comment at `common.tsx:49-50`); help does not say so. Nice to have (doc).
 
+### F-82 Accessibility: roles and names, dialog focus, the live region
+
+<!-- BRD -->
+_BRD: added 2026-12-23 from the accessibility read-through ([plans/handover-a11y-review.md](plans/handover-a11y-review.md)); nothing here was heard in a screen reader_
+
+#### Promise
+help/30-keys.md (the keyboard, screens and screen readers); DECISIONS 2026-12-23 (no `inert`; one live region; focus by program without a ring; Settings controls carry their settings key as `name`).
+#### Code (BRD)
+- `app/src/lib/dialog.ts` — a screen (`Screens.tsx`: Settings, Sessions, Export, Help, Search) and the pane menu (`PaneMenu.tsx`) are modal dialogs: the focus goes into them as they open (the screen itself, or its search field), Tab stays inside, and the focus goes back where it was as they close, never into a pane the board's focus has left nor to a button a click had left it on. `inert` is not used; the strip stays clickable above a screen.
+- `app/src/shell/Screens.tsx`, `app/src/lib/OpenMenu.tsx` — the Sessions delete question opens with the focus on Cancel, Escape closes the question alone, and the focus goes back to the row's ⋯ or to the table.
+- `app/src/shell/Announcer.tsx`, `app/src/lib/announce.ts` (`ANNOUNCE_MS` 150) — one always-mounted polite live region (`role="status"`, visually hidden) says the pane the keys now go to and the entry selected, after a key or a click only, every notice, and a lost connection once and its return once. The strip's notice line is no region of its own.
+- `app/src/shell/Strip.tsx`, `app/src/shell/PaneFrame.tsx`, `app/src/layout/Board.tsx` — the session's state is a status region with nothing that ticks inside; a pane is a region named by its title; the tabs are a named group; the news dot has a name; the focused pane and the tab on the board say they are the current ones; a divider says which way it lies.
+- `app/src/shell/Screens.tsx`, `app/src/panes/page/index.tsx` — a refused address and a refused key are alerts and the field is invalid; a webhook address that is not http or https says "not saved: a webhook address starts with http:// or https://" in a line the field is described by (new for sighted users too); a control in Settings is named by the words beside it and keeps its settings key as `name`; a key's button is named with its action, its key and what pressing it does.
+- `app/src/panes/tests/index.tsx`, `app/src/panes/plot/index.tsx` — the trend of test runs and the plot's chart are images with a name in words (F-68, F-77).
+- `app/src/shell/shell.css` — `.screen`, `.menu` and `.sessions-table` take the focus by program and show no ring.
+#### Tests (BRD)
+`app/src/a11y.test.tsx` (19 tests):
+- › "a notice in the strip is a status region: its words are there for a polite announcement", › "the session's state in the strip is a status region, and nothing that ticks is inside one", › "a refused address and a refused key are alerts, and the address field says it is invalid", › "a pane is a region named by its title; the tabs are a named group", › "the dot for news in a pane has a name", › "the focused pane and the tab on the board say they are the current ones", › "a divider says which way it lies" (the attributes batch).
+- › "a screen is a modal dialog that takes the focus as it opens: itself, or its search field", › "the help takes the focus too: the screen while it loads, then its filter", › "Tab stays in an open screen, and the focus goes back where it was when the screen closes", › "the pane menu is a modal dialog: the focus in its field, Tab kept there, and back where it was after", › "the focus does not go back into a pane the board's focus has left: its field would take the next pane's keys".
+- › "the delete question takes the focus on Cancel, Escape closes it alone, and the focus goes back to the row".
+- › "the focused pane and the selected entry are said in one live region, after a key or a click only", › "a notice is said in the live region that was there before it, once: the line in the strip is no region of its own", › "a lost connection is said once, and its return once: not at each try".
+- › "a webhook address that is not saved says so: the field is invalid and described by the reason", › "a control in Settings is named by the words beside it, not by its key in the settings file", › "a key's button in Settings says which action it is for, its key, and that it changes it", › "the trend of test runs says each run's result in words, not only in green and red".
+- `app/src/panes/plot/plot.test.tsx` › "the chart is an image whose name says what it draws, from the numbers it draws"; `app/src/lib/theme.css.test.ts` holds that the three elements focused by program show no ring.
+#### Shares
+- The key handler and the focus with F-50 and F-45 (the pane menu); the notices with F-42's strip; the connection state with F-40; Settings with F-51; Sessions with F-52.
+#### Not covered
+- Anything spoken: no screen reader was run. The real Tab order (jsdom has no layout), the rings, and whether `aria-modal` on an open screen hides the live region from a screen reader (a notice while Settings is open may be silent).
+- New entries arriving are not read out, on purpose.
+- Report-only in the review, not built: Tab order by leaf id, the day view as a grid, Enter in history, menus, forced-colors, contrast pairs, the strip at 200 %, key relay out of frames. The 12-step VoiceOver walk-through is the owner's check.
+
 ## Appendices
 
 ### A. The hub's `Inner`: who touches what (PRO)
@@ -7442,7 +7547,7 @@ Non-test files, by grep (`s.<field>`, `useBoard((s) => s.<field>`, `{ <field>:`)
 |---|---|---|---|
 | `slices` | apply (state, session, none) | lib/slice (every pane), Shell, Strip, lib/summary, lib/TurnBar, userPanes, panes/commands/data | F-41, F-04, all panes |
 | `events` | apply (snapshot, events, session, none) | Shell, Strip, panes/messages, panes/commands/data, userPanes | F-41, F-59, F-58 |
-| `tailSeq`, `olderEvents`, `loading` | apply | panes/messages (olderEvents), Strip (loading); `tailSeq` has no reader (2026-12-23) | F-41, F-59, F-42 |
+| `olderEvents`, `loading` (`tailSeq` removed 2026-12-23) | apply | panes/messages (olderEvents), Strip (loading) | F-41, F-59, F-42 |
 | `returnTo`, `replaying` | lib/replay, Strip, connect (main), apply (replay_state) | Shell, Screens, Strip, lib/follow, apply | F-27, F-48, F-42 |
 | `session`, `meta` | apply (session, none) | PaneFrame, Shell, Screens, Strip, panes/recap, notes, history, files, approvals, git, lib/editor, lib/summary, lib/ack, lib/replay, userPanes | F-41, F-44 (title), F-26, F-55 and panes |
 | `none` | apply | Strip | F-42 |
@@ -7676,7 +7781,7 @@ implements the four required ones and opts into the rest.
   demand; listed under F-01 here.
 
 #### FOL
-- **Recent projects** — `crates/core/src/follow/locator.rs:701` `recent_projects(claude_dir, limit)`: the `cwd`s of the most recently written logs, newest first, one stat per log (FOL-4). Tested in `locator.rs::project_folder_under_another_name_is_found_by_cwd`. Used by the app's first-run / project picker (SYS to confirm the caller). Fits no id; propose **"F-82 Recent projects list (first run, project picker)"** or fold into F-05.
+- **Recent projects** — `crates/core/src/follow/locator.rs:701` `recent_projects(claude_dir, limit)`: the `cwd`s of the most recently written logs, newest first, one stat per log (FOL-4). Tested in `locator.rs::project_folder_under_another_name_is_found_by_cwd`. Used by the app's first-run / project picker (SYS to confirm the caller). Fits no id; propose **"F-83 Recent projects list (first run, project picker)"** (F-82 was taken on 2026-12-23) or fold into F-05.
 - **Project folder found under another encoded name** — `locator.rs:448` `project_dir` + `:464` `learn_cwds`: a Claude Code project folder whose name does not encode to the folder (a moved project, a different encoder) is found by the `cwd` in its logs. Part of F-05 as written above; worth its own line in FEATURES if the owner wants F-05 to stay "the order of sources".
 - **The project's file list and preview** — `crates/core/src/project.rs:31` `files`, `:47` `git_files` (`git ls-files --cached --others --exclude-standard -z`, read-only, `core.fsmonitor` not run per STA-14), `:68` `walk` (skips `SKIP_DIRS` and hidden folders, cut at `MAX_FILES` 20,000), `:117` `preview(root, path, never, home)` (inside the project only after `canonicalize`, nothing under a folder in `never`, no hidden file of `home` and nothing in a hidden folder of it when the project folder is `home` or above it, regular files only, 512 KiB cap, binary refused); tests `project.rs::tests::listing_the_files_runs_no_program_the_repository_names` *(unix)*, `::tests::a_folder_without_git_is_walked_without_the_noise`, `::tests::previews_stay_inside_the_project_and_skip_binaries`. This is **F-66 Files pane**'s core half (PAN); listed here because the file was in FOL's reading list. Hand-off below.
 - **The preview's own-folder rule (issue 39)** — `project::preview(root, path, never, home)`: nothing under a folder in `never`, which the hub fills with Claude Code's folder, ccboard's data folder and, since the same issue's later fix, Claude Code's own `~/.claude.json` (`project::never_previewed`, which `hub.rs` `FileRead` calls; the file stands beside the folder and can hold MCP servers' keys) (a session started in the home folder has them all inside its project: the credentials file, `server.json` with the token, the archive). Tests: `project.rs` units `claude_codes_and_ccboards_own_folders_are_never_previewed` and `claude_codes_own_file_in_the_home_folder_is_never_previewed` (the file is refused with the project at the home folder and one above it; it read "secret" back before; `~/.profile` is refused too since the owner's second choice of 2026-12-22, with the note "a hidden file or folder of your home folder: not read"). The home folder's hidden files and folders (`~/.netrc`, `~/.ssh` and the like) are the owner's choices, below; a project's own hidden files (`.env`) are still previewed.
@@ -7710,7 +7815,7 @@ Behaviour in these files that no F-id in the skeleton names:
 - **`transcript::Transcript::only_turn`** — one-turn exports (9.3d), part of F-25.
 - **`diag::machine`, `diag::log_panics`, `diag::marks`** — the header, crash capture and "which runs leave a mark" rules of F-36.
 - **`footprint::resolve`** — `ccboard audit`'s path substitution (F-39/F-37).
-- **`index::parse_with_watchers`** — the whole-file parse with findings. `reindex` and `index_file` no longer use it (issue 39: `index_file` feeds a chunk at a time); no caller is left.
+- **`index::parse_with_watchers`** — removed 2026-12-23 (no caller was left since `index_file` feeds a chunk at a time).
 
 #### SYS
 
@@ -7874,7 +7979,7 @@ Facts the other reviewers need from the PRO side:
 - **For PAN (F-56):** a user pane with `permissions.query` reaches `query_readonly` and can `SELECT * FROM settings` — `webhook_url`, `keys`, `pane:<id>` values of other panes, `ack:` lists — and `notes`/`bookmarks`. Read-only, but a disclosure surface the pane permission text should name.
 - **For FOL/F-08:** the hook never opens the debug log (`main.rs:151-153`) and opens the DB with a 200 ms busy wait (`hook.rs:236`); it uses `notes_get`/`notes_set` only.
 - **For SYS/F-36:** `paths::debug_log` → `diag::prune_logs` → `diag::retention` → `db::open` (read-write, migrations, 5 s busy) runs before the subscriber logs anything, for every command with the flag on.
-- **For ADP:** `parse_ms` (`adapter/claude/time.rs:5-21`) accepts no milliseconds, 1–3 fraction digits, `Z`/`z`/`±HH:MM`/`±HHMM`, and a space instead of `T`; the store and exports depend on exactly this (`updated`, `spend`, `local_day`, `add_turns`, `utc`). `Transcript::load`, `parse_with_watchers`, `resume` and `change` each create a fresh `ClaudeAdapter` and re-read the whole log: an adapter change changes the index, the exports and the diffs together.
+- **For ADP:** `parse_ms` (`adapter/claude/time.rs:5-21`) accepts no milliseconds, 1–3 fraction digits, `Z`/`z`/`±HH:MM`/`±HHMM`, and a space instead of `T`; the store and exports depend on exactly this (`updated`, `spend`, `local_day`, `add_turns`, `utc`). `Transcript::load`, `resume` and `change` each create a fresh `ClaudeAdapter` and re-read the whole log: an adapter change changes the index, the exports and the diffs together.
 - **For STA (F-04/F-60/F-66/F-68):** the indexer writes rows straight from `State` slices (`index.rs:70-92, 163-226`); `diffs_for`/`is_file_change`/`normalize`/`versions`/`first_originals_from_log`/`detect`/`parse_output`/`result_status` shape every export. A slice key or field change is a schema-level change for F-21 and an expected-file change for F-25.
 - **For BRD (F-51):** settings keys the store knows but SPEC 12 does not list: `debug.keep_days`, `debug.keep_mb`. The board's defaults table (`Screens.tsx:76-81`) duplicates `ARCHIVE_DAYS`/`ARCHIVE_MAX_MB`/`KEEP_DAYS_DEFAULT`/`KEEP_MB_DEFAULT` by value.
 - **For the docs reviewer:** SECURITY.md is generated from `footprint.rs` between its markers; EXPORT.md and SCHEMA.md are the other two generated/compared documents (`export.rs`, `query.rs` tests); drifts found are listed under F-37 and F-26.
