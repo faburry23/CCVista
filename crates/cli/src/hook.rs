@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 pub const WAKE_EVENTS: [&str; 2] = ["Notification", "Stop"];
 
 #[derive(clap::Args)]
+#[command(hide = true)] // Claude Code runs it, not a user: not in `ccboard --help`
 pub struct Args {
     /// On a fresh start or /clear, give Claude the previous session's open to-dos.
     #[arg(long)]

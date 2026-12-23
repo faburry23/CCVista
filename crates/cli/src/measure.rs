@@ -10,6 +10,7 @@ use ccboard_core::paths::claude_dir;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 #[derive(clap::Args)]
+#[command(hide = true)] // a developer's tool (`make measure`): not in `ccboard --help`
 pub struct Args {
     /// Process ids to sample.
     pids: Vec<u32>,

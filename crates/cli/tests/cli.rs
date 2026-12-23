@@ -109,6 +109,33 @@ fn stdout(cmd: &mut Command) -> (String, i32) {
     )
 }
 
+// ---- help -----------------------------------------------------------------------------
+
+#[test]
+fn help_lists_no_internal_command_and_each_still_answers() {
+    // `hook` is run by Claude Code and `measure` by `make measure`: neither is for a
+    // user to find, as `dump-frames` and `follow` already were not
+    let env = Env::new();
+    let (out, code) = stdout(env.cmd().arg("--help"));
+    assert_eq!(code, 0, "{out}");
+    let listed: Vec<&str> = out
+        .lines()
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   "))
+        .filter_map(|l| l.split_whitespace().next())
+        .collect();
+    assert!(
+        listed.contains(&"status") && listed.contains(&"init"),
+        "{out}"
+    );
+    for internal in ["hook", "measure", "dump-frames", "follow"] {
+        assert!(!listed.contains(&internal), "{internal} is listed:\n{out}");
+    }
+    let (out, code) = stdout(env.cmd().args(["hook", "--help"]));
+    assert!(code == 0 && out.contains("--carry-over"), "{out}");
+    let (out, code) = stdout(env.cmd().args(["measure", "--help"]));
+    assert!(code == 0 && out.contains("--seconds"), "{out}");
+}
+
 // ---- status ---------------------------------------------------------------------------
 
 #[test]
