@@ -142,6 +142,8 @@ function KeysEditor() {
   const lost = useMemo(() => savedKeys(values).lost, [values]);
   const setKeys = (next: Record<string, string>) => {
     useUi.setState({ keys: next });
+    // here as well as on the server: what was saved and clashed is replaced now
+    useBoard.setState((s) => ({ settings: { ...s.settings, keys: next } }));
     save({ keys: next });
   };
   useEffect(() => {
@@ -161,6 +163,7 @@ function KeysEditor() {
       } else {
         const next = changesToStore({ ...keys, [waiting]: name });
         useUi.setState({ keys: next });
+        useBoard.setState((s) => ({ settings: { ...s.settings, keys: next } }));
         save({ keys: next });
         setWhy(null);
       }
@@ -173,7 +176,7 @@ function KeysEditor() {
     <div className="keys-editor">
       <h3>
         Keys{" "}
-        {Object.keys(keys).length ? (
+        {Object.keys(keys).length || lost.length ? (
           // no check: with every key at its default nothing clashes (rule 4; keys.test.ts)
           <button
             type="button"

@@ -152,6 +152,23 @@ test("settings: saved keys that clash are not used, and Keys says which action l
     }),
   );
   expect(lost().length).toBe(1);
+  // a key changed here is saved in place of what clashed, and the line goes; so does
+  // it with "all to defaults", which is offered though no change is in use
+  fireEvent.click(document.querySelector('[data-key="catch_up"] button')!);
+  key("q");
+  expect(sent.filter((f) => f.type === "settings_put").pop()).toEqual({
+    type: "settings_put",
+    values: { keys: { catch_up: "q" } },
+  });
+  expect(lost()).toEqual([]);
+  act(() => t.push({ type: "settings", values: { keys: { zoom: "e" } } }));
+  expect(lost().length).toBe(1);
+  fireEvent.click(screen.getByText("all to defaults"));
+  expect(sent.filter((f) => f.type === "settings_put").pop()).toEqual({
+    type: "settings_put",
+    values: { keys: {} },
+  });
+  expect(lost()).toEqual([]);
   // a swap saved is two changes that clash with nothing
   act(() =>
     t.push({ type: "settings", values: { keys: { zoom: "e", export: "z" } } }),
