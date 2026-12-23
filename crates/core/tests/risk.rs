@@ -897,3 +897,56 @@ fn the_review_s_lists_are_printed_not_asserted() {
         harmless.len()
     );
 }
+
+// ---- Windows spellings of a path --------------------------------------------------------
+
+#[test]
+fn a_folder_is_the_same_folder_spelled_with_a_drive_letter_or_as_git_bash_spells_it() {
+    // read-through of 2026-12-23, W5: on Windows the project is `C:/Users/me/proj` and a
+    // command under Git Bash names it `C:/…`, "C:\…" or `/c/…`. A drive path began with
+    // neither `/` nor `~`, so it was read as a name inside the project and `rm -rf
+    // C:/Users/me` was not flagged; `/c/Users/me/proj/x` was never under `C:/Users/me/proj`
+    // and was flagged as outside
+    let got =
+        |command: &str, project: &str| classify(command, Some(project)).map(|r| (r.rule, r.level));
+    let mut wrong = Vec::new();
+    for project in [
+        "C:/Users/me/proj",
+        r"C:\Users\me\proj",
+        "c:/Users/me/proj",
+        "/c/Users/me/proj",
+    ] {
+        for (command, rule, level) in [
+            ("rm -rf C:/Users/me", "rm-recursive", Danger),
+            (r#"rm -rf "C:\Users\me""#, "rm-recursive", Danger),
+            ("rm -rf c:/Users/me/other", "rm-recursive", Danger),
+            ("rm -rf /c/Users/me/other", "rm-recursive", Danger),
+            ("rm -rf D:/Users/me/proj", "rm-recursive", Danger),
+            ("rm C:/Users/me/notes.txt", "delete-outside", Caution),
+            ("cd C:/Users/me && rm notes.txt", "delete-outside", Caution),
+        ] {
+            let want = Some((rule.to_string(), level));
+            let got = got(command, project);
+            if got != want {
+                wrong.push(format!("in {project}: {command:?}: {got:?}, want {want:?}"));
+            }
+        }
+        for command in [
+            "rm -rf C:/Users/me/proj/build",
+            "rm -rf c:/Users/me/proj/build",
+            r#"rm -rf "C:\Users\me\proj\build""#,
+            "rm -rf /c/Users/me/proj/build",
+            "rm C:/Users/me/proj/notes.txt",
+            "cd C:/Users/me/proj/sub && rm -rf ../build",
+            "rm -rf C:/Users/me/proj/build/*",
+        ] {
+            if let Some(got) = got(command, project) {
+                wrong.push(format!("in {project}: {command:?}: {got:?}, want none"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // where the project is not on a drive nothing changed: `/c/…` is a folder at the root
+    flagged(&[("rm -rf /c/Users/me/proj/build", "rm-recursive", Danger)]);
+    not_flagged(&["rm -rf build/C:", "echo C:/Users/me"]);
+}

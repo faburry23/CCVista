@@ -166,11 +166,28 @@ impl Simple {
     pub fn path(&self, arg: &str) -> String {
         let p = here(arg);
         let p = tilde(&p);
+        let p = drive(&p);
         let rooted = p.starts_with(['/', '~', '$', '`']);
         match &self.cwd {
             Some(dir) if !rooted => tidy(&format!("{dir}/{p}")),
             _ => tidy(&p),
         }
+    }
+}
+
+/// A path that starts with a Windows drive (`C:/Users/me`, `C:\Users\me`, `c:`) written
+/// as Git Bash writes it, from the root: `/c/Users/me`. The three are one folder there,
+/// and the first two began with neither `/` nor `~`: they were read as names inside the
+/// project (read-through of 2026-12-23, W5). Only the drive's letter is made small: the
+/// folders' own letters are compared as written. Any other path is left as it is.
+fn drive(path: &str) -> std::borrow::Cow<'_, str> {
+    let mut chars = path.chars();
+    match (chars.next(), chars.next(), chars.next()) {
+        (Some(letter), Some(':'), None | Some('/' | '\\')) if letter.is_ascii_alphabetic() => {
+            let rest = path[2..].replace('\\', "/");
+            format!("/{}{rest}", letter.to_ascii_lowercase()).into()
+        }
+        _ => path.into(),
     }
 }
 
@@ -287,6 +304,7 @@ fn expand_home(path: &str) -> String {
 /// temporary paths (they say nothing about the user's files).
 fn outside(path: &str, project: Option<&str>) -> Option<bool> {
     let path = &*tilde(path);
+    let path = &*drive(path);
     if !(path.starts_with('/') || path.starts_with('~')) {
         return None;
     }
@@ -299,7 +317,7 @@ fn outside(path: &str, project: Option<&str>) -> Option<bool> {
     let Some(project) = project else {
         return Some(true);
     };
-    let proj = normalize(&expand_home(project));
+    let proj = normalize(&expand_home(&drive(project)));
     Some(!(full == proj || full.starts_with(&format!("{proj}/"))))
 }
 
@@ -337,7 +355,7 @@ fn rm(c: &Simple, project: Option<&str>) -> Option<FindingLevel> {
     }
     // a variable or a pattern decides what goes, or what comes down the pipe does. A
     // pattern under a named folder of the project (`build/*`) only empties that folder.
-    let inside = project.map(|p| format!("{}/", p.trim_end_matches('/')));
+    let inside = project.map(|p| format!("{}/", drive(p).trim_end_matches('/')));
     let decides = |t: &String| {
         let rel = inside
             .as_deref()
