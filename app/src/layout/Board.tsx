@@ -73,12 +73,15 @@ const NO_ARGS: Record<string, unknown> = Object.freeze({});
 
 function Leaf({
   path,
+  id,
   view,
   args = NO_ARGS,
   sub,
   sizeOverride,
 }: {
   path: Path;
+  /** The leaf's id in the layout, kept when its options change. */
+  id?: string;
   view: string;
   args?: Record<string, unknown>;
   /** The subscription the leaf shows (note 17): its pane reads that session. */
@@ -230,6 +233,7 @@ function Leaf({
                           view,
                           args: next,
                           ...(sub !== "main" ? { sub } : {}),
+                          ...(id != null ? { id } : {}),
                         }),
                       })),
                   }}
@@ -369,6 +373,7 @@ function Node({
     return (
       <Leaf
         path={path}
+        id={node.id}
         view={node.view}
         args={node.args}
         sub={node.sub ?? "main"}

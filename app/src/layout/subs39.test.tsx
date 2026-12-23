@@ -74,7 +74,7 @@ test("a loaded layout without the leaf gives its subscription up (issue 39)", ()
   const { t, unsubscribed, followed } = board();
   act(() => useUi.setState({ pendingLayout: "mine" }));
   act(() => t.push({ type: "layout", name: "mine", tree: { view: "turns" } }));
-  expect(useUi.getState().tree).toEqual({ view: "turns" });
+  expect(useUi.getState().tree).toEqual({ view: "turns", id: "l1" });
   expect(unsubscribed()).toEqual([{ type: "unsubscribe", sub: "s2" }]);
   expect(followed()).toEqual({ targets: [], subs: ["main"] });
 });

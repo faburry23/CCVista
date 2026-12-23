@@ -702,9 +702,12 @@ test("the saved layout is asked for once connected, and never overwritten before
     expect(frameViews()).toEqual(["commands", "cost"]);
     act(() => useUi.setState({ focused: "s" }));
     act(() => void vi.advanceTimersByTime(600));
-    expect(sent.filter((f) => f.type === "layout_put").pop()?.tree).toEqual(
-      saved,
-    );
+    // what is saved is what was read, each leaf now with its id
+    expect(sent.filter((f) => f.type === "layout_put").pop()?.tree).toEqual({
+      ...saved,
+      first: { view: "commands", id: "l1" },
+      second: { view: "cost", id: "l2" },
+    });
     // the server's echo of a save does not move the focus back
     act(() => useBoard.setState({ layout: { name: "last", tree: saved } }));
     expect(useUi.getState().focused).toBe("s");
