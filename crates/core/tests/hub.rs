@@ -4993,6 +4993,7 @@ fn a_status_word_this_build_does_not_know_is_read_from_the_log_in_the_running_li
     assert_eq!(row["state"], "working", "{row}");
 }
 
+#[cfg(unix)] // a named pipe stands for an archive that is slow to read
 #[test]
 fn a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted() {
     // `speaks_for` is `records(path) || !held(lock)`. While a recorder takes the archive
@@ -5001,7 +5002,8 @@ fn a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted() {
     // entry) and `held` true (this very process's worker), so the only hub there is
     // posted nothing; the notifier has said the prompt once and never says it again.
     // Here: one hub, alone on its data folder; Recording is turned on (the tray), and
-    // the worker's re-index waits behind another writer of the database.
+    // the worker's re-read of the archive waits on a named pipe the test holds open,
+    // for as long as the test says: nothing here depends on how long anything takes.
     use ccboard_core::store::{db, db_path, settings};
     let s = setup();
     let log = s.logs().join("s1.jsonl");
@@ -5028,20 +5030,32 @@ fn a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted() {
         Duration::from_secs(10),
         "working",
     );
+    // the archive, as a pipe: the worker takes the lock, then opens the archive to read
+    // it again, which a pipe lets it do only once a writer has opened it too; the
+    // writer's own open returns at that moment, so the test knows the lock is held
+    let archive = s.dirs.app.join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    let pipe = archive.join("s1.jsonl");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success(), "mkfifo");
+    let (tx, opened) = std::sync::mpsc::channel();
+    let path = pipe.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(std::fs::OpenOptions::new().write(true).open(path));
+    });
     hub.set_recording(true);
-    // another writer (the other process, an import, a vacuum): the worker's re-index
-    // waits behind it, holding the session's lock
-    conn.execute_batch("BEGIN IMMEDIATE").unwrap();
-    let lock = s.dirs.app.join("archive/s1.lock");
+    let mut writer = None;
     wait_until(
         || {
             hub.tick();
             drain(&rx);
-            lock.exists()
+            writer = opened.try_recv().ok();
+            writer.is_some()
         },
-        Duration::from_secs(5),
-        "the worker opened the lock",
+        Duration::from_secs(10),
+        "the worker holds the lock and reads the archive",
     );
+    // the worker now waits for the pipe's end: the lock is held, the recorder is out
     live_since(&s, &touches, "waiting", true, 1_764_000_010_000);
     wait_until(
         || {
@@ -5049,11 +5063,20 @@ fn a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted() {
             drain(&rx);
             !notes.0.lock().unwrap().is_empty()
         },
-        Duration::from_secs(4),
+        Duration::from_secs(10),
         "the prompt's notification",
     );
-    conn.execute_batch("COMMIT").unwrap();
-    // the recorder comes back and owns the session
+    assert_eq!(bodies_shown(&notes), ["Needs approval (questions pane)"]);
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(
+        alerts_posted(&notes),
+        [approval],
+        "the only process there is never posted the approval to the webhook"
+    );
+    // the pipe ends (its name goes first: the recorder then makes the archive's file),
+    // and the recorder comes back and owns the session
+    std::fs::remove_file(&pipe).unwrap();
+    drop(writer);
     let mut on = false;
     wait_until(
         || {
@@ -5066,13 +5089,7 @@ fn a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted() {
         Duration::from_secs(10),
         "the recorder owns the session",
     );
-    assert_eq!(bodies_shown(&notes), ["Needs approval (questions pane)"]);
-    let approval = ("approval", "needs_approval".to_string(), None);
-    assert_eq!(
-        alerts_posted(&notes),
-        [approval],
-        "the only process there is never posted the approval to the webhook"
-    );
+    assert_eq!(alerts_posted(&notes).len(), 1, "posted once");
 }
 
 #[test]

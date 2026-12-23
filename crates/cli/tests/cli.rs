@@ -1917,7 +1917,10 @@ fn an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_ses
     let archive = env.app().join("archive");
     // the user's own recording: its last line two days before `now`
     let now = 1_767_225_600.0 + 9.0 * 86_400.0; // 2026-01-10 00:00 UTC
-    ccview_session(&archive, "mine", Some("2026-01-08T00:00:00.000Z"));
+    // (a short log: far under the limit by itself, as a session is under 2,000 MB)
+    std::fs::write(archive.join("mine.jsonl"), "{\"type\": \"user\"}\n").unwrap();
+    let meta = json!({"session_id": "mine", "last_update": "2026-01-08T00:00:00.000Z"});
+    std::fs::write(archive.join("mine.meta.json"), meta.to_string()).unwrap();
     // the old tool's archive: one session, years old
     let old = env.claude().join("ccview/archive");
     ccview_session(&old, MIXED, Some("2020-01-01T00:00:00.000Z"));
@@ -1937,10 +1940,11 @@ fn an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_ses
     let (note, done) = (out.find(said), out.find("Imported 1 sessions"));
     assert!(note.is_some() && note < done, "{out}");
     assert!(archive.join(format!("{MIXED}.keep")).exists());
-    // the limit is under the archive's size and over what is not kept: the user's own
-    // session, as large here as the import (as 3 GB imported against 2,000 MB)
+    // the limit is under what the import alone weighs (as 3 GB imported against 2,000
+    // MB), and far over the user's own session: only the kept import is over it
     let imported = session_size(&archive, MIXED) as f64;
-    let max_mb = imported * 1.5 / (1024.0 * 1024.0);
+    let max_mb = imported * 0.9 / (1024.0 * 1024.0);
+    assert!((session_size(&archive, "mine") as f64) < imported * 0.1);
     let gone: Vec<String> =
         clean_archive(&archive, None, Some(90.0), Some(max_mb), &[], false, now)
             .into_iter()
