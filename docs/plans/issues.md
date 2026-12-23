@@ -1446,6 +1446,249 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       newer call, so the first call's hand approval is probably not counted (issue 38's
       "a hand approval is credited to the newest pending call", above; not new with
       this change). Left: the owner's check (TODO, "Owner checks").
+  **The six harsh reviews of 2026-12-23, the architecture review and the visual audit.**
+  Six read-only reviewers told not to agree
+  ([handover-reviews-2026-12-23.md](handover-reviews-2026-12-23.md); the core's whole in
+  [handover-review-core-report.md](handover-review-core-report.md)), an architecture
+  review ([handover-architecture-review.md](handover-architecture-review.md)), a visual
+  audit ([handover-visual-audit.md](handover-visual-audit.md)) and what the day's
+  writers and fixers found beside
+  ([handover-followups-2026-12-23.md](handover-followups-2026-12-23.md)). Those files
+  hold the findings; here is only what is fixed in code since, by the commit's subject
+  in a few words and its test, and what is open. The rule of each fix is in DECISIONS
+  (2026-12-23); the code and tests per feature in FEATURES. A fix in code closes
+  nothing: what shows in the app is the owner's check (TODO, "Owner checks"). Each
+  batch ran its own tests in its worktree; the full `make lint && make test` on the
+  merged `dev` had not been run when this was written
+  (`docs/plans/handover-2026-12-23.md` says where that stands). Nothing
+  here ran on Windows or Linux, and nothing was seen in a window.
+  - **Fixed in code, review 1 (the breaker: the fixes of 2026-12-22):**
+    - *1, an import makes the retention remove the user's own sessions*: "sessions kept
+      do not count toward the archive's size limit" (`9039a8c`);
+      `cli.rs::an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_sessions`.
+    - *2 and 8, a redacted export keeps passwords, and the rules replace ordinary
+      text*: eight commits, "a password given to curl is redacted however -u is written"
+      (`9dbe216`) to "a short password flag counts only on its program's own command"
+      (`5bac59d`); the ten tests of `crates/core/tests/redact.rs`. What it still keeps
+      is under "Open" below.
+    - *3, a prompt's webhook post lost while the recorder takes the archive over*: "a
+      hub whose recorder is taking the archive over on a worker posts … once the worker
+      holds the lock" (`9f3111c`);
+      `hub.rs::a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted` and
+      `::a_process_trying_for_a_lock_another_holds_posts_nothing`.
+    - *4, a file `..jsonl` empties the archive*: "a file in the archive whose name is
+      not a session's id is no session" (`c68f590`);
+      `store.rs::the_retention_never_empties_the_archive_for_a_file_named_dot_dot_jsonl`,
+      `cli.rs::import_ccview_skips_a_log_whose_name_is_not_a_sessions_id`.
+    - *5, the preview reads key files under the home folder*: "a file in a hidden folder
+      of the home folder is never previewed, also when the session runs in that folder"
+      (`84717e8`), "a file in an application data folder … is never previewed"
+      (`6fc1b99`); `project.rs`
+      `a_project_in_a_hidden_folder_of_home_is_listed_and_never_previewed`,
+      `the_home_folders_application_data_is_never_previewed`.
+    - *6, a pane writes the clipboard without limit; no rate limits*: "a pane's copy is
+      taken three times a second…" (`e0fb7a6`), "settings.get … twenty times a second,
+      select and found … fifty" (`ba7958c`), "what one frame may ask is one table
+      (LIMITS)" (`66d1497`); five tests of `userPanes.test.tsx` (FEATURES F-56). The
+      constants the third sweep's finding 1 names above (`OPEN_MAX`, `QUERY_WAIT_MS`,
+      `SETTINGS_SET_PER_SECOND`, `HELLO_PER_SECOND`) are fields of `LIMITS` now.
+    - *7, a pane's statement builds hundreds of MB*: "a pane's query builds no value
+      over 16 MiB, its answer is counted as JSON, and eight run at once" (`26a7ece`);
+      `query.rs::a_statement_that_builds_a_400_mb_value_is_refused`,
+      `::an_answer_inside_the_size_limit_is_not_a_frame_six_times_the_limit`,
+      `hub_query_cap.rs::a_panes_queries_past_the_cap_are_answered_busy_and_a_slot_comes_free`.
+    - *By reading, `delete_session` deletes without the lock*: "the user's delete of a
+      session takes its lock first" (`77dba26`);
+      `store.rs::deleting_a_session_holds_its_lock_until_its_files_are_gone`.
+  - **Fixed in code, review 2 (the core):**
+    - *The tests pane shows runs that did not pass as passed*: six commits, "a test
+      command that ended in an error is never shown as passed" (`6a17162`) to "go test
+      counts tests only, and a pytest summary in colour is read" (`27fc17e`); then "a
+      test run whose exit status a pipe or '|| true' hides … is neither passed nor
+      failed" (`34d01d8`), "the tests pane says in words how a run ended" (`eba0006`),
+      "the review export says of a test run what the tests pane says" (`df4c0a6`).
+      Tests: `tests/state/tests.rs` and `tests/watchers.rs`, the `tests_…` ones;
+      `tests.test.tsx`; `export.rs::the_review_says_of_a_test_run_what_the_tests_pane_says`.
+    - *Claims missed, non-claims flagged, an edit after the run ignored*: "a claim is
+      backed only by a run after the last file change, and more claims are read as
+      claims" (`5118e0b`); `watchers.rs::claims_phrases`,
+      `::claims_an_edit_after_the_passing_run_unbacks_the_claim`,
+      `::claims_a_run_after_the_last_change_backs_the_claim`. On the review's lists: 12
+      of 14 claims missed → 0, 8 of 12 non-claims flagged → 0 (the rules were fitted to
+      them); on phrases they were not written against: 5 of 16 missed, 0 of 14 flagged.
+    - *Risk: 70 of 78 dangerous commands unflagged*: six commits, "a substitution is
+      read where it stands" (`a570f15`) to "a cd inside a group ends with it"
+      (`7443030`), 22 rules added; `crates/core/tests/risk.rs`. By the batch's count: 4
+      of 78 unflagged, 5 of 49 harmless ones marked (27 before); the two lists are
+      printed by a test, not asserted.
+    - *Parallel calls counted twice in tool time*: "tool time counts the time calls ran
+      side by side once" (`4cd480b`);
+      `timing.rs::timing_parallel_calls_are_not_counted_twice`,
+      `::timing_overlapping_calls_do_not_pass_the_turns_length`.
+    - *Cost $0.00 for a model the saved total does not know*: "a turn with tokens of a
+      model the saved total has no price for has no cost" (`37af099`);
+      `cost.rs::cost_of_a_model_the_saved_total_does_not_know_is_not_zero`, `cost.test.tsx`
+      "tokens of a model with no price yet are named, not counted as $0".
+    - *A session id that leaves the archive*: "the recorder refuses a session id that
+      names a file outside the archive" (`c09c596`);
+      `store.rs::the_recorder_refuses_a_session_id_that_leaves_the_archive`,
+      `locator.rs::an_id_that_names_no_file_of_its_folder_is_not_a_sessions`.
+    - *The cost slice sent whole per API message; a turn's end going back*: "an API
+      message sends its turn's tokens and the cost totals, not every turn" (`875c6cb`),
+      "a saved total sends the turns again only when a model's price moved by half a
+      percent" (`2dbe31a`), "a turn's end never moves back in time" (`cd5a810`);
+      `cost.rs::an_api_message_sends_its_turn_and_the_totals_not_every_turn`,
+      `turns.rs::turn_end_never_goes_back_in_time`. This is also review 4's measured
+      finding (state building quadratic in turns).
+  - **Fixed in code, review 3 (the board), by its numbers:**
+    - *1, the strip clips its buttons*: "the strip's 'what Claude is doing' shrinks and
+      ends in an ellipsis" (`c08ef77`); a `Strip.test.tsx` test on the CSS text.
+    - *2, a paused board catches up while the user reads downward*: `410a1a7`;
+      `following.test.tsx` "a paused board does not catch up while the user scrolls
+      down through what they read".
+    - *3, a text field swallows every board key*: "Escape always leaves a text field…"
+      (`c3f5de5`), narrowed by the owner the same day: "in the notes editor … only
+      Escape is the board's" (`2e1987a`); `keys-fields.test.tsx`.
+    - *5, `/` opens a filter box in panes with no filter*: `efa1625`;
+      `filter-panes.test.tsx`.
+    - *7, a click on a replayed session's own tab*: `967e85b`; `Strip.test.tsx`.
+    - *8, "saved" and "bookmarked" before the server answered; offline notes dropped*:
+      "notes and bookmarks saved with no connection are held…" (`6f9191f`), "the notes
+      editor says 'saved' and b says 'bookmarked' once the server has answered"
+      (`3ed9fad`), "notes sent and not answered yet outlive the editor" (`9468876`);
+      `ws.test.ts`, `notes.test.tsx`.
+    - *9, focus and zoom after a reconnect*: `4c3c65b`; two tests of `App.test.tsx`.
+    - *10, keys act behind the open pane menu*: `b68226d`; `keys39.test.tsx`,
+      `hash39.test.tsx`.
+    - *11 and 12, the "default" button's clash; the notes editor's new-entry key*:
+      `f99986f`; `Screens.test.tsx`, `notes.test.tsx`, `keys.test.ts`.
+    - *13, with no database the app's window never subscribes*: `ae42c30`;
+      `following.test.tsx`.
+    - *18 (the first half), CapsLock turns `f` into `F`*: `9161a88`; `keys.test.ts`,
+      `keys39.test.tsx`.
+  - **Fixed in code, review 4 (the senior engineer):** five of the nine surviving
+    mutations have a test now: `store.rs::a_log_rewritten_with_other_content_stops_the_recorder_and_the_archive_stays`,
+    `store.rs::a_turns_failed_test_count_is_written_for_a_failing_run_only`,
+    `hub.rs::system_off_stops_the_samples_of_the_client_that_sent_it_only`,
+    `hub.rs::an_unchanged_status_is_sent_again_after_five_seconds_and_not_a_millisecond_before`,
+    `apply.history.test.ts` "a history answer between live events leaves the live events
+    as they were"; the cost ones by "the cost arithmetic is pinned by tests with exact
+    values" (`72e6d0b`). *A panic in the tick freezes the board*: "a tick that panics
+    ends alone…" (`d1d8353`), "a hub whose ticks keep panicking drops its clients…"
+    (`baca1db`); `tests/hub_tick_panic.rs`. *The release workflow*: seven "Release:"
+    commits (`1ff4363` to `0e3941a`): the tag tied to the version, `--locked`, the
+    compiler read from `rust-toolchain.toml`, write permission only where a job
+    uploads, `SHA256SUMS.txt`, a pre-release for a tag with a suffix. **The workflow was
+    not run.**
+  - **Fixed in code, review 5 (the attacker), by its numbers:**
+    - *1, a repository's git config makes ccboard run a program*: `a3ea517`; six tests
+      of `tests/state/git.rs`.
+    - *4, redaction misses common shapes*: "a secret in an address's parameter, a Slack
+      webhook, an npm token and an Azure key" (`50d390f`);
+      `redact.rs::a_secret_in_an_address_or_of_a_known_shape_is_gone`.
+    - *5 (in part), the webhook follows redirects*: `6e18997`;
+      `webhook.rs::a_redirect_is_not_followed_and_is_reported_as_its_status`.
+    - *6, one pane query took 821 MB*: `26a7ece`, above.
+    - *7 (three of five)*: the install record by letter case (`5797074`;
+      `server.rs::a_panes_install_record_is_not_served_under_another_spelling`), no
+      `Host` check (`7bdc04a`; three tests of `server.rs`), the data folder 0755
+      (`ef2f2a0`; `server.rs::the_data_folder_and_the_servers_file_are_their_users_only`).
+  - **Fixed, review 6 (the stranger) and the follow-ups' section 1:** documents, by the
+    "Docs:" commits `88b004e` to `7ae8c11` (the README, the help's privacy and
+    troubleshooting pages, the release notes for 0.2.0-rc.1, SPEC, PROTOCOL, EXPORT;
+    the SDK package marked private); the tracked settings no longer allow `gh pr merge`
+    (`85cabc6`); the command line: `hook` and `measure` hidden, examples in every
+    `--help`, `init --yes`, `y` or `yes`, unknown values an error (`9d3cf4b` to
+    `5750911`; `cli.rs`, five tests).
+  - **Fixed, the visual audit:** seven commits (`ffeabec` to `1679997`) and the delete
+    confirmation's edge (`95af9cf`); `theme.css.test.ts`. Its part 2 says what each
+    fixed and what was left; of its ten proposals the owner took the third only.
+  - **Fixed in code, the architecture review's changes 1 and 2** (they landed on `dev`
+    while this part was written; each batch ran its own tests only):
+    - *1, every boundary checks its version*: "a data folder written by a newer ccboard
+      is refused by every opener" (`b1ad628`), "a session's index rows say which
+      indexer wrote them" (`23005de`), "the protocol version in hello and welcome is
+      read on both sides" (`9b39dff`), "a delta op, a slice or a frame type the board
+      does not know is ignored with one warning" (`636a78a`), "the strip says why the
+      server has no database" (`f644133`); `crates/core/tests/versions.rs`,
+      `crates/cli/tests/versions.rs`, `crates/serve/tests/versions.rs`,
+      `transport/versions.test.ts`, `shell/versions.test.tsx`, `store/unknown.test.ts`.
+      Open, the owner's: a user of the app alone never re-indexes; the released 0.2.0
+      has no check, and its board retries for ever on the close code 4426.
+    - *2, ids for layout leaves* (the board review's 4: a pane added, closed or moved
+      remounted the others): five "Layout:" commits (`3c63ba6` to `5dddbb3`);
+      `layout/tree.test.ts`, `layout/keep.test.tsx`, `layout/follows.test.tsx`,
+      `store/ui.test.ts`, `userPanes/keep.test.tsx`, `panes/page/move.test.tsx`. Left:
+      an id can be used again after its leaf is gone; nothing was seen in a window.
+  - **Fixed in code, the last leftovers** (landed on `dev` the same night; its own
+    tests only): *a line with a lone surrogate dropped* (the core's 9): `fd66de5`; five
+    tests of `tests/adapter.rs`. *Lint, build and type-check claims backed by a command
+    that only names the tool*: `6a7ab50`; `watchers.rs`, two `claims_…` tests. *The
+    summary and the tests pane's head saying only runs with counts*: `e9689c7`;
+    `tests.test.tsx`, `summary.test.ts`. *The recorder making the data folder open to
+    others when it is first*: `5f72084`; a test in `store/archive.rs`. Three comments
+    (`ce7e420`).
+  - **Open: in flight on 2026-12-23** (the hand-over says how to finish it; nothing is
+    claimed about its result): one owner per data folder (the architecture review's
+    change 4).
+  - **Open: findings not fixed, by review:**
+    - *The archive:* `archive_bytes` and `index::ensure` still take `..jsonl` for a
+      session (in no batch of the night); `todo.rs` and `locator.rs` still drop a line
+      with a lone surrogate.
+    - *The breaker, by reading:* an approval notice dropped because a board window is
+      in front is never repeated; `index_file` does not hold the lock while it indexes;
+      the retention's "in use" is this process's only; `held()` takes a free lock for
+      an instant; the build worker holds a lock while no recorder is in the entry, and
+      the instant between its lock and its flag.
+    - *The core:* a task notification long after the answer makes the turn that long
+      (3; the kept patch, dropped until it has a design); output tokens perhaps
+      undercounted on a message of several lines (5, by reading: to settle with a
+      counts-only test on real logs); search does not cover command output or file
+      contents (8; the help says so now); "your turn" for ever with no live file and no
+      hook (10, a gap in SPEC 7.2, undecided); indexed findings differ from live ones
+      (12, by reading); a log rewritten in place at the same length is not noticed
+      until it grows (13).
+    - *The tests pane and claims, after their fixes:* `store/search.rs` reads a NULL
+      `tests_ok` as "no test ran"; `store/db.rs`'s note on `tests.ok` is stale;
+      `cargo test && true` reads as masked and `; echo`,
+      `$( )` are not covered; a background run's end gives the turn no tests label;
+      five claim phrases still missed (FEATURES F-11).
+    - *Redaction, still kept by an export:* a flag's bare value with no digit
+      (`--token abcdefgh`), the first field of `-d "password=VALUE"`,
+      `API_TOKEN=12345678`, a numeric value in JSON text, keys named `tokens`, a short
+      URL parameter, a password in a sentence, an unlabelled secret. False alarms kept:
+      `page_token` parameters, code that builds JSON, `password = password12` in code.
+    - *The board:* 6 (elapsed time only while working), 14 (search's `y` needs a
+      focused row), 15 (a click on an ended Home card), 16 (arrows in panes without a
+      list), 17 (`[`, `]`, `b` act on the strip's session), 18's second half (keys die
+      after a click in an iframe), 19 (an opened diff draws every line; Markdown per
+      frame), 20 (a dead server thread shows only "disconnected"); Cmd+c, v, a can be
+      given to a board action; a failed notes write leaves "saving…" for good (it needs
+      a request id: the architecture review's change 5).
+    - *The senior engineer, by reading:* no test runs the real webview; a hidden
+      window's 20 s ping against the 60 s silence limit; file and database work under
+      the hub's one lock; a hung tick thread is not detected (only a panic);
+      recording stops for good when a log shrinks; the sessions folder scanned every
+      second per follower; slow requests on the socket's reader; one thread per query;
+      hub tests on two clocks; one Mac architecture; constants defined in Rust and
+      TypeScript with no test tying them; dead code (`parse_with_watchers`,
+      `COMMAND_LINES`, `Options.tail`, `tailSeq`, `turns.tests_failed` with no reader).
+    - *The attacker:* a pane with "network: none" navigating its own frame in a browser
+      tab (2); the token as a program argument (3); what a token holder can do, a POST
+      to a private address through the webhook test included (5); forwarded headers
+      trusted from loopback and `/panes/<id>/` without a token (7); no git version
+      check; the SDK does not retry on "busy"; the `Host` check behind a real
+      `tailscale serve` unverified.
+    - *The stranger:* the unsigned build and no provenance (checksums only); the
+      `.dmg` is Apple silicon only; the help reads as a specification; first run says
+      the same whether Claude Code is missing or idle; what it would cut or hide before
+      v1 (the owner's).
+    - *The architecture review:* changes 3 (pane permissions for data), 5 (a request
+      id on every request), 6 (a contract file, one clock, one browser test), 7's
+      second half (the store off the hub's lock), 8 (a bounded pool, after v1).
+    - *The command line:* exit codes and flags that differ between commands (the
+      follow-ups' section 2; left by the owner's word until a version boundary).
+    - *The visual audit:* its part 2's "left as they are" and nine proposals.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 
