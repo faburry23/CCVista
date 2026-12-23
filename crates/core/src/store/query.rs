@@ -187,6 +187,29 @@ fn query_limited(
     }
 }
 
+/// One row's `n` values, each asked of `value` in turn, while the answer stays inside
+/// [`MAX_BYTES`]: `bytes` counts the answer as it is sent (each value's JSON and its
+/// comma, each row's brackets). At the first value past the limit, `None`: the values
+/// after it are not asked for, so not copied (second security review, 5c: a row of 32
+/// long values was copied whole before it was counted).
+fn row_within(
+    n: usize,
+    bytes: &mut usize,
+    mut value: impl FnMut(usize) -> Value,
+) -> Option<Vec<Value>> {
+    *bytes += 2;
+    let mut values = Vec::with_capacity(n);
+    for i in 0..n {
+        let v = value(i);
+        *bytes += json_len(&v) + 1;
+        if *bytes > MAX_BYTES {
+            return None;
+        }
+        values.push(v);
+    }
+    Some(values)
+}
+
 fn run(conn: &Connection, sql: &str, params: &[String]) -> Result<Rows, QueryError> {
     let mut stmt = conn.prepare(sql).map_err(QueryError::Sql)?;
     if !stmt.readonly() {
@@ -200,15 +223,33 @@ fn run(conn: &Connection, sql: &str, params: &[String]) -> Result<Rows, QueryErr
         .map_err(QueryError::Sql)?;
     let mut bytes = 0;
     while let Some(row) = found.next().map_err(QueryError::Sql)? {
-        let values: Vec<Value> = (0..n)
-            .map(|i| row.get_ref(i).map(json).unwrap_or(Value::Null))
-            .collect();
-        // as the row is sent: each value's JSON and its comma, and the row's brackets
-        bytes += 2 + values.iter().map(|v| json_len(v) + 1).sum::<usize>();
-        if bytes > MAX_BYTES {
-            return Err(QueryError::TooLarge);
-        }
+        let values = row_within(n, &mut bytes, |i| {
+            row.get_ref(i).map(json).unwrap_or(Value::Null)
+        })
+        .ok_or(QueryError::TooLarge)?;
         rows.push(values);
     }
     Ok(Rows { columns, rows })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_past_the_size_limit_is_not_copied_to_its_end() {
+        // 32 values of 1 MiB: the ninth is the first past 8 MiB, and the last one asked
+        let long = "0".repeat(MAX_VALUE_BYTES);
+        let (mut asked, mut bytes) = (0, 0);
+        let row = row_within(32, &mut bytes, |_| {
+            asked += 1;
+            Value::String(long.clone())
+        });
+        assert_eq!((row, asked), (None, 8));
+        // a row inside the limit is whole, and counted as it is sent: `["00","00"]`
+        let mut bytes = 0;
+        let row = row_within(2, &mut bytes, |_| Value::String("00".into()));
+        assert_eq!(row.map(|r| r.len()), Some(2));
+        assert_eq!(bytes, 2 + 2 * 5);
+    }
 }
