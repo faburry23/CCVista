@@ -45,16 +45,14 @@ pub fn files(root: &Path) -> (Vec<String>, bool) {
 }
 
 fn git_files(root: &Path) -> Option<Vec<String>> {
-    let out = crate::state::git::command(root)
-        .args([
-            "ls-files",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "-z",
-        ])
-        .output()
-        .ok()?;
+    let args = [
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+    ];
+    let out = crate::state::git::command(root, &args)?.output().ok()?;
     out.status.success().then(|| {
         String::from_utf8_lossy(&out.stdout)
             .split('\0')

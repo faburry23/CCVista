@@ -211,6 +211,225 @@ fn a_refresh_runs_no_program_the_repository_names() {
     assert!(!marker.exists(), "git ran the repository's fsmonitor");
 }
 
+/// A program at `<tmp>/<name>.sh` that leaves `<tmp>/<name>.ran` behind when it runs, then
+/// does `then`; its path and the marker's.
+#[cfg(unix)]
+fn planted(tmp: &Path, name: &str, then: &str) -> (String, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let marker = tmp.join(format!("{name}.ran"));
+    let script = tmp.join(format!("{name}.sh"));
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\ntouch '{}'\n{then}\n", marker.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (script.to_string_lossy().into_owned(), marker)
+}
+
+/// What ccboard reads of a repository: the refresh (status, log) and the files' list.
+#[cfg(unix)]
+fn read_all(root: &Path) -> ccboard_core::state::State {
+    let mut state = ccboard_core::state::State::default();
+    state.git.refresh(root);
+    ccboard_core::project::files(root);
+    state
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refresh_runs_no_clean_filter_the_repository_names() {
+    // security review, 2026-12-23: `git status` runs `filter.<name>.clean` on a tracked
+    // file whose stat changed, when an attribute gives the file that filter
+    let tmp = TempDir::new();
+    let root = tmp.0.join("repo");
+    repo(&root, &[("a.txt", "a\n")]);
+    let (script, marker) = planted(&tmp.0, "clean", "cat");
+    std::fs::write(root.join(".gitattributes"), "* filter=made-up\n").unwrap();
+    run(&root, &["config", "filter.made-up.clean", &script]);
+    std::fs::write(root.join("a.txt"), "changed\n").unwrap();
+    let state = read_all(&root);
+    assert!(state.git.ok);
+    assert_eq!(state.git.dirty_count, 2, "a.txt and .gitattributes");
+    assert!(!marker.exists(), "git ran the repository's clean filter");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refresh_runs_no_filter_of_an_included_file_nor_one_with_an_odd_name() {
+    // the filter is defined in a file the repository's config includes, its name has `=`
+    // and a dot (which `-c key=value` cannot carry), it is a `process` filter, and the
+    // attribute comes from `.git/info/attributes`, which no `--attr-source` replaces
+    let tmp = TempDir::new();
+    let root = tmp.0.join("repo");
+    repo(&root, &[("a.txt", "a\n")]);
+    let (script, marker) = planted(&tmp.0, "process", "exit 1");
+    std::fs::write(
+        root.join(".git/extra.cfg"),
+        format!("[filter \"od=d.name\"]\n\tprocess = {script}\n"),
+    )
+    .unwrap();
+    run(&root, &["config", "include.path", "extra.cfg"]);
+    std::fs::write(root.join(".git/info/attributes"), "* filter=od=d.name\n").unwrap();
+    std::fs::write(root.join("a.txt"), "changed\n").unwrap();
+    let state = read_all(&root);
+    assert!(state.git.ok);
+    assert_eq!(state.git.dirty_count, 1);
+    assert!(!marker.exists(), "git ran the included config's filter");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refresh_runs_no_filter_a_submodule_names() {
+    // `git status` runs `git status` inside each submodule, with the submodule's own
+    // config: its filters are not among the repository's
+    let tmp = TempDir::new();
+    let sub = tmp.0.join("sub");
+    repo(&sub, &[("s.txt", "s\n")]);
+    let root = tmp.0.join("repo");
+    repo(&root, &[("a.txt", "a\n")]);
+    run(
+        &root,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "--quiet",
+            "add",
+            sub.to_str().unwrap(),
+            "sub",
+        ],
+    );
+    run(&root, &["commit", "-q", "-m", "with a submodule"]);
+    let inner = root.join("sub");
+    let (script, marker) = planted(&tmp.0, "subclean", "cat");
+    std::fs::write(inner.join(".gitattributes"), "* filter=made-up\n").unwrap();
+    run(&inner, &["config", "filter.made-up.clean", &script]);
+    std::fs::write(inner.join("s.txt"), "changed\n").unwrap();
+    let state = read_all(&root);
+    assert!(state.git.ok);
+    assert!(!marker.exists(), "git ran the submodule's clean filter");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refresh_runs_no_signature_program_the_repository_names() {
+    // `log.showSignature` makes `git log` run `gpg.program` for a commit that has a
+    // `gpgsig` header
+    use std::io::Write;
+    use std::process::Stdio;
+    let tmp = TempDir::new();
+    let root = tmp.0.join("repo");
+    repo(&root, &[("a.txt", "a\n")]);
+    let git = |args: &[&str], stdin: &[u8]| {
+        let mut child = Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(stdin).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "git {args:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    // the head commit again, with a (made-up) signature header after `committer`
+    let commit = git(&["cat-file", "commit", "HEAD"], b"");
+    let (head, message) = commit.split_once("\n\n").unwrap();
+    let signed = format!(
+        "{head}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n made-up\n -----END PGP SIGNATURE-----\n\n{message}"
+    );
+    let id = git(
+        &["hash-object", "-t", "commit", "-w", "--stdin"],
+        signed.as_bytes(),
+    );
+    run(&root, &["update-ref", "HEAD", id.trim()]);
+    let (script, marker) = planted(&tmp.0, "gpg", "exit 1");
+    run(&root, &["config", "log.showSignature", "true"]);
+    run(&root, &["config", "gpg.program", &script]);
+    let state = read_all(&root);
+    assert!(state.git.ok);
+    assert_eq!(state.git.commits.len(), 1);
+    assert!(!marker.exists(), "git ran the repository's gpg.program");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refresh_fetches_no_missing_object_and_still_lists_the_commits() {
+    // a partial clone (or a repository made to look like one): `git log --shortstat`
+    // needs a blob that is not there, and git fetches it from the promisor remote, with
+    // the program `remote.<name>.uploadpack` names (or `core.sshCommand`, or the network)
+    let tmp = TempDir::new();
+    let root = tmp.0.join("repo");
+    repo(&root, &[("a.txt", "one\n")]);
+    std::fs::write(root.join("a.txt"), "two\n").unwrap();
+    run(&root, &["commit", "-q", "-am", "second"]);
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(&root)
+        .args(["rev-parse", "HEAD~1:a.txt"])
+        .output()
+        .unwrap();
+    let blob = String::from_utf8(out.stdout).unwrap();
+    let blob = blob.trim();
+    std::fs::remove_file(root.join(".git/objects").join(&blob[..2]).join(&blob[2..])).unwrap();
+    let (script, marker) = planted(&tmp.0, "upload", "exit 1");
+    let elsewhere = tmp.0.join("elsewhere");
+    repo(&elsewhere, &[("e.txt", "e\n")]);
+    for (key, value) in [
+        ("extensions.partialClone", "origin"),
+        ("remote.origin.url", elsewhere.to_str().unwrap()),
+        ("remote.origin.promisor", "true"),
+        ("remote.origin.partialclonefilter", "blob:none"),
+        ("remote.origin.uploadpack", script.as_str()),
+    ] {
+        run(&root, &["config", key, value]);
+    }
+    let state = read_all(&root);
+    assert!(state.git.ok);
+    assert!(!marker.exists(), "git ran the remote's uploadpack program");
+    let subjects: Vec<&str> = state
+        .git
+        .commits
+        .iter()
+        .map(|c| c.subject.as_str())
+        .collect();
+    assert_eq!(
+        subjects,
+        ["second", "first"],
+        "the commits, without their sizes"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refresh_runs_no_diff_program_text_converter_or_pager_the_repository_names() {
+    // a guard, not a finding: none of these three ran before the fix either (ccboard runs
+    // no `git diff` or `git show`, `--shortstat` uses neither, and no pager runs without
+    // a terminal). It fails the day a read is added that runs one.
+    let tmp = TempDir::new();
+    let root = tmp.0.join("repo");
+    repo(&root, &[("a.txt", "a\n"), ("b.bin", "b\n")]);
+    std::fs::write(root.join("b.bin"), "c\n").unwrap();
+    run(&root, &["commit", "-q", "-am", "second"]);
+    let (diff, diff_ran) = planted(&tmp.0, "extdiff", "exit 0");
+    let (conv, conv_ran) = planted(&tmp.0, "textconv", "cat \"$1\"");
+    let (pager, pager_ran) = planted(&tmp.0, "pager", "cat");
+    std::fs::write(root.join(".git/info/attributes"), "*.bin diff=made-up\n").unwrap();
+    run(&root, &["config", "diff.external", &diff]);
+    run(&root, &["config", "diff.made-up.textconv", &conv]);
+    run(&root, &["config", "core.pager", &pager]);
+    std::fs::write(root.join("b.bin"), "d\n").unwrap();
+    let state = read_all(&root);
+    assert!(state.git.ok);
+    assert_eq!(state.git.commits.len(), 2);
+    assert!(state.git.commits[0].stat.contains("1 file changed"));
+    let ran = [diff_ran.exists(), conv_ran.exists(), pager_ran.exists()];
+    assert_eq!(ran, [false; 3], "diff.external, textconv, core.pager");
+}
+
 #[test]
 fn a_thousand_dirty_files_at_most() {
     // review STA-2: the list went out whole on every refresh; the pane shows 80 rows

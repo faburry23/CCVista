@@ -142,7 +142,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "the followed session's project folder, through `git`",
         "",
-        "`git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows (with git's file-system monitor and hooks turned off); nothing when the folder is no git repository",
+        "`git status` and `git log`, read-only, for the branch, the changed files and the last commits the board shows, and before them the names of the content filters in the repository's git config (run so that git starts no program that config names: its file-system monitor, hooks, filters and signature checker are turned off, a submodule's uncommitted changes are not looked for, and a partial clone's missing objects are not fetched); nothing when the folder is no git repository",
     ),
     row(
         Read,
