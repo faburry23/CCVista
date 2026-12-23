@@ -167,10 +167,14 @@ fn query_limited(
     }
     let wrapped = format!("SELECT * FROM ({inner}) LIMIT {limit}");
     let start = Instant::now();
-    conn.progress_handler(10_000, Some(move || start.elapsed() > TIME_LIMIT))
+    // asked at every loop of SQLite's program, not every 10,000 steps: a step can be a
+    // function call over a megabyte, and 10,000 of those ran 7.7 s past a 1 s limit
+    // (second security review, 5a). Nothing is asked inside one call or between the calls
+    // of one row: the limits on a pane's statement bound those ([`query_pane`])
+    conn.progress_handler(1, Some(move || start.elapsed() > TIME_LIMIT))
         .map_err(QueryError::Sql)?;
     let result = run(conn, &wrapped, params);
-    conn.progress_handler(10_000, None::<fn() -> bool>)
+    conn.progress_handler(1, None::<fn() -> bool>)
         .map_err(QueryError::Sql)?;
     match result {
         Err(QueryError::Sql(e))

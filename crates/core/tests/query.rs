@@ -128,6 +128,25 @@ fn the_schema_document_is_current_and_every_column_is_explained() {
 }
 
 /// `n` rows of `hex(zeroblob(bytes))`: 2 * `bytes` of text each.
+#[test]
+fn a_query_of_few_long_steps_is_stopped_at_the_time_limit() {
+    // second security review, 5a: the time was asked every 10,000 steps of SQLite's
+    // program, and 300 loops are fewer; each has one `instr` over 300,000 bytes that
+    // compares about 10,000 million, so all of them take far longer than the limit
+    // (minutes). Asked at every loop, the query is stopped; asked every 10,000 steps it
+    // ran to its end and answered a number
+    let (_tmp, path) = database();
+    let mut conn = open_readonly(&path).unwrap();
+    let sql = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 300) \
+               SELECT sum(instr(hex(zeroblob(100000)), hex(zeroblob(50000)) || x)) FROM c";
+    let result = query_readonly(&mut conn, sql, &[], None);
+    assert!(
+        matches!(result, Err(QueryError::TooSlow)),
+        "{:?}",
+        result.map(|r| r.rows)
+    );
+}
+
 fn zeros(rows: usize, bytes: usize) -> String {
     format!(
         "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c LIMIT {rows}) \
