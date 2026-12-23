@@ -533,7 +533,12 @@ fn serve_says_when_another_ccboard_owns_the_data_folder() {
         .status()
         .unwrap();
     assert!(sent.success());
-    // read to its end: the server has stopped
+    let deadline = Instant::now() + std::time::Duration::from_secs(20);
+    while serve.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "serve did not stop");
+        std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+    }
+    // the server has stopped: what it said is all there
     let mut said = String::new();
     let mut stderr = serve.0.stderr.take().unwrap();
     stderr.read_to_string(&mut said).unwrap();

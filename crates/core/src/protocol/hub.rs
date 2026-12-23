@@ -241,8 +241,7 @@ pub const ARCHIVE_MAX_MB: f64 = 2000.0;
 
 /// Why a guest records nothing with Recording on, in the `recorder` frame's `stopped`
 /// (the settings screen shows it).
-pub const LEFT_TO_OWNER: &str =
-    "another ccboard on this data folder is the one that records; this one only shows the session";
+pub const LEFT_TO_OWNER: &str = "another ccboard owns this data folder: this one only shows the session and records nothing of it";
 /// A guest's answer to `sessions_delete` while an owner runs.
 pub const NOT_OWNER: &str = "another ccboard owns this data folder: delete it there";
 
@@ -1638,6 +1637,13 @@ impl Inner {
             .configure(&watch_config(self.db.as_ref()));
         // recording may have been turned off while the worker read
         entry.recorder = built.recorder.filter(|_| record);
+        // or turned on, or the folder come to own, since the worker started: it brought
+        // no recorder then, and nothing else makes one for a session already followed
+        if record && entry.recorder.is_none() && entry.pace.is_none() {
+            let s = follower.session();
+            let archive = crate::store::archive_dir(&self.cfg.dirs.app);
+            entry.recorder = Some(Recorder::new(&s.path, &s.session_id, &archive));
+        }
         entry.recorder_job = None;
         entry.follower = Some(follower);
         entry.git_job = None;

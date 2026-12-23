@@ -501,3 +501,53 @@ fn a_guest_that_becomes_the_owner_records_what_it_follows() {
         "the board no longer says the session is left to another: {said:?}"
     );
 }
+
+#[test]
+fn a_session_found_while_a_guest_is_recorded_once_the_hub_owns_the_folder() {
+    // the worker that reads a new session is told whether to record it when it starts.
+    // Started in a guest and installed after the hub came to own the folder, it brought
+    // no recorder, and nothing made one later: the session was never recorded
+    use ccboard_core::store::archive::RETRY_LOCK;
+    let s = setup();
+    let first = s.session_with_a_call();
+    let owner = s.hub(true);
+    let guest = s.hub(true);
+    let (_id, rx) = follow(&guest);
+    recorder_said(&guest, &rx);
+    // a newer session of the project: its log, and the hook's pointer to it, at a time
+    // that is set and later than any clock's
+    let log = first.with_file_name("s2.jsonl");
+    std::fs::write(&log, std::fs::read(&first).unwrap()).unwrap();
+    let pointers = s.dirs.app.join("sessions");
+    std::fs::create_dir_all(&pointers).unwrap();
+    let pointer = pointers.join("s2.json");
+    std::fs::write(
+        &pointer,
+        json!({"session_id": "s2", "cwd": s.project, "transcript_path": log}).to_string(),
+    )
+    .unwrap();
+    set_mtime(&pointer, 4_000_000_000.0);
+    // one tick, past the time the hub looks for a newer session: the worker starts, in
+    // a guest. What it read is installed by a later tick only
+    let looked = Instant::now() + Duration::from_secs(5);
+    guest.tick_at(looked);
+    assert!(!guest.owner());
+    drop(owner);
+    let later = looked + RETRY_LOCK;
+    let archived = s.archive().join("s2.jsonl");
+    let mut on = false;
+    wait_until(
+        || {
+            guest.tick_at(later);
+            for f in drain(&rx) {
+                if f["type"] == "recorder" {
+                    on = f["on"] == true;
+                }
+            }
+            on && archived.exists()
+        },
+        Duration::from_secs(10),
+        "the newer session to be recorded by the new owner",
+    );
+    assert!(guest.owner());
+}
