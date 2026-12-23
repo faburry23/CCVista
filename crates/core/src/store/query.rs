@@ -76,13 +76,16 @@ impl std::fmt::Display for QueryError {
 
 impl std::error::Error for QueryError {}
 
-/// Open the database file read-only.
+/// Open the database file read-only. One written by a newer ccboard is refused
+/// ([`super::db::TooNew`]).
 pub fn open_readonly(path: &Path) -> rusqlite::Result<Connection> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
         | OpenFlags::SQLITE_OPEN_URI
         | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(path, flags)?;
     conn.busy_timeout(Duration::from_secs(5))?;
+    // a newer ccboard's tables are not the ones `docs/SCHEMA.md` of this one describes
+    super::db::refuse_newer(&conn)?;
     Ok(conn)
 }
 

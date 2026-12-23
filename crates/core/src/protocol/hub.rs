@@ -259,6 +259,9 @@ pub(super) struct Inner {
     wake_tx: Sender<()>,
     /// When the archive is swept next (set on the first tick).
     next_clean: Option<Instant>,
+    /// Why there is no database, when a newer ccboard wrote it (`db::TooNew`'s sentence):
+    /// the `no_store` answers say it.
+    pub(super) too_new: Option<String>,
     /// The settings `release_held` read, and the tick's time when it did: read again a
     /// minute later, not on every tick (issue 39). None while no left session holds.
     held_settings: Option<(Instant, BTreeMap<String, Value>)>,
@@ -349,12 +352,25 @@ impl Hub {
         let (query_tx, query_rx) = channel();
         // always open: settings, layouts, notes and bookmarks live there whether or not
         // sessions are recorded; `record` gates the archive and the index only (review B.2)
-        let db = crate::store::db::open(&crate::store::db_path(&cfg.dirs.app))
+        let opened = crate::store::db::open(&crate::store::db_path(&cfg.dirs.app));
+        // a newer ccboard's folder: nothing is recorded into it, whatever the tray says,
+        // and every store request is answered with what to do
+        let too_new = opened
+            .as_ref()
+            .err()
+            .filter(|e| crate::store::db::too_new(e))
+            .map(ToString::to_string);
+        let mut cfg = cfg;
+        if too_new.is_some() {
+            (cfg.record, cfg.forced_off) = (false, true);
+        }
+        let db = opened
             .map_err(|e| tracing::warn!(error = %e, "cannot open the database"))
             .ok();
         log_settings(db.as_ref());
         let inner = Inner {
             cfg,
+            too_new,
             clients: BTreeMap::new(),
             next_id: 1,
             entries: BTreeMap::new(),

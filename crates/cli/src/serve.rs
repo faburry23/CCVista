@@ -35,6 +35,13 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         None => std::env::current_dir()?,
     };
     let dirs = Dirs::from_env();
+    // a newer ccboard's data folder: a server on it would have no settings, layouts,
+    // notes or index to give, so it says what to do and does not start
+    if let Err(e) = ccboard_core::store::db::open(&ccboard_core::store::db_path(&dirs.app))
+        && ccboard_core::store::db::too_new(&e)
+    {
+        return Err(e.into());
+    }
     warn_rules(&dirs);
     // the saved setting, unless --no-record (3.6)
     let record = !a.no_record && ccboard_core::store::settings::recording(&dirs.app);

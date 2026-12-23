@@ -95,10 +95,68 @@ pub fn open_waiting(path: &Path, busy: Duration) -> rusqlite::Result<Connection>
         .open(path);
     let conn = Connection::open(path)?;
     conn.busy_timeout(busy)?;
+    // before anything is written to it, the journal mode included
+    refuse_newer(&conn)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     migrate(&conn)?;
     Ok(conn)
+}
+
+/// A database whose schema a newer ccboard wrote: this one does not know its tables and
+/// columns, and would write its old ones into them (the architecture review of
+/// 2026-12-23). Every opener refuses it with this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooNew {
+    /// The schema version the database holds.
+    pub found: i64,
+    /// The newest this code knows ([`SCHEMA_VERSION`]).
+    pub known: i64,
+}
+
+impl std::fmt::Display for TooNew {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "this data folder was written by a newer ccboard (schema {}; this one knows {}): \
+             update ccboard, or point CCBOARD_DIR at another folder",
+            self.found, self.known
+        )
+    }
+}
+
+impl std::error::Error for TooNew {}
+
+/// Fails with [`TooNew`] when the database's schema is newer than [`SCHEMA_VERSION`].
+/// It writes nothing, so a read-only connection can ask; a file no ccboard has migrated
+/// yet (no `schema_version` table) is version 0.
+pub fn refuse_newer(conn: &Connection) -> rusqlite::Result<()> {
+    let has_table: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_table == 0 {
+        return Ok(());
+    }
+    let found = conn
+        .query_row("SELECT max(version) FROM schema_version", [], |r| {
+            r.get::<_, Option<i64>>(0)
+        })?
+        .unwrap_or(0);
+    if found <= SCHEMA_VERSION {
+        return Ok(());
+    }
+    // the variant that carries an error of ours and prints it as it is
+    Err(rusqlite::Error::ToSqlConversionFailure(Box::new(TooNew {
+        found,
+        known: SCHEMA_VERSION,
+    })))
+}
+
+/// The open failed because a newer ccboard wrote the database ([`TooNew`]).
+pub fn too_new(err: &rusqlite::Error) -> bool {
+    matches!(err, rusqlite::Error::ToSqlConversionFailure(e) if e.is::<TooNew>())
 }
 
 /// An in-memory database with the schema (tests).

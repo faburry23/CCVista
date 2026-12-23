@@ -30,6 +30,10 @@ impl<T, E: std::fmt::Display> Logged<T> for Result<T, E> {
     }
 }
 
+/// What `no_store` says, unless a newer ccboard wrote the database: then `db::TooNew`'s
+/// sentence, which says what to do.
+const NO_STORE: &str = "the database could not be opened (see the debug log)";
+
 /// The settings key prefix of a user pane's own settings (`pane:<id>`).
 pub const PANE_SETTINGS: &str = "pane:";
 /// The most a user pane's settings may hold.
@@ -45,7 +49,7 @@ impl Inner {
             None if matches!(frame, ClientFrame::Shell { .. }) => self.answer(id, frame),
             None => Some(error(
                 "no_store",
-                "the database could not be opened (see the debug log)",
+                self.too_new.as_deref().unwrap_or(NO_STORE),
                 None,
             )),
         };
@@ -563,11 +567,8 @@ pub(super) fn off_lock(app: &Path, frame: ClientFrame) -> Option<ServerFrame> {
         Ok(conn) => conn,
         Err(e) => {
             tracing::warn!(error = %e, "cannot open the database to read");
-            return Some(error(
-                "no_store",
-                "the database could not be opened (see the debug log)",
-                None,
-            ));
+            let why = crate::store::db::too_new(&e).then(|| e.to_string());
+            return Some(error("no_store", why.as_deref().unwrap_or(NO_STORE), None));
         }
     };
     match frame {
