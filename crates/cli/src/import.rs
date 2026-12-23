@@ -5,8 +5,9 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-use ccboard_core::paths::{Dirs, claude_dir};
-use ccboard_core::store::archive::{archived_logs, session_size};
+use ccboard_core::paths::{Dirs, claude_dir, now_secs};
+use ccboard_core::protocol::hub::ARCHIVE_DAYS;
+use ccboard_core::store::archive::{archived, archived_logs, session_size, set_kept};
 use ccboard_core::store::db::Connection;
 use ccboard_core::store::{archive_dir, db, db_path, index, layouts, notes, settings};
 use serde_json::Value;
@@ -65,12 +66,32 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         size as f64 / 1e6,
         old.display()
     );
+    let dirs = Dirs::from_env();
+    let archive = archive_dir(&dirs.app);
+    // the sessions it brings in (ccboard's archive has no log of theirs yet) that the
+    // retention would remove at its next sweep for their age: said, and marked to keep
+    // (the fourth sweep, 4; the owner's choice of 2026-12-22)
+    let new: Vec<String> = logs
+        .iter()
+        .map(|l| stem(l))
+        .filter(|id| !archive.join(format!("{id}.jsonl")).exists())
+        .collect();
+    let days = retention_days(&dirs.app);
+    let old_ones = older_than(&old_archive, &new, days, now_secs());
+    if let Some(days) = days.filter(|_| !old_ones.is_empty()) {
+        let (are, they, them) = match old_ones.len() {
+            1 => ("is", "it is", "it"),
+            _ => ("are", "they are", "them"),
+        };
+        println!(
+            "{} of them {are} older than {days} days: {they} marked to keep, so the retention leaves {them}.",
+            old_ones.len()
+        );
+    }
     if !args.yes && !ask(&question)? {
         println!("Nothing changed.");
         return Ok(0);
     }
-    let dirs = Dirs::from_env();
-    let archive = archive_dir(&dirs.app);
     let conn = db::open(&db_path(&dirs.app))?;
     for log in &logs {
         let id = stem(log);
@@ -86,6 +107,11 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         if real_dir {
             copy_tree(&old_archive.join(&id), &archive.join(&id))?;
         }
+        // marked with its files, not after them all: a copy that fails further on
+        // leaves it in the archive, and the next run no longer brings it in
+        if old_ones.contains(&id) {
+            set_kept(&archive, &id, true)?;
+        }
         import_notes(&conn, &old_archive, &id)?;
     }
     import_layouts(&conn, &old.join("layouts"))?;
@@ -96,6 +122,35 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         logs.len()
     );
     Ok(0)
+}
+
+/// The retention's days: the stored `archive_days`, the default when it is not set, None
+/// for no limit (0 or less), as the hub reads it for its sweep. A database that is not
+/// there is not made: a refused import changes nothing.
+fn retention_days(app: &Path) -> Option<f64> {
+    let path = db_path(app);
+    let stored = path
+        .exists()
+        .then(|| db::open(&path).ok())
+        .flatten()
+        .and_then(|conn| settings::get_all(&conn).ok())
+        .and_then(|values| values.get("archive_days").and_then(Value::as_f64));
+    let days = stored.unwrap_or(ARCHIVE_DAYS);
+    (days > 0.0).then_some(days)
+}
+
+/// Of the sessions `ids` in `dir`, those the retention would remove for their age at
+/// `now`: last updated (the meta's `last_update`, else the log's time, as the retention
+/// judges it) more than `days` ago. None when there is no limit.
+fn older_than(dir: &Path, ids: &[String], days: Option<f64>, now: f64) -> Vec<String> {
+    let Some(days) = days else {
+        return Vec::new();
+    };
+    archived(dir)
+        .into_iter()
+        .filter(|a| ids.contains(&a.session_id) && now - a.updated > days * 86_400.0)
+        .map(|a| a.session_id)
+        .collect()
 }
 
 fn stem(path: &Path) -> String {
@@ -173,4 +228,33 @@ fn import_keys(conn: &Connection, path: &Path) -> anyhow::Result<()> {
     }
     settings::put(conn, &[("keys".to_string(), keys)].into())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::older_than;
+
+    #[test]
+    fn a_session_is_old_when_its_last_update_is_more_than_the_days_ago() {
+        let dir = std::env::temp_dir().join(format!("ccboard-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // 2026-01-01 00:00 UTC, and the sessions' last lines 91, 89 and 91 days before
+        let now = 1_767_225_600.0;
+        for (id, last) in [
+            ("a", "2025-10-02T00:00:00.000Z"),
+            ("b", "2025-10-04T00:00:00.000Z"),
+            ("c", "2025-10-02T00:00:00.000Z"),
+        ] {
+            std::fs::write(dir.join(format!("{id}.jsonl")), "").unwrap();
+            let meta = format!(r#"{{"last_update": "{last}"}}"#);
+            std::fs::write(dir.join(format!("{id}.meta.json")), meta).unwrap();
+        }
+        let ids = ["a".to_string(), "b".to_string()];
+        assert_eq!(older_than(&dir, &ids, Some(90.0), now), ["a"]);
+        assert_eq!(older_than(&dir, &ids, Some(88.0), now), ["a", "b"]);
+        assert_eq!(older_than(&dir, &ids, Some(92.0), now), [""; 0]);
+        assert_eq!(older_than(&dir, &ids, None, now), [""; 0], "no limit");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

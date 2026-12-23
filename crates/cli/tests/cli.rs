@@ -1410,6 +1410,108 @@ fn import_ccview_copies_the_archive_notes_marks_layouts_and_keys() {
     );
 }
 
+/// A session in the previous tool's archive: the mixed fixture's log and, with `last`,
+/// a meta that says when its last line was written.
+fn ccview_session(old: &Path, id: &str, last: Option<&str>) {
+    std::fs::create_dir_all(old).unwrap();
+    std::fs::copy(
+        fixtures().join("mixed.jsonl"),
+        old.join(format!("{id}.jsonl")),
+    )
+    .unwrap();
+    if let Some(last) = last {
+        let meta = json!({"session_id": id, "last_update": last});
+        std::fs::write(old.join(format!("{id}.meta.json")), meta.to_string()).unwrap();
+    }
+}
+
+#[test]
+fn import_ccview_marks_the_sessions_older_than_the_retention_to_keep() {
+    // issue 39 (the fourth sweep, 4; the owner's choice of 2026-12-22): an imported
+    // session whose last line was older than the retention's days was removed at the
+    // next sweep, and nothing said so
+    use ccboard_core::store::archive::{clean_archive, set_kept};
+    let env = Env::new();
+    let old = env.claude().join("ccview/archive");
+    // old by its meta; years ahead by its meta (not old under any clock); old by its
+    // log's time, having no meta
+    ccview_session(&old, MIXED, Some("2020-01-01T00:00:00.000Z"));
+    ccview_session(&old, "young", Some("2999-01-01T00:00:00.000Z"));
+    ccview_session(&old, "nometa", None);
+    set_mtime(&old.join("nometa.jsonl"), 1_000_000.0);
+    let said =
+        "2 of them are older than 90 days: they are marked to keep, so the retention leaves them";
+    let (out, _) = stdout(env.cmd().arg("import-ccview").write_stdin("n\n"));
+    let (note, question) = (out.find(said), out.find("Copy 3 archived sessions"));
+    assert!(
+        note.is_some() && note < question,
+        "said before the question: {out}"
+    );
+    assert!(out.contains("Nothing changed."), "{out}");
+    assert!(
+        !ccboard_core::store::db_path(&env.app()).exists(),
+        "a refused import makes no database"
+    );
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert!(out.contains(said) && code == 0, "{out}");
+    let archive = env.app().join("archive");
+    let kept = |id: &str| archive.join(format!("{id}.keep")).exists();
+    assert_eq!(
+        (kept(MIXED), kept("nometa"), kept("young")),
+        (true, true, false),
+        "the keep markers"
+    );
+    // the retention, 200 days after the old session's last line, leaves it
+    let now = 1_577_836_800.0 + 200.0 * 86_400.0;
+    set_mtime(&archive.join("nometa.jsonl"), 1_000_000.0);
+    let clean = || clean_archive(&archive, None, Some(90.0), None, &[], false, now);
+    assert_eq!(clean(), [], "nothing is removed");
+    assert!(archive.join(format!("{MIXED}.jsonl")).exists());
+    assert!(archive.join("nometa.jsonl").exists());
+    // and it is the marker that keeps it
+    set_kept(&archive, MIXED, false).unwrap();
+    let gone: Vec<String> = clean().into_iter().map(|a| a.session_id).collect();
+    assert_eq!(gone, [MIXED]);
+}
+
+#[test]
+fn import_ccview_counts_by_the_retention_setting_and_only_what_it_brings_in() {
+    use ccboard_core::store::{db, db_path, settings};
+    let days = |env: &Env, days: i64| {
+        let conn = db::open(&db_path(&env.app())).unwrap();
+        settings::put(&conn, &[("archive_days".to_string(), json!(days))].into()).unwrap();
+    };
+    // no limit: none is older, nothing is said, nothing is marked
+    let env = Env::new();
+    days(&env, 0);
+    ccview_session(
+        &env.claude().join("ccview/archive"),
+        MIXED,
+        Some("2020-01-01T00:00:00.000Z"),
+    );
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert!(out.contains("Imported 1 sessions") && code == 0, "{out}");
+    assert!(!out.contains("older than"), "{out}");
+    assert!(!env.app().join(format!("archive/{MIXED}.keep")).exists());
+    // the stored days; a session ccboard's archive already has is not brought in, so it
+    // is neither counted nor marked
+    let env = Env::new();
+    days(&env, 30);
+    let old = env.claude().join("ccview/archive");
+    ccview_session(&old, MIXED, Some("2020-01-01T00:00:00.000Z"));
+    ccview_session(&old, "there", Some("2020-01-01T00:00:00.000Z"));
+    ccview_session(
+        &env.app().join("archive"),
+        "there",
+        Some("2020-01-01T00:00:00.000Z"),
+    );
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    let said = "1 of them is older than 30 days: it is marked to keep, so the retention leaves it";
+    assert!(out.contains(said) && code == 0, "{out}");
+    assert!(env.app().join(format!("archive/{MIXED}.keep")).exists());
+    assert!(!env.app().join("archive/there.keep").exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn import_ccview_skips_links_in_a_sessions_folder() {
