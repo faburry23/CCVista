@@ -168,6 +168,52 @@ test("a run with no summary: passed, failed, or not known, in words", () => {
   expect(line("unknown").querySelector(".status-error")).toBeNull();
 });
 
+test("the head, the trend and the counter describe the last run, whatever its kind", () => {
+  const head = () => document.querySelector(".tests-head > div:first-child")!;
+  const trend = () =>
+    Array.from(
+      document.querySelectorAll(".tests-head .trend span"),
+      (e) => e.className,
+    );
+  const counter = () => document.querySelector(".pane-counters")!;
+  const green = { parsed: true, passed: 5 };
+  // the fixture's own run passed; after it a green one, then one nobody knows about
+  showPane("tests", FULL, [
+    run("green", green),
+    run("unknown", { ok: null, command: "cargo test | tail -5", seq: 901 }),
+  ]);
+  expect(head().textContent).toBe(
+    "last: ran; result not known (exit status hidden) · 3 runs, 2 green",
+  );
+  expect(head().querySelector(".diff-plus, .status-error")).toBeNull();
+  expect(trend()).toEqual(["diff-plus", "diff-plus", "dim"]);
+  expect(counter().textContent).toBe("?");
+  expect(counter().querySelector(".diff-plus, .status-error")).toBeNull();
+  reset();
+  // a failure with no summary: the exit status is all there is
+  showPane("tests", FULL, [
+    run("green", green),
+    run("failed", { ok: false, is_error: true, exit_code: 2, seq: 901 }),
+  ]);
+  expect(head().textContent).toBe("last: failed (exit 2) · 3 runs, 2 green");
+  expect(head().querySelector(".diff-plus")).toBeNull();
+  expect(trend()).toEqual(["diff-plus", "diff-plus", "status-error"]);
+  expect(counter().textContent).toBe("failed ✗");
+  expect(counter().querySelector(".diff-plus")).toBeNull();
+  reset();
+  // a pass with no summary
+  showPane("tests", FULL, [
+    run("failed", { ok: false, is_error: true, exit_code: 2 }),
+    run("passed", { command: "make test", framework: "make", seq: 901 }),
+  ]);
+  expect(head().textContent).toBe(
+    "last: passed (no counts read) · 3 runs, 2 green",
+  );
+  expect(trend()).toEqual(["diff-plus", "status-error", "diff-plus"]);
+  expect(counter().textContent).toBe("passed ✓");
+  expect(counter().querySelector(".diff-plus")?.textContent).toBe("passed ✓");
+});
+
 test("the filter marks and counts what a run shows (PAN-15)", () => {
   showPane("tests", FULL, [
     {

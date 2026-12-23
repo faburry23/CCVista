@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Marked, useFindCount } from "../../lib/find";
-import { duration } from "../../lib/format";
 import { useNewDivider } from "../../lib/follow";
 import { usePaneKey } from "../../lib/paneKeys";
 import { currentOf, useJump, userTop } from "../../lib/jump";
@@ -15,26 +14,10 @@ import { definePane } from "../definePane";
 import type { PaneManifest, PaneProps } from "../types";
 import { fullOutput, useOldOutputs } from "../commands/data";
 import { useSubName } from "../../store/sub";
+import { bad, stopped, wording, type Part, type Run } from "./data";
 
-export interface Run {
-  call_id: string;
-  turn: number;
-  seq: number;
-  command: string;
-  framework: string;
-  passed: number;
-  failed: number;
-  skipped: number;
-  errors: number;
-  duration?: number | null;
-  failing: string[];
-  parsed: boolean;
-  /** null: it ran and nobody knows how it went (no summary, the exit status hidden). */
-  ok: boolean | null;
-  is_error: boolean;
-  exit_code?: number | null;
-  duration_ms?: number | null;
-}
+export type { Run } from "./data";
+
 interface Claim {
   turn: number;
   finding_kind: string;
@@ -55,19 +38,27 @@ const manifest: PaneManifest = {
 };
 
 const useRuns = () => useEntries<Run>("tests");
-/** A run with counts: one the parser understood. */
-const finished = (r: Run) => r.parsed;
-const bad = (r: Run) => r.ok === false || r.is_error;
-/** It ended in an error its counts do not show: they are of the part that ran. */
-const stopped = (r: Run) =>
-  r.parsed && r.ok === false && r.failed + r.errors === 0;
-const exit = (r: Run) => (r.exit_code == null ? "" : `exit ${r.exit_code}`);
+/** The colour of a run in the trend: green, red, or dim when nobody knows. */
+const tone = (r: Run) =>
+  bad(r) ? "status-error" : r.ok == null ? "dim" : "diff-plus";
+
+function Words({ parts }: { parts: Part[] }) {
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i} className={p.tone}>
+          {p.text}
+        </span>
+      ))}
+    </>
+  );
+}
 
 function Trend({ runs }: { runs: Run[] }) {
   return (
     <span className="trend" aria-label="recent runs">
       {runs.slice(-TREND).map((r) => (
-        <span key={r.call_id} className={r.ok ? "diff-plus" : "status-error"}>
+        <span key={r.call_id} className={tone(r)}>
           █
         </span>
       ))}
@@ -75,9 +66,20 @@ function Trend({ runs }: { runs: Run[] }) {
   );
 }
 
+/** The title's counter: the last run, whatever its kind. */
 function Counters() {
-  const last = useRuns().filter(finished).pop();
+  const runs = useRuns();
+  const last = runs[runs.length - 1];
   if (!last) return null;
+  if (!last.parsed)
+    // no counts: a word and a mark for a pass or a failure, "?" when nobody knows
+    return bad(last) ? (
+      <span className="status-error">failed ✗</span>
+    ) : last.ok == null ? (
+      <span className="dim">?</span>
+    ) : (
+      <span className="diff-plus">passed ✓</span>
+    );
   return (
     <span>
       <span className={stopped(last) ? "dim" : "diff-plus"}>
@@ -92,8 +94,9 @@ function Counters() {
 }
 
 function Head({ runs, claim }: { runs: Run[]; claim: Claim | null }) {
-  const done = runs.filter(finished);
-  const last = done[done.length - 1];
+  // the last run, with counts or not: a later failure or unknown result is not hidden
+  // behind an older run's green counts
+  const last = runs[runs.length - 1];
   return (
     <div className="tests-head">
       {last ? (
@@ -106,8 +109,13 @@ function Head({ runs, claim }: { runs: Run[]; claim: Claim | null }) {
                   , {last.passed} passed before it stopped
                 </span>
               </>
-            ) : (
+            ) : last.parsed ? (
               <span className="diff-plus">last: {last.passed} passed</span>
+            ) : (
+              <>
+                <span className="dim">last: </span>
+                <Words parts={wording(last)} />
+              </>
             )}
             {last.failed + last.errors ? (
               <span className="status-error">
@@ -116,13 +124,14 @@ function Head({ runs, claim }: { runs: Run[]; claim: Claim | null }) {
             ) : null}
             <span className="dim">
               {" "}
-              · {done.length} runs, {done.filter((r) => r.ok).length} green
+              · {runs.length} runs,{" "}
+              {runs.filter((r) => tone(r) === "diff-plus").length} green
             </span>
           </div>
-          <Trend runs={done} />
+          <Trend runs={runs} />
         </>
       ) : (
-        <div className="dim">no finished test runs yet</div>
+        <div className="dim">no test runs yet</div>
       )}
       {claim ? (
         <div className="status-input">
@@ -183,47 +192,7 @@ function Block({
         <strong>
           <Marked text={r.framework} />
         </strong>{" "}
-        {stopped(r) ? (
-          <>
-            <span className="status-error">
-              stopped{exit(r) ? `: ${exit(r)}` : ""}
-            </span>
-            <span className="dim"> · {r.passed} passed before it stopped</span>
-            {r.skipped ? (
-              <span className="dim"> {r.skipped} skipped</span>
-            ) : null}
-          </>
-        ) : r.parsed ? (
-          <>
-            <span className="diff-plus">{r.passed} passed</span>
-            {r.failed ? (
-              <span className="status-error"> {r.failed} failed</span>
-            ) : null}
-            {r.errors ? (
-              <span className="status-error"> {r.errors} errors</span>
-            ) : null}
-            {r.skipped ? (
-              <span className="dim"> {r.skipped} skipped</span>
-            ) : null}
-            {r.duration ? (
-              <span className="dim"> {duration(r.duration * 1000)}</span>
-            ) : null}
-          </>
-        ) : bad(r) ? (
-          // no summary: the exit status is all there is
-          <span className="status-error">
-            failed{exit(r) ? ` (${exit(r)})` : ""}
-          </span>
-        ) : r.ok == null ? (
-          <span className="dim">
-            ran; result not known (exit status hidden)
-          </span>
-        ) : (
-          <>
-            <span className="diff-plus">passed</span>
-            <span className="dim"> (no counts read)</span>
-          </>
-        )}
+        <Words parts={wording(r)} />
       </div>
       <div className="dim">
         $ <Marked text={commandLine(r)} />
