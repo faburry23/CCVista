@@ -155,7 +155,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `stats` | `rows[]` | reply to `stats` |
 | `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |
 | `pane_reload` | `id` | a file of the pane `ccboard pane dev` serves changed: reload it; the board also asks `panes` again, since the file may be `manifest.json` |
-| `query` | `pane`, `req`, `result` (`{columns, rows}` or null), `error?` | reply to `query`; refused unless the pane's install accepted the database. Eight pane queries run at once, over every client: one more is answered at once with `error` "busy: too many queries are running, ask again in a moment" |
+| `query` | `pane`, `req`, `result` (`{columns, rows}` or null), `error?` | reply to `query`; refused unless the pane's install accepted the database. Eight pane queries run at once, over every client, and four of one pane id at most: one more is answered at once with `error` "busy: too many queries are running, ask again in a moment" |
 | `export` | `session`, `format`, `name`, `content`, `req?` | reply to `export`; `req` is the request's id, when the request gave one |
 | `error` | `code`, `message`, `sub?`, `req?` | non-fatal; `req` when the request that caused it gave one ("Request ids" below) |
 | `pong` | | |

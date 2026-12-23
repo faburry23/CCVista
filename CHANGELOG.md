@@ -36,10 +36,17 @@
   `~/AppData`, except its temp folder). The names are listed; the text is not read.
 - A pane's install record (`ccboard-install.json`) is not served under another spelling
   of its name (capitals, on a disk that ignores case).
-- A pane's query, and `ccboard query`, build no value over 16 MiB ("string or blob too
-  big"); the 8 MiB an answer may hold are counted as the JSON it is sent as; and eight
+- `ccboard query` builds no value over 16 MiB ("string or blob too big"; a pane's
+  query has a lower limit, below); the 8 MiB an answer may hold are counted as the JSON it is sent as; and eight
   pane queries run at once: one more is answered "busy: too many queries are running,
   ask again in a moment".
+- A pane's query is held to more than `ccboard query` is: no value over 1 MiB built or
+  read (a stored text longer than that cannot be read from a pane any more; it was cut
+  at 1 MiB), a statement of 8 KiB and 680 steps of SQLite's program, 64 columns, and ten `LIKE` or `GLOB` with patterns
+  of 100 bytes at most. The 5 seconds a query may run are checked at every loop of the
+  statement; they were checked every 10,000 steps, and long steps ran far past them.
+- One pane runs four of the eight pane queries at most: a pane whose queries all run
+  long no longer has every other pane answered "busy".
 - A redacted export no longer keeps: a password given to curl however `-u` is written;
   a secret given to a flag (`--db-password`, `--auth-token`, `mysql -p…`, `redis-cli
   -a`, `sshpass -p`, `docker login -p`); a value with blanks under a secret's name in

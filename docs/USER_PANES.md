@@ -567,13 +567,23 @@ What each part gives, as the code sends it today:
   - Time: stopped after 5 seconds ("the query was stopped after 5 seconds").
   - Size: the answer may be 8 MiB as the JSON it is sent as (a text counts its bytes
     and its escapes, a number its digits). Past that the query rejects: "the answer is
-    larger than 8 MB: ask for fewer rows or shorter values". One text value longer than
-    1 MiB is cut there, never inside a character, and nothing says it was cut. And no
-    value over 16 MiB is built on the way: a statement that makes one
-    (`hex(zeroblob(20000000))`) fails with SQLite's "string or blob too big".
+    larger than 8 MB: ask for fewer rows or shorter values". And no value over 1 MiB
+    is built or read on the way: a statement that makes one (`hex(zeroblob(600000))`)
+    fails with SQLite's "string or blob too big". So does one that reads a stored text
+    over 1 MiB, `substr(…)` or `length(…)` of it too: such a text cannot be read from a
+    pane at all; the other columns of its row can.
+  - The statement: 8 KiB at most ("statement too long"), a program of 680 steps as
+    `EXPLAIN` lists them ("the statement does too much for one statement of a pane: ask
+    for fewer columns or calls in one statement"; a join of five tables with every
+    column is 160 steps), expressions nested 100 deep, 64 columns ("too many columns
+    in result set"), a `LIKE` or `GLOB` pattern of 100 bytes ("LIKE or GLOB pattern too
+    complex") and ten `LIKE` and `GLOB` in all ("a pane's statement may hold 10 LIKE
+    and GLOB at most"); no `ATTACH`. `ccboard query`, the user's own, has none of these
+    and builds values up to 16 MiB.
   - Open at once: four per frame (above). The server runs eight pane queries at once,
-    over every pane and window; one more rejects at once with "busy: too many queries
-    are running, ask again in a moment".
+    over every pane and window, and four of one pane (its id) at most: two leaves or
+    two windows of your pane share those four. One more rejects at once with "busy: too
+    many queries are running, ask again in a moment".
   - Order: each query runs on a thread of its own on the server, so the answers may
     come in another order than the questions; the SDK gives each to its own promise.
     The board's other requests do not wait behind a slow query.
@@ -937,12 +947,13 @@ message in the page. Open the pane through `ccboard panes dev`. (Inside a frame
   one second (20 at most)", "too many copy in one second (3 at most)": wait for the
   earlier answers, or ask less often. Each is a `LimitError`.
 - "busy: too many queries are running, ask again in a moment": eight queries of every
-  pane and window were running on the server; ask again.
-- "string or blob too big": the statement built a value over 16 MiB.
+  pane and window were running on the server, or four of this pane; ask again.
+- "string or blob too big": the statement built a value over 1 MiB, or read a stored
+  text that long: select the row's other columns.
 - "copy is taken only from the focused pane (click in the pane first)": the pane called
   `copy` while the user was in another pane.
 - "the answer is larger than 8 MB: ask for fewer rows or shorter values": select fewer
-  columns, a smaller `limit`, or `substr(…)` of a long text.
+  columns, a smaller `limit`, or `substr(…)` of a long text (one of 1 MiB at most).
 - "settings.set needs a value JSON can hold": the value holds a BigInt or itself.
 
 **The board says "not copied".** The browser refused the clipboard: the window was not

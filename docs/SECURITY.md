@@ -113,9 +113,12 @@ learn its own user id for that check it makes and removes one empty file,
   the session shown in its place on the board; a pane you allowed the database at
   install can read all of it, with read-only SQL (docs/USER_PANES.md): the settings
   table too, the webhook address with it (left as it is until after v1). One answer is
-  at most 8 MiB as the JSON it is sent as, one text is cut at 1 MiB, a statement builds
-  no value over 16 MiB on the way, and eight pane queries run at once (one more is
-  answered "busy").
+  at most 8 MiB as the JSON it is sent as, a pane's statement builds or reads no value
+  over 1 MiB, has 64 columns, 8 KiB, 680 steps of SQLite's program and ten `LIKE` or `GLOB` (each pattern 100 bytes)
+  at most, and eight pane queries run at once, four of one pane at most (one more is answered
+  "busy"), so a pane that keeps its queries running leaves the other panes theirs. The 5 s a
+  query may take are asked between the steps of SQLite's program, not inside one
+  function call: these limits bound a call, they do not stop one.
   A pane installed with `network: none` can fetch nothing; that does not stop a pane in
   a browser tab from navigating its own frame to another page (the board then stops
   talking to it; docs/USER_PANES.md, "What the page may do").
