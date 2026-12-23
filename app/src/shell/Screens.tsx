@@ -159,7 +159,14 @@ function KeysEditor() {
       <h3>
         Keys{" "}
         {Object.keys(keys).length ? (
-          <button type="button" onClick={() => setKeys({})}>
+          // no check: with every key at its default nothing clashes (rule 4; keys.test.ts)
+          <button
+            type="button"
+            onClick={() => {
+              setWhy(null);
+              setKeys({});
+            }}
+          >
             all to defaults
           </button>
         ) : null}
@@ -188,7 +195,12 @@ function KeysEditor() {
                     onClick={() => {
                       const next = { ...keys };
                       delete next[d.id];
-                      setKeys(next);
+                      // refused as an edit is: while this one was changed, another
+                      // action may have taken its default key (zoom on q, export
+                      // then on z), and two would end on one key
+                      const reason = clash(d.id, d.key, next);
+                      setWhy(reason);
+                      if (!reason) setKeys(next);
                     }}
                   >
                     default ({shown(d.key)})

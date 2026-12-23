@@ -122,3 +122,10 @@ test("a key change saved under the old id follow applies to catch_up (owner's no
   });
   expect(migrateKeys({})).toEqual({});
 });
+
+test("with every key at its default nothing clashes: 'all to defaults' can leave no two actions on one key", () => {
+  // Settings → Keys, "all to defaults": the changes become {}; rule 4 lets two defaults
+  // overlap, so there is nothing to refuse there
+  for (const d of DEFAULT_KEYS.filter((k) => !k.fixed))
+    expect([d.id, clash(d.id, d.key, {})]).toEqual([d.id, null]);
+});

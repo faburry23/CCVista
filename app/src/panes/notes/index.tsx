@@ -1,11 +1,11 @@
 // Notes (Appendix D; the reference's notes pane): the user's own notes for this session,
 // saved by the server a second after the last keystroke (notes_set), with timestamped
-// entries (Ctrl+n) and the bookmarks listed. Tile: the last entry's first line and the
+// entries (the new-entry key) and the bookmarks listed. Tile: the last entry's first line and the
 // bookmark count. Full: the editor and the bookmarks.
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fit, ShowsMore } from "../../lib/fit";
-import { hint } from "../../lib/keys";
+import { current, hint, keyName } from "../../lib/keys";
 import { usePaneKey } from "../../lib/paneKeys";
 import { useBoardApi } from "../../shell/context";
 import { useBoard } from "../../store/store";
@@ -176,8 +176,11 @@ function Full(props: PaneProps) {
         readOnly={!loaded}
         onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
-          // the board's keys skip text fields; this one is the pane's own
-          if (e.key.toLowerCase() === "n" && e.ctrlKey) {
+          // the board leaves a text field its keys; this one is the pane's own: the
+          // key set in Settings (it was always Ctrl+n, whatever the head said), when
+          // it is a chord. A plain key is typed here, and is the pane's outside
+          const key = current("new_entry", keys);
+          if (/^(Cmd|Ctrl|Alt)\+/.test(key) && keyName(e.nativeEvent) === key) {
             e.preventDefault();
             newEntry();
           }

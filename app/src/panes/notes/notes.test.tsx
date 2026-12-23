@@ -109,6 +109,28 @@ test("full: Ctrl+n adds a timestamped entry; bookmarks are listed and select", (
   });
 });
 
+test("in the editor the new-entry key is the one set in Settings, not always Ctrl+n; a plain key types", () => {
+  editor();
+  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  const head = () => document.querySelector(".notes-head")?.textContent;
+  const before = area.value;
+  const press = (key: string, ctrlKey = false) =>
+    act(() => void fireEvent.keyDown(area, { key, ctrlKey }));
+  act(() => useUi.setState({ keys: { new_entry: "Ctrl+e" } }));
+  expect(head()).toContain("Ctrl+e new entry");
+  act(() => area.focus());
+  press("n", true);
+  expect(area.value).toBe(before); // Ctrl+n is no longer the key
+  press("e", true);
+  expect(area.value).not.toBe(before);
+  // a key with no Ctrl, Cmd or Alt is typed in the editor: it is the pane's key only
+  // with the keyboard out of the editor
+  act(() => useUi.setState({ keys: { new_entry: "N" } }));
+  const now = area.value;
+  press("N");
+  expect(area.value).toBe(now);
+});
+
 test("what was typed in the last second is saved when the editor goes away (issue 35)", () => {
   vi.useFakeTimers();
   const { sent } = editor();

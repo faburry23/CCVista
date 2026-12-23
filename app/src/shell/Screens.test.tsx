@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
 import { localTime } from "../lib/format";
+import { actionFor, clash } from "../lib/keys";
 import { useBoard } from "../store/store";
 import type { ClientFrame, ServerFrame } from "../store/types";
 import { useUi } from "../store/ui";
@@ -78,6 +79,39 @@ test("settings: changing a key updates its hint; a clash is refused with its rea
   expect(zoom().textContent).toBe("z");
   key("Escape");
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("settings: a key's 'default' button refuses a clash as an edit does, with the same reason", () => {
+  const { sent } = board();
+  // z was free while zoom was on q, so export took it: each step passed the check
+  const keys = { zoom: "q", export: "z" };
+  expect([clash("zoom", "q", {}), clash("export", "z", { zoom: "q" })]).toEqual(
+    [null, null],
+  );
+  act(() => useUi.setState({ keys }));
+  key(",");
+  fireEvent.click(
+    document.querySelector('[data-key="zoom"] .key-default') as Element,
+  );
+  // refused: zoom back on z would leave two board actions on one key
+  expect(useUi.getState().keys).toEqual(keys);
+  expect(actionFor("z", useUi.getState().keys, null)).toBe("export");
+  expect(document.querySelector(".keys-why")?.textContent).toBe(
+    clash("zoom", "z", keys),
+  );
+  expect(document.querySelector(".keys-why")?.textContent).toBe(
+    "z is already export (export dialog)",
+  );
+  expect(sent.filter((f) => f.type === "settings_put")).toEqual([]);
+  // the other way round is free: export back to e, then zoom back to z
+  fireEvent.click(
+    document.querySelector('[data-key="export"] .key-default') as Element,
+  );
+  expect(document.querySelector(".keys-why")).toBeNull();
+  fireEvent.click(
+    document.querySelector('[data-key="zoom"] .key-default') as Element,
+  );
+  expect(useUi.getState().keys).toEqual({});
 });
 
 test("settings: the theme applies at once and is saved", () => {
