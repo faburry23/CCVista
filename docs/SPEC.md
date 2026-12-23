@@ -922,7 +922,7 @@ doing.
 | Tauri's multi-webview is not usable | The spike in 4.3 decides early. The always-on-top window is an acceptable fallback. |
 | WebKitGTK on Linux is slower and lacks codecs | Keep the board free of heavy CSS effects. Document video as a limitation on Linux. |
 | Rust compile times | Use `cargo check` in the editor; the board's dev server does not rebuild Rust. |
-| A network feature leaks a secret from a log | Core has no network code (CI). The server binds loopback or Tailscale with identity. Notifications and webhooks carry state only. Exports redact by default. |
+| A network feature leaks a secret from a log | Core has no network code (CI). The server binds loopback or Tailscale with identity. Notifications and webhooks carry state only (a notification's title also the project folder's name, 3.7). Exports redact by default. |
 | Memory grows over the day | Bounded buffers everywhere: hub queues, mounted entries, the event ring buffer, state histories capped by turn count with history on demand. The eight-hour measurement in 4.5. |
 | SQLite corruption | WAL mode, one writer, `PRAGMA quick_check` at start, `ccboard reindex` from the archive. |
 | A pane bug takes the board down | Every pane renders inside an error boundary. The pane shows "failed", the rest keeps running. |

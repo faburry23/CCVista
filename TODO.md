@@ -136,7 +136,8 @@ everything after is built once, on the versions that ship; one commit each).
 - [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in
   `tauri.conf.json` and the workspace; a pre-release tag whose `.dmg` opens on a fresh user
   account by the README's steps (4.4's remaining part; no updater). 6.1 and 6.2 expanded
-  2026-12-21 (6.3 not yet); the inputs checked the same day against the pinned v1.0.0:
+  2026-12-21 (6.3 was not expanded; its parts 2 and 3 were built 2026-12-22 from the
+  plan's "Decided" list and the owner's answer, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
   nothing to change in `release.yml` (6.1a); left: 0.2.0 (6.1b), the owner's tag (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
@@ -300,7 +301,8 @@ Steps of the old PLAN section 14; each one's full text is in
   after the board's panes are moved, swapped and zoomed: none shows "failed · reload".
   And a pane that sets `location` to another site (a test pane whose script does
   `location = "https://example.com/"`) does not get there in the app's window: the
-  frame stays empty or shows "failed · reload", never that site.
+  frame never shows that site (note what it does show). Not run before: this is the
+  check that says whether the app's web view applies the rule.
 - [ ] **Issue 26** Claude's state: end Claude Code during a command and resume the
   session: the board does not stay on "working" for the cut-off call; the same session in
   two `claude` at once: the board says working while either works, not "your turn".
@@ -433,7 +435,7 @@ Steps of the old PLAN section 14; each one's full text is in
   repeating a secret, four of the log-parsing sweep's seven. Fixed in code later the same
   day, each line in issues.md: nine of the third sweep's fifteen (a pane's frame limited
   in what it asks, a query on a worker, "not copied", the three unanswered messages and
-  the SDK's 30 s, `main` back after ⌘W, the file types, the sandbox in a pane's policy,
+  the SDK's 30 s, an answer for a frame that was remade, `main` back after ⌘W, the file types, the sandbox in a pane's policy,
   "Exit code N", the output path), twelve of the fourth sweep's sixteen (a query's size
   limit, subscriptions given up, `serve --tailscale`, the indexer and a recorded
   session, the retention and a replayed one, the lock file, the carry-over hook, `ps

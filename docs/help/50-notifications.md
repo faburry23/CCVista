@@ -30,8 +30,9 @@ command, a secret in the log, a background task ended, a budget passed, context 
 full. The context warning's share is the setting `notify.compaction_share` (0.85; 0 for
 never), in the settings file ([as a file](40-screens.md#settings-and-layouts-as-a-file)). All on by default. "Remind me after Claude waited" sets the minutes for the reminder; 0 (the
 default) means never. **Notification sound**, under those switches, is one choice for
-every kind: "default" plays your system's notification sound, "none" shows them silently
-(the setting `notify.sound`). macOS asks once whether ccboard may notify.
+every kind: "default" asks for your system's own notification sound (on macOS and
+Windows; elsewhere the system decides), "none" shows them silently (the setting
+`notify.sound`). macOS asks once whether ccboard may notify.
 
 ## Budget
 

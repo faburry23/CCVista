@@ -863,8 +863,7 @@ through `ccboard panes dev`.
 - "settings.set needs a value JSON can hold": the value holds a BigInt or itself.
 
 **The board says "not copied".** The browser refused the clipboard: the window was not
-focused, or the pane called `copy` with no click or key before it. Call it from a
-click's handler.
+focused, or the pane called `copy` with no click or key before it.
 
 **No data.**
 

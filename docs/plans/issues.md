@@ -517,8 +517,8 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   with a set time (`Setup::newer`), the bare log's switch stays covered by
   `locator.rs` with set birth times. The Linux failure itself was never seen.
   **The tests' own review** ([handover-tests-report.md](handover-tests-report.md), 21
-  findings, read only), 2026-12-22: fourteen fixed, in tests only; where a line says
-  "seen failing", the product code was broken for the run and put back.
+  findings, read only), 2026-12-22: fourteen fixed, in tests only (the product code is as
+  it was); each line says what was seen failing, and how.
   - *2, the replay's pace* (`tests/hub.rs`
     `an_archived_session_replays_at_its_pace_times_the_speed`): started at 100x, the
     whole of `mixed.jsonl` was due 263 ms after the replay was made, and a machine that
@@ -1108,7 +1108,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       `a_process_killed_hard_counts_as_stopped`, both failed against the old logic
       moved into those functions. That a refresh replaces a reused pid's entry is read
       in sysinfo 0.37.2's source for macOS and Linux; its Windows refresh was not seen
-      to do so. The command itself was not run.
+      to do so.
     - *12, a leaf's own replay that the server refuses stays an empty pane*: **proved,
       fixed in code** (`store/apply.ts`): an `error` frame with the code `no_archive`
       that names a subscription other than `main` which is replaying clears its
@@ -1312,11 +1312,13 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       (DECISIONS).
     - **Open, part 1, the duplicate approval notice: NOT built.** The plan's skip by
       call id (the approval notice left out for the call whose danger finding was just
-      notified) matches neither real case found when it was tried: a prompt seen before
-      its call's line is in the log (`tests/hub.rs`
-      `a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval`), and a
-      second call logged while the dangerous prompt is open. Nothing of it is in the
-      code. It needs a new rule from the advisor or the owner.
+      notified) matches neither real case found, as the session that built parts 2 and 3
+      reported (no commit holds this): a prompt seen before its call's line is in the
+      log (the case `tests/hub.rs`
+      `a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval` sets
+      up), and a second call logged while the dangerous prompt is open. Nothing of part
+      1 is in the code. It needs a new rule from the advisor or the owner; the plan
+      file still gives the old one.
 
 ## 3. "Context nearly full" at 88 % on a 1M session at 20 % (2026-12-15)
 
