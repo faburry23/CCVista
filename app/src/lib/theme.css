@@ -99,6 +99,14 @@ body {
   --accent: #0c7078;
 }
 
+/* Keyboard focus is the accent on every control in both themes (Appendix C: --accent is
+   the focus ring). Without this each browser drew its own ring, in the system's colour.
+   One pixel inside the edge and one outside: a pane clips what is outside it. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

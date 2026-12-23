@@ -162,3 +162,27 @@ test("the edge of a field reaches 3:1 on every surface in both themes", () => {
   }
   expect(below).toEqual([]);
 });
+
+test("keyboard focus is a 2 px accent ring, 3:1 on every surface and on a selected row", () => {
+  expect(rule(themeCss, ":focus-visible").outline).toBe(
+    "2px solid var(--accent)",
+  );
+  // the only rules that take the outline away draw the focus another way: the open
+  // menu's selected item has the outline, a game draws an inset ring
+  expect(selectorsWith(shellCss, "outline", "none").sort()).toEqual([
+    ".game",
+    ".open-menu:focus",
+  ]);
+  expect(rule(shellCss, ".game:focus-visible")["box-shadow"]).toContain(
+    "var(--accent)",
+  );
+  const below: string[] = [];
+  for (const theme of ["dark", "light"] as const) {
+    const t = tokens(theme);
+    for (const surface of [...SURFACES, "--selected"]) {
+      const ratio = contrast(t["--accent"], t[surface]);
+      if (ratio < 3) below.push(`${theme} ${surface} ${ratio.toFixed(2)}`);
+    }
+  }
+  expect(below).toEqual([]);
+});
