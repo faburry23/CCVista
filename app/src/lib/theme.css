@@ -15,6 +15,8 @@
   --panel-2: #1b2129;
   --selected: #2a3646;
   --border: #2a313b;
+  /* the edge of a field one types in or picks from: --border's hue, 3:1 on every surface */
+  --border-control: #5c6c82;
   --fg: #e6e9ef;
   --fg-muted: #a7aeba;
   --fg-dim: #818996;
@@ -46,6 +48,7 @@
   --panel-2: #eef1f5;
   --selected: #d9e6f5;
   --border: #d5dae1;
+  --border-control: #7c8ca2;
   --fg: #14181e;
   --fg-muted: #4c5563;
   --fg-dim: #656d78;

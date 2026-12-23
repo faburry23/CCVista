@@ -1498,3 +1498,16 @@ button.home-card {
   color: var(--fg-dim);
   opacity: 1;
 }
+
+/* a field's edge is what says "type here" or "pick here": 3:1 against the surface around
+   it and against its own fill (--border is 1.24:1 to 1.44:1; it stays for the rules
+   between things and for buttons, whose words say what they are) */
+.screen select,
+.screen input,
+.menu-filter,
+.page-bar input,
+.pane-zoom-pick,
+.plot-full select,
+.notes-editor {
+  border-color: var(--border-control);
+}

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-import { TOKENS, contrast } from "./theme";
+import { SURFACES, TOKENS, contrast } from "./theme";
 
 const read = (path: string): string =>
   readFileSync(join(fileURLToPath(import.meta.url), "..", path), "utf8");
@@ -135,4 +135,30 @@ test("the hint in an empty field is the dim text colour, not the browser's grey"
     const t = tokens(theme);
     expect(contrast(t["--fg-dim"], t["--panel-2"])).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+test("the edge of a field reaches 3:1 on every surface in both themes", () => {
+  const fields = selectorsWith(
+    shellCss,
+    "border-color",
+    "var\\(--border-control\\)",
+  );
+  expect(fields.sort()).toEqual([
+    ".menu-filter",
+    ".notes-editor",
+    ".page-bar input",
+    ".pane-zoom-pick",
+    ".plot-full select",
+    ".screen input",
+    ".screen select",
+  ]);
+  const below: string[] = [];
+  for (const theme of ["dark", "light"] as const) {
+    const t = tokens(theme);
+    for (const surface of SURFACES) {
+      const ratio = contrast(t["--border-control"], t[surface]);
+      if (ratio < 3) below.push(`${theme} ${surface} ${ratio.toFixed(2)}`);
+    }
+  }
+  expect(below).toEqual([]);
 });
