@@ -16,7 +16,7 @@ use regex::Regex;
 
 mod families;
 
-use super::shell::tokenize;
+use super::shell::{Word, tokenize, words};
 use crate::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
 use crate::state::turns::normalize;
 
@@ -127,6 +127,9 @@ pub struct Simple {
     pub temps: Vec<String>,
     /// How many `( … )` it is inside.
     pub group: usize,
+    /// The commands its words, assignments and redirect targets substitute (`$( … )`,
+    /// backticks), as written; not what stands between single quotes.
+    pub runs: Vec<String>,
     /// The shell words written before it (`if`, `!`, `then`, `do`).
     pub keywords: Vec<String>,
     /// The operator written after it or after the group it ends (`&&`, `||`, `;`, `|`,
@@ -519,11 +522,21 @@ fn pipe_to_shell(c: &Simple, _: Option<&str>) -> Option<FindingLevel> {
     }
     let cmd = c.cmd();
     if SHELLS.contains(&cmd) {
-        // `-n` reads the script and runs none of it
-        let options = c.args().iter().take_while(|a| a.starts_with('-'));
-        let checks = options
-            .into_iter()
-            .any(|a| !a.starts_with("--") && a.contains('n'));
+        // `-n` reads the script and runs none of it; the shell's own options end at
+        // `--` and after `-s`, what follows is the script's
+        let mut checks = false;
+        for a in c.args() {
+            if !a.starts_with('-') || a == "--" {
+                break;
+            }
+            if a.starts_with("--") {
+                continue;
+            }
+            checks |= a.contains('n');
+            if a.contains('s') {
+                break;
+            }
+        }
         return (!checks).then_some(DANGER);
     }
     if cmd == "source" || cmd == "." {
@@ -987,11 +1000,15 @@ fn operators(run: &str) -> Vec<String> {
 }
 
 /// The tokens with each run of punctuation cut into its operators.
-fn pieces(tokens: Vec<String>) -> Vec<String> {
+fn pieces(tokens: Vec<Word>) -> Vec<Word> {
     let mut out = Vec::new();
     for t in tokens {
-        if t.chars().all(|c| "<>&()|;".contains(c)) {
-            out.extend(operators(&t));
+        if t.text.chars().all(|c| "<>&()|;".contains(c)) {
+            let cut = operators(&t.text).into_iter();
+            out.extend(cut.map(|text| Word {
+                text,
+                runs: Vec::new(),
+            }));
         } else {
             out.push(t);
         }
@@ -1014,9 +1031,13 @@ enum After {
 pub fn split(command: &str) -> Vec<Simple> {
     // the tokenizer ends a command at each line (review STA-3); without it (an open
     // quote), words by whitespace, a line still ending a command
-    let tokens = tokenize(command).unwrap_or_else(|| {
+    let tokens = words(command).unwrap_or_else(|| {
         let line = command.replace('\n', " ; ");
-        line.split_whitespace().map(str::to_string).collect()
+        let word = |text: &str| Word {
+            text: text.to_string(),
+            runs: substitutions(text),
+        };
+        line.split_whitespace().map(word).collect()
     });
     let mut out: Vec<Simple> = Vec::new();
     let mut current = Simple::default();
@@ -1028,7 +1049,8 @@ pub fn split(command: &str) -> Vec<Simple> {
     let mut fed: Vec<Option<usize>> = Vec::new();
     let mut after_read = false;
     let (mut depth, mut marked) = (0usize, 0usize);
-    for t in pieces(tokens) {
+    for Word { text: t, runs } in pieces(tokens) {
+        current.runs.extend(runs);
         if out.len() >= SEGMENTS {
             tracing::warn!(
                 read = SEGMENTS,
@@ -1252,8 +1274,7 @@ fn close(out: &mut Vec<Simple>, current: &mut Simple, pipe_from: &mut Feeder, op
         // `env` prints the environment
         words = alone;
     }
-    let substitutes = assigns.iter().any(|a| a.contains("$(") || a.contains('`'));
-    if words.is_empty() && redirects.is_empty() && !substitutes {
+    if words.is_empty() && redirects.is_empty() && current.runs.is_empty() {
         *pipe_from = Feeder::default();
         // an operator after a group is after the group's last command
         if let (Some(op), Some(last)) = (op, out.last_mut())
@@ -1270,6 +1291,7 @@ fn close(out: &mut Vec<Simple>, current: &mut Simple, pipe_from: &mut Feeder, op
         piped_from: std::mem::take(pipe_from),
         assigns,
         xargs,
+        runs: std::mem::take(&mut current.runs),
         keywords: std::mem::take(&mut current.keywords),
         followed: op.map(str::to_string),
         ..Simple::default()
@@ -1632,9 +1654,9 @@ fn downloads_first(command: &str) -> bool {
     })
 }
 
-/// The commands a word substitutes: the text of each `$( … )` (to its matching paren)
-/// and of each pair of backticks. Only a word that kept them, which is a quoted one:
-/// the splitter already cut the unquoted ones into commands.
+/// The commands a word substitutes, for a line the tokenizer cannot read (an open quote;
+/// else [`Word::runs`] says it, quotes respected): the text of each `$( … )` (to its
+/// matching paren) and of each pair of backticks.
 fn substitutions(word: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = word;
@@ -1712,7 +1734,14 @@ fn classify_depth(
             || interpreter(c.cmd())
             || ["echo", "printf"].contains(&c.cmd())
             || !c.redirects.is_empty();
-        let asks = !runs && c.args().iter().any(|a| a == "--help" || a == "--version");
+        // (before `--`: after it the word is a file's name; and never `rm`, which on
+        // macOS reads no option after its first file)
+        let options = c.args().iter().take_while(|a| *a != "--");
+        let asks = !runs
+            && c.cmd() != "rm"
+            && options
+                .into_iter()
+                .any(|a| a == "--help" || a == "--version");
         for (name, reason, check) in RULES {
             if !asks {
                 offer(check(c, project), reason, name);
@@ -1733,9 +1762,8 @@ fn classify_depth(
         }
         // what a word substitutes runs too, quoted or not, and so what an assignment or
         // a redirect's target does: `echo "x $(rm -rf ~)"`, `x=$(rm -rf ~)` (issue 20)
-        let words = c.words.iter().chain(&c.assigns).chain(&c.redirects);
-        for run in words.flat_map(|w| substitutions(w)) {
-            let run = without_heredoc_bodies(&run);
+        for run in &c.runs {
+            let run = without_heredoc_bodies(run);
             if depth < SUBSTITUTIONS
                 && let Some(r) = classify_depth(&run, project, user, overrides, depth + 1)
             {

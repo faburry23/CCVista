@@ -11,9 +11,25 @@
 
 const PUNCTUATION: &str = "();<>|&";
 
+/// A token and the commands the shell runs to make it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Word {
+    /// The token, as [`tokenize`] gives it.
+    pub text: String,
+    /// What it substitutes: the text inside each `$( … )` and each pair of backticks
+    /// that stands outside quotes or between double quotes. Between single quotes, or
+    /// after a backslash, they are characters and run nothing.
+    pub runs: Vec<String>,
+}
+
 /// The tokens of a shell line, or `None` when a quote or escape is left open.
 pub fn tokenize(line: &str) -> Option<Vec<String>> {
-    let mut out: Vec<String> = Vec::new();
+    Some(words(line)?.into_iter().map(|w| w.text).collect())
+}
+
+/// The tokens of a shell line, each with what it substitutes.
+pub fn words(line: &str) -> Option<Vec<Word>> {
+    let mut out: Vec<Word> = Vec::new();
     let mut chars = line.chars().peekable();
     loop {
         while chars.next_if(|c| c.is_whitespace() && *c != '\n').is_some() {}
@@ -23,11 +39,14 @@ pub fn tokenize(line: &str) -> Option<Vec<String>> {
         if c == '\n' {
             chars.next();
             // a line ends a command, unless it ended on an operator that goes on (`|`)
-            let open = out.last().is_none_or(|t| {
+            let open = out.last().map(|w| &w.text).is_none_or(|t| {
                 t.chars().all(|c| PUNCTUATION.contains(c)) && (t.ends_with('|') || t.ends_with('&'))
             });
             if !open {
-                out.push(";".into());
+                out.push(Word {
+                    text: ";".into(),
+                    runs: Vec::new(),
+                });
             }
             continue;
         }
@@ -41,7 +60,10 @@ pub fn tokenize(line: &str) -> Option<Vec<String>> {
             while let Some(p) = chars.next_if(|c| PUNCTUATION.contains(*c)) {
                 token.push(p);
             }
-            out.push(token);
+            out.push(Word {
+                text: token,
+                runs: Vec::new(),
+            });
             continue;
         }
         out.extend(word(&mut chars)?);
@@ -49,8 +71,9 @@ pub fn tokenize(line: &str) -> Option<Vec<String>> {
 }
 
 /// A word; `Some(None)` when it was only a line join (`\\` and a newline).
-fn word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Option<Option<String>> {
+fn word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Option<Option<Word>> {
     let mut token = String::new();
+    let mut runs: Vec<String> = Vec::new();
     // quotes make a word even when empty (`''`); a line join alone does not
     let mut real = false;
     while let Some(&c) = chars.peek() {
@@ -66,7 +89,7 @@ fn word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Option<Option<Strin
                     q => token.push(q),
                 }
             },
-            '"' => double_quoted(chars, &mut token)?,
+            '"' => double_quoted(chars, &mut token, &mut runs)?,
             // a backslash before a newline joins the lines
             '\\' => match chars.next()? {
                 '\n' => {}
@@ -74,10 +97,11 @@ fn word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Option<Option<Strin
             },
             '$' if chars.peek() == Some(&'(') => {
                 token.push('$');
-                substitution(chars, &mut token)?;
+                substitution(chars, &mut token, &mut runs)?;
             }
             '`' => {
                 token.push('`');
+                let from = token.len();
                 loop {
                     let q = chars.next()?;
                     token.push(q);
@@ -87,20 +111,24 @@ fn word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Option<Option<Strin
                         _ => {}
                     }
                 }
+                runs.push(token[from..token.len() - 1].to_string());
             }
             // `#` inside a word is a character (a URL's fragment, `a#b`)
             other => token.push(other),
         }
     }
-    Some(real.then_some(token))
+    Some(real.then_some(Word { text: token, runs }))
 }
 
 /// A `$( … )` as written, to its matching paren (the `$` is taken, the `(` is next):
-/// quotes and escapes inside it hide a paren.
+/// quotes and escapes inside it hide a paren. What is inside the parens is one more of
+/// the word's `runs`.
 fn substitution(
     chars: &mut std::iter::Peekable<std::str::Chars>,
     token: &mut String,
+    runs: &mut Vec<String>,
 ) -> Option<()> {
+    let from = token.len() + 1;
     let mut depth = 0usize;
     loop {
         let c = chars.next()?;
@@ -110,6 +138,7 @@ fn substitution(
             ')' => {
                 depth -= 1;
                 if depth == 0 {
+                    runs.push(token[from..token.len() - 1].to_string());
                     return Some(());
                 }
             }
@@ -138,10 +167,20 @@ fn substitution(
 fn double_quoted(
     chars: &mut std::iter::Peekable<std::str::Chars>,
     token: &mut String,
+    runs: &mut Vec<String>,
 ) -> Option<()> {
+    // where a pair of backticks opened: they run between double quotes too
+    let mut tick: Option<usize> = None;
     loop {
         match chars.next()? {
             '"' => return Some(()),
+            '`' => {
+                token.push('`');
+                match tick.take() {
+                    Some(from) => runs.push(token[from..token.len() - 1].to_string()),
+                    None => tick = Some(token.len()),
+                }
+            }
             '\\' => {
                 let next = chars.next()?;
                 if next != '"' && next != '\\' {
@@ -152,7 +191,7 @@ fn double_quoted(
             // a substitution's own quotes do not end the word: `"$(echo "a b")"`
             '$' if chars.peek() == Some(&'(') => {
                 token.push('$');
-                substitution(chars, token)?;
+                substitution(chars, token, runs)?;
             }
             q => token.push(q),
         }
@@ -216,5 +255,22 @@ mod tests {
         assert_eq!(t("(cd x && ls)"), ["(", "cd", "x", "&&", "ls", ")"]);
         assert_eq!(t("bash <(curl u)"), ["bash", "<(", "curl", "u", ")"]);
         assert_eq!(tokenize("echo $(open"), None);
+    }
+
+    #[test]
+    fn a_word_says_what_it_substitutes() {
+        let runs = |line: &str| -> Vec<String> {
+            let words = words(line).unwrap();
+            words.into_iter().flat_map(|w| w.runs).collect()
+        };
+        assert_eq!(runs("rm -rf $(pwd)/x `date`"), ["pwd", "date"]);
+        assert_eq!(runs(r#"echo "a $(b c) `d e`" f"#), ["b c", "d e"]);
+        // a quoted paren ends nothing; the substitution inside is read with its command
+        assert_eq!(runs(r#"echo "$(echo ')'; rm x)""#), ["echo ')'; rm x"]);
+        assert_eq!(runs("echo $(a $(b))"), ["a $(b)"]);
+        // between single quotes and after a backslash they are characters
+        assert_eq!(runs("grep '`a`' '$(b)' \\`c\\` \\$(d)").len(), 0);
+        assert_eq!(runs(r#"echo "\`a\` \$(b)""#).len(), 0);
+        assert_eq!(runs("x=$(a) y"), ["a"]);
     }
 }
