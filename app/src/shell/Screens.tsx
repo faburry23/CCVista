@@ -5,6 +5,7 @@ import {
   Component,
   Suspense,
   lazy,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -1254,6 +1255,44 @@ function Sessions() {
       notify(`not deleted: ${refused.map((e) => e.message).join("; ")}`);
     if (refused.length || answered === askedDelete) setAskedDelete(null);
   }, [askedDelete, errors, answered]);
+  // the question has the focus while it is asked (on Cancel, so that Enter is safe);
+  // answered, the focus goes to the ⋯ of the row it was asked from, or to the table when
+  // that row is going or gone
+  const askedFrom = useRef<string | null>(null);
+  const table = useRef<HTMLTableElement>(null);
+  const answerTo = useRef<"row" | "table" | null>(null);
+  const cancel = useCallback(() => {
+    answerTo.current = "row";
+    setDeleting(null);
+  }, []);
+  useEffect(() => {
+    const to = answerTo.current;
+    if (deleting || to == null) return;
+    answerTo.current = null;
+    const more =
+      to === "row" && askedFrom.current != null
+        ? Array.from(
+            table.current?.querySelectorAll<HTMLElement>("tr[data-session]") ??
+              [],
+          )
+            .find((tr) => tr.dataset.session === askedFrom.current)
+            ?.querySelector<HTMLElement>('button[aria-label="more"]')
+        : null;
+    (more ?? table.current)?.focus();
+  }, [deleting]);
+  const asking = deleting != null;
+  useEffect(() => {
+    if (!asking) return;
+    // Escape closes the question, not the screen under it: read before the board does
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || composing(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [asking, cancel]);
   const remove = () => {
     if (!deleting) return;
     const ask = filter();
@@ -1264,6 +1303,7 @@ function Sessions() {
       notes: withNotes,
       ...ask,
     });
+    answerTo.current = "table";
     setDeleting(null);
     setPicked(new Set());
   };
@@ -1312,6 +1352,7 @@ function Sessions() {
         label: `Delete${n}…`,
         run: () => {
           setWithNotes(false);
+          askedFrom.current = r.id;
           setDeleting(ids);
         },
       },
@@ -1365,10 +1406,17 @@ function Sessions() {
             their notes and bookmarks too
           </label>{" "}
           · <button onClick={remove}>Delete</button>{" "}
-          <button onClick={() => setDeleting(null)}>Cancel</button>
+          <button autoFocus onClick={cancel}>
+            Cancel
+          </button>
         </div>
       ) : null}
-      <table className="sessions-table">
+      <table
+        ref={table}
+        className="sessions-table"
+        aria-label="archived sessions"
+        tabIndex={-1}
+      >
         <thead>
           <tr>
             <th></th>

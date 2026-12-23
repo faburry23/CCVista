@@ -1,12 +1,13 @@
 // What a screen reader is given, asked for the way it asks: by role and by name. A class
 // or a colour says nothing to it, and neither does a `title` or an `aria-label` on an
 // element that has no role.
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
 import { notify } from "./lib/notice";
 import { PaneFrame } from "./shell/PaneFrame";
 import { useBoard } from "./store/store";
+import type { ServerFrame } from "./store/types";
 import { useUi } from "./store/ui";
 import { FULL, reset, showPane } from "./test/board";
 
@@ -217,4 +218,74 @@ test("the pane menu is a modal dialog: the focus in its field, Tab kept there, a
   press("Escape");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(home);
+});
+
+const archived = (id: string) => ({
+  id,
+  started: "2026-11-28T10:00:00Z",
+  last_update: null,
+  project: "/Users/dev/demo",
+  title: `session ${id}`,
+  turns: 1,
+  cost: null,
+  size: 1024,
+  kept: false,
+  project_kept: false,
+});
+
+test("the delete question takes the focus on Cancel, Escape closes it alone, and the focus goes back to the row", () => {
+  const t = showPane("commands", FULL);
+  press("s");
+  act(() =>
+    t.push({
+      type: "sessions",
+      rows: [archived("a"), archived("b")],
+    } as ServerFrame),
+  );
+  const row = (id: string) =>
+    document.querySelector(`[data-session="${id}"]`) as HTMLElement;
+  const more = (id: string) =>
+    within(row(id)).getByRole("button", { name: "more" });
+  const ask = () =>
+    screen.queryByRole("alertdialog", { name: "delete sessions" });
+  const choose = (id: string) => {
+    act(() => more(id).focus());
+    fireEvent.click(more(id));
+    const menu = screen.getByRole("menu", { name: "session menu" });
+    expect(document.activeElement).toBe(menu);
+    return menu;
+  };
+  // Escape on the row's menu: the menu goes, the focus is on ⋯ again
+  choose("b");
+  press("Escape");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(document.activeElement).toBe(more("b"));
+  // Delete…: the question, the focus on the safe answer
+  choose("b");
+  press("4");
+  expect(ask()).toBeTruthy();
+  expect(document.activeElement).toBe(
+    within(ask()!).getByRole("button", { name: "Cancel" }),
+  );
+  // Escape: the question only
+  press("Escape");
+  expect(ask()).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
+  expect(document.activeElement).toBe(more("b"));
+  // Cancel: the same
+  choose("b");
+  press("4");
+  fireEvent.click(within(ask()!).getByRole("button", { name: "Cancel" }));
+  expect(document.activeElement).toBe(more("b"));
+  // Delete: the row is going, the focus is on the list
+  choose("b");
+  press("4");
+  fireEvent.click(within(ask()!).getByRole("button", { name: "Delete" }));
+  expect(ask()).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole("table", { name: "archived sessions" }),
+  );
+  // and Escape closes the screen again
+  press("Escape");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

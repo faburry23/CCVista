@@ -40,7 +40,17 @@ export function ChoiceMenu({
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
   const shown = note ? [] : choices;
-  useEffect(() => box.current?.focus(), []);
+  // closed with Escape, the focus goes back where it was (a row's ⋯): the menu took it,
+  // and it was left on nothing (a choice made, or the focus moved on, is not undone)
+  const escaped = useRef(false);
+  useEffect(() => {
+    const from = document.activeElement;
+    box.current?.focus();
+    return () => {
+      if (escaped.current && from instanceof HTMLElement && from.isConnected)
+        from.focus();
+    };
+  }, []);
   const pick = (i: number) => {
     const c = shown[i];
     if (!c) return;
@@ -62,8 +72,10 @@ export function ChoiceMenu({
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         const digit = Number(e.key);
-        if (e.key === "Escape") onClose();
-        else if (e.key === "ArrowDown")
+        if (e.key === "Escape") {
+          escaped.current = true;
+          onClose();
+        } else if (e.key === "ArrowDown")
           setAt(Math.min(at + 1, shown.length - 1));
         else if (e.key === "ArrowUp") setAt(Math.max(at - 1, 0));
         else if (e.key === "Enter") pick(at);
