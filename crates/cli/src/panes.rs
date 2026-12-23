@@ -13,6 +13,9 @@ use ccboard_core::store::{db, db_path, settings};
 #[derive(clap::Subcommand)]
 pub enum Panes {
     /// Copy a pane's folder into ccboard (replaces an earlier install of the same id).
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes install ./letter-count\n\
+        \x20 ccboard panes install ./letter-count --yes")]
     Install {
         /// The folder with manifest.json.
         folder: PathBuf,
@@ -21,14 +24,21 @@ pub enum Panes {
         yes: bool,
     },
     /// The installed panes.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes list")]
     List,
     /// Remove an installed pane.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes remove letter-count")]
     Remove {
         /// Its id.
         id: String,
     },
     /// Write a pane: serve it from its folder (what it asks for allowed), open the board
     /// with it, and reload it whenever a file changes. Ctrl+C stops.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard panes dev ./letter-count\n\
+        \x20 ccboard panes dev ./letter-count --port 8080 --no-open")]
     Dev {
         /// The folder with manifest.json.
         folder: PathBuf,

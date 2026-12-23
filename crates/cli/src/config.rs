@@ -11,11 +11,16 @@ use ccboard_core::store::{config, db, db_path};
 #[derive(clap::Subcommand)]
 pub enum Config {
     /// Write the settings and saved layouts to a file.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard config export ccboard-settings.json")]
     Export {
         /// Where to write.
         file: PathBuf,
     },
     /// Merge a file written by `config export`: settings key by key, layouts by name.
+    #[command(after_help = "Examples:\n\
+        \x20 ccboard config import ccboard-settings.json\n\
+        \x20 ccboard config import ccboard-settings.json --yes")]
     Import {
         /// The file to read.
         file: PathBuf,
