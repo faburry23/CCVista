@@ -91,6 +91,8 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
         m.id,
         folder.display()
     );
+    // no question is asked here, as install asks: say what that allowed
+    println!("allowed without asking: {}", asks_for(&m.permissions));
     if !no_open {
         let opener = if cfg!(target_os = "macos") {
             "open"
@@ -144,6 +146,15 @@ fn asks_for(p: &panes::Permissions) -> String {
     }
 }
 
+/// The install question for `permissions.query`: the whole database, so it says what
+/// that holds.
+fn database_question(id: &str) -> String {
+    format!(
+        "{id} asks to read ccboard's database: every recorded session, your notes, bookmarks, \
+         approvals and ccboard's settings (read-only SQL). Allow?"
+    )
+}
+
 fn ask(question: &str) -> bool {
     print!("{question} [y/N] ");
     let _ = std::io::stdout().flush();
@@ -160,12 +171,7 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
             let interactive = std::io::stdin().is_terminal();
             let mut accepted = Accepted::default();
             if m.permissions.query {
-                accepted.query = *yes
-                    || (interactive
-                        && ask(&format!(
-                            "{} asks to read your sessions' database (read-only SQL). Allow?",
-                            m.id
-                        )));
+                accepted.query = *yes || (interactive && ask(&database_question(&m.id)));
             }
             for origin in &m.permissions.network {
                 if *yes
@@ -200,8 +206,10 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
                     done.accepted.network.join(", ")
                 }
             );
+            // a board that is already open asked for the panes when it connected
             println!(
-                "add it to the board with Ctrl+p → Change pane to… → {}",
+                "reload the board if it is open, then add the pane with Ctrl+p → Change pane \
+                 to… → {}",
                 done.manifest.title
             );
         }
@@ -244,4 +252,34 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
         } => return dev(folder, *port, *no_open),
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_database_question_says_what_the_database_holds() {
+        // issue 39 (the SDK review, A2): "your sessions' database" is the whole
+        // database: every session of every project, the notes, the approved commands
+        // and the settings table
+        assert_eq!(
+            database_question("letters"),
+            "letters asks to read ccboard's database: every recorded session, your notes, \
+             bookmarks, approvals and ccboard's settings (read-only SQL). Allow?"
+        );
+    }
+
+    #[test]
+    fn what_a_manifest_asks_for_in_words() {
+        let mut p = panes::Permissions::default();
+        assert_eq!(asks_for(&p), "nothing");
+        p.network = vec!["https://a.example".into(), "http://localhost:8080".into()];
+        assert_eq!(asks_for(&p), "https://a.example, http://localhost:8080");
+        p.query = true;
+        assert_eq!(
+            asks_for(&p),
+            "the database, https://a.example, http://localhost:8080"
+        );
+    }
 }

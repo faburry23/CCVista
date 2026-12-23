@@ -1805,3 +1805,76 @@ fn panes_remove_makes_no_database_where_there_is_none() {
     assert_eq!(db_path(&env.app()).exists(), had);
     assert!(!had, "install makes no database either");
 }
+
+#[test]
+fn panes_install_ends_by_saying_to_reload_an_open_board() {
+    // issue 39 (the SDK review, C2): the last line sent the reader straight to the pane
+    // menu, where a board that was already open does not have the pane
+    let env = Env::new();
+    let plain = pane_source(&env, json!({"id": "plain", "title": "Plain"}));
+    let (out, code) = stdout(env.cmd().args(["panes", "install"]).arg(&plain));
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        out.lines().last(),
+        Some(
+            "reload the board if it is open, then add the pane with Ctrl+p → Change pane \
+             to… → Plain"
+        ),
+        "{out}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn panes_dev_says_what_it_allowed_without_asking() {
+    // issue 39 (the SDK review, A3): `panes dev` allows everything the manifest asks
+    // for, on the real database, and said nothing about it
+    use std::io::Read;
+    let said = |manifest: Value| {
+        let env = Env::new();
+        let folder = pane_source(&env, manifest);
+        let dev = std::process::Command::new(assert_cmd::cargo::cargo_bin("ccboard"))
+            .args(["panes", "dev", "--no-open"])
+            .arg(&folder)
+            .env("CLAUDE_CONFIG_DIR", env.claude())
+            .env("CCBOARD_DIR", env.app())
+            .env("HOME", &env.root)
+            .current_dir(env.work())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut dev = Reaped(dev);
+        let info = env.app().join("server.json");
+        let deadline = Instant::now() + std::time::Duration::from_secs(20);
+        while !info.exists() && Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+        }
+        assert!(info.exists(), "panes dev never wrote server.json");
+        let sent = std::process::Command::new("kill")
+            .args(["-TERM", &dev.0.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+        // everything it printed, read to the end: the signal ends it
+        let mut out = String::new();
+        dev.0
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut out)
+            .unwrap();
+        out
+    };
+    let out = said(json!({"id": "letters", "title": "Letters",
+        "permissions": {"query": true, "network": ["https://api.example.com"]}}));
+    assert!(
+        out.lines()
+            .any(|l| l == "allowed without asking: the database, https://api.example.com"),
+        "{out}"
+    );
+    let out = said(json!({"id": "plain", "title": "Plain"}));
+    assert!(
+        out.lines().any(|l| l == "allowed without asking: nothing"),
+        "{out}"
+    );
+}
