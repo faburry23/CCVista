@@ -855,6 +855,103 @@ fn tests_a_cargo_run_that_stopped_is_not_passed() {
     assert_eq!(claim_findings(&events).len(), 1, "the claim is not backed");
 }
 
+#[test]
+fn tests_a_run_sent_to_the_background_has_not_passed() {
+    let call = json!({"type": "tool_use", "id": "a", "name": "Bash",
+        "input": {"command": "cargo test", "run_in_background": true}});
+    let mut launched = result(2, "a", "Command running in background with ID: bg1", false);
+    launched["toolUseResult"] = json!({"stdout": "", "stderr": "", "backgroundTaskId": "bg1"});
+    let (state, events, _) = run(&[
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), call, "tool_use"),
+        launched,
+        asst(
+            3,
+            "m2",
+            0,
+            M,
+            usage(10, 5),
+            text("All tests pass."),
+            "end_turn",
+        ),
+    ]);
+    let turn = state.turns.get(1).unwrap();
+    println!(
+        "turn tests {:?} ok {:?}; claims {:?}",
+        turn.tests,
+        turn.tests_ok,
+        claim_findings(&events)
+    );
+    assert_ne!(turn.tests_ok, Some(true), "nothing has run to its end yet");
+    assert_eq!(claim_findings(&events).len(), 1);
+}
+
+#[test]
+fn tests_a_background_run_counts_once_its_end_is_known() {
+    let call = json!({"type": "tool_use", "id": "a", "name": "Bash",
+        "input": {"command": "cargo test", "run_in_background": true}});
+    let mut launched = result(2, "a", "Command running in background with ID: bg1", false);
+    launched["toolUseResult"] = json!({"stdout": "", "stderr": "", "backgroundTaskId": "bg1"});
+    let ended = |at: u64, status: &str, summary: &str| {
+        json!({"type": "user", "timestamp": ts(at), "origin": {"kind": "task-notification"},
+            "message": {"role": "user", "content": format!(
+                "<task-notification>\n<task-id>bg1</task-id>\n<status>{status}</status>\n\
+                 <summary>{summary}</summary>\n</task-notification>")}})
+    };
+    let start = [
+        prompt(0, "go"),
+        asst(1, "m1", 0, M, usage(10, 5), call, "tool_use"),
+        launched,
+    ];
+    let claim = asst(
+        40,
+        "m2",
+        0,
+        M,
+        usage(10, 5),
+        text("All tests pass."),
+        "end_turn",
+    );
+    // it completed with exit 0: listed by its exit status, with no counts, and the claim
+    // is backed
+    let mut lines = start.to_vec();
+    lines.push(ended(
+        30,
+        "completed",
+        "Background command \"cargo test\" completed (exit code 0)",
+    ));
+    lines.push(claim.clone());
+    let (state, events, _) = run(&lines);
+    let runs = state.tests.all();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(
+        (
+            runs[0].ok,
+            runs[0].is_error,
+            runs[0].run.parsed,
+            runs[0].run.passed
+        ),
+        (true, false, false, 0)
+    );
+    assert_eq!(runs[0].duration_ms, Some(28_000));
+    assert_eq!(claim_findings(&events), Vec::<String>::new());
+    // it failed: listed as failed, and the claim is not backed
+    let mut lines = start.to_vec();
+    lines.push(ended(
+        30,
+        "failed",
+        "Background command \"cargo test\" failed with exit code 101",
+    ));
+    lines.push(claim);
+    let (state, events, _) = run(&lines);
+    let runs = state.tests.all();
+    assert_eq!((runs.len(), runs[0].ok, runs[0].is_error), (1, false, true));
+    assert_eq!(
+        claim_findings(&events),
+        ["claims tests pass · last run failed: exit 101"]
+    );
+}
+
 // ---- loops (phase 9.2e) -------------------------------------------------------------------
 
 #[test]

@@ -5,8 +5,9 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use super::testruns::{TestRun, detect, outcome};
+use super::testruns::{TestRun, background_ok, detect, launched, outcome};
 use super::{Delta, Slice, upsert};
+use crate::adapter::claude::time::duration_ms;
 use crate::model::{Event, EventBody};
 
 /// One test run.
@@ -37,6 +38,18 @@ pub struct Tests {
     runs: Vec<RunEntry>,
     #[serde(skip)]
     pending: HashMap<String, (String, &'static str)>,
+    /// Runs sent to the background, by task id: listed when their end is known.
+    #[serde(skip)]
+    background: HashMap<String, Waiting>,
+}
+
+/// A test command running in the background.
+#[derive(Debug)]
+struct Waiting {
+    call_id: String,
+    command: String,
+    framework: &'static str,
+    started: Option<String>,
 }
 
 impl Tests {
@@ -67,6 +80,17 @@ impl Slice for Tests {
                 let Some((command, framework)) = self.pending.remove(&r.tool_use_id) else {
                     return Vec::new();
                 };
+                if let Some(task) = launched(r) {
+                    // nothing has run to its end: the run is listed when it has
+                    let waiting = Waiting {
+                        call_id: r.tool_use_id.clone(),
+                        command,
+                        framework,
+                        started: event.ts.clone(),
+                    };
+                    self.background.insert(task, waiting);
+                    return Vec::new();
+                }
                 let outcome = outcome(framework, r);
                 let run = outcome.run;
                 let entry = RunEntry {
@@ -79,6 +103,30 @@ impl Slice for Tests {
                     run,
                     is_error: r.is_error,
                     duration_ms: r.duration_ms,
+                };
+                self.runs.push(entry.clone());
+                vec![upsert(Self::NAME, &entry.call_id, &entry)]
+            }
+            EventBody::BackgroundEvent(b) => {
+                let Some(ok) = background_ok(b) else {
+                    return Vec::new();
+                };
+                let Some(w) = self.background.remove(&b.task_id) else {
+                    return Vec::new();
+                };
+                // the notification carries no output: the exit status is all there is
+                let entry = RunEntry {
+                    call_id: w.call_id,
+                    turn: event.turn,
+                    seq: event.seq,
+                    command: w.command,
+                    run: TestRun {
+                        framework: w.framework.to_string(),
+                        ..TestRun::default()
+                    },
+                    ok,
+                    is_error: !ok,
+                    duration_ms: duration_ms(w.started.as_deref(), event.ts.as_deref()),
                 };
                 self.runs.push(entry.clone());
                 vec![upsert(Self::NAME, &entry.call_id, &entry)]

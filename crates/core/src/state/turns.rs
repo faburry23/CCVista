@@ -9,7 +9,7 @@ use serde::Serialize;
 use super::cost::{TokenSums, since_saved};
 use super::diff::{diffs_for, is_file_change};
 use super::status::{CallStatus, result_status};
-use super::testruns::{detect, outcome};
+use super::testruns::{detect, launched, outcome};
 use super::{Delta, Slice, upsert};
 use crate::adapter::claude::time::duration_ms;
 use crate::model::{CostState, Event, EventBody, ToolCall};
@@ -155,7 +155,9 @@ impl Turns {
             .get("command")
             .and_then(|c| c.as_str())
             .unwrap_or("");
-        if let Some(framework) = detect(command).filter(|_| call.name == "Bash") {
+        // a run sent to the background has no result yet: it says nothing about the tests
+        let ran = call.name == "Bash" && launched(r).is_none();
+        if let Some(framework) = detect(command).filter(|_| ran) {
             let outcome = outcome(framework, r);
             (t.tests_ok, t.tests) = (Some(outcome.ok), Some(outcome.label()));
         }

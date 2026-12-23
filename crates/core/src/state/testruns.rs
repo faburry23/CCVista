@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::model::ToolResult;
+use crate::model::{BackgroundEvent, ToolResult};
 
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a valid pattern")
@@ -84,6 +84,23 @@ impl TestRun {
 /// The command ended in an error: an error result, a non-zero exit, an interruption.
 pub fn errored(result: &ToolResult) -> bool {
     result.is_error || result.interrupted || result.exit_code.is_some_and(|c| c != 0)
+}
+
+/// The id of the background task this result launched ("Command running in background",
+/// or a command moved there after a timeout): the command has not ended, so the result
+/// says nothing about the tests yet.
+pub fn launched(result: &ToolResult) -> Option<String> {
+    let id = result.data.get("backgroundTaskId")?;
+    let id = id.as_str().map_or_else(|| id.to_string(), str::to_string);
+    (!id.is_empty() && id != "null").then_some(id)
+}
+
+/// How a background command ended, once its notification says so: `Some(true)` when it
+/// completed with exit 0 (or no exit code given), `Some(false)` when it failed, was
+/// killed or stopped; `None` for news that is no end (a monitor's event).
+pub fn background_ok(end: &BackgroundEvent) -> Option<bool> {
+    let status = end.status.as_deref()?;
+    Some(status == "completed" && matches!(end.exit_code, None | Some(0)))
 }
 
 /// What a finished test command showed.

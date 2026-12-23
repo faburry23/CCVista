@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
-use crate::state::testruns::{detect, outcome};
+use crate::state::testruns::{background_ok, detect, launched, outcome};
 
 fn re(p: &str) -> Regex {
     Regex::new(p).expect("a valid pattern")
@@ -127,6 +127,9 @@ pub struct ClaimsWatch {
     evidence: BTreeMap<u32, HashMap<&'static str, Vec<Evidence>>>,
     changed: BTreeMap<u32, bool>,
     pending: HashMap<String, (u32, Vec<&'static str>, Option<&'static str>)>,
+    /// Commands sent to the background, by task id: (turn launched, kinds). They back
+    /// nothing until their end is known.
+    background: HashMap<String, (u32, Vec<&'static str>)>,
     reported: HashSet<(u32, &'static str)>,
 }
 
@@ -148,6 +151,10 @@ impl ClaimsWatch {
         let Some((turn, kinds, framework)) = self.pending.remove(&r.tool_use_id) else {
             return;
         };
+        if let Some(task) = launched(r) {
+            self.background.insert(task, (turn, kinds));
+            return;
+        }
         let passed =
             !r.is_error && (matches!(r.exit_code, None | Some(0)) || r.benign_nonzero.is_some());
         for kind in kinds {
@@ -172,6 +179,33 @@ impl ClaimsWatch {
                 .entry(kind)
                 .or_default()
                 .push(Evidence { ok, detail });
+        }
+    }
+
+    /// A background command ended: evidence for the turn its end came in.
+    fn ended(&mut self, turn: u32, end: &crate::model::BackgroundEvent) {
+        let Some(ok) = background_ok(end) else {
+            return;
+        };
+        let Some((_, kinds)) = self.background.remove(&end.task_id) else {
+            return;
+        };
+        let detail = match (ok, end.exit_code) {
+            (true, _) => String::new(),
+            (false, Some(code)) => format!("exit {code}"),
+            (false, None) => end.status.clone().unwrap_or_default(),
+        };
+        for kind in kinds {
+            let evidence = Evidence {
+                ok,
+                detail: detail.clone(),
+            };
+            self.evidence
+                .entry(turn)
+                .or_default()
+                .entry(kind)
+                .or_default()
+                .push(evidence);
         }
     }
 
@@ -252,6 +286,7 @@ impl ClaimsWatch {
                     }
                 }
                 EventBody::ToolResult(r) => self.record(r),
+                EventBody::BackgroundEvent(b) if !e.sidechain => self.ended(e.turn, b),
                 EventBody::AssistantText(t) if t.r#final && !e.sidechain && !t.is_error => {
                     out.extend(self.answer(e, &t.text));
                 }
@@ -264,6 +299,7 @@ impl ClaimsWatch {
         // a call whose result never came (killed, a cut log) was kept for good; its
         // evidence would go with its turn anyway (review FOL-20)
         self.pending.retain(|_, (t, _, _)| *t >= keep);
+        self.background.retain(|_, (t, _)| *t >= keep);
         self.reported.retain(|(t, _)| *t >= keep);
         out
     }
