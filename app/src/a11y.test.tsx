@@ -394,3 +394,27 @@ test("the focused pane and the selected entry are said in one live region, after
   wait(ANNOUNCE_MS);
   expect(said()).toBe("");
 });
+
+test("a webhook address that is not saved says so: the field is invalid and described by the reason", () => {
+  showPane("commands", FULL);
+  press(",");
+  const box = screen.getByRole("textbox", { name: /webhook/i });
+  expect(box.getAttribute("aria-invalid")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(box, { target: { value: "ftp://x" } });
+  fireEvent.blur(box);
+  expect(useBoard.getState().settings.webhook_url ?? "").toBe("");
+  expect(box.getAttribute("aria-invalid")).toBe("true");
+  const why = screen.getByRole("alert");
+  expect(why.textContent).toBe(
+    "not saved: a webhook address starts with http:// or https://",
+  );
+  expect(box.getAttribute("aria-describedby")).toBe(why.id);
+  // put right and left again: saved, and nothing is wrong any more
+  fireEvent.change(box, { target: { value: "https://ntfy.sh/mine" } });
+  fireEvent.blur(box);
+  expect(useBoard.getState().settings.webhook_url).toBe("https://ntfy.sh/mine");
+  expect(box.getAttribute("aria-invalid")).toBeNull();
+  expect(box.getAttribute("aria-describedby")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});

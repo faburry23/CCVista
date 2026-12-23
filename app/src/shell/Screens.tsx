@@ -639,6 +639,7 @@ function Settings() {
   const api = useBoardApi();
   // Send a test (owner's note 31): the address typed, saved or not
   const webhookBox = useRef<HTMLInputElement>(null);
+  const [webhookRefused, setWebhookRefused] = useState(false);
   const tested = useBoard((s) => s.webhookTest);
   const [testing, setTesting] = useState(false);
   useEffect(() => {
@@ -866,14 +867,27 @@ function Settings() {
                 ref={webhookBox}
                 type="url"
                 aria-label="webhook_url"
+                aria-invalid={webhookRefused ? true : undefined}
+                aria-describedby={webhookRefused ? "webhook-why" : undefined}
                 placeholder="https://… (empty: none)"
                 defaultValue={String(setting(values, "webhook_url") ?? "")}
                 onBlur={(e) => {
                   const url = e.target.value.trim();
-                  if (url === "" || /^https?:\/\//.test(url))
-                    set("webhook_url", url);
+                  const ok = url === "" || /^https?:\/\//.test(url);
+                  // another address stays in the field and is not saved: say so, or
+                  // it looks saved (the review of 2026-12-23, F-1)
+                  setWebhookRefused(!ok);
+                  if (ok) set("webhook_url", url);
                 }}
               />
+              {webhookRefused ? (
+                <>
+                  {" "}
+                  <span id="webhook-why" className="status-error" role="alert">
+                    not saved: a webhook address starts with http:// or https://
+                  </span>
+                </>
+              ) : null}
               <button
                 type="button"
                 disabled={testing}
