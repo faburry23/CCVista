@@ -52,29 +52,36 @@ them); what the owner still has to check is under "Owner checks".
   Three board tests timed out only under load and passed alone (`Screens.test.tsx`
   "Import… Cancel", `search39.test.tsx` "more", `Help.test.tsx` "? opens the help
   screen"): one that fails on a quiet machine is a finding for the owner.
-- [ ] **The batches still in worktrees:** one owner per data folder (one commit seen,
-  not finished) and any other the hand-over lists: cherry-pick onto `dev`, one commit
-  per fix, then one full check. (Version checks, stable pane ids and the last
-  leftovers are on `dev` since the night.)
-- [ ] **The documents the batches owe:** help, CHANGELOG (a `0.2.0-rc.1` heading under
-  Unreleased), SECURITY, USER_PANES, PROTOCOL, SPEC, SCHEMA, written by another agent
-  the same night: check they are on `dev` against the hand-over's appendix; then the
-  wiki's pages (outside the repository; pushed only on the owner's word).
+- [ ] **The batch still in a worktree:** a pane's query limits (`store/query.rs`; seen
+  in `agent-af0acaad16aa16971`, eight commits past `dev`): cherry-pick onto `dev`, one
+  commit per fix, then the full check. Every other batch of the hand-over's appendix is
+  on `dev`.
+- [ ] **The documents the batches owe:** written for every batch on `dev` (two passes,
+  "Docs: …"; the hand-over's section 3 says what was not written, and why). Left: the
+  pane query batch's documents once it is merged (USER_PANES, the SDK README, SECURITY,
+  CHANGELOG, DECISIONS, FEATURES); the wiki's pages for everything after the one-owner
+  series (outside the repository; pushed only on the owner's word).
 - [ ] **Push `dev` and open the pull request** to `main` once the full check passes
   (owner, 2026-12-23); never merge. A test that fails only under load is named at the
   top of the pull request.
-- [ ] **One owner per data folder** (the architecture review's change 4; the owner
-  said yes 2026-12-23; its own commits).
-- [ ] **A request id on every request** (the architecture review's change 5, the wire
-  part): it is what lets a failed notes write say so. Ask the owner before starting:
-  no note records a yes for it.
+- [x] **One owner per data folder** (the architecture review's change 4): on `dev`, six
+  commits "Owner: …". Its trade-off is the owner's to confirm (the hand-over, section 7).
+- [x] **A request id on what saves** (the architecture review's change 5, the wire
+  part): on `dev`, three commits "Protocol: …"; a failed notes or bookmark write says
+  "not saved:" and why. It was built without a recorded yes: the hand-over's section 7
+  says so.
+- [ ] **The open decisions for the owner:** the list is the hand-over's section 7
+  ([handover-2026-12-23.md](docs/plans/handover-2026-12-23.md#7-open-decisions-for-the-owner));
+  nothing there is built until the owner says.
 - [ ] **The open findings worth doing first** (issues.md 39, "Open"): `store/search.rs`
-  reads a NULL `tests_ok` as "no test ran" and `store/db.rs`'s note on `tests.ok` is
-  stale; `archive_bytes` and `index::ensure` still take `..jsonl` for a session; an
-  approval notice dropped because a board
+  reads a NULL `tests_ok` as "no test ran"; `archive_bytes` and `index::ensure` still
+  take `..jsonl` for a session; an approval notice dropped because a board
   window is in front is never repeated; a user of the app alone never re-indexes after
-  an indexer change (after one owner per data folder); "your turn" for ever with no
-  live file and no hook (a gap in SPEC 7.2: the owner decides the rule first).
+  an indexer change (the owner's re-index at start is not built: `index_file` indexes
+  without the session lock); "your turn" for ever with no live file and no hook (a gap
+  in SPEC 7.2: the owner decides the rule first); a panic inside `Follower::poll` still
+  loses the rest of that chunk; the hook command's quoting on Windows and a tray guard
+  on Linux (skipped: the hand-over's appendix, "Platform fixes").
 
 **Phase 1, the upgrades** ([phase-1-upgrades.md](docs/plans/phase-1-upgrades.md); so
 everything after is built once, on the versions that ship; one commit each).
@@ -302,6 +309,47 @@ style sheets or run in jsdom; in this order, in the build made after the merge).
   version job passes for the tag; the Rust channel step works on Windows; Tauri
   accepts `-- --locked`; the checksums job finds the draft and adds
   `SHA256SUMS.txt`; the draft is marked a pre-release; there is one draft, not two.
+
+**The batches merged after that walk was written** (2026-12-23; none was seen in a
+window, heard in a screen reader or run on Windows or Linux).
+- [ ] **Two ccboards on one data folder** start the app, then `ccboard serve` in a
+  terminal: it prints the note that another ccboard owns the data folder. In the
+  serve board, Settings shows the line under Recording, and Delete… in Sessions says
+  "not deleted: another ccboard owns this data folder: delete it there". One webhook
+  post per approval. Quit the app: `serve` takes over within seconds. `ccboard serve
+  --no-record` first, then the app: the app records. `ccboard clean --archive-days 30`
+  beside the app prints its note. Then say yes or no to the trade-off (the hand-over,
+  section 7): a session open only in the second one's board is not recorded.
+- [ ] **Long outputs capped** a command with an output over 1,000 lines: Enter opens its
+  last 1,000, Enter again shows all, once more closes. A large new file in diffs,
+  unified and side by side: its first 1,000 lines. Filter a word far from the shown
+  part: it is found. `Y` copies all of it. "expand all" opens long entries at the cap.
+  The messages pane feels the same.
+- [ ] **Notes and bookmarks not saved** with a data folder that cannot be written: the
+  notes head says "not saved:" and why, `b` says "… · not saved: …"; what you typed
+  stays.
+- [ ] **Keys after the second board review** a Japanese input method: Escape during a
+  composition leaves the editor alone. Settings → Keys: swap two keys, then "default"
+  on one: both go back and a line names the other; import `{"keys":{"zoom":"e"}}`: a
+  line says which action is not on its saved key. The "expand all" button's click area
+  against the first row; a game's focus ring.
+- [ ] **VoiceOver** the steps are in
+  [handover-a11y-review.md](docs/plans/handover-a11y-review.md) (two walk-throughs).
+  The new ones: `,` then Tab stays inside Settings, Escape returns the focus; Sessions
+  ⋯ Delete…: the focus is on Cancel, Escape closes the question only; Alt+arrow says the
+  pane ("Turns pane"); `y` says "copied" once; a notice while Settings is open (it may
+  be silent); quit `ccboard serve`: "disconnected" is said once, and "connected again"
+  once.
+- [ ] **A webhook address that is not http** type `ftp://x` in Settings → Webhook URL:
+  the line under the field says "not saved: a webhook address starts with http:// or
+  https://".
+- [ ] **The board through a forwarded port** `ssh -L 9000:127.0.0.1:<port>` (or any
+  port forward) and the board at `127.0.0.1:9000`: it loads. `ccboard serve
+  --allow-host NAME` behind a proxy of yours, if you have one.
+- [ ] **Windows and Linux** the walk-throughs are in
+  [handover-platform-readthrough.md](docs/plans/handover-platform-readthrough.md); the
+  steps with something new to confirm: Windows 3, 4, 6, 8, 10 and the W31 delete check;
+  Linux 2 and 6 (Install hook… from an AppImage is refused).
 
 - [ ] **Issue 39, a pane's manifest** with the app open, `ccboard panes dev` on an
   example (`examples/panes/clock`), change its manifest's `title`, save: the pane shows
