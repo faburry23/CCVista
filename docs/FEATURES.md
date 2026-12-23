@@ -6596,7 +6596,7 @@ jest, vitest, cargo, go, npm (`testruns.rs:14-28`); `skipped`, `errors`, `durati
 - `vitest` names capped at 20, `pytest` names uncapped; untested.
 - `go` counts tests, not packages, since 2026-12-23 (`crates/core/tests/state/tests.rs::tests_go_counts_one_thing`).
 - (2026-12-23) `status_speaks` reads each command's own joiner since the second core review's fix: only `&&` (and, after `set -e`, `;`) lets the status through, so `cargo test && true` speaks and `cargo test; echo done`, `… || true`, `… &`, `if cargo test`, `! cargo test` do not. Not covered: `exit 0` after the run on a later line of a script file the command runs; a runner inside a function or an alias. The loops watcher (F-12) still goes by the exit status.
-- (2026-12-23) Open after the fixes: `store/search.rs` (near 497) reads a NULL `tests_ok` as "no test ran"; the column note for `tests.ok` in `store/db.rs` (near 323) still says "1 when a summary was found and nothing failed"; a background run's end gives its turn no tests label.
+- (2026-12-23) Open after the fixes: `store/search.rs` (near 497) reads a NULL `tests_ok` as "no test ran"; (the column notes for `tests.ok`, `turns.tests_ok` and `tests.framework` in `store/db.rs` were stale and say what the code does since the second documents pass of 2026-12-23; SCHEMA.md follows); a background run's end gives its turn no tests label.
 - (2026-12-23) `tests_ok` in an archive indexed before 2026-12-23 keeps its old value until `ccboard reindex`; no test.
 - (2026-12-23) The third fact about a background run (the task notification's "exit code N") is known from made-up tests only, not from a real log.
 #### Findings for changes.md

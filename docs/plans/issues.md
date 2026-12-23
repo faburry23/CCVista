@@ -1649,9 +1649,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       (12, by reading); a log rewritten in place at the same length is not noticed
       until it grows (13).
     - *The tests pane and claims, after their fixes:* `store/search.rs` reads a NULL
-      `tests_ok` as "no test ran"; `store/db.rs`'s note on `tests.ok` is stale;
-      `cargo test && true` reads as masked and `; echo`,
-      `$( )` are not covered; a background run's end gives the turn no tests label;
+      `tests_ok` as "no test ran" (closed since: `store/db.rs`'s notes on `tests.ok` and
+      `turns.tests_ok`, by the second documents pass; `cargo test && true`, `; echo` and
+      `$( )`, by "a test run is passed only when its summary or the runner's own exit
+      status says so" and "a test run that is captured or started through a wrapper is a
+      test run again": the part on the second reviews below); a background run's end gives the turn no tests label;
       five claim phrases still missed (FEATURES F-11).
     - *Redaction, still kept by an export:* a flag's bare value with no digit
       (`--token abcdefgh`), the first field of `-d "password=VALUE"`,
