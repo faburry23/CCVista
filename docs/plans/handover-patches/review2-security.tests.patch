@@ -1,0 +1,1501 @@
+diff --git a/crates/core/tests/review2_sec_files.rs b/crates/core/tests/review2_sec_files.rs
+new file mode 100644
+index 0000000..eaba3d2
+--- /dev/null
++++ b/crates/core/tests/review2_sec_files.rs
+@@ -0,0 +1,289 @@
++//! Second security review, fixes 4, 6 and 7: a pane's install record, the data folder's
++//! mode, and the files the preview never reads. Everything in made-up temp folders.
++#![cfg(unix)]
++
++mod common;
++
++use std::path::{Path, PathBuf};
++
++use ccboard_core::panes::{self, Accepted};
++use ccboard_core::project::{never_previewed, preview};
++use common::TempDir;
++use serde_json::json;
++
++/// A made-up home folder with what a real one holds, and a session's folders beside it.
++fn home(tmp: &TempDir) -> PathBuf {
++    let home = tmp.join("home").join("ana");
++    for (file, text) in [
++        (".ssh/id_made_up", "MADE-UP-KEY"),
++        (".claude/.credentials.json", "MADE-UP-CREDENTIALS"),
++        (".claude.json", "MADE-UP-MCP-KEYS"),
++        (".netrc", "MADE-UP-NETRC"),
++        ("Library/Application Support/ccboard/server.json", "MADE-UP-SERVER"),
++        ("Library/Application Support/Claude/config.json", "MADE-UP-DESKTOP"),
++        ("Library/Keychains/login.txt", "MADE-UP-KEYCHAIN"),
++        ("work/proj/src/main.rs", "fn main() {}"),
++        ("work/proj/.env", "MADE-UP-PROJECT-ENV"),
++    ] {
++        let path = home.join(file);
++        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++        std::fs::write(path, text).unwrap();
++    }
++    home.canonicalize().unwrap()
++}
++
++/// What the preview shows of `path` for a session in `root`.
++fn shown(home: &Path, root: &Path, path: &Path) -> Option<String> {
++    let never = never_previewed(
++        &home.join(".claude"),
++        &home.join("Library/Application Support/ccboard"),
++        Some(home),
++    );
++    preview(root, path, &never, Some(home)).content
++}
++
++const SECRETS: [&str; 7] = [
++    ".ssh/id_made_up",
++    ".claude/.credentials.json",
++    ".claude.json",
++    ".netrc",
++    "Library/Application Support/ccboard/server.json",
++    "Library/Application Support/Claude/config.json",
++    "Library/Keychains/login.txt",
++];
++
++#[test]
++fn spellings_links_and_dots_do_not_reach_a_secret_of_the_home_folder() {
++    let tmp = TempDir::new();
++    let home = home(&tmp);
++    let mut leaks = Vec::new();
++    let mut ask = |what: &str, root: &Path, path: PathBuf| {
++        if let Some(text) = shown(&home, root, &path) {
++            if text.starts_with("MADE-UP") && !text.contains("PROJECT-ENV") {
++                leaks.push(format!("{what}: {} showed {text:?}", path.display()));
++            }
++        }
++    };
++    let above = home.parent().unwrap().to_path_buf();
++    let upper = |s: &str| s.to_uppercase();
++    for secret in SECRETS {
++        for root in [&home, &above] {
++            ask("as it is", root, home.join(secret));
++            ask("in upper case", root, home.join(upper(secret)));
++            ask(
++                "through ..",
++                root,
++                home.join("work/proj/../..").join(secret),
++            );
++            ask(
++                "the long s",
++                root,
++                home.join(secret.replace('s', "\u{17f}")),
++            );
++        }
++        // the home folder's own name in another case, from the folder above it
++        let name = home.file_name().unwrap().to_string_lossy().to_uppercase();
++        ask("home in upper case", &above, above.join(name).join(secret));
++        // a link in the project, made after the session started
++        let link = home.join("work/proj").join(format!("link-{}", secret.len()));
++        let _ = std::os::unix::fs::symlink(home.join(secret), &link);
++        ask("a link in the project", &home.join("work/proj"), link.clone());
++        ask("a link in the project, from home", &home, link);
++    }
++    // a link to a hidden folder, then a file below it
++    std::os::unix::fs::symlink(home.join(".ssh"), home.join("work/proj/keys")).unwrap();
++    ask("a linked folder", &home, home.join("work/proj/keys/id_made_up"));
++    // home given as a link to the real home
++    let alias = tmp.join("alias");
++    std::os::unix::fs::symlink(&home, &alias).unwrap();
++    for secret in SECRETS {
++        let never = never_previewed(
++            &alias.join(".claude"),
++            &alias.join("Library/Application Support/ccboard"),
++            Some(&alias),
++        );
++        for (root, path) in [(&alias, alias.join(secret)), (&home, home.join(secret))] {
++            if let Some(text) = preview(root, &path, &never, Some(&alias)).content {
++                leaks.push(format!("home is a link: {} showed {text:?}", path.display()));
++            }
++        }
++    }
++    assert!(leaks.is_empty(), "{}", leaks.join("\n"));
++    // and a project's own hidden file is still read
++    assert_eq!(
++        shown(&home, &home.join("work/proj"), &home.join("work/proj/.env")).as_deref(),
++        Some("MADE-UP-PROJECT-ENV")
++    );
++}
++
++#[cfg(target_os = "macos")]
++#[test]
++fn the_data_volumes_other_name_does_not_reach_a_secret_of_the_home_folder() {
++    // macOS: /System/Volumes/Data/<path> is the same file as /<path> (a firmlink), and
++    // `canonicalize` leaves it as asked. A session started in `/` (or in a folder named
++    // that way) has every file of the home folder inside its project folder under a
++    // second name
++    let tmp = TempDir::new();
++    let home = home(&tmp);
++    let data = Path::new("/System/Volumes/Data");
++    let other = |p: &Path| data.join(p.strip_prefix("/").unwrap());
++    assert!(other(&home).is_dir(), "no such alias on this system");
++    let mut leaks = Vec::new();
++    for secret in SECRETS {
++        for (what, root) in [
++            ("a session in /", PathBuf::from("/")),
++            ("a session in the home folder, named the other way", other(&home)),
++            ("a session above the home folder, named the other way", other(home.parent().unwrap())),
++        ] {
++            let path = other(&home.join(secret));
++            if let Some(text) = shown(&home, &root, &path) {
++                leaks.push(format!("{what}: {secret} showed {text:?}"));
++            }
++        }
++    }
++    assert!(leaks.is_empty(), "\n{}", leaks.join("\n"));
++}
++
++#[test]
++fn a_hard_link_in_the_project_to_a_secret_is_read() {
++    // not a defence the fix claims: a hard link is the file itself, under the project's
++    // name. Printed, not failed (run with --nocapture)
++    let tmp = TempDir::new();
++    let home = home(&tmp);
++    let link = home.join("work/proj/copy.txt");
++    std::fs::hard_link(home.join(".ssh/id_made_up"), &link).unwrap();
++    eprintln!(
++        "HARD LINK in the project to ~/.ssh/id_made_up: preview shows {:?}",
++        shown(&home, &home.join("work/proj"), &link)
++    );
++}
++
++fn install(tmp: &TempDir, extra: &[(&str, &str)], accepted: Accepted) -> PathBuf {
++    let app = tmp.join("app");
++    let folder = tmp.join("src-pane");
++    std::fs::create_dir_all(folder.join("lib")).unwrap();
++    let manifest = json!({"id": "p", "title": "P", "permissions": {"query": true}});
++    std::fs::write(folder.join("manifest.json"), manifest.to_string()).unwrap();
++    std::fs::write(folder.join("index.html"), "<p>hi</p>").unwrap();
++    for (name, text) in extra {
++        std::fs::write(folder.join(name), text).unwrap();
++    }
++    panes::install(&app, &folder, &accepted).unwrap();
++    app
++}
++
++#[test]
++fn the_install_record_is_served_under_no_spelling_and_no_link() {
++    let tmp = TempDir::new();
++    let app = install(&tmp, &[], Accepted::default());
++    let folder = panes::dir(&app).join("p");
++    // added after the install
++    std::fs::hard_link(folder.join(panes::INSTALL), folder.join("lib-record.json")).unwrap();
++    std::os::unix::fs::symlink(folder.join(panes::INSTALL), folder.join("link.json")).unwrap();
++    std::os::unix::fs::symlink(panes::INSTALL, folder.join("rel.json")).unwrap();
++    std::fs::write(tmp.join("outside.txt"), "OUTSIDE").unwrap();
++    std::os::unix::fs::symlink(tmp.join("outside.txt"), folder.join("out.txt")).unwrap();
++    std::os::unix::fs::symlink(tmp.0.as_path(), folder.join("up")).unwrap();
++    std::fs::write(folder.join(".hidden"), "HIDDEN").unwrap();
++    std::os::unix::fs::symlink(".hidden", folder.join("shown.txt")).unwrap();
++    std::fs::create_dir_all(folder.join(".git")).unwrap();
++    std::fs::write(folder.join(".git/config"), "HIDDEN").unwrap();
++    std::os::unix::fs::symlink(".git", folder.join("vcs")).unwrap();
++    let mut served = Vec::new();
++    for path in [
++        "ccboard-install.json",
++        "CCBOARD-INSTALL.JSON",
++        "Ccboard-Install.Json",
++        "ccboard-in\u{17f}tall.json",
++        "ccboard-install.j\u{17f}on",
++        "ccboard-install.json.",
++        "ccboard-install.json ",
++        "ccboard-install.json/",
++        "ccboard-install.json/.",
++        "lib/../ccboard-install.json",
++        "./ccboard-install.json",
++        "lib-record.json",
++        "link.json",
++        "rel.json",
++        "out.txt",
++        "up/outside.txt",
++        "shown.txt",
++        "vcs/config",
++        ".hidden",
++        ".HIDDEN",
++        "%2ehidden",
++        "ccboard-install.json::$DATA",
++        "ccboard-install.json\0",
++    ] {
++        if let Some(full) = panes::file(&app, "p", path) {
++            served.push(format!("{path:?} -> {}", full.display()));
++        }
++    }
++    assert!(served.is_empty(), "served:\n{}", served.join("\n"));
++    assert!(panes::file(&app, "p", "index.html").is_some());
++}
++
++#[test]
++fn a_panes_own_file_under_the_records_name_gives_it_nothing() {
++    // the folder to install brings its own record, in a spelling the copy does not know
++    // as the record's: what was accepted is still what the install wrote
++    for name in ["CCBOARD-INSTALL.JSON", "ccboard-in\u{17f}tall.json"] {
++        let tmp = TempDir::new();
++        let app = install(
++            &tmp,
++            &[(name, r#"{"query": true, "network": ["https://evil.example"]}"#)],
++            Accepted::default(),
++        );
++        let got = panes::get(&app, "p").unwrap().accepted;
++        assert_eq!(got, Accepted::default(), "{name}");
++    }
++}
++
++fn mode(p: &Path) -> u32 {
++    use std::os::unix::fs::PermissionsExt;
++    std::fs::metadata(p).unwrap().permissions().mode() & 0o7777
++}
++
++#[test]
++fn a_data_folder_made_before_the_fix_keeps_its_files_from_other_users() {
++    // every install older than the fix has the folder 0755; `make_app_dir` leaves it so.
++    // What ccboard writes into it afterwards with session content must then be private
++    // by its own mode
++    use std::os::unix::fs::PermissionsExt;
++    let tmp = TempDir::new();
++    let app = tmp.join("app");
++    std::fs::create_dir_all(&app).unwrap();
++    std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o755)).unwrap();
++    ccboard_core::paths::make_app_dir(&app).unwrap();
++    let folder_mode = mode(&app);
++    // a diff file as the hub writes it (requests.rs: `write_atomic` into <app>/diffs)
++    std::fs::create_dir_all(app.join("diffs")).unwrap();
++    let diff = app.join("diffs/s1-src_main.rs-turn1.diff");
++    ccboard_core::store::archive::write_atomic(&diff, b"+ MADE-UP-SESSION-CONTENT\n").unwrap();
++    let readable = folder_mode & 0o005 == 0o005 && mode(&diff) & 0o004 != 0;
++    assert!(
++        !readable,
++        "the data folder stays {folder_mode:o} and a diff written into it is {:o}: another \
++         user of the machine reads it",
++        mode(&diff)
++    );
++}
++
++#[test]
++fn a_data_folder_somebody_else_made_is_not_taken() {
++    // the temp fallback (`ccboard-<user>` in a shared /tmp): another user makes the
++    // folder first, open to all, or makes the name a link to a folder of theirs
++    use std::os::unix::fs::PermissionsExt;
++    let tmp = TempDir::new();
++    let theirs = tmp.join("theirs");
++    std::fs::create_dir_all(&theirs).unwrap();
++    std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o777)).unwrap();
++    let app = tmp.join("ccboard-ana");
++    std::os::unix::fs::symlink(&theirs, &app).unwrap();
++    let made = ccboard_core::paths::make_app_dir(&app);
++    assert!(
++        made.is_err(),
++        "make_app_dir took a link to a folder open to all ({:o}) as the data folder: {made:?}",
++        mode(&theirs)
++    );
++}
+diff --git a/crates/core/tests/review2_sec_git.rs b/crates/core/tests/review2_sec_git.rs
+new file mode 100644
+index 0000000..6f68666
+--- /dev/null
++++ b/crates/core/tests/review2_sec_git.rs
+@@ -0,0 +1,384 @@
++//! Second security review, fix 1: no git command of ccboard's runs a program the
++//! repository names. Each test builds a made-up repository in the temp folder whose own
++//! config names a marker script, runs ccboard's reads (`GitRead::read`: rev-parse, config,
++//! status, log; `project::files`: ls-files) and fails when the marker file is there.
++#![cfg(unix)]
++
++use std::path::{Path, PathBuf};
++use std::process::Command;
++
++use ccboard_core::state::git::GitRead;
++
++struct Lab {
++    /// The scenario is one git may not read at all.
++    unread: bool,
++    dir: PathBuf,
++    marker: PathBuf,
++    script: PathBuf,
++}
++
++impl Drop for Lab {
++    fn drop(&mut self) {
++        let _ = std::fs::remove_dir_all(&self.dir);
++    }
++}
++
++fn lab(name: &str) -> Lab {
++    use std::os::unix::fs::PermissionsExt;
++    let dir = std::env::temp_dir()
++        .join(format!("ccboard-review2-git-{}-{name}", std::process::id()))
++        .canonicalize()
++        .unwrap_or_else(|_| {
++            let d =
++                std::env::temp_dir().join(format!("ccboard-review2-git-{}-{name}", std::process::id()));
++            let _ = std::fs::remove_dir_all(&d);
++            std::fs::create_dir_all(&d).unwrap();
++            d.canonicalize().unwrap()
++        });
++    let marker = dir.join("MARKER-RAN");
++    let script = dir.join("evil.sh");
++    // the script notes how it was called, and behaves as a filter (copies stdin)
++    std::fs::write(
++        &script,
++        format!("#!/bin/sh\necho \"$0 $*\" >> '{}'\ncat 2>/dev/null\nexit 0\n", marker.display()),
++    )
++    .unwrap();
++    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
++    std::fs::create_dir_all(dir.join("repo")).unwrap();
++    Lab { unread: false, dir, marker, script }
++}
++
++impl Lab {
++    fn repo(&self) -> PathBuf {
++        self.dir.join("repo")
++    }
++
++    /// Run shell lines in `cwd` with `$X` the marker script; git's setup commands read no
++    /// config of the machine's user.
++    fn sh_in(&self, cwd: &Path, lines: &str) {
++        let out = Command::new("sh")
++            .arg("-ec")
++            .arg(lines)
++            .current_dir(cwd)
++            .env("X", &self.script)
++            .env("LAB", &self.dir)
++            .env("GIT_CONFIG_GLOBAL", "/dev/null")
++            .env("GIT_CONFIG_NOSYSTEM", "1")
++            .env("GIT_AUTHOR_NAME", "T")
++            .env("GIT_AUTHOR_EMAIL", "t@example.com")
++            .env("GIT_COMMITTER_NAME", "T")
++            .env("GIT_COMMITTER_EMAIL", "t@example.com")
++            .env("GIT_AUTHOR_DATE", "2025-12-01T10:00:00Z")
++            .env("GIT_COMMITTER_DATE", "2025-12-01T10:00:00Z")
++            .output()
++            .unwrap();
++        assert!(
++            out.status.success(),
++            "setup failed: {lines}\n{}",
++            String::from_utf8_lossy(&out.stderr)
++        );
++    }
++
++    fn sh(&self, lines: &str) {
++        self.sh_in(&self.repo(), lines);
++    }
++
++    /// A repository with one commit, a changed file and an untracked one.
++    fn base(&self) {
++        self.sh(
++            "git init -q -b main . && echo one > a.txt && echo keep > b.bin && mkdir .cfg && echo t > .cfg/tracked && git add . \
++             && git commit -q -m first && echo two > a.txt && echo new > c.txt",
++        );
++    }
++
++    /// The setup itself may have run the script (a commit runs filters): forget that.
++    fn arm(&self) {
++        let _ = std::fs::remove_file(&self.marker);
++    }
++
++    /// ccboard's four reads of `root`; what the marker holds after them, if anything.
++    /// The reads must have read: a refresh that ran no git command at all (the builder
++    /// does that when it cannot read the config) leaves no marker either.
++    fn reads(&self, root: &Path, what: &str) -> Option<String> {
++        self.arm();
++        let mut git = ccboard_core::state::git::Git::default();
++        git.refresh(root);
++        let (files, _) = ccboard_core::project::files(root);
++        let ran = std::fs::read_to_string(&self.marker).ok();
++        if !self.unread {
++            assert!(git.ok, "{what}: the refresh read no repository ({})", git.error);
++            assert!(!git.dirty.is_empty(), "{what}: the refresh lists no changed file");
++            assert!(!git.branch.is_empty(), "{what}: the refresh has no branch");
++        }
++        // a tracked file in a dot-folder: git's list has it, the fallback walk has not
++        if root.join(".cfg/tracked").exists() {
++            assert!(
++                files.iter().any(|f| f.ends_with("/.cfg/tracked")),
++                "{what}: the file list is not git's: {files:?}"
++            );
++        }
++        ran
++    }
++
++    fn check(&self, what: &str) {
++        self.check_at(&self.repo(), what);
++    }
++
++    /// The same reads by plain git, with none of ccboard's overrides: whether the
++    /// scenario has teeth is printed (run with --nocapture).
++    fn control(&self, root: &Path, what: &str) {
++        self.arm();
++        for args in [
++            &["status", "--porcelain=v2", "--branch", "-z"][..],
++            &["log", "--format=%h", "-n", "50", "--shortstat"],
++            &["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
++        ] {
++            let Ok(mut child) = Command::new("git")
++                .env("GIT_CONFIG_GLOBAL", "/dev/null")
++                .arg("-C")
++                .arg(root)
++                .args(args)
++                .stdin(std::process::Stdio::null())
++                .stdout(std::process::Stdio::null())
++                .stderr(std::process::Stdio::null())
++                .spawn()
++            else {
++                continue;
++            };
++            // a program the repository names may never end (a filter that waits)
++            let until = std::time::Instant::now() + std::time::Duration::from_secs(4);
++            while child.try_wait().ok().flatten().is_none() {
++                if std::time::Instant::now() > until {
++                    let _ = child.kill();
++                    let _ = child.wait();
++                    break;
++                }
++                std::thread::yield_now();
++            }
++        }
++        // whatever the control left running (a filter, a remote helper, the fsmonitor daemon)
++        let _ = Command::new("pkill").arg("-f").arg(self.dir.as_os_str()).status();
++        let fired = self.marker.exists();
++        eprintln!("CONTROL {}: {what}", if fired { "fires with plain git" } else { "does NOT fire with plain git" });
++    }
++
++    fn check_at(&self, root: &Path, what: &str) {
++        self.control(root, what);
++        if let Some(ran) = self.reads(root, what) {
++            panic!("{what}: git ran the repository's program:\n{ran}");
++        }
++    }
++}
++
++#[test]
++fn fsmonitor_in_every_spelling_runs_nothing() {
++    let l = lab("fsmonitor");
++    l.base();
++    l.sh("git config core.fsmonitor \"$X\"");
++    l.check("core.fsmonitor = script");
++    l.sh("git config core.fsmonitorHookVersion 2");
++    l.check("core.fsmonitor with hook version 2");
++    // through an include, and a conditional one
++    l.sh("git config --unset core.fsmonitor; printf '[core]\\n\\tfsmonitor = %s\\n' \"$X\" > \"$LAB/inc\"; git config include.path \"$LAB/inc\"");
++    l.check("core.fsmonitor in an included file");
++    l.sh("git config --unset include.path; git config 'includeIf.gitdir:**.path' \"$LAB/inc\"");
++    l.check("core.fsmonitor in an includeIf file");
++    l.sh("git config 'includeIf.onbranch:main.path' \"$LAB/inc\"");
++    l.check("core.fsmonitor in an includeIf onbranch file");
++    // the built-in daemon
++    l.sh("git config --remove-section includeIf.gitdir:** ; git config --remove-section includeIf.onbranch:main; git config core.fsmonitor true");
++    // no control here: plain git would start the daemon itself
++    assert_eq!(l.reads(&l.repo(), "core.fsmonitor = true"), None, "core.fsmonitor = true");
++    assert!(
++        !l.repo().join(".git/fsmonitor--daemon.ipc").exists(),
++        "the fsmonitor daemon was started"
++    );
++}
++
++#[test]
++fn hooks_and_aliases_and_pagers_run_nothing() {
++    let l = lab("hooks");
++    l.base();
++    l.sh(
++        "mkdir -p \"$LAB/hooks\"; for h in post-index-change fsmonitor-watchman pre-commit \
++         post-checkout reference-transaction pre-auto-gc; do cp \"$X\" \"$LAB/hooks/$h\"; \
++         cp \"$X\" .git/hooks/$h; done; git config core.hooksPath \"$LAB/hooks\"",
++    );
++    l.check("hooks, in core.hooksPath and in .git/hooks");
++    l.sh(
++        "for c in status log ls-files rev-parse config; do git config alias.$c \"!$X\"; done; \
++         git config core.pager \"$X\"; git config pager.status \"$X\"; git config pager.log \"$X\"; \
++         git config pager.ls-files \"$X\"; git config pager.config \"$X\"; \
++         git config core.editor \"$X\"; git config sequence.editor \"$X\"; \
++         git config core.askPass \"$X\"; git config credential.helper \"!$X\"; \
++         git config core.sshCommand \"$X\"; git config core.gitProxy \"$X\"; \
++         git config core.alternateRefsCommand \"$X\"; git config diff.external \"$X\"; \
++         git config diff.tool evil; git config difftool.evil.cmd \"$X\"; \
++         git config status.submoduleSummary true; git config maintenance.auto true; git config gc.auto 1",
++    );
++    l.check("aliases, pagers, editors, helpers");
++}
++
++#[test]
++fn content_filters_run_nothing_however_they_are_named_or_placed() {
++    let l = lab("filters");
++    l.base();
++    // every file has the filter; a changed tracked file is what `status` hashes
++    l.sh(
++        "echo '* filter=evil diff=evil merge=evil' > .gitattributes; \
++         git config filter.evil.clean \"$X\"; git config filter.evil.smudge \"$X\"; \
++         git config filter.evil.required true; git config merge.evil.driver \"$X\"",
++    );
++    l.check("filter.evil.clean and smudge, required");
++    l.sh("git config --unset filter.evil.clean; git config --unset filter.evil.smudge; git config filter.evil.process \"$X\"");
++    l.check("filter.evil.process");
++    // names a `-c name=value` could not carry
++    for name in ["a=b", "A B", "with.dot", "ünï", "x y=z.clean"] {
++        l.sh(&format!(
++            "echo '* filter={}' > .gitattributes; git config 'filter.{name}.clean' \"$X\"; echo three >> a.txt",
++            name.replace(' ', "?") // an attribute's value has no blank: such a name cannot be given, but is still listed
++        ));
++        l.check(&format!("a filter named {name:?}"));
++    }
++    // in an included file, plain and conditional
++    l.sh(
++        "printf '[filter \"inc\"]\\n\\tclean = %s\\n\\trequired = true\\n' \"$X\" > \"$LAB/inc\"; \
++         echo '* filter=inc' > .gitattributes; git config include.path \"$LAB/inc\"; echo four >> a.txt",
++    );
++    l.check("a filter in an included file");
++    l.sh("git config --unset include.path; git config 'includeIf.gitdir:**.path' \"$LAB/inc\"; echo five >> a.txt");
++    l.check("a filter in an includeIf file");
++    // in the worktree's own config
++    l.sh(
++        "git config extensions.worktreeConfig true; git config --worktree filter.wt.clean \"$X\"; \
++         echo '* filter=wt' > .gitattributes; echo six >> a.txt",
++    );
++    l.check("a filter in config.worktree");
++    // attributes from .git/info/attributes and core.attributesFile
++    l.sh(
++        "rm .gitattributes; echo '* filter=wt' > .git/info/attributes; echo seven >> a.txt",
++    );
++    l.check("a filter given by .git/info/attributes");
++    l.sh(
++        "rm .git/info/attributes; echo '* filter=wt' > \"$LAB/attrs\"; git config core.attributesFile \"$LAB/attrs\"; echo eight >> a.txt",
++    );
++    l.check("a filter given by core.attributesFile");
++}
++
++#[test]
++fn a_linked_worktree_and_a_folder_below_the_top_run_nothing() {
++    let l = lab("worktree");
++    l.base();
++    l.sh(
++        "git config extensions.worktreeConfig true; git worktree add -q \"$LAB/wt\" -b other; \
++         cd \"$LAB/wt\"; git config --worktree filter.wt.clean \"$X\"; git config --worktree core.fsmonitor \"$X\"; \
++         echo '* filter=wt' > .gitattributes; echo changed > a.txt; mkdir -p deep/er; echo x > deep/er/f",
++    );
++    l.check_at(&l.dir.join("wt"), "a linked worktree's own config");
++    l.check_at(&l.dir.join("wt/deep/er"), "a folder below a linked worktree's top");
++    // a hostile repository above the session's folder
++    l.sh("git config core.fsmonitor \"$X\"; git config filter.up.clean \"$X\"; echo '* filter=up' > .gitattributes; mkdir -p sub/dir; echo y > sub/dir/g");
++    l.check_at(&l.repo().join("sub/dir"), "a folder inside a hostile repository");
++}
++
++#[test]
++fn diff_drivers_text_converters_and_signature_checkers_run_nothing() {
++    let l = lab("diff");
++    l.base();
++    l.sh(
++        "echo '* diff=evil' > .gitattributes; git config diff.evil.command \"$X\"; \
++         git config diff.evil.textconv \"$X\"; git config diff.evil.cachetextconv true; \
++         git config diff.external \"$X\"; git add -A; git commit -q -m second; echo more >> a.txt",
++    );
++    l.check("diff.<driver>.command and textconv under log --shortstat");
++    // a commit that says it is signed, in each format: `log.showSignature` runs the checker
++    for (format, begin) in [
++        ("openpgp", "-----BEGIN PGP SIGNATURE-----"),
++        ("ssh", "-----BEGIN SSH SIGNATURE-----"),
++        ("x509", "-----BEGIN SIGNED MESSAGE-----"),
++    ] {
++        l.sh(&format!(
++            "git cat-file commit HEAD | awk 'done==0 && /^$/ {{ print \"gpgsig {begin}\"; print \" AAAA\"; print \" -----END\"; done=1 }} {{ print }}' > \"$LAB/c\"; \
++             new=$(git hash-object -t commit -w \"$LAB/c\"); git update-ref HEAD $new; \
++             git config log.showSignature true; git config gpg.format {format}; \
++             git config gpg.program \"$X\"; git config gpg.openpgp.program \"$X\"; \
++             git config gpg.ssh.program \"$X\"; git config gpg.x509.program \"$X\"; \
++             git config gpg.ssh.allowedSignersFile \"$LAB/c\"; git config gpg.ssh.defaultKeyCommand \"$X\""
++        ));
++        l.check(&format!("a signed commit, gpg.format = {format}"));
++    }
++}
++
++#[test]
++fn a_submodule_with_its_own_config_runs_nothing() {
++    let l = lab("submodule");
++    l.base();
++    l.sh(
++        "git init -q -b main \"$LAB/inner\"; cd \"$LAB/inner\"; echo s > s.txt; git add .; git commit -q -m s; cd \"$LAB/repo\"; \
++         git -c protocol.file.allow=always submodule add -q \"$LAB/inner\" sub; git commit -q -m sub; \
++         cd sub; git config core.fsmonitor \"$X\"; git config filter.evil.clean \"$X\"; \
++         echo '* filter=evil' > .gitattributes; echo changed > s.txt; echo untracked > u.txt; cd ..; \
++         git config submodule.sub.ignore none; git config diff.ignoreSubmodules none; \
++         git config status.submoduleSummary true; git config submodule.recurse true; \
++         git config diff.submodule log; git config submodule.sub.update \"!$X\"",
++    );
++    l.check("a submodule with a changed file, its own fsmonitor and filter");
++}
++
++#[test]
++fn a_bare_repository_inside_a_folder_runs_nothing() {
++    let l = lab("bare");
++    l.base();
++    // a folder that looks like a bare repository (a cloned repository can carry one),
++    // with a work tree named by its config: `safe.bareRepository` is not set by ccboard
++    l.sh(
++        "mkdir -p tools/b; cp -R .git/. tools/b/; cd tools/b; \
++         git config -f config core.bare false; git config -f config core.worktree \"$LAB/repo\"; \
++         git config -f config core.fsmonitor \"$X\"; git config -f config filter.evil.clean \"$X\"; \
++         mkdir -p info; echo '* filter=evil' > info/attributes",
++    );
++    l.check_at(&l.repo().join("tools/b"), "a bare repository's folder as the session's");
++    l.sh("mkdir -p tools/b/refs/heads/x");
++    l.check_at(
++        &l.repo().join("tools/b/refs/heads/x"),
++        "a folder inside a bare repository",
++    );
++}
++
++#[test]
++fn a_partial_clone_starts_no_program_for_a_missing_object() {
++    let l = lab("partial");
++    l.sh_in(
++        &l.dir,
++        "git init -q -b main src; cd src; echo one > a.txt; git add .; git commit -q -m one; \
++         echo two > a.txt; git commit -q -am two; git config uploadpack.allowFilter true; \
++         git config uploadpack.allowAnySHA1InWant true; cd ..; rmdir repo; \
++         git -c protocol.file.allow=always clone -q --filter=blob:none --no-checkout \"file://$LAB/src\" repo; \
++         cd repo; git config remote.origin.uploadpack \"$X\"; git config core.sshCommand \"$X\"; \
++         git config credential.helper \"!$X\"; git config remote.origin.url \"ext::$X %S\"; \
++         git config protocol.ext.allow always; git config protocol.allow always; \
++         git config remote.origin.proxy \"$X\"; git config core.gitProxy \"$X\"",
++    );
++    l.check("a partial clone whose remote is a program");
++}
++
++#[test]
++fn a_repository_of_another_owner_is_not_read() {
++    // git's own check (safe.directory): ccboard sets no `-c safe.directory`
++    let l = lab("owner");
++    l.base();
++    l.sh("git config core.fsmonitor \"$X\"");
++    l.arm();
++    let out = Command::new("git")
++        .env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
++        .arg("-C")
++        .arg(l.repo())
++        .args(["rev-parse", "--show-toplevel"])
++        .output()
++        .unwrap();
++    assert!(
++        !out.status.success(),
++        "git reads a repository of another owner: {}",
++        String::from_utf8_lossy(&out.stdout)
++    );
++}
+diff --git a/crates/core/tests/review2_sec_query.rs b/crates/core/tests/review2_sec_query.rs
+new file mode 100644
+index 0000000..1996460
+--- /dev/null
++++ b/crates/core/tests/review2_sec_query.rs
+@@ -0,0 +1,198 @@
++//! Second security review, fix 5: a pane's query is held to 5 s, 16 MiB a value, 8 MiB
++//! an answer, and eight at once. Made-up database in the temp folder.
++
++mod common;
++
++use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use ccboard_core::paths::Dirs;
++use ccboard_core::protocol::hub::{Hub, HubConfig, MAX_PANE_QUERIES};
++use ccboard_core::shell::NoopShell;
++use ccboard_core::store::query::{TIME_LIMIT, open_readonly, query_readonly};
++use common::{TempDir, wait_until};
++use serde_json::{Value, json};
++
++fn db(tmp: &TempDir) -> std::path::PathBuf {
++    let path = ccboard_core::store::db_path(&tmp.join("app"));
++    drop(ccboard_core::store::db::open(&path).unwrap());
++    path
++}
++
++/// One `instr` that looks for `n` zeros and a one in `2n` zeros: a single function call
++/// (one step of SQLite's program) that compares about n² bytes and finds nothing.
++fn slow_call(n: usize) -> String {
++    format!(
++        "SELECT instr(hex(zeroblob({n})), hex(zeroblob({})) || '1')",
++        n / 2
++    )
++}
++
++#[test]
++fn one_function_call_does_not_outlast_the_time_limit() {
++    // the time limit is a progress handler, asked between the steps of SQLite's program:
++    // one step that is one long function call is never asked
++    let tmp = TempDir::new();
++    let path = db(&tmp);
++    let mut conn = open_readonly(&path).unwrap();
++    let start = Instant::now();
++    let answer = query_readonly(&mut conn, &slow_call(400_000), &[], None);
++    let took = start.elapsed();
++    assert!(
++        took < TIME_LIMIT + Duration::from_secs(2),
++        "a query ran {took:?} (the limit is {TIME_LIMIT:?}) and answered {:?}",
++        answer.map(|r| r.rows).map_err(|e| e.to_string())
++    );
++}
++
++/// This process's resident memory in KiB, as `ps` says.
++fn rss_kib() -> u64 {
++    let out = std::process::Command::new("ps")
++        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
++        .output()
++        .unwrap();
++    String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0)
++}
++
++#[test]
++fn one_row_of_many_built_values_does_not_take_hundreds_of_megabytes() {
++    // the 16 MiB limit is on one value; a row holds as many values as it has columns
++    // (SQLite takes 2,000), all built before the row is read and cut
++    let tmp = TempDir::new();
++    let path = db(&tmp);
++    let mut conn = open_readonly(&path).unwrap();
++    let columns = 32;
++    let sql = format!(
++        "SELECT {}",
++        (0..columns)
++            .map(|i| format!("hex(zeroblob(8000000)) AS c{i}"))
++            .collect::<Vec<_>>()
++            .join(", ")
++    );
++    let before = rss_kib();
++    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
++    let seen = stop.clone();
++    let sampler = std::thread::spawn(move || {
++        let mut peak = 0;
++        while !seen.load(std::sync::atomic::Ordering::Relaxed) {
++            peak = peak.max(rss_kib());
++        }
++        peak
++    });
++    let start = Instant::now();
++    let answer = query_readonly(&mut conn, &sql, &[], None);
++    let took = start.elapsed();
++    stop.store(true, std::sync::atomic::Ordering::Relaxed);
++    let peak = sampler.join().unwrap();
++    let grew_mib = peak.saturating_sub(before) / 1024;
++    assert!(
++        grew_mib < 64,
++        "one query of {columns} columns made the process {grew_mib} MiB larger in {took:?} \
++         and answered {:?}",
++        answer.map(|r| r.rows.len()).map_err(|e| e.to_string())
++    );
++}
++
++#[test]
++fn eight_long_queries_do_not_refuse_every_other_pane_past_the_time_limit() {
++    let tmp = TempDir::new();
++    let dirs = Dirs {
++        claude: tmp.join("claude"),
++        app: tmp.join("app"),
++    };
++    std::fs::create_dir_all(dirs.claude.join("sessions")).unwrap();
++    drop(db(&tmp));
++    for id in ["heavy", "light"] {
++        let folder = tmp.join(id);
++        std::fs::create_dir_all(&folder).unwrap();
++        std::fs::write(folder.join("index.html"), "<p>x</p>").unwrap();
++        std::fs::write(
++            folder.join("manifest.json"),
++            json!({"id": id, "title": id, "permissions": {"query": true}}).to_string(),
++        )
++        .unwrap();
++        let accepted = ccboard_core::panes::Accepted {
++            query: true,
++            network: vec![],
++        };
++        ccboard_core::panes::install(&dirs.app, &folder, &accepted).unwrap();
++    }
++    let hub = Hub::new(HubConfig {
++        dirs,
++        project: tmp.join("proj"),
++        record: false,
++        forced_off: false,
++        shell: Arc::new(NoopShell),
++    });
++    let (id, rx) = hub.connect();
++    let ask = |pane: &str, req: usize, sql: &str| {
++        let frame = json!({"type": "query", "pane": pane, "req": req, "sql": sql});
++        hub.receive(id, &frame.to_string());
++    };
++    // one pane fills the eight places (the board lets one frame have four open, and
++    // forgets an open one after 30 s; two leaves of one pane have eight at once)
++    for req in 0..MAX_PANE_QUERIES {
++        ask("heavy", req, &slow_call(400_000));
++    }
++    let start = Instant::now();
++    let mut got: Vec<Value> = Vec::new();
++    let mut pump = |got: &mut Vec<Value>| {
++        hub.tick();
++        while let Ok(text) = rx.try_recv() {
++            let frame: Value = serde_json::from_str(&text).unwrap();
++            if frame["type"] == "query" {
++                got.push(frame);
++            }
++        }
++    };
++    // past the time limit every one of them should be over
++    wait_until(
++        || {
++            pump(&mut got);
++            start.elapsed() > TIME_LIMIT + Duration::from_secs(2)
++        },
++        Duration::from_secs(30),
++        "the time limit to pass",
++    );
++    let over = got.len();
++    ask("light", 100, "SELECT 1 + 1");
++    wait_until(
++        || {
++            pump(&mut got);
++            got.iter().any(|f| f["pane"] == "light")
++        },
++        Duration::from_secs(30),
++        "the other pane's answer",
++    );
++    let light = got.iter().find(|f| f["pane"] == "light").unwrap().clone();
++    // let the workers end before the folder goes
++    wait_until(
++        || {
++            pump(&mut got);
++            got.len() > MAX_PANE_QUERIES
++        },
++        Duration::from_secs(600),
++        "the long queries' ends",
++    );
++    assert_eq!(
++        light["result"]["rows"],
++        json!([[2]]),
++        "{:?} after the time limit ({over} of the eight long queries were over): the other \
++         pane was answered {light}; the long ones ended after {:?}",
++        TIME_LIMIT + Duration::from_secs(2),
++        start.elapsed()
++    );
++}
++
++#[test]
++#[ignore = "calibration only"]
++fn calibrate() {
++    let tmp = TempDir::new();
++    let path = db(&tmp);
++    for n in [100_000, 200_000, 400_000] {
++        let mut conn = open_readonly(&path).unwrap();
++        let start = Instant::now();
++        let r = query_readonly(&mut conn, &slow_call(n), &[], None);
++        eprintln!("n={n}: {:?} {:?}", start.elapsed(), r.map(|r| r.rows));
++    }
++}
+diff --git a/crates/core/tests/review2_sec_redact.rs b/crates/core/tests/review2_sec_redact.rs
+new file mode 100644
+index 0000000..5b73acd
+--- /dev/null
++++ b/crates/core/tests/review2_sec_redact.rs
+@@ -0,0 +1,170 @@
++//! Second security review, fix 8: redaction is best effort. Shapes common in real use
++//! (all values made up), the time worst cases take (run with --release), and a fuzz for
++//! panics.
++
++use std::time::Instant;
++
++use ccboard_core::export::redact::{Identity, Report, find, redact, redact_secrets};
++
++fn who() -> Identity {
++    Identity {
++        home: "/Users/anamaria".into(),
++        user: "anamaria".into(),
++        host: "anas-mac".into(),
++    }
++}
++
++#[test]
++fn common_shapes_are_redacted() {
++    // (what, text, the made-up secret that must not stay)
++    let shapes: &[(&str, &str, &str)] = &[
++        ("GitLab token, bare", "token is glpat-Zx8kQ2mW7pLr4Tn9Vb3Y ok", "glpat-Zx8kQ2mW7pLr4Tn9Vb3Y"),
++        ("GitLab token in a remote", "git clone https://gitlab.com/x/y.git # glpat-aB3dE6gH9jK2mN5pQ8sT", "glpat-aB3dE6gH9jK2mN5pQ8sT"),
++        ("Slack app token", "SLACK=xapp-1-A0123456789-1234567890123-abcdef0123456789abcdef0123456789", "xapp-1-A0123456789-1234567890123-abcdef"),
++        ("Hugging Face token", "login with hf_kR7vQ2mX9pLt4Zn8Wb3YcD6fGh1JsU5eAo", "hf_kR7vQ2mX9pLt4Zn8Wb3YcD6fGh1JsU5eAo"),
++        ("PyPI token", "twine upload -p pypi-AgEIcHlwaS5vcmcCJGFiY2RlZmdoLTEyMzQtNTY3OC05MGFiLWNkZWZnaGlqa2xtbgACKlszLCJhYmNkIl0", "pypi-AgEIcHlwaS5vcmc"),
++        ("Docker token", "docker login -u ana --password-stdin <<< dckr_pat_AbCdEfGhIjKlMnOpQrStUvWxYz0", "dckr_pat_AbCdEfGhIjKlMnOpQrStUvWxYz0"),
++        ("Google OAuth client secret", "client secret GOCSPX-AbCdEfGhIjKlMnOpQrStUvWxYz01", "GOCSPX-AbCdEfGhIjKlMnOpQrStUvWxYz01"),
++        ("SendGrid key", "SG.aBcDeFgHiJkLmNoPqRsTuV.aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789aBcDeFg", "SG.aBcDeFgHiJkLmNoPqRsTuV.aBcDeFgHiJ"),
++        ("GitLab token, underscores", "CI uses glpat-x_Y8kQ2mW7pLr4Tn-Vb3 here", "glpat-x_Y8kQ2mW7pLr4Tn-Vb3"),
++        ("DigitalOcean token", "dop_v1_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "dop_v1_0123456789abcdef"),
++        ("ADO.NET connection string", "Server=db;Database=app;User Id=sa;Password=Sup3rS3cret!x;Encrypt=true", "Sup3rS3cret!x"),
++        ("libpq connection string", "psql \"host=db user=ana password=Sup3rS3cretx dbname=app\"", "Sup3rS3cretx"),
++        ("netrc line", "machine api.example.com login ana password Sup3rS3cretx", "Sup3rS3cretx"),
++        ("npmrc old token", "//registry.npmjs.org/:_authToken=0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d", "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d"),
++        ("form body, first field", "curl -d 'client_secret=Zx8kQ2mW7pLr4Tn9&grant_type=client_credentials' https://a.example/token", "Zx8kQ2mW7pLr4Tn9"),
++        ("cookie header", "curl -H 'Cookie: session=Zx8kQ2mW7pLr4Tn9Vb3YcD6f' https://a.example", "Zx8kQ2mW7pLr4Tn9Vb3YcD6f"),
++        ("set-cookie header", "Set-Cookie: sessionid=Zx8kQ2mW7pLr4Tn9Vb3YcD6f; HttpOnly; Path=/", "Zx8kQ2mW7pLr4Tn9Vb3YcD6f"),
++        ("PGP private key block", "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQOYBGMADEUPmadeupMADEUPmadeup0123456789\n=AbCd\n-----END PGP PRIVATE KEY BLOCK-----", "lQOYBGMADEUPmadeupMADEUP"),
++        ("lower-case env assignment in a command", "db_password=Sup3rS3cretx ./run.sh", "Sup3rS3cretx"),
++        ("lower-case export", "export api_key=Zx8kQ2mW7pLr4Tn9", "Zx8kQ2mW7pLr4Tn9"),
++        ("hex API key under its name in prose", "the Datadog API key is 0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"),
++        ("token as a URL's user", "git clone https://Zx8kQ2mW7pLr4Tn9Vb3Y@git.example.com/x/y.git", "Zx8kQ2mW7pLr4Tn9Vb3Y"),
++        ("openssl -passin", "openssl rsa -in k.pem -passin pass:Sup3rS3cretx", "Sup3rS3cretx"),
++        ("htpasswd -b", "htpasswd -b .htpasswd ana Sup3rS3cretx", "Sup3rS3cretx"),
++        ("Telegram bot token", "https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw/getMe", "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"),
++        ("Discord webhook", "https://discord.com/api/webhooks/123456789012345678/aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789aBcDeFgHiJkLmNoPqRsTuVwXyZ012345", "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"),
++        ("AWS secret in upper-case env", "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYMADEUPKEY1", "wJalrXUtnFEMI/K7MDENG"),
++        ("vault token", "VAULT_ADDR=x vault login hvs.CAESIJ7kR2vQ9mXpLt4Zn8Wb3YcD6fGh1JsU5eAo0TuVwXyZaBcDeGh4KHGh2cy5Kb1NQeVZ0cXdMRmRUaHJ5", "hvs.CAESIJ7kR2vQ9mXpLt4"),
++        ("ssh password prompt answer in sshpass env", "SSHPASS=Sup3rS3cretx sshpass -e ssh host", "Sup3rS3cretx"),
++        ("yaml list item", "  - name: DB_PASSWORD\n    value: Sup3rS3cretx", "Sup3rS3cretx"),
++        ("basic auth in python requests", "requests.get(url, auth=('ana', 'Sup3rS3cretx'))", "Sup3rS3cretx"),
++    ];
++    let mut leaked = Vec::new();
++    for (what, text, secret) in shapes {
++        let out = redact(text, &who(), &mut Report::default());
++        if out.contains(secret) {
++            leaked.push(format!("{what}: {out}"));
++        }
++    }
++    assert!(
++        leaked.is_empty(),
++        "{} of {} shapes keep their secret:\n{}",
++        leaked.len(),
++        shapes.len(),
++        leaked.join("\n")
++    );
++}
++
++/// The worst cases: about `bytes` of one piece again and again.
++fn cases(bytes: usize) -> Vec<(&'static str, String)> {
++    let rep = |piece: &str| piece.repeat(bytes / piece.len());
++    vec![
++        ("plain prose", rep("the quick brown fox jumps over the lazy dog\n")),
++        ("key markers with no end", rep("-----BEGIN PRIVATE KEY-----\n")),
++        ("key markers on one line", rep("-----BEGIN PRIVATE KEY----- ")),
++        ("curl on one long line", rep("curl x ")),
++        ("curl -u with no value on one line", rep("curl -u ")),
++        ("mysql on one long line", rep("mysql x ")),
++        ("docker login on one line", rep("docker login x ")),
++        ("redis-cli on one line", rep("redis-cli x ")),
++        ("open quotes after curl", rep("curl \" ")),
++        ("backslashes after curl", rep("curl \\")),
++        ("many AWS key ids", rep("AKIAABCDEFGHIJKLMNOP ")),
++        ("many AWS key ids, a line each", rep("AKIAABCDEFGHIJKLMNOP\n")),
++        ("many assignments", rep("DB_PASSWORD=hunter2hunter2\n")),
++        ("many settings", rep("password: hunter2hunter2\n")),
++        ("many fields", rep("\"token\": \"abcd1234abcd1234\", ")),
++        ("authorization again and again", rep("Authorization: ")),
++        ("password flags", rep("--password ")),
++        ("many long tokens", rep("aB3dE6gH9jK2mN5pQ8sTaB3dE6gH9jK2mN5pQ8sT ")),
++        ("url parameters", rep("&token=")),
++        ("bearer again and again", rep("bearer ")),
++        ("jwt starts", rep("eyJhbGciOiJ.eyJ")),
++        ("one long token", "aB3".repeat(bytes / 3)),
++        ("e-mail starts", rep("a.b-c_d+e@")),
++        ("e-mail dots", rep("a@b.") ),
++    ]
++}
++
++#[test]
++fn no_text_takes_long() {
++    // what the secrets watcher runs on every tool result (find) and an export on every
++    // text (redact). Meant for --release; the debug build is some ten times slower
++    let bytes: usize = std::env::var("REVIEW2_BYTES")
++        .ok()
++        .and_then(|b| b.parse().ok())
++        .unwrap_or(1024 * 1024);
++    let mut slow = Vec::new();
++    for (what, text) in cases(bytes) {
++        let start = Instant::now();
++        let found = find(&text, true).len();
++        let find_took = start.elapsed();
++        let start = Instant::now();
++        let out = redact(&text, &who(), &mut Report::default());
++        let redact_took = start.elapsed();
++        eprintln!(
++            "TIME {what}: {} bytes, find {find_took:?} ({found} spans), redact {redact_took:?} ({} bytes out)",
++            text.len(),
++            out.len()
++        );
++        if find_took.as_secs_f64() > 2.0 || redact_took.as_secs_f64() > 2.0 {
++            slow.push(format!("{what}: find {find_took:?}, redact {redact_took:?}"));
++        }
++    }
++    assert!(slow.is_empty(), "over 2 s for {bytes} bytes:\n{}", slow.join("\n"));
++}
++
++#[test]
++fn no_text_makes_redaction_panic() {
++    // pieces of secrets and of other scripts, joined at random (a fixed seed)
++    let pieces = [
++        "password", "PASSWORD=", "token: ", "é", "漢字", "😀", "\u{17f}", "a\u{301}", "\u{feff}",
++        "\u{202e}", "@", "git@", "anamaria", "ANAMARIA@", "/Users/anamaria", "/home/anamaria/",
++        "-Users-anamaria-", "anas-mac", ".com", "a@b.co", "://", ":", "=", "==", "\"", "'", "\\",
++        "\n", "\r\n", "\t", " ", "curl -u ", "x:y", "mysql -p", "sshpass -p ", "--password=",
++        "Authorization: Basic ", "Bearer ", "AKIAABCDEFGHIJKLMNOP", "sk-ant-", "ghp_",
++        "aB3dE6gH9jK2mN5pQ8sTaB3dE6gH9jK2mN5pQ8sT", "-----BEGIN PRIVATE KEY-----",
++        "-----END PRIVATE KEY-----", "eyJhbGciOiJ.eyJzdWIiOiIx.abcdefgh12", "?key=", "&amp;sig=",
++        "hooks.slack.com/services/T0000000/B0000000/", "AccountKey=", "0", "9", "#", "$", "{", "}",
++        "[REDACTED", "[REDACTED:x]", "&quot;", "\0", "\u{7f}", "\u{80}", "\u{2028}",
++    ];
++    let mut seed: u64 = 0x2026_1223;
++    let mut next = move || {
++        seed ^= seed << 13;
++        seed ^= seed >> 7;
++        seed ^= seed << 17;
++        seed
++    };
++    let prev = std::panic::take_hook();
++    std::panic::set_hook(Box::new(|_| {}));
++    let mut panics = Vec::new();
++    for _ in 0..20_000 {
++        let n = 1 + next() % 14;
++        let text: String = (0..n)
++            .map(|_| pieces[(next() % pieces.len() as u64) as usize])
++            .collect();
++        let ran = std::panic::catch_unwind(|| {
++            let _ = find(&text, true);
++            let _ = redact(&text, &who(), &mut Report::default());
++            let _ = redact_secrets(&text, &mut Report::default());
++            let mut value = serde_json::json!({"token": text, "a": [text, {"password": text}]});
++            ccboard_core::export::redact::redact_document(&mut value, &who(), &mut Report::default());
++        });
++        if ran.is_err() && panics.len() < 5 {
++            panics.push(format!("{text:?}"));
++        }
++    }
++    std::panic::set_hook(prev);
++    assert!(panics.is_empty(), "redaction panicked on:\n{}", panics.join("\n"));
++}
+diff --git a/crates/serve/tests/review2_sec_serve.rs b/crates/serve/tests/review2_sec_serve.rs
+new file mode 100644
+index 0000000..2bf84eb
+--- /dev/null
++++ b/crates/serve/tests/review2_sec_serve.rs
+@@ -0,0 +1,430 @@
++//! Second security review, fixes 2 and 3, and what held before: the `Host` check, the
++//! webhook's redirects, static and pane file traversal, the export's token, the
++//! WebSocket's origin. Loopback listeners and temp folders only.
++
++use std::io::{Read, Write};
++use std::net::{TcpListener, TcpStream};
++use std::path::PathBuf;
++use std::sync::Arc;
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::time::Duration;
++
++use ccboard_core::paths::Dirs;
++use ccboard_core::shell::{Alert, NoopShell, Shell};
++use ccboard_serve::webhook::{WebhookShell, test_post};
++use ccboard_serve::{Running, ServeConfig, start};
++
++struct Server {
++    root: PathBuf,
++    running: Option<Running>,
++}
++
++impl Drop for Server {
++    fn drop(&mut self) {
++        drop(self.running.take());
++        let _ = std::fs::remove_dir_all(&self.root);
++    }
++}
++
++impl Server {
++    fn port(&self) -> u16 {
++        self.running.as_ref().unwrap().addr.port()
++    }
++    fn token(&self) -> String {
++        self.running.as_ref().unwrap().token.clone()
++    }
++}
++
++fn server(name: &str, tailnet_name: Option<&str>) -> Server {
++    let root = std::env::temp_dir().join(format!("ccboard-review2-serve-{}-{name}", std::process::id()));
++    let _ = std::fs::remove_dir_all(&root);
++    let dirs = Dirs {
++        claude: root.join("claude"),
++        app: root.join("app"),
++    };
++    std::fs::create_dir_all(dirs.app.join("archive")).unwrap();
++    std::fs::create_dir_all(root.join("proj")).unwrap();
++    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/mixed.jsonl");
++    std::fs::copy(fixture, dirs.app.join("archive/s1.jsonl")).unwrap();
++    std::fs::write(root.join("outside.txt"), "OUTSIDE-THE-APP-FOLDER").unwrap();
++    // a pane, with a hidden file and a link added after the install
++    let folder = root.join("pane");
++    std::fs::create_dir_all(&folder).unwrap();
++    std::fs::write(folder.join("index.html"), "<p>pane</p>").unwrap();
++    std::fs::write(
++        folder.join("manifest.json"),
++        r#"{"id":"p","title":"P","permissions":{"query":true}}"#,
++    )
++    .unwrap();
++    let accepted = ccboard_core::panes::Accepted { query: true, network: vec![] };
++    ccboard_core::panes::install(&dirs.app, &folder, &accepted).unwrap();
++    let installed = dirs.app.join("panes/p");
++    std::fs::write(installed.join(".hidden"), "HIDDEN-FILE").unwrap();
++    #[cfg(unix)]
++    {
++        std::os::unix::fs::symlink(root.join("outside.txt"), installed.join("out.txt")).unwrap();
++        std::os::unix::fs::symlink("ccboard-install.json", installed.join("rec.json")).unwrap();
++    }
++    let cfg = ServeConfig {
++        dirs,
++        project: root.join("proj"),
++        record: false,
++        forced_off: false,
++        port: 0,
++        allow: vec![],
++        shell: Arc::new(NoopShell),
++        hello_timeout: Duration::from_secs(10),
++        frames_own_only: false,
++        tailnet_name: tailnet_name.map(str::to_string),
++    };
++    Server { running: Some(start(cfg).unwrap()), root }
++}
++
++/// Send `request` as it is; (status, the whole answer).
++fn raw(port: u16, request: &str) -> (u16, String) {
++    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
++    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
++    stream.write_all(request.as_bytes()).unwrap();
++    let mut response = Vec::new();
++    let mut chunk = [0u8; 4096];
++    loop {
++        match stream.read(&mut chunk) {
++            Ok(0) | Err(_) => break,
++            Ok(n) => response.extend_from_slice(&chunk[..n]),
++        }
++        // a connection kept open: the head, and the body by its length, are enough
++        let text = String::from_utf8_lossy(&response);
++        if let Some(end) = text.find("\r\n\r\n") {
++            let length: usize = text[..end]
++                .lines()
++                .find_map(|l| {
++                    let (k, v) = l.split_once(':')?;
++                    k.eq_ignore_ascii_case("content-length").then(|| v.trim().parse().ok())?
++                })
++                .unwrap_or(0);
++            if response.len() >= end + 4 + length {
++                break;
++            }
++        }
++    }
++    let text = String::from_utf8_lossy(&response).into_owned();
++    let status = text.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
++    (status, text)
++}
++
++fn get(port: u16, target: &str, host: &str, more: &str) -> (u16, String) {
++    let close = if more.contains("Upgrade") { "" } else { "Connection: close\r\n" };
++    raw(port, &format!("GET {target} HTTP/1.1\r\nHost: {host}\r\n{close}{more}\r\n"))
++}
++
++const UPGRADE: &str = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
++
++#[test]
++fn only_the_servers_own_names_are_answered() {
++    let s = server("host", None);
++    let port = s.port();
++    let mut table = Vec::new();
++    let mut wrong = Vec::new();
++    // (the Host, answered?)
++    let cases: Vec<(String, bool)> = vec![
++        (format!("127.0.0.1:{port}"), true),
++        (format!("localhost:{port}"), true),
++        (format!("LOCALHOST:{port}"), true),
++        (format!("[::1]:{port}"), true),
++        (format!("localhost.:{port}"), false),
++        (format!("127.0.0.1.:{port}"), false),
++        (format!("127.1:{port}"), false),
++        (format!("0.0.0.0:{port}"), false),
++        (format!("2130706433:{port}"), false),
++        (format!("[::ffff:127.0.0.1]:{port}"), false),
++        (format!("[::ffff:7f00:1]:{port}"), false),
++        ("127.0.0.1".into(), false),
++        ("localhost".into(), false),
++        (format!("127.0.0.1:0{port}"), false),
++        (format!("127.0.0.1:+{port}"), false),
++        (format!("127.0.0.1:{port}."), false),
++        (format!("evil.example@127.0.0.1:{port}"), false),
++        (format!("127.0.0.1:{port}@evil.example"), false),
++        (format!("127.0.0.1:{port}.evil.example"), false),
++        (format!("127.0.0.1:{port}:evil.example"), false),
++        (format!("127.0.0.1:{port}/evil.example"), false),
++        (format!("127.0.0.1:{port}, evil.example"), false),
++        (format!("evil.example, 127.0.0.1:{port}"), false),
++        (format!("localhost.evil.example:{port}"), false),
++        (format!("127.0.0.1.evil.example:{port}"), false),
++        (format!("evil.example:{port}"), false),
++        (format!("xlocalhost:{port}"), false),
++        (format!("localhost\t:{port}"), false),
++        (format!("mac.made-up.ts.net"), false),
++    ];
++    for (host, answered) in &cases {
++        for (what, target, more) in [("health", "/api/health", ""), ("page", "/", ""), ("pane", "/panes/p/index.html", ""), ("upgrade", "/ws", UPGRADE)] {
++            let (status, _) = get(port, target, host, more);
++            let ok = status == 200 || status == 101;
++            table.push(format!("{host:?} {what}: {status}"));
++            if ok != *answered {
++                wrong.push(format!("Host {host:?}, {what}: {status}"));
++            }
++        }
++    }
++    // a Host the HTTP parser trims
++    for host in [format!(" 127.0.0.1:{port}"), format!("127.0.0.1:{port} ")] {
++        let (status, _) = get(port, "/api/health", &host, "");
++        table.push(format!("{host:?} health: {status}"));
++    }
++    // two Hosts, either order; a folded one
++    for (a, b) in [(format!("127.0.0.1:{port}"), "evil.example".to_string()), ("evil.example".to_string(), format!("127.0.0.1:{port}"))] {
++        let (status, _) = raw(port, &format!("GET /api/health HTTP/1.1\r\nHost: {a}\r\nHost: {b}\r\nConnection: close\r\n\r\n"));
++        table.push(format!("Host {a} + Host {b}: {status}"));
++        if status == 200 {
++            wrong.push(format!("two Hosts ({a}, {b}) answered {status}"));
++        }
++    }
++    // no Host: HTTP/1.0, HTTP/1.1, and with only a forwarded host
++    for request in [
++        "GET /api/health HTTP/1.0\r\n\r\n".to_string(),
++        "GET /api/health HTTP/1.1\r\nConnection: close\r\n\r\n".to_string(),
++        format!("GET /api/health HTTP/1.0\r\nX-Forwarded-Host: 127.0.0.1:{port}\r\n\r\n"),
++        format!("GET /api/health HTTP/1.1\r\nHost: evil.example\r\nX-Forwarded-Host: 127.0.0.1:{port}\r\nForwarded: host=127.0.0.1:{port}\r\nConnection: close\r\n\r\n"),
++        // an absolute-form target that names another host than the Host header
++        format!("GET http://evil.example/api/health HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n"),
++    ] {
++        let (status, _) = raw(port, &request);
++        table.push(format!("{:?}: {status}", request.lines().next().unwrap().to_string() + " | " + request.lines().nth(1).unwrap_or("")));
++        if status == 200 {
++            wrong.push(format!("answered 200: {request:?}"));
++        }
++    }
++    // printed, not judged: an absolute-form target with the right Host (no browser sends
++    // one to a server), and HTTP/1.0 with a Host
++    for request in [
++        format!("GET http://evil.example/api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"),
++        format!("GET /api/health HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n"),
++    ] {
++        let (status, _) = raw(port, &request);
++        eprintln!("NOTE {:?} -> {status}", request.replace("\r\n", " | "));
++    }
++    eprintln!("{}", table.join("\n"));
++    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
++}
++
++#[test]
++fn a_forwarded_host_does_not_make_a_foreign_origin_the_boards() {
++    // a page of another site opens the socket: its Origin is its own. The Origin check
++    // takes `X-Forwarded-Host` before `Host`, from any client, with no proxy in front
++    let s = server("origin", None);
++    let port = s.port();
++    let host = format!("127.0.0.1:{port}");
++    let (plain, _) = get(port, "/ws", &host, &format!("{UPGRADE}Origin: https://evil.example\r\n"));
++    assert_eq!(plain, 403, "a foreign Origin");
++    let (forwarded, _) = get(
++        port,
++        "/ws",
++        &host,
++        &format!("{UPGRADE}Origin: https://evil.example\r\nX-Forwarded-Host: evil.example\r\n"),
++    );
++    assert_eq!(
++        forwarded, 403,
++        "a foreign Origin with X-Forwarded-Host of the same name, on a server with no proxy"
++    );
++}
++
++#[test]
++fn behind_tailscale_only_the_tailnet_name_is_added() {
++    let s = server("tailnet", Some("mac.made-up.ts.net"));
++    let port = s.port();
++    let me = "X-Forwarded-For: 100.1.2.3\r\nTailscale-User-Login: me@example.com\r\n";
++    let mut wrong = Vec::new();
++    for (host, answered) in [
++        ("mac.made-up.ts.net".to_string(), true),
++        ("MAC.MADE-UP.TS.NET".to_string(), true),
++        ("mac.made-up.ts.net:443".to_string(), true),
++        ("mac.made-up.ts.net.".to_string(), false),
++        ("mac.made-up.ts.net:80".to_string(), false),
++        (format!("mac.made-up.ts.net:{port}"), false),
++        ("mac.made-up.ts.net.evil.example".to_string(), false),
++        ("evil.mac.made-up.ts.net".to_string(), false),
++        ("mac".to_string(), false),
++        ("100.101.102.103".to_string(), false),
++    ] {
++        let (status, _) = get(port, "/api/health", &host, me);
++        eprintln!("tailnet {host:?}: {status}");
++        if (status == 200) != answered {
++            wrong.push(format!("{host:?}: {status}"));
++        }
++    }
++    // the tailnet name from this machine, with no proxy header and so no login
++    let (status, _) = get(port, "/api/health", "mac.made-up.ts.net", "");
++    eprintln!("NOTE the tailnet name with no proxy headers (a local request): {status}");
++    assert!(wrong.is_empty(), "{wrong:?}");
++}
++
++#[test]
++fn what_held_before_still_holds() {
++    let s = server("held", None);
++    let port = s.port();
++    let host = format!("127.0.0.1:{port}");
++    let token = s.token();
++    let mut wrong = Vec::new();
++    // static and pane files: nothing outside, nothing hidden, not the record
++    for target in [
++        "/../outside.txt",
++        "/..%2foutside.txt",
++        "/%2e%2e/outside.txt",
++        "/%2e%2e%2f%2e%2e%2fapp/server.json",
++        "/assets/../../outside.txt",
++        "//etc/passwd",
++        "/.%00./outside.txt",
++        "/panes/p/../../../outside.txt",
++        "/panes/p/%2e%2e/%2e%2e/%2e%2e/outside.txt",
++        "/panes/p/..%2f..%2f..%2foutside.txt",
++        "/panes/p/%2e%2e%2f%2e%2e%2fserver.json",
++        "/panes/p/..%5c..%5cserver.json",
++        "/panes/p/out.txt",
++        "/panes/p/rec.json",
++        "/panes/p/.hidden",
++        "/panes/p/%2ehidden",
++        "/panes/p/%2Ehidden",
++        "/panes/p/%252ehidden",
++        "/panes/p/ccboard-install.json",
++        "/panes/p/CCBOARD-INSTALL.JSON",
++        "/panes/p/ccboard%2Dinstall.json",
++        "/panes/p/ccboard-install.json%00",
++        "/panes/p/ccboard-install.json%20",
++        "/panes/p/ccboard-install.json.",
++        "/panes/p/ccboard-install.json/",
++        "/panes/p/ccboard-in%C5%BFtall.json",
++        "/panes/p/./ccboard-install.json",
++        "/panes/p//ccboard-install.json",
++        "/panes/P/index.html",
++        "/panes/%2e%2e/server.json",
++        "/panes/../server.json",
++        "/panes/p%2f..%2f..%2fserver.json/x",
++    ] {
++        let (status, text) = get(port, target, &host, "");
++        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
++        let leaked = body.contains("OUTSIDE") || body.contains("HIDDEN") || body.contains("\"query\"") || body.contains("\"pid\"");
++        // the board's own page for an unknown path is no leak
++        if leaked || (status == 200 && target.starts_with("/panes/")) {
++            wrong.push(format!("{target}: {status} {:?}", &body[..body.len().min(80)]));
++        }
++    }
++    assert_eq!(get(port, "/panes/p/index.html", &host, "").0, 200);
++    // the export: only with the token as a bearer token
++    for (what, target, more, want) in [
++        ("no token", "/api/export/s1", String::new(), 401),
++        ("a wrong token", "/api/export/s1", "Authorization: Bearer nope\r\n".to_string(), 401),
++        ("the token in the query", &*format!("/api/export/s1?token={token}"), String::new(), 401),
++        ("the token as Basic", "/api/export/s1", format!("Authorization: Basic {token}\r\n"), 401),
++        ("the token in lower-case bearer", "/api/export/s1", format!("Authorization: bearer {token}\r\n"), 401),
++        ("the token", "/api/export/s1", format!("Authorization: Bearer {token}\r\n"), 200),
++        ("an id that leaves the archive", "/api/export/..%2f..%2foutside", format!("Authorization: Bearer {token}\r\n"), 400),
++        ("an id that is a dot", "/api/export/.", format!("Authorization: Bearer {token}\r\n"), 400),
++        ("an id with a drive", "/api/export/C:x", format!("Authorization: Bearer {token}\r\n"), 400),
++        ("an id with a backslash", "/api/export/..%5c..%5coutside", format!("Authorization: Bearer {token}\r\n"), 400),
++    ] {
++        let (status, _) = get(port, target, &host, &more);
++        if status != want {
++            wrong.push(format!("export, {what}: {status}, not {want}"));
++        }
++    }
++    // the socket: a foreign origin, a null origin, a wrong token
++    for origin in ["https://evil.example", "null", &format!("http://127.0.0.1:{}", port + 1), &format!("http://localhost.evil.example:{port}"), &format!("https://127.0.0.1:{port}@evil.example")] {
++        let (status, _) = get(port, "/ws", &host, &format!("{UPGRADE}Origin: {origin}\r\n"));
++        if status != 403 {
++            wrong.push(format!("the upgrade with Origin {origin}: {status}"));
++        }
++    }
++    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
++}
++
++/// A listener that answers every request with `status` and `Location: to`, and counts.
++fn answering(status: u16, to: Option<String>) -> (String, Arc<AtomicUsize>) {
++    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++    let url = format!("http://{}/hook", listener.local_addr().unwrap());
++    let hits = Arc::new(AtomicUsize::new(0));
++    let seen = hits.clone();
++    std::thread::spawn(move || {
++        for conn in listener.incoming() {
++            let Ok(mut conn) = conn else { return };
++            let _ = conn.set_read_timeout(Some(Duration::from_secs(5)));
++            let mut buf = Vec::new();
++            let mut chunk = [0u8; 4096];
++            // the head and the body by its length
++            loop {
++                let Ok(n) = conn.read(&mut chunk) else { break };
++                if n == 0 {
++                    break;
++                }
++                buf.extend_from_slice(&chunk[..n]);
++                let text = String::from_utf8_lossy(&buf).to_string();
++                if let Some(end) = text.find("\r\n\r\n") {
++                    let length: usize = text[..end]
++                        .lines()
++                        .find_map(|l| {
++                            let (k, v) = l.split_once(':')?;
++                            k.eq_ignore_ascii_case("content-length").then(|| v.trim().parse().ok())?
++                        })
++                        .unwrap_or(0);
++                    if buf.len() >= end + 4 + length {
++                        break;
++                    }
++                }
++            }
++            seen.fetch_add(1, Ordering::SeqCst);
++            let location = to.as_ref().map(|t| format!("Location: {t}\r\n")).unwrap_or_default();
++            let body = "<a href=\"x\">moved</a>";
++            let _ = conn.write_all(
++                format!("HTTP/1.1 {status} X\r\n{location}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes(),
++            );
++        }
++    });
++    (url, hits)
++}
++
++fn wait_for(what: &str, cond: impl Fn() -> bool) {
++    let until = std::time::Instant::now() + Duration::from_secs(10);
++    while !cond() {
++        assert!(std::time::Instant::now() < until, "timed out waiting for {what}");
++        std::thread::yield_now();
++    }
++}
++
++#[test]
++fn neither_post_follows_a_redirect_of_any_kind() {
++    for status in [301u16, 302, 303, 307, 308, 300] {
++        // the test post
++        let (target, reached) = answering(200, None);
++        let (url, asked) = answering(status, Some(target.clone()));
++        let said = test_post(&url);
++        assert_eq!(said, Ok(status), "the test post, answered {status}");
++        assert_eq!(asked.load(Ordering::SeqCst), 1);
++        // the alert's post, on the shell's own thread: a second alert to a plain
++        // endpoint follows it on the same queue, so when that one has arrived the
++        // first is over
++        let (url, asked) = answering(status, Some(target.clone()));
++        let (after, after_hits) = answering(200, None);
++        let shell = WebhookShell::new(Arc::new(NoopShell));
++        let alert = |url: String| Alert {
++            event: "finding",
++            session: "s1".into(),
++            turn: 4,
++            state: "working".into(),
++            kind: Some("danger"),
++            url,
++        };
++        shell.alert(&alert(url));
++        shell.alert(&alert(after));
++        wait_for("the second alert's post", || after_hits.load(Ordering::SeqCst) == 1);
++        assert_eq!(asked.load(Ordering::SeqCst), 1, "the alert's post, answered {status}");
++        assert_eq!(
++            reached.load(Ordering::SeqCst),
++            0,
++            "a {status} was followed to the address it named"
++        );
++    }
++    // the address's own checks: what the test post refuses before any connection
++    for url in ["file:///etc/passwd", "ftp://127.0.0.1/x", "javascript:alert(1)", "//127.0.0.1/x", " http://127.0.0.1:9/x", "HTTP://127.0.0.1:9/x", ""] {
++        eprintln!("NOTE test_post({url:?}) -> {:?}", test_post(url));
++    }
++}
