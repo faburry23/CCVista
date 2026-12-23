@@ -145,3 +145,44 @@ test("with CapsLock on a letter is read as typed without it: f still catches up,
   // without CapsLock a capital with no Shift is left as it came
   expect(keyName(new KeyboardEvent("keydown", { key: "F" }))).toBe("F");
 });
+
+test("Shift held makes a letter its capital whatever case the key came in; CapsLock alone never does", () => {
+  // CapsLock on, the f key: macOS sends "F" with or without Shift; Windows and Linux
+  // send "F" without Shift and "f" with it (Shift undoes CapsLock there: stated from
+  // how those platforms type, not checked on one)
+  const ev = (key: string, caps: boolean, shiftKey: boolean) =>
+    keyName(
+      new KeyboardEvent("keydown", { key, modifierCapsLock: caps, shiftKey }),
+    );
+  const rows: [string, string, boolean, boolean, string][] = [
+    ["no CapsLock, f", "f", false, false, "f"],
+    ["no CapsLock, Shift+f", "F", false, true, "F"],
+    ["CapsLock, f (both)", "F", true, false, "f"],
+    ["CapsLock, Shift+f, macOS", "F", true, true, "F"],
+    ["CapsLock, Shift+f, Windows and Linux", "f", true, true, "F"],
+  ];
+  for (const [what, key, caps, shift, name] of rows)
+    expect([what, ev(key, caps, shift)]).toEqual([what, name]);
+  const shifted = ["f", "y", "b", "s"].map((k) =>
+    actionFor(ev(k, true, true), {}, null),
+  );
+  expect(shifted).toEqual([
+    "follow_newest",
+    "copy_more",
+    "next_mark",
+    "search",
+  ]);
+  // a chord keeps its small letter and its Shift; a symbol is left as typed
+  expect(
+    keyName(
+      new KeyboardEvent("keydown", {
+        key: "g",
+        ctrlKey: true,
+        shiftKey: true,
+        modifierCapsLock: true,
+      }),
+    ),
+  ).toBe("Ctrl+Shift+g");
+  expect(ev("?", true, true)).toBe("?");
+  expect(ev("ß", false, true)).toBe("ß");
+});

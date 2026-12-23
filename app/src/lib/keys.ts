@@ -449,7 +449,8 @@ const modifiers = (e: {
  * Option is part of typing it, not a chord: a printable key with Alt alone is that
  * character (found 2026-12-01: `[` and `]` did nothing on the owner's keyboard). With
  * CapsLock on and no Shift a letter comes as its capital: it is read as the small one,
- * so `f` stays catch up and does not become `F`, follow the newest session and unpin. */
+ * so `f` stays catch up and does not become `F`, follow the newest session and unpin;
+ * a letter with Shift is its capital, whichever case the platform sends then. */
 export function keyName(e: {
   key: string;
   ctrlKey?: boolean;
@@ -476,7 +477,15 @@ export function keyName(e: {
   // alone it makes the capital, and with a symbol it is how the symbol is typed
   const letter = printable && e.key.toLowerCase() !== e.key.toUpperCase();
   if (e.shiftKey && (!printable || (letter && mods.length))) mods.push("Shift");
-  const key = printable && mods.length ? e.key.toLowerCase() : e.key;
+  // Shift alone decides the capital, whatever case the key came in: with CapsLock on,
+  // Windows and Linux send Shift+f as "f" (Shift undoes CapsLock there), macOS as "F"
+  const capital = e.key.toUpperCase();
+  const key =
+    printable && mods.length
+      ? e.key.toLowerCase()
+      : letter && e.shiftKey && capital.length === 1
+        ? capital
+        : e.key;
   return [...mods, key].join("+");
 }
 
