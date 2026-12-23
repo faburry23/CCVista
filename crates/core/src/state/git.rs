@@ -482,10 +482,35 @@ mod tests {
         );
         assert_eq!(after(&["ls-files", "-z"]), "ls-files -z");
         let (all, env) = args(&["status"], &["a=b.c".to_string()]);
-        for pair in NO_PROGRAMS {
+        // each override written out here, not read from the table it checks (the second
+        // review of 2026-12-23: nine of them could be deleted with no test failing)
+        let overrides: Vec<&str> = all
+            .windows(2)
+            .filter(|w| w[0] == "-c")
+            .map(|w| w[1].as_str())
+            .collect();
+        assert_eq!(
+            overrides,
+            [
+                "core.fsmonitor=false",
+                "core.hooksPath=/dev/null",
+                "log.showSignature=false",
+                "diff.external=",
+                "core.pager=cat",
+                "core.sshCommand=false",
+                "core.askPass=",
+                "credential.helper=",
+                "protocol.ext.allow=never",
+                "core.alternateRefsCommand=",
+                "uploadpack.packObjectsHook=",
+            ]
+        );
+        // what the user's own environment may name is taken out of git's
+        let cmd = command_without(Path::new("/made-up"), &["status"], &[]);
+        for name in ["GIT_ASKPASS", "GIT_EXTERNAL_DIFF"] {
             assert!(
-                all.windows(2).any(|w| w[0] == "-c" && w[1] == *pair),
-                "{pair}"
+                cmd.get_envs().any(|(k, v)| k == name && v.is_none()),
+                "{name} is removed"
             );
         }
         let has = |k: &str, v: &str| env.iter().any(|(key, value)| key == k && value == v);
