@@ -65,13 +65,7 @@ If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.cl
 directory on Linux and Windows, `$CCBOARD_DIR` when that is set, or, with no home
 folder at all, `ccboard-<your user name>` in the system's temp folder (never Claude
 Code's). When ccboard makes that folder it makes it for your user only (mode 0700 on
-macOS and Linux); one already there keeps the mode it has. `owner.lock` is empty, made
-0600 on macOS and Linux, and never removed. With no home folder, when `ccboard-<your user name>` in the temp
-folder is already there as a link or belongs to another user, ccboard uses no data
-folder, saves nothing and says so on stderr: set `CCBOARD_DIR` (macOS and Linux). To
-learn its own user id for that check it makes and removes one empty file,
-`.ccboard-owner-<pid>-<n>`, in the temp folder; that file is not a row of the table
-above. Nothing else is written.
+macOS and Linux); one already there keeps the mode it has. Nothing else is written.
 
 ## What it deletes
 
@@ -82,6 +76,13 @@ above. Nothing else is written.
 | `<app dir>/panes/<id>/` | `ccboard panes remove <id>` | an installed pane; its settings (`pane:<id>` in the database's settings) are deleted with it |
 | its own temporary and lock files | when they are done with | nothing of yours |
 <!-- end of the generated part -->
+
+Two more things about the data folder. `owner.lock` is empty, made 0600 on macOS and
+Linux, and never removed. With no home folder, when `ccboard-<your user name>` in the
+temp folder is already there as a link or belongs to another user, ccboard uses no data
+folder, saves nothing and says so on stderr: set `CCBOARD_DIR` (macOS and Linux). To
+learn its own user id for that check it makes and removes one empty file,
+`.ccboard-owner-<pid>-<n>`, in the temp folder; the table above has no row for it.
 
 ## What it listens on
 
