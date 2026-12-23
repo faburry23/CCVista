@@ -99,6 +99,7 @@ jobs:
           mkdir -p app/src-tauri/binaries
           cp "target/release/ccboard$ext" "app/src-tauri/binaries/ccboard-$triple$ext"
 
+      # A tag with a suffix (v0.3.0-rc.1) makes the draft a pre-release (`prerelease` below).
       # Signing runs only when the secrets exist (PLAN 4.4). The signing variables must be
       # absent, not empty, when they do not: Tauri signs whenever APPLE_CERTIFICATE is set,
       # and an empty one failed the macOS bundle ("failed to import the signing
@@ -148,6 +149,7 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ccboard ${{ github.ref_name }}
           releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
 
       # Unsigned: macOS ad-hoc signs the app; README says how to open it the first time.
       - name: Build and upload (unsigned)
@@ -162,3 +164,4 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ccboard ${{ github.ref_name }}
           releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
