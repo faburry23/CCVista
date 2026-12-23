@@ -130,6 +130,7 @@ export function PaneFrame({
       className={`pane edge-${edge}${pane.focused ? " focused" : ""}`}
       data-view={view}
       data-mode={mode}
+      aria-label={title}
       onMouseDown={onFocus}
     >
       <header
@@ -153,7 +154,12 @@ export function PaneFrame({
             </span>
           ) : null}
           {unread ? (
-            <span className="unread-dot" title="new since you last looked">
+            <span
+              className="unread-dot"
+              role="img"
+              aria-label="new since you last looked"
+              title="new since you last looked"
+            >
               {" "}
               ●
             </span>

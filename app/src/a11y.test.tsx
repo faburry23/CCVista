@@ -1,10 +1,11 @@
 // What a screen reader is given, asked for the way it asks: by role and by name. A class
 // or a colour says nothing to it, and neither does a `title` or an `aria-label` on an
 // element that has no role.
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
 import { notify } from "./lib/notice";
+import { PaneFrame } from "./shell/PaneFrame";
 import { useBoard } from "./store/store";
 import { useUi } from "./store/ui";
 import { FULL, reset, showPane } from "./test/board";
@@ -56,4 +57,27 @@ test("a refused address and a refused key are alerts, and the address field says
   fireEvent.click(document.querySelector('[data-key="catch_up"] button')!);
   key("x"); // the commands pane's failures-only key
   expect(screen.getByRole("alert").textContent).toContain("x is failures_only");
+});
+
+test("a pane is a region named by its title; the tabs are a named group", () => {
+  showPane("commands", FULL);
+  const pane = screen.getByRole("region", { name: "Commands" });
+  expect(pane.getAttribute("data-view")).toBe("commands");
+  const tabs = screen.getByRole("group", { name: "running sessions" });
+  expect(tabs.className).toBe("strip-rows");
+});
+
+test("the dot for news in a pane has a name", () => {
+  render(
+    <PaneFrame
+      view="not-a-pane"
+      size={FULL}
+      edge="quiet"
+      unread
+      pane={{} as never}
+    />,
+  );
+  expect(
+    screen.getByRole("img", { name: "new since you last looked" }).className,
+  ).toBe("unread-dot");
 });

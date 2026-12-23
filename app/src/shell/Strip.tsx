@@ -485,7 +485,7 @@ export function SessionRows({ now }: { now: number }) {
   };
   const toHome = () => useUi.setState({ home: true });
   return (
-    <div className="strip-rows" aria-label="running sessions">
+    <div className="strip-rows" role="group" aria-label="running sessions">
       <button
         type="button"
         className={`strip-row home${home ? " current" : ""}`}
