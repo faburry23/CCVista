@@ -150,6 +150,8 @@ pub fn make_app_dir(app: &Path) -> std::io::Result<()> {
     if let Some(above) = app.parent() {
         std::fs::create_dir_all(above)?;
     }
+    // the mode is set on Unix only, so elsewhere nothing changes the builder
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut make = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
