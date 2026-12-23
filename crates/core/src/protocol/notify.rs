@@ -1,6 +1,7 @@
 //! Which notifications to show (PLAN 3.7, additions.md 2.2): Claude needs approval, Claude
 //! asks a question, Claude finished, and a finding (danger or secret). The text is the
-//! state and the pane name, never anything from the session. One notification per event:
+//! state, the pane name and the project folder's name (step 6.3), never anything from the
+//! session. One notification per event:
 //! never twice for the same call, question or turn; none during a replay (the hub's rule).
 //! The desktop app also skips them while its window is visible and focused.
 
@@ -102,6 +103,16 @@ impl Quiet {
     }
 }
 
+/// The sound's setting (step 6.3): `"default"` (the default) for the system's notification
+/// sound, `"none"` for silent ones. One switch for every kind.
+pub const SOUND: &str = "notify.sound";
+
+/// Whether notifications sound, from the setting's value: not when it is `"none"`; an
+/// unset or unknown value is the default.
+pub fn sound(value: Option<&serde_json::Value>) -> bool {
+    value.and_then(serde_json::Value::as_str) != Some("none")
+}
+
 /// The idle reminder's setting: minutes, 0 (the default) for off.
 pub const IDLE_MINUTES: &str = "notify.idle_minutes";
 
@@ -128,6 +139,17 @@ impl Notice {
             (Kind::Finding, Some("secret")) => "notify.secret",
             (kind, _) => kind.setting(),
         }
+    }
+
+    /// The notice with the project folder's name after its title ("Claude needs your
+    /// approval · demo"), so two sessions' notices are told apart (step 6.3); as it is when
+    /// the folder is not known (""). The folder's name only: never its path, never
+    /// anything from the session.
+    pub fn named(mut self, project: &str) -> Self {
+        if !project.is_empty() {
+            self.title = format!("{} · {project}", self.title);
+        }
+        self
     }
 }
 
@@ -184,6 +206,9 @@ pub struct Notifier {
     state: Option<LiveState>,
     sent: HashSet<String>,
     held: Vec<(String, u32)>,
+    /// The open prompt an approval notice went out for: when its wait began (`since`),
+    /// and whether a notice for it said the danger. One notice for one prompt (step 6.3).
+    prompt: Option<(i64, bool)>,
     /// Notices held during quiet hours (phase 9.2d).
     away: Vec<Notice>,
     /// The context warning was given and the share has not fallen back since (9.11).
@@ -205,7 +230,16 @@ impl Notifier {
 
     /// The live state is `state`. `call`: the newest call without a result, when there is
     /// one (what makes a prompt or question unique); `since`: when the state started, for
-    /// a prompt without a call.
+    /// a prompt without a call, and what tells one open prompt from the next.
+    ///
+    /// One approval notice for one open prompt (step 6.3; owner, 2026-12-22): while
+    /// `since` is the same, a second notice goes out only when it adds the danger (the
+    /// prompt was seen before its dangerous call's line), and none after one that said
+    /// it: the newest call without a result changes while a prompt is open (its call's
+    /// line comes late, or another call's line is logged), and each was a notice of its
+    /// own. A call passed over this way is not marked as posted and its held finding
+    /// stays held, so a prompt of its own later, or its result, still says it. Without a
+    /// `since` the prompt cannot be told from the next: once per call, as before.
     pub fn status(
         &mut self,
         state: LiveState,
@@ -222,9 +256,19 @@ impl Notifier {
         }
         let key = call.map_or_else(|| format!("at:{}", since.unwrap_or(0)), str::to_string);
         match state {
-            LiveState::NeedsApproval if self.once(format!("call:{key}")) => {
+            LiveState::NeedsApproval => {
                 let held = self.held.iter().position(|(id, _)| *id == key);
-                let danger = held.map(|i| self.held.remove(i)).is_some();
+                let danger = held.is_some();
+                let said = self.prompt.filter(|(at, _)| Some(*at) == since);
+                if said.is_some_and(|(_, said_danger)| said_danger || !danger)
+                    || !self.once(format!("call:{key}"))
+                {
+                    return None;
+                }
+                if let Some(i) = held {
+                    self.held.remove(i);
+                }
+                self.prompt = since.map(|at| (at, danger));
                 let body = if danger {
                     "Needs approval · a dangerous command (commands pane)"
                 } else {
@@ -519,6 +563,43 @@ mod tests {
     }
 
     #[test]
+    fn the_sound_is_on_unless_the_setting_says_none() {
+        // step 6.3: one switch, "default" or "none"; unset or anything else is the default
+        use serde_json::json;
+        assert!(sound(None));
+        assert!(sound(Some(&json!("default"))));
+        assert!(!sound(Some(&json!("none"))));
+        for odd in [json!("Glass"), json!(false), json!(0), json!(null)] {
+            assert!(sound(Some(&odd)), "{odd}");
+        }
+    }
+
+    #[test]
+    fn a_title_names_the_project_folder_when_known() {
+        // step 6.3: every kind's title, the body as it was; nothing added when unknown
+        let all = [
+            notice(Kind::Approval, "Claude needs your approval", "b", 1),
+            notice(Kind::Question, "Claude asks a question", "b", 1),
+            notice(Kind::Finished, "Claude finished", "b", 1),
+            found("danger", DANGER, 1),
+            notice(Kind::Idle, "Claude is waiting for you", "b", 1),
+            notice(Kind::Task, "Background task finished", "b", 1),
+            notice(Kind::Away, "While you were away", "b", 1),
+            notice(Kind::Budget, "Budget passed", "b", 0),
+            notice(Kind::Compaction, "Context nearly full", "b", 1),
+        ];
+        for n in all {
+            let named = n.clone().named("demo");
+            assert_eq!(named.title, format!("{} · demo", n.title));
+            assert_eq!(
+                (named.kind, &named.body, named.turn, named.finding),
+                (n.kind, &n.body, n.turn, n.finding)
+            );
+            assert_eq!(n.clone().named(""), n, "unknown: as it was");
+        }
+    }
+
+    #[test]
     fn a_second_prompt_notifies_with_no_other_state_between() {
         // review PRO-13: two prompts in a row, never `working` between them on the hub's
         // side: the second was dropped as "the same state"
@@ -549,6 +630,45 @@ mod tests {
         // the same state with nothing new stays quiet
         assert!(n.status(LiveState::Working, None, Some(5), 1).is_none());
         assert!(n.status(LiveState::Working, None, Some(5), 1).is_none());
+    }
+
+    #[test]
+    fn one_open_prompt_is_one_approval_notice_unless_a_later_one_adds_the_danger() {
+        // step 6.3 (owner, 2026-12-22): a prompt is one wait, told by its `since`
+        let danger = |call: &str| finding(FindingKind::Danger, FindingLevel::Danger, "rm", call);
+        let ask = |n: &mut Notifier, call: Option<&str>, since: i64| {
+            n.status(LiveState::NeedsApproval, call, Some(since), 4)
+                .map(|x| x.body)
+        };
+        let plain = Some("Needs approval (questions pane)".to_string());
+        let dangerous = Some("Needs approval · a dangerous command (commands pane)".to_string());
+        // seen before its call's line, then the line: nothing more for a plain call
+        let mut n = Notifier::default();
+        assert_eq!(ask(&mut n, None, 10), plain);
+        assert_eq!(ask(&mut n, Some("c1"), 10), None);
+        // the call passed over was not marked: a prompt of its own later is said
+        assert_eq!(ask(&mut n, Some("c1"), 20), plain);
+        // seen before its dangerous call's line: the second notice adds the danger, once
+        assert_eq!(ask(&mut n, None, 30), plain);
+        assert!(n.events(&[danger("c2")]).is_empty());
+        assert_eq!(ask(&mut n, Some("c2"), 30), dangerous);
+        assert_eq!(ask(&mut n, Some("c3"), 30), None, "no plain one after it");
+        // a second dangerous call under the same prompt: no second notice, and its
+        // finding stays held for its result
+        assert!(n.events(&[danger("c4")]).is_empty());
+        assert_eq!(ask(&mut n, Some("c4"), 30), None);
+        let late = n.events(&[result("c4")]);
+        assert_eq!(
+            late.iter().map(|x| x.body.as_str()).collect::<Vec<_>>(),
+            [DANGER]
+        );
+        // without a `since` the prompt cannot be told from the next: once per call
+        let mut n = Notifier::default();
+        let unknown = |n: &mut Notifier, call| {
+            n.status(LiveState::NeedsApproval, Some(call), None, 4)
+                .is_some()
+        };
+        assert!(unknown(&mut n, "c1") && unknown(&mut n, "c2") && !unknown(&mut n, "c2"));
     }
 
     #[test]

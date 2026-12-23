@@ -121,7 +121,8 @@ If a step seems to need one of these, stop and ask the owner.
   command, the file being edited, or "thinking"), the project name, the turn number.
   Under it, always, a row of tabs: **🏠 Home** first (a view of every session as a card in
   place of the panes: the running ones with state, turn and cost, those ended today (the
-  archive's, and every session seen to end since the board loaded, its tab hidden or not,
+  archive's that started today and no longer run, and every session seen to end today
+  since the board loaded, its tab hidden or not,
   with ENDED, Open and Copy resume command: issue 5), older ones by search; key `h`, View → Home; owner's note 35), then one tab per running
   session, the oldest on the left, each once it has a conversation (a log: `claude
   --resume`'s picker never gets one, note 34), and **+** last, which goes to Home; clicking
@@ -242,7 +243,7 @@ and every hint in the interface shows the current key. Defaults:
 | `help` | `?` | the help screen (phase 9) | board |
 | `search` | `S` | the search screen (phase 9) | board |
 | `copy_board` | `Ctrl+y` | copy the board as text (phase 9) | board |
-| `open_editor` | `Ctrl+o` | files, diffs: open the file in your editor (phase 9); in diffs a menu at the entry offers the file, this turn's diff of it or the session's (in files, the file or the session's diff), written to `<app dir>/diffs/`, one file per scope (`file_diff`, owner's note 11) | entries |
+| `open_editor` | `Ctrl+o` | files, diffs, commands: open the file in your editor (phase 9; in commands the file a file edit changed, at its first changed line, at once: any other command says "not a file edit"); in diffs a menu at the entry offers the file, this turn's diff of it or the session's (in files, the file or the session's diff), written to `<app dir>/diffs/`, one file per scope (`file_diff`, owner's note 11) | entries |
 | `diff_side` | `v` | diffs: side by side or unified (phase 9) | pane |
 | `find_next` / `find_prev` | `Ctrl+g` / `Ctrl+Shift+g` | commands, diffs, messages, errors, turns: the next / previous match of the filter (step 9.9) | pane |
 
@@ -327,7 +328,22 @@ fixes the review of 2026-11-26 asked for):
   background task ended; Claude waited longer than `notify.idle_minutes`; context nearly
   full (9.11); budget passed (9.10). None while a board window is in front. Unverified
   claims do not notify (Appendix E.9.5): they stay in the errors pane and colour its edge.
-  The text is the state and the pane name, **never the content** of the session.
+  The text is the state and the pane name, **never the content** of the session. The
+  title ends with the name of the folder the session works in when the log has said it
+  ("Claude needs your approval · demo"; step 6.3): the folder's name, never its path;
+  nothing is added for the budget's notification or while the folder is not known. One
+  setting, `notify.sound`, says whether they sound (section 12).
+  One open prompt gives one approval notice (step 6.3; owner, 2026-12-22). A prompt is
+  one wait, told by the state's `statusUpdatedAt`; a second notice for the same prompt
+  goes out only when it adds "a dangerous command" (the prompt was seen before its
+  dangerous call's line), and none after one that said it. Without that time the rule
+  is once per call. The webhook gets what the notifier gives.
+  Two processes on one data folder (the desktop app and `ccboard serve`; issue 39): the
+  one whose recorder holds a session's archive lock counts that session's hand
+  approvals and posts its notices to the webhook; when nobody holds the lock each
+  posts, and an approval is counted only with recording on. The budget alert is posted
+  by a process that holds some session's lock, or by each while no lock is held. Every
+  process still shows its own system notifications.
   Clicking a notification brings the board to the front (the window focused last; the
   session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
 
@@ -460,7 +476,8 @@ ccboard/
    partial last line waits for the next read.
 3. The **adapter** turns each line into zero or more **events**. What it does not
    understand is counted in **Skipped**, never crashes.
-4. The **watchers** look at the new events and may add **Finding** events.
+4. The **watchers** look at each line's new events and may add **Finding** events,
+   which come right after the events of the line that caused them.
 5. The **derived state** applies the events: a new tool call goes into `calls`, a file
    edit into `files`, a `cost-state` line into `cost`, and so on.
 6. The **recorder** appends the raw lines to `archive/<session-id>.jsonl` and the
@@ -557,7 +574,8 @@ contains the secret.
 One SQLite file, WAL mode, one writer (the follower's recorder thread). Tables:
 `sessions`, `turns`, `prompts` (text), `answers` (text), `calls` (command, status,
 duration, output head and tail), `files`, `file_versions`, `tests`, `findings`,
-`notes`, `bookmarks`, `layouts`, `settings`, plus FTS5 tables `fts_prompts`,
+`notes`, `bookmarks`, `layouts`, `settings`, `approvals` (the commands approved by
+hand), plus FTS5 tables `fts_prompts`,
 `fts_answers`, `fts_commands`, `fts_paths`, `fts_notes`. The text tables exist so
 that user scripts and user panes can answer questions with SQL (step 1.11, phase 8).
 `docs/SCHEMA.md` documents every table and column and is generated from the code. Queries: search, sessions list, stats
@@ -577,7 +595,7 @@ before each change, then the commands that mattered and the open to-dos
 ### 7.7 Shell trait
 ```rust
 pub trait Shell: Send + Sync {
-    fn notify(&self, title: &str, body: &str, session: &str, turn: u32);
+    fn notify(&self, title: &str, body: &str, session: &str, turn: u32, sound: bool); // sound: `notify.sound` (6.3)
     fn open_url(&self, url: &str);
     fn set_tray(&self, info: &TrayInfo); // state, since, folder, turn, what it waits for (9.2c)
     fn save_file(&self, suggested_name: &str, content: &[u8]) -> io::Result<Option<PathBuf>>;
@@ -738,7 +756,7 @@ What `app/src-tauri` does, and nothing more:
 2. Open the main window on `http://127.0.0.1:<port>/?token=<token>`. The page moves
    the token to `sessionStorage` and strips it from the URL. More windows (owner's note
    10): File → New Window (⌘N) and the `shell` frame's `new_window` open `w2`, `w3`… (the
-   lowest free label) on the same address with `&window=<label>` and, when given,
+   lowest free label; `main` again when no window has that label, issue 39) on the same address with `&window=<label>` and, when given,
    `&session=<id>`; the menu bar and the tray act on the window focused last; closing the
    last window on screen hides it to the tray, closing another closes it. New Window with
    no session shows a hidden window again (`main` first, then the lowest `wN`) before it
@@ -804,13 +822,14 @@ in one must change in the other (changes.md B16, 2026-12-11).
 | `archive.keep_projects` | `[]` | the folders whose archived sessions the retention never removes (owner's note 16); a single session is kept by its `<id>.keep` file |
 | `keys` | section 3.4 | only changed keys are stored |
 | `webhook_url` | empty | phase 6, state only |
+| `notify.sound` | `"default"` | step 6.3: `"default"` for the system's notification sound, `"none"` for silent notifications; one switch for every kind (owner, 2026-12-22); unset or any other value is the default. The desktop app names the sound (macOS and Windows); the webhook is untouched |
 | `notify.idle_minutes` | 0 (off) | phase 9: "Claude is waiting for you" after N minutes, once per wait; like every notification, not while a board window is in front |
 | `notify.task` | on | phase 9: a background task finished or failed |
 | `budget.day_usd`, `budget.week_usd` | 0, 0 (off) | phase 9.10: a limit in US dollars on the local day's and week's (from Monday) spend, summed from the index's turns; one "Budget passed" notification per limit per day or week; needs recording on |
 | `notify.budget` | on | phase 9.10: the budget notification (the webhook's event `budget`) |
 | `outliers` | on | phase 9.12: mark a turn that cost at least 3× the session's median turn and at least $0.25 (5 costed turns at least) with ⬆ in the turns, recap and cost panes |
 | `notify.compaction_share`, `notify.compaction` | 0.85, on | phase 9.11: one "Context nearly full" notification when a session's context first passes that share of the window (0: never), again only after it fell 0.1 under it (a compaction or `/clear`); the cost pane's context bar has a tick there and its forecast turns amber past it (the webhook's event `compaction`) |
-| `notify.quiet_from`, `notify.quiet_to` | empty (off) | phase 9: local `HH:MM`; notifications held between them, one summary after |
+| `notify.quiet_from`, `notify.quiet_to` | empty (off) | phase 9: local `HH:MM`; notifications held between them, one summary after for each session that held any (and one for the budget's) |
 | `editor_url` | empty (off) | phase 9: `vscode://file/{path}:{line}` and the like; only the schemes listed in step 9.4 |
 | `font_sans`, `font_mono` | empty (the bundled Inter, JetBrains Mono) | CSS font-family lists; a bare name is quoted and the bundled font follows it |
 | `ui_scale` | 1 | the board's text size (Cmd+ and Cmd- in the app) |
@@ -915,7 +934,7 @@ doing.
 | Tauri's multi-webview is not usable | The spike in 4.3 decides early. The always-on-top window is an acceptable fallback. |
 | WebKitGTK on Linux is slower and lacks codecs | Keep the board free of heavy CSS effects. Document video as a limitation on Linux. |
 | Rust compile times | Use `cargo check` in the editor; the board's dev server does not rebuild Rust. |
-| A network feature leaks a secret from a log | Core has no network code (CI). The server binds loopback or Tailscale with identity. Notifications and webhooks carry state only. Exports redact by default. |
+| A network feature leaks a secret from a log | Core has no network code (CI). The server binds loopback or Tailscale with identity. Notifications and webhooks carry state only (a notification's title also the project folder's name, 3.7). Exports redact by default. |
 | Memory grows over the day | Bounded buffers everywhere: hub queues, mounted entries, the event ring buffer, state histories capped by turn count with history on demand. The eight-hour measurement in 4.5. |
 | SQLite corruption | WAL mode, one writer, `PRAGMA quick_check` at start, `ccboard reindex` from the archive. |
 | A pane bug takes the board down | Every pane renders inside an error boundary. The pane shows "failed", the rest keeps running. |
@@ -964,7 +983,7 @@ kind field is written `<variant>_kind` on the wire (`notice_kind`, `context_kind
 | `ContextInfo` | `context_kind: Model\|Mode\|Permission\|Skills\|SkillUsed\|Mcp\|Instructions\|Agents\|Environment`, `text` |
 | `Notice` | `notice_kind: String`, one of `command` (a slash command or `! cmd`), `command_output`, `task_notification`, `system_reminder`, `subagent_prompt` (a sidechain user line), `interrupt` (a user line), `interrupted` (a second result), `compact_summary`, `turn_duration`, `server_tool` (a tool the API runs itself, its name as `text`; owner's note 5); `text` |
 | `Compaction` | `trigger`, `pre_tokens`, `post_tokens` |
-| `Finding` | `finding_kind: Danger\|Secret\|Claim\|Loop` (`Loop` from phase 9), `level: Danger\|Caution`, `text`, `detail`, `call_id: Option<String>` |
+| `Finding` | `finding_kind: Danger\|Secret\|Claim\|Loop` (`Loop` from phase 9), `level: Danger\|Caution\|Info` (`Info`: a claim), `text`, `detail`, `call_id: Option<String>`, `quiet: bool` (on the wire only when true: marked, never notified) |
 
 `SessionMeta` (from `Adapter::meta()`, not an event): `session_id`, `project`, `cwd`,
 `title`, `claude_version`, `started`, `turns`, `git_branch`.

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use ccboard_core::adapter::claude::time::parse_ms;
-use ccboard_core::store::archive::{Recorder, clean_archive};
+use ccboard_core::store::archive::{Recorder, clean_archive, clean_archive_except};
 use ccboard_core::store::search::{SearchOptions, history, search, sessions, stats};
 use ccboard_core::store::{db, index, layouts, notes, settings};
 use common::{TempDir, budget, fixtures, set_mtime};
@@ -334,6 +334,77 @@ fn the_recorder_archives_and_indexes() {
         4
     );
     assert!(s.archive.join("live-session.meta.json").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_archive_and_the_database_are_made_for_their_user_only() {
+    // issue 39: the archive's files and the database hold session content and were
+    // made with the default mode (0644: readable by every user of the machine)
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let set = |p: &std::path::Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap()
+    };
+    let s = store();
+    let database = s._tmp.join("ccboard.sqlite");
+    let dir = s._tmp.join("project-logs");
+    std::fs::create_dir_all(dir.join("sess/tool-results")).unwrap();
+    let output = dir.join("sess/tool-results/b1.txt");
+    std::fs::write(&output, b"big output").unwrap();
+    let log = dir.join("sess.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    // the modes of what is copied are set, not the umask's: readable by all
+    set(&output, 0o644);
+    set(&log, 0o644);
+    let mut r = Recorder::new(&log, "sess", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    let wal = s._tmp.join("ccboard.sqlite-wal");
+    assert!(wal.exists(), "the database's write-ahead log is there");
+    let made = [
+        database.clone(),
+        wal,
+        s._tmp.join("ccboard.sqlite-shm"),
+        s.archive.join("sess.jsonl"),
+        s.archive.join("sess.meta.json"),
+        s.archive.join("sess/tool-results/b1.txt"),
+    ];
+    let wrong: Vec<String> = made
+        .iter()
+        .filter(|p| mode(p) != 0o600)
+        .map(|p| format!("{:?} is {:o}", p.file_name().unwrap(), mode(p)))
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+
+    // a mode the user set on a file already there is kept: on the next write, and
+    // when the database is opened again
+    let kept = [
+        made[0].clone(),
+        made[3].clone(),
+        made[4].clone(),
+        made[5].clone(),
+    ];
+    for p in &kept {
+        set(p, 0o640);
+    }
+    common::append(&log, b"{\"type\": \"user\", \"timestamp\": \"2026-11-24T11:00:00.000Z\", \"message\": {\"content\": \"and the docs\"}}\n");
+    common::append(&output, b", and more");
+    // a new recorder: one copies the outputs again only every five seconds
+    drop(r);
+    let mut r = Recorder::new(&log, "sess", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    assert_eq!(
+        std::fs::read(&kept[3]).unwrap(),
+        b"big output, and more",
+        "the grown output was copied again"
+    );
+    drop(db::open(&database).unwrap());
+    let wrong: Vec<String> = kept
+        .iter()
+        .filter(|p| mode(p) != 0o640)
+        .map(|p| format!("{:?} is {:o}", p.file_name().unwrap(), mode(p)))
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]
@@ -1226,6 +1297,43 @@ fn retention_never_removes_a_session_a_recorder_holds() {
 }
 
 #[test]
+fn retention_never_removes_a_session_in_use() {
+    // issue 39 (the fourth sweep, 7): a replayed session has no recorder and no lock
+    let s = store();
+    for id in ["replayed", "free-one"] {
+        let log = s.add("tasks.jsonl", id);
+        set_mtime(&log, LATER - 60.0 * 86_400.0);
+    }
+    let in_use = std::collections::HashSet::from(["replayed".to_string()]);
+    // by age, and by size (a limit under any session's size)
+    for (days, max_mb) in [(Some(30.0), None), (None, Some(0.000_001))] {
+        let gone = clean_archive_except(
+            &s.archive,
+            Some(&s.conn),
+            days,
+            max_mb,
+            &[],
+            &in_use,
+            true,
+            LATER,
+        );
+        let ids: Vec<&str> = gone.iter().map(|a| a.session_id.as_str()).collect();
+        assert_eq!(ids, ["free-one"], "{days:?} {max_mb:?}");
+    }
+    // without the list both go, as before
+    let gone = clean_archive(
+        &s.archive,
+        Some(&s.conn),
+        Some(30.0),
+        None,
+        &[],
+        true,
+        LATER,
+    );
+    assert_eq!(gone.len(), 2);
+}
+
+#[test]
 fn retention_by_size_removes_the_oldest_until_under_the_limit() {
     // review STO-17: `max_mb` was tested only with every session recent
     let s = store();
@@ -1532,5 +1640,208 @@ fn every_call_of_a_long_session_is_indexed() {
         s.count("SELECT count(*) FROM calls WHERE session_id = 'long' AND id = 'toolu_0'"),
         1,
         "the oldest call"
+    );
+}
+
+/// A prompt's log line.
+fn prompt_line(text: &str, second: u32) -> String {
+    format!(
+        "{{\"type\": \"user\", \"timestamp\": \"2026-11-24T11:00:{second:02}.000Z\", \"message\": {{\"content\": \"{text}\"}}}}\n"
+    )
+}
+
+#[test]
+fn a_write_to_the_archive_cut_short_loses_no_line() {
+    // issue 31: a write cut short (disk full) left half a line in the archive; the next
+    // poll copied the rest and read it as a line of its own, so that line was in the
+    // archive and not in the index (a prompt: later turn numbers one low)
+    let s = store();
+    let log = s._tmp.join("live.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "cut", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    let (one, two) = (
+        prompt_line("and the docs", 0),
+        prompt_line("then the tests", 1),
+    );
+    common::append(&log, one.as_bytes());
+    common::append(&log, two.as_bytes());
+    // what a write cut short leaves: the first line and half of the second
+    common::append(r.archive(), one.as_bytes());
+    common::append(r.archive(), &two.as_bytes()[..two.len() / 2]);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    assert_eq!(
+        std::fs::read(r.archive()).unwrap(),
+        std::fs::read(&log).unwrap(),
+        "a byte-for-byte mirror"
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM prompts WHERE session_id = 'cut'"),
+        5,
+        "both prompts indexed"
+    );
+    assert_eq!(
+        s.count("SELECT turns FROM sessions WHERE id = 'cut'"),
+        5,
+        "and counted"
+    );
+}
+
+#[test]
+fn a_takeover_of_an_archive_that_ends_in_half_a_line_loses_no_line() {
+    // issue 31: the same half line met by the recorder that takes the archive over
+    let s = store();
+    let log = s._tmp.join("live.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let (one, two) = (
+        prompt_line("and the docs", 0),
+        prompt_line("then the tests", 1),
+    );
+    common::append(&log, one.as_bytes());
+    common::append(&log, two.as_bytes());
+    let whole = std::fs::read(&log).unwrap();
+    let archive = s.archive.join("half.jsonl");
+    std::fs::write(&archive, &whole[..whole.len() - two.len() / 2]).unwrap();
+    let mut r = Recorder::new(&log, "half", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    assert_eq!(std::fs::read(&archive).unwrap(), whole);
+    assert_eq!(
+        s.count("SELECT count(*) FROM prompts WHERE session_id = 'half'"),
+        5,
+        "both prompts indexed"
+    );
+    assert_eq!(s.count("SELECT turns FROM sessions WHERE id = 'half'"), 5);
+}
+
+#[test]
+fn an_import_refuses_a_setting_for_a_rule_that_does_not_exist() {
+    // issue 38: `settings_put` refuses `rules.<name>.…` for no built-in rule; a file
+    // imported wrote it
+    use ccboard_core::store::config;
+    let s = store();
+    let file = json!({"ccboard": 1, "settings": {
+        "theme": "dark", "rules.no-such-rule.level": "danger"}});
+    let refused = config::plan(&s.conn, &file).unwrap_err();
+    assert!(refused.contains("rules.no-such-rule.level"), "{refused}");
+    assert!(config::import(&s.conn, &file).is_err());
+    assert!(
+        settings::get_all(&s.conn).unwrap().is_empty(),
+        "nothing of the file is written"
+    );
+    // a built-in rule's settings and the rules' switch are taken
+    let file = json!({"ccboard": 1, "settings": {
+        "rules.enabled": false, "rules.sudo.level": "off", "rules.chmod-777.notify": false}});
+    assert_eq!(config::import(&s.conn, &file).unwrap().settings.len(), 3);
+}
+
+#[test]
+fn rows_a_failed_flush_kept_are_written_at_the_next_poll_without_new_lines() {
+    // issue 39: the rows a failed flush kept were tried again only when the log grew;
+    // a session that had ended stayed without them
+    let s = store();
+    let log = s._tmp.join("live.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "retry", &s.archive);
+    assert!(r.poll(Some(&s.conn)) > 0);
+    common::append(&log, prompt_line("and the docs", 0).as_bytes());
+    // the database refuses writes while the line is archived
+    s.conn.execute_batch("PRAGMA query_only = ON").unwrap();
+    assert!(r.poll(Some(&s.conn)) > 0, "archived all the same");
+    s.conn.execute_batch("PRAGMA query_only = OFF").unwrap();
+    let prompts = "SELECT count(*) FROM prompts WHERE session_id = 'retry'";
+    assert_eq!(s.count(prompts), 3, "the flush failed");
+    // the log does not grow again
+    assert_eq!(r.poll(Some(&s.conn)), 0);
+    assert_eq!(s.count(prompts), 4, "written at the next poll");
+    assert_eq!(s.count("SELECT turns FROM sessions WHERE id = 'retry'"), 4);
+    assert_eq!(r.poll(Some(&s.conn)), 0);
+    assert_eq!(
+        s.count("SELECT count(*) FROM fts_prompts WHERE session_id = 'retry'"),
+        4,
+        "once"
+    );
+}
+
+#[test]
+fn a_session_a_recorder_holds_is_left_to_its_recorder() {
+    // sweep 4, finding 6: every reading command of the CLI (`index::ensure`) removed and
+    // re-indexed a session whose size differed from its row's, also one a recorder was
+    // writing at that moment: its rows went in twice
+    let s = store();
+    let log = s._tmp.join("held.jsonl");
+    std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
+    let mut r = Recorder::new(&log, "held", &s.archive);
+    r.poll(None); // archived, with no database: no row says its size
+    assert!(r.owner);
+    assert_eq!(
+        index::ensure(&s.conn, &s.archive).unwrap(),
+        0,
+        "held: its recorder indexes it"
+    );
+    assert_eq!(s.count("SELECT count(*) FROM sessions"), 0);
+    // the same for a reindex: the rows its recorder wrote stay
+    r.close();
+    let mut r = Recorder::new(&log, "held", &s.archive);
+    r.poll(Some(&s.conn));
+    assert!(r.owner);
+    let rows = "SELECT count(*) FROM fts_prompts WHERE session_id = 'held'";
+    let had = s.count(rows);
+    assert!(had > 0);
+    assert_eq!(index::reindex(&s.conn, &s.archive).unwrap(), 0);
+    assert_eq!(s.count(rows), had, "a reindex took a held session's rows");
+    // free again: indexed as any other
+    drop(r);
+    common::append(&s.archive.join("held.jsonl"), b"\n");
+    assert_eq!(index::ensure(&s.conn, &s.archive).unwrap(), 1);
+    assert_eq!(s.count(rows), had);
+}
+
+#[test]
+fn an_archive_is_indexed_a_chunk_at_a_time() {
+    // sweep 4, finding 6: `index_file` read the log whole and kept every event until one
+    // write, where the recorder's own re-read goes a chunk at a time (review STO-6). The
+    // writes are counted: one for a small log, one per chunk for a long one.
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    let mut s = store();
+    let writes = Arc::new(AtomicUsize::new(0));
+    let counter = writes.clone();
+    let _ = s.conn.commit_hook(Some(move || {
+        counter.fetch_add(1, Relaxed);
+        false
+    }));
+    let small = s.archive.join("small.jsonl");
+    common::write_big_log(&small, 10, 2_000);
+    assert!(index::index_file(&s.conn, &small, "small").unwrap());
+    let one = writes.swap(0, Relaxed);
+    let big = s.archive.join("big.jsonl");
+    let groups = 2_000;
+    let (size, _) = common::write_big_log(&big, groups, 2_000);
+    let chunk = ccboard_core::store::archive::CHUNK as u64;
+    assert!(size > chunk && size < 2 * chunk, "{size}");
+    assert!(index::index_file(&s.conn, &big, "big").unwrap());
+    let two = writes.load(Relaxed);
+    assert_eq!(two, one + 1, "the writes for a log of two chunks");
+    // all of it is there, under the file's size
+    assert_eq!(
+        s.count("SELECT count(*) FROM prompts WHERE session_id = 'big'"),
+        groups as i64
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM calls WHERE session_id = 'big'"),
+        groups as i64
+    );
+    assert_eq!(
+        s.count("SELECT size FROM sessions WHERE id = 'big'"),
+        size as i64
+    );
+    assert_eq!(
+        s.count("SELECT turns FROM sessions WHERE id = 'big'"),
+        groups as i64
+    );
+    assert_eq!(
+        index::index_file(&s.conn, &big, "big"),
+        Ok(false),
+        "current"
     );
 }

@@ -6,7 +6,7 @@
 bundled ones, the system's, or any font installed on your Mac by its name), how long a
 paused board waits before
 catching up, what the window does when a new session starts or the one on the board
-ends (switch, ask, stay: [which session](10-start.md)), which notifications you get ([notifications](50-notifications.md)), a
+ends (switch, ask, stay: [which session](10-start.md)), which notifications you get and whether they sound ([notifications](50-notifications.md)), a
 webhook, launch at login (off unless you turn it on; desktop app only; it acts at once and the tray's item follows), recording (it acts at once, the tray's Recording follows, and
 `ccboard serve` starts with it), how long the archive is kept (days and MB, 0 for no
 limit), a daily and a weekly budget with today's and this week's spend under them
@@ -15,7 +15,8 @@ limit), a daily and a weekly budget with today's and this week's spend under the
 **Advanced: risk rules.** The switch turns every risk rule off or on. Below it, each
 built-in rule with what it catches: its level (its own by default; off, caution or danger)
 and whether it notifies (off: the command is still marked ☠ or ⚠ in the panes, nothing
-pops up). Under the table, your own rules in `rules.toml` and **Edit rules…**, which
+pops up). `pipe-to-shell`, a download run by a shell unread, covers `curl … | bash` and
+also `bash <(curl …)`. Under the table, your own rules in `rules.toml` and **Edit rules…**, which
 creates the file (every built-in rule named in its comments, and two examples) if it is
 not there and opens it; in a browser tab it shows where the file is.
 
@@ -33,7 +34,8 @@ where you trust. It works on this Mac only (for your other devices, see
 
 Settings → Export… saves your settings and saved layouts as one file
 (`ccboard-settings.json`); Import… on another machine, or after a fresh start, merges it
-back: each setting replaced, each layout by name. Your own panes' settings and the games'
+back: it lists what the file would change and asks ("Import these" or "Cancel"), then
+each setting is replaced, each layout by name. Your own panes' settings and the games'
 best scores stay where they are. From a terminal: `ccboard config export <file>` and
 `ccboard config import <file>` (it shows what will change and asks first).
 
@@ -112,7 +114,8 @@ expression, or that repeats a repetition (`C++`, `a**`), is searched as typed. P
 match whole words only: `zebr` does not find "zebras"; search `zebr.*` (a regular
 expression) for the start of a word. Enter or a click on a hit opens that session as a replay with the hit's
 turn selected, so every pane shows it; the replay bar's "back to live" returns. `y` on a
-hit copies its line; "more" shows the next fifty.
+hit copies its line ("not copied" when the browser refused the clipboard); "more" shows the next fifty (a click, or Enter with the keyboard's
+focus on it).
 
 **The prompt library** is this screen with the kind "prompts" and no words: your newest
 prompts first, from every session, ready to copy.
@@ -131,7 +134,10 @@ ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, Sav
 pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
 Keys, Open the board in your browser, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
 Install hook…, Turn on Claude Code's to-do tools…,
-Check for updates…). Every item does what its key does. Check for updates… opens the
+Check for updates…). Every item does what its key does, and nothing when the key would
+do nothing: with a screen or Home over the panes, Zoom pane, Pane menu…, Catch up,
+Follow newest session and Copy board as text are silent (Home is, behind a screen).
+Check for updates… opens the
 releases page in your browser, where the newest version is; ccboard itself never asks
 the internet. Open the board in your browser opens this board as a tab of your browser,
 on this Mac only (its address carries this run's key, so keep it to yourself; it changes

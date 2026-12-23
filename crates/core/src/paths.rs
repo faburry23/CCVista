@@ -8,8 +8,12 @@ pub fn claude_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return PathBuf::from(dir);
     }
-    let home = directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf());
-    home.unwrap_or_default().join(".claude")
+    home_dir().unwrap_or_default().join(".claude")
+}
+
+/// The user's home folder, when the system knows one.
+pub fn home_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf())
 }
 
 /// This app's data folder: `$CCBOARD_DIR`, or the platform's data directory
@@ -171,6 +175,17 @@ pub fn debug_log(app: &Path, commit: &str) -> bool {
     true
 }
 
+/// A session's id that names a file inside the folder it is joined to (the archive, the
+/// hook's `sessions`). No colon: on Windows `C:x` joined to a folder is a file on drive C
+/// (issue 37). No dot first: `.` joined to the archive is the archive folder itself, which
+/// a delete then emptied (issue 39).
+pub fn safe_id(session: &str) -> bool {
+    !session.is_empty()
+        && !session.starts_with('.')
+        && !session.contains(['/', '\\', ':'])
+        && !session.contains("..")
+}
+
 /// Now, in seconds since 1970 (wall clock; used only to order sessions, never for
 /// durations).
 pub fn now_secs() -> f64 {
@@ -229,6 +244,9 @@ mod tests {
     fn the_flag_file_turns_the_debug_log_on() {
         // 9.13: the app's Help → Debug log writes the flag; the next start reads it
         let dir = std::env::temp_dir().join(format!("ccboard-paths-{}", std::process::id()));
+        // removed first: named by the pid only, a folder a failed run left would be met
+        // again by a later process with the same pid (tests' review, 21)
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let from_env = std::env::var_os("CCBOARD_DEBUG").is_some_and(|v| v == "1");
         assert_eq!(
@@ -245,6 +263,9 @@ mod tests {
     fn a_files_two_times_come_from_one_read() {
         // review FOL-17: the locator read a log's birth and its mtime with two stats
         let dir = std::env::temp_dir().join(format!("ccboard-times-{}", std::process::id()));
+        // removed first: named by the pid only, a folder a failed run left would be met
+        // again by a later process with the same pid (tests' review, 21)
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("s.jsonl");
         std::fs::write(&file, b"{}\n").unwrap();

@@ -134,14 +134,21 @@ everything after is built once, on the versions that ship; one commit each).
 
 **Phase 6, release plumbing and the owner's checks** ([phase-6-plumbing.md](docs/plans/phase-6-plumbing.md)).
 - [ ] **`tauri-action` v1 inputs** checked in `release.yml`; version 0.2.0 in
-  `tauri.conf.json` and the workspace; a pre-release tag whose `.dmg` opens on a fresh user
+  `tauri.conf.json` and the workspace (in since 2026-12-22, step 6.1b); a pre-release tag whose `.dmg` opens on a fresh user
   account by the README's steps (4.4's remaining part; no updater). 6.1 and 6.2 expanded
-  2026-12-21 (6.3 not yet); the inputs checked the same day against the pinned v1.0.0:
+  2026-12-21 (6.3 was not expanded; its parts 1, 2 and 3 were built 2026-12-22 from the
+  plan's "Decided" list and the owner's answers, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
   nothing to change in `release.yml` (6.1a); left: 0.2.0 (6.1b), the owner's tag (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
-- [ ] **Note 26** better notifications: text, colours, sounds; the duplicate "Claude needs
-  your approval" after the dangerous-command one.
+- [ ] **Note 26** better notifications (6.3): text, colours, sounds; the duplicate "Claude needs
+  your approval" after the dangerous-command one. Built 2026-12-22: the title names the
+  project folder; one switch for the sound (`notify.sound`, "default" or "none"; the
+  owner: "one switch for sound"); colours: a system notification takes none, nothing to
+  build. The duplicate (part 1) is built as **one notice per open prompt** (owner,
+  2026-12-22), not the plan's skip by call id, which matched neither real case found:
+  a second notice for the same prompt only to say the command is dangerous (issues.md
+  39, "Plan 6.3", with what is not verified). Left: the owner's checks below.
 
 **Phase 7, last, once the screens are settled** ([phase-7-tour-spanish.md](docs/plans/phase-7-tour-spanish.md)).
 - [ ] **Note 27** a tour on first launch, skippable, again from Help → Tour.
@@ -160,7 +167,7 @@ everything after is built once, on the versions that ship; one commit each).
 
 - [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
   owner's triage). One commit per item, the item deleted from
-  [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B1 to B6, B8 to B14 (B9, B11 and B13 in part), B16 to B18 (B18 in part). Left: B7, B15, and the open halves.
+  [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B1 to B6, B8 to B14 (B9, B10, B11 and B13 in part), B16 to B18 (B18 in part). Left: B7, B15, and the open halves.
 
 Steps of the old PLAN section 14; each one's full text is in
 [docs/plans/steps.md](docs/plans/steps.md).
@@ -168,12 +175,13 @@ Steps of the old PLAN section 14; each one's full text is in
 - [ ] **3.7 Parity check and first measurement.** Parity is in docs/archive/PARITY.md; the server's
   numbers in docs/MEASURE.md. Left for the owner: the Chrome tab's CPU while Claude works
   (Chrome's task manager), ten minutes of the `twelve` layout on a live session.
-- [ ] **4.4 Release build and updater.** The tag builds the four packages (0.2, 2026-12-04),
-  unsigned until the owner provides secrets; the README says how to open them. Left: the
-  updater against GitHub releases, which needs a signing keypair from the owner
-  (`tauri signer generate`; the private key and its password as repository secrets, the
-  public key in tauri.conf.json), and a `.dmg` that opens on the owner's Mac. The `.dmg` is
-  Apple silicon only; an Intel build would add an `x86_64` runner.
+- [ ] **4.4 Release build** (the step's old name: "and updater"). The tag builds the four
+  packages (seen with a test tag, 0.2, 2026-12-04, since deleted), unsigned until the
+  owner provides secrets; the README says how to open them. Left: a `.dmg` that opens on
+  the owner's Mac or a fresh user account (phase 6.1c, the owner's pre-release tag).
+  No updater in v1 (SPEC section 10, DECISIONS): the opt-in signed updater is after v1
+  (note 32) and would need a signing keypair from the owner. The `.dmg` is Apple silicon
+  only; an Intel build would add an `x86_64` runner.
 - [ ] **4.5 All-day measurement.** Eight hours on the owner's side monitor, `make measure`
   every 30 s; numbers into docs/MEASURE.md, memory grown less than 20 %. A run was started
   2026-12-02 on 599bc0a (`--find --seconds 28800 --interval 30 --log ~/Desktop/measure.csv`);
@@ -205,10 +213,118 @@ Steps of the old PLAN section 14; each one's full text is in
 
 ## Owner checks (built and tested; only you can check these, in the built app)
 
+- [ ] **Issue 39, a pane's manifest** with the app open, `ccboard panes dev` on an
+  example (`examples/panes/clock`), change its manifest's `title`, save: the pane shows
+  the new title without reloading the page. And `ccboard panes install` of a folder
+  whose manifest's id is `cost` is refused ("id "cost" is a built-in pane's id: choose
+  another").
+- [ ] **6.3, notification titles** with the board's window not in front: a notification
+  for a session in the folder `demo` reads "Claude finished · demo" (and so for an
+  approval, a question, a finding); never the path.
+- [ ] **6.3, notification sound** Settings → Notification sound on "default": a
+  notification plays the Mac's notification sound (none was ever heard before: say
+  whether one is now); on "none" it comes silently.
+- [ ] **6.3, a dangerous command's approval** with the board's window not in front,
+  let Claude ask to run a command ccboard marks as dangerous: say how many
+  notifications came and what each said. Expected: one, "Needs approval · a dangerous
+  command (commands pane)"; or two, a plain "Needs approval (questions pane)" and then
+  the dangerous one. Never a plain one after the dangerous one.
+- [ ] **Issue 39, a hidden file of the home folder** with a session started in your
+  home folder, open the files pane and select `~/.npmrc` (or `~/.zshrc`): the name is
+  listed, and instead of its text the pane shows "a hidden file or folder of your home
+  folder: not read".
+- [ ] **Issue 39, ⌘W on `main`** with a second window (⌘N) on screen, ⌘W on the first
+  window, then ⌘N: the new window has the first window's layout (it is `main` again),
+  not a fresh `default`.
+- [ ] **Issue 39, Export twice quickly** on a long session: Export with "Redact
+  secrets" unticked, and at once again with it ticked: one file is saved, the redacted
+  one.
+- [ ] **Issue 39, "not copied"** Ctrl+y, `y` on a search hit and Copy resume command
+  still say "copied…" and the clipboard holds the text; if "not copied" ever shows, note
+  what you did (it is said when the system refuses the clipboard).
+- [ ] **Issue 39, the menu bar behind a screen** with Settings open, View → Zoom pane,
+  Pane menu…, Catch up, Home and Copy board as text do nothing; on Home the same but
+  View → Home, which leaves it; with neither open they act.
+- [ ] **Issue 39, the files pane's other keys** mark a file Claude did not touch, press
+  `t`: `y`, `Y`, `g` and Ctrl+o do nothing (with a file open, `y` copies that one);
+  `t` again and they act on the mark.
+- [ ] **Issue 39, an Ended today card** of a session begun before midnight shows the
+  time it ended, not yesterday's.
+
+- [ ] **Issue 39, Home's keys** on Home with a board behind it: `z`, the arrows, Enter,
+  `/`, Ctrl+w and End do nothing to the panes (leave Home: the layout, the zoom and the
+  place are as they were); `h` and Escape leave Home, also when a files pane has the
+  focus; `,` opens Settings over Home and Escape goes back to Home. With Settings open,
+  End scrolls the screen, not the pane behind.
+- [ ] **Issue 39, Ended today** a session started before midnight and ended after it is
+  under Home's "Ended today" the next morning, not missing.
+- [ ] **Issue 39, Search's "more"** a search with more than fifty hits: Tab to "more",
+  Enter: the next fifty come and no replay opens.
+- [ ] **Issue 39, the files pane's Enter** mark a file Claude did not touch with the
+  arrows, press `t` (touched only): Enter opens nothing; `t` again: the mark is back
+  and Enter opens the file.
+- [ ] **Issue 39, two files panes** two files panes on one session, a different file
+  open in each: both show their file, none stays on "reading…".
 - [ ] **Issue 9** Help → Turn on Claude Code's to-do tools…: the dialog shows the line and
   the file; Yes adds it to `~/.claude/settings.json` and nothing else changes; a new
   Claude Code session keeps a to-do list and the To-dos pane shows it; Turn off… takes
   the line out.
+- [ ] **Issue 2** Home → Replay on an ended card: the bar says "⏸ replay paused … turn 1 of
+  N", ⏭ steps a turn and ▶ shows the rest; no "replay done" with greyed controls.
+- [ ] **Issue 3** a session on a `[1m]` model at about 180k of context: no "context nearly
+  full" notification, and the cost pane says "/ 1.0M … · 1M window".
+- [ ] **Issue 4** Home: the card of a long session shows no cost until one is known, never
+  a false $0; then open that session's cost pane and say whether it shows a total (why it
+  had no saved cost is still to find out).
+- [ ] **Issue 5** Home: close a running session's tab with ×, then `/exit` in it: its card
+  stays, under "Ended today", with ENDED, Open and Copy resume command.
+- [ ] **Issue 6** scroll messages (the board pauses, turns highlights that turn), click
+  another pane, `f`: every pane goes to the end and turns no longer keeps the old turn
+  highlighted.
+- [ ] **Issue 7** `/` a phrase in messages, Enter to step to a match, Esc: the pane stays
+  on the entry the find was on, no jump to an unrelated turn. (A filter cleared before any
+  Enter still keeps the list's offset: known, in issues.md.)
+- [ ] **Issue 8** the files pane's full view: it opens on the list of files with none open; a
+  click opens one; ↓ / ↑ move a mark over the files and Enter opens the marked one.
+- [ ] **Issue 12** in diffs, Ctrl+O then 2, and then 3, on a change made through Bash (the
+  TODO.md of 2026-12-15): VS Code opens a diff (the changes as logged when the file
+  cannot be rebuilt), not "the file could not be rebuilt from the log".
+- [ ] **Issue 13** Settings → "This board in a browser" → Copy the board's address with its
+  token: pasted into a browser on this Mac it opens the board; the warning is beside the
+  button.
+- [ ] **Issue 14** the Ports test again (close the app's listener in the Ports app): the
+  app quits as ⌘Q does, and its debug log ends with `stopped from outside: quitting
+  signal="…"` (it tells which signal Ports sends); after a hard kill, the next start's
+  warning says when the run was last seen.
+- [ ] **Issue 15** (a look, not a fix: the loss was not reproduced with made-up logs) the
+  debug log of a day the same session ran in two `claude` at once: is there an "archive:
+  recording stopped" line for it? And its replay's turns against what the two tabs showed.
+- [ ] **Issue 16** one window on screen, ⌘W (it hides to the tray), then ⌘N: that window is
+  shown again with its layout, and no new `w2` comes on `default`; Close All, then ⌘N,
+  shows `main` again. (Still open in issues.md: a browser tab saves its layout over the
+  app's `main`.)
+- [ ] **Issue 17** Sessions: a row's ⋯ menu → Copy resume command, and a replay's bar →
+  "⧉ resume": the clipboard holds `cd '<folder>' && claude --resume <id>`, and Claude Code
+  resumes the session with it.
+- [ ] **Issue 18** zoomed commands: `/` a word, Enter a few times, Esc, `/` the same word,
+  Enter: it starts at the first match again (1/N), not where it was left.
+- [ ] **Issue 19** a background agent while it runs: the agents pane says "running in the
+  background", not "Async agent launched successfully…"; and note what the pane shows when
+  the agent ends (the sentence "This agent's report was delivered…" there would be a
+  log-format change to report).
+- [ ] **Issue 22** (two checks) an installed user pane still loads, and still works
+  after the board's panes are moved, swapped and zoomed: none shows "failed · reload".
+  And a pane that sets `location` to another site (a test pane whose script does
+  `location = "https://example.com/"`) does not get there in the app's window: the
+  frame never shows that site (note what it does show). Not run before: this is the
+  check that says whether the app's web view applies the rule.
+- [ ] **Issue 26** Claude's state: end Claude Code during a command and resume the
+  session: the board does not stay on "working" for the cut-off call; the same session in
+  two `claude` at once: the board says working while either works, not "your turn".
+- [ ] **Issue 34** keys: Tab to a Home card or a strip tab, then Enter or Space: it is
+  pressed; with Settings open, `j`, `k`, `z`, Ctrl+w move nothing behind it; a filter box
+  that lost the focus (click another pane) closes on Esc; in a game, Alt+arrow to another
+  pane: the keys are the board's again.
 - [ ] **4.3 and B.15a–c** the Web page pane (steps.md 4.3): a YouTube watch address in the
   pane with `CCBOARD_DEBUG=1`: what the page shows (a player that does not start, "video
   player configuration error", "browser not supported", a blank page); zoom and un-zoom
@@ -288,7 +404,8 @@ Steps of the old PLAN section 14; each one's full text is in
   (15), a second window loses its layout (16), no resume command for an archived session
   (17, 2026-12-16), the find box remembers its place per word (18, 2026-12-16), a background
   agent shows the launch notice (19, 2026-12-16).
-  Fixed in code 2026-12-22, left: the owner's check of each: 6, 7 (when a match was
+  Fixed in code 2026-12-22, left: the owner's check of each (a line per issue under "Owner
+  checks"): 6, 7 (when a match was
   stepped to), 18 (Esc forgets the place, the owner's choice), 19 (the launch notice; what
   an ended agent shows is still to watch), 4 (no false $0; why that session had no saved
   cost is still to find out), 16 (⌘N shows a hidden window first; untested in the app), 5 (the ended card stays on
@@ -296,24 +413,28 @@ Steps of the old PLAN section 14; each one's full text is in
   stop from outside is logged and quits cleanly; the next start says when the run was last
   seen), 12 (a diff that cannot be rebuilt shows the changes as logged), 8 (files opens on
   the list; a click, or the arrows and Enter, open a file), 13 (Settings copies the
-  board's address with its token).
+  board's address with its token), 9 (Help → Turn on Claude Code's to-do tools…). 15 was
+  tried with made-up logs and not reproduced: left, the owner's look in the debug log.
 
 - [ ] **20 to 38. Found by the code review of 2026-12-22** (seven reviewers, one per area;
   each entry in issues.md says whether it was proved by a test, read again, or only
   reported): dangerous commands the rules miss (20, fixed in code 2026-12-22), the messages pane loads images named
-  in the log (21, fixed in code 2026-12-22), a user pane can leave its sandbox by navigating (22, the bridge closes at a second load; a
-  gap is left), two
+  in the log (21, fixed in code 2026-12-22), a user pane can leave its sandbox by navigating (22, the bridge closes at a second load; in
+  the desktop app the board's page is served with `frame-src 'self'`, not run in a
+  webview; open by choice in a browser tab), two
   subscriptions share one replay (23, fixed in code), `task_output` reads any path (24, fixed in code), `open_path`
   opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26, fixed in code but the reused pid: the owner's call), notifications
   repeated or lost (27, both fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
-  (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; a failed write and the calls past 5,000 fixed in code, the half line not yet), the server waits on
-  the hub's lock (32, fixed in code), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; a focused button's Enter and the keys behind a screen fixed in code),
-  things lost or crossed on the board (35; the notes' last second and two leaves' query replies fixed in code), tests
-  bound to the clock (36, fixed; the 50 ms of the 20 MB carry-over runs nowhere now: the owner's call), Windows only
+  (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; fixed in code: a failed write, the calls past 5,000, the half line), the server waits on
+  the hub's lock (32, fixed in code; a client that stops reading and a panic inside a tick are left), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; all four fixed in code, left: the owner's check),
+  things lost or crossed on the board (35; fixed in code: the notes' last second, two leaves' query replies, a pane drawn after a click pausing the board, a layout or setting saved while disconnected; the rest reported), tests
+  bound to the clock (36, fixed; the 50 ms of the 20 MB carry-over runs nowhere now: the owner's call; of the tests' own review fifteen of 21 are fixed, six left), Windows only
   (37; an id with a colon and `ccboard ps` fixed in code, the rest needs a Windows machine), smaller ones (38; fixed in code: to-dos by number, the idle
   reminder, a decimal status time, a pane's settings in bytes, a late history answer, an
   output path with a space, a preview of a named pipe, ⏮ greeting twice, a call's time
-  across a queued prompt; the rest in issues.md).
+  across a queued prompt, the tests pane going back to a turn's run, a replay's time
+  from a nested timestamp, an import's check of a rule's name, a worker that cannot
+  start (by reading, no test); the rest in issues.md).
 
 - [ ] **39. The second sweep of 2026-12-22** (four reviewers): fixed in code: a user
   pane's `select` could send any frame, the session id `.` emptied the archive, the files
@@ -321,9 +442,40 @@ Steps of the old PLAN section 14; each one's full text is in
   killed while starting left `server.json`, Export saving an earlier answer, a notes
   pane on another session's leaf, the page pane's address from a layout, a redacted JSON
   export that does not parse, `secret-assignment` cutting a value, a heredoc body with
-  `$(…)`. Decided by the owner 2026-12-22 and to build next: hidden folders under
-  the home folder never previewed; Settings → Import… lists and asks. Open, each line
-  in issues.md: the smaller ones; the hand-over note at the top of issue 39 lists what is owed.
+  `$(…)`. Decided by the owner 2026-12-22 and built: hidden folders under the home
+  folder never previewed; Settings → Import… lists and asks. Fixed in code the same
+  evening, each line in issues.md: `bash <(curl …)`, the failed flush's retry, a hook
+  event that is not a list, the board's smaller ones (left: the owner's checks, under
+  "Owner checks"), the redaction's smaller ones, the archive's file modes, a call line
+  repeating a secret, four of the log-parsing sweep's seven. Fixed in code later the same
+  day, each line in issues.md: nine of the third sweep's fifteen (a pane's frame limited
+  in what it asks, a query on a worker, "not copied", the three unanswered messages and
+  the SDK's 30 s, an answer for a frame that was remade, `main` back after ⌘W, the file types, the sandbox in a pane's policy,
+  "Exit code N", the output path), twelve of the fourth sweep's sixteen (a query's size
+  limit, subscriptions given up, `serve --tailscale`, the indexer and a recorded
+  session, the retention and a replayed one, the lock file, the carry-over hook, `ps
+  --kill`, a refused replay in a pane, links in an import, the hook's ids, an empty
+  entry), ten of the seventeen of the review of the day's commits (Export's request id,
+  the home folder above the project and `~/.claude.json`, a secret-named field, two
+  processes ranked by state, held frames, the notes pane with no database, tool time
+  without a result, the held settings, a selection's length), the menu bar's keys behind
+  a screen or Home, the files pane's `y`, `Y`, `g` and Ctrl+o, the Ended today card;
+  plan 6.3's titles and sound. Decided by the owner 2026-12-22 and built the same
+  evening, each line in issues.md: of the app and `ccboard serve` on one data folder,
+  the one that records counts approvals and posts to the webhook; `import-ccview` marks
+  the sessions older than the retention's days to keep; one approval notice per open
+  prompt (6.3 part 1); hidden files directly in the home folder are not previewed
+  either; a finding sits right after the event that caused it (the first kept patch).
+  Left as they are by the owner's word, not built: exit codes that differ between
+  commands and a pane with the database permission reading the settings table (both
+  after v1); Enter and Space on a strip button with a screen open (issue 34's test
+  holds); the second kept patch, a late task notification's time (dropped until it has
+  a design). Open, the owner's call: on Home the board's own keys that are not screens
+  are silent. Also open: what those five fixes leave (issues.md says it under each:
+  the budget alert posted twice in two cases, Recording turned off in one process, two
+  things not verified about the approval notice), what the reports still only report,
+  a background agent stopped with `TaskStop`; the hand-over note at the top of issue 39
+  lists what is owed.
 
 - [ ] **3. "Context nearly full" at 88 % on a 1M session at 20 %** (2026-12-15). The cost
   slice guessed a 200k window below 200k instead of reading the `model` attachment's
@@ -355,28 +507,33 @@ v1). Each note's detail (where, what was seen, what is wanted) is in
 5. Done 2026-12-08: `server_tool_use` and `*_tool_result` blocks are known to the adapter.
 6. Done 2026-12-08: closed by the owner's check (the danger comes before the approval).
 7. The risk rules: an Advanced settings section to turn them off, change levels, add more.
+   Built 2026-12-11 (5.1a to 5.1f); left: the owner's check (phase 5 above).
    Since note 8 (2026-12-08), a lower-case `password: hunter22` or `password=hunter22`
    (a YAML or config file printed by a command) is found by no rule; a switch for a
    case-insensitive `secret-assignment` would bring it back for those who want it.
 8. Done 2026-12-08: `secret-assignment` no longer reports code declarations.
 9. Done 2026-12-08: Install hook… from outside /Applications asks first.
-10. More than one window (two monitors, two projects).
-11. Ctrl+O in diffs: show the changes in VS Code (this turn's, or the session's).
+10. More than one window (two monitors, two projects). Built 2026-12-10 (4.1 to 4.7);
+    left: the owner's check (phase 4 above; issue 16).
+11. Ctrl+O in diffs: show the changes in VS Code (this turn's, or the session's). Built
+    2026-12-11 (5.2a to 5.2d); left: the owner's check (phase 5 above; issue 12).
 12. Done 2026-12-07 (FLW-4, FLW-5): the new-session question, the window's lock; its
-    "new window" answer waits for note 10.
+    "New window" answer came with note 10 (built 2026-12-10).
 13. Done 2026-12-07 (FLW-3, FLW-4): Sessions follows a running session; back to live goes
     to the lock.
 14. Done 2026-12-07 (FLW-1, FLW-2): `SessionEnd` marks the session ended.
-15. Replay controls: go to the end, go to a turn, step, change the speed.
+15. Replay controls: go to the end, go to a turn, step, change the speed. Built
+    2026-12-11 (5.3a to 5.3d); left: the owner's check (phase 5 above).
 16. Sessions: delete one, keep one (retention skips it), a project's default; database
-    size.
+    size. Built 2026-12-11 (5.4a to 5.4d); left: the owner's check (phase 5 above).
 17. Windows like Word or Excel: a session per window, and split views of two sessions.
+    Built 2026-12-11 (4.11 to 4.20); left: the owner's check (phase 4 above).
 
 From the test of the `dev` build, 2026-12-07 (same file, notes 18 and 19):
 18. A new session in another project became a strip row, not a question. Rows are fine
     for one screen; the owner also wants windows, for two monitors, on the same project or
-    on two (with notes 10, 17). FLW-5's question has "New window" in its code, shown once
-    note 10 is built.
+    on two (with notes 10, 17). FLW-5's question shows "New window" in the app since
+    note 10 was built (2026-12-10); the owner's check of it is note 10's.
 19. Done 2026-12-07 (FLW-5d): an end asks by default, and Stay keeps it readable.
 
 From the test of the app after #23, 2026-12-08 (same file, notes 20 to 25; noted, not
@@ -384,9 +541,9 @@ worked on yet):
 20. The debug log: done 2026-12-09 (one file per run, kept 7 days / 50 MB in Settings;
     `ccboard debug on|off|send`; crashes; the header; following lines; a heartbeat once a
     minute). Left: the notice decision lines.
-22. Fixed 2026-12-08/09 (the first list kept; a locked window asks; rows oldest first):
-    the owner's check in the app is left (start `claude` in another folder, type a prompt:
-    it asks).
+22. Fixed 2026-12-08/09 (the first list kept; a locked window asks; rows oldest first);
+    checked by the owner 2026-12-15 (`claude` in another folder and a prompt: the tab
+    comes and it asks; Stay keeps the board).
 23. Done 2026-12-08: a session followed before its log exists is read once the log comes.
 24. Done 2026-12-09: an ended session's tab stays until closed with ×. Open: a +.
 26. Someday: better notifications: their text, colours, different sounds; and the plain
@@ -404,29 +561,34 @@ worked on yet):
     puts the board over Tailscale first (owner's choice A).
 32. Updates: the owner chose for v1 (2026-12-09) a Help item that opens the releases page
     in the browser (built 2026-12-09); someday, perhaps an opt-in, signed update check.
-35. A "Home" tab (owner, 2026-12-09; decided, not built): cards of every session, tabs
-    opened from it, + goes there; × hides a running tab; replays as tabs; "Copy resume
-    command" on ended ones; the menu-bar dot shows the most urgent (or a slice per session).
-36. `serve` and Tailscale from the desktop app: no menu for it; the command is inside
-    the app. Noted (owner, 2026-12-09); the help's line on the command inside the app
-    written 2026-12-09 (help 70); a menu item is still only an idea.
+35. A "Home" tab (owner, 2026-12-09): cards of every session, tabs opened from it, + goes
+    there; × hides a running tab; replays as tabs; "Copy resume command" on ended ones.
+    Built 2026-12-10 (3.2 to 3.6; the menu-bar dot dropped by the owner); the owner's test
+    2026-12-15 passed but for a replay tab, still to check (phase 3 above; issues 4, 5).
+36. `serve` and Tailscale from the desktop app: the command is inside the app (the
+    help's line on it written 2026-12-09, help 70). Done 2026-12-11, as the owner decided
+    2026-12-10: a Help item "Open the board in your browser" only, checked by the owner
+    2026-12-15 (issue 13 found); tailnet sharing stays the command.
 37. **The build of PR #26** (owner's test, 2026-12-09): restart, debug log by run,
     heartbeat, pin and countdown, stay, resume, no empty board, Check for updates, Catch
     up, help all pass. Done 2026-12-10: no `._` files in `debug send`'s zip, and Help →
-    Save debug logs… (note 39). To do: the webhook to rework. Closed:
+    Save debug logs… (note 39). The webhook: kept as built, the owner decided 2026-12-10
+    (note 31). Closed:
     the debug-off notification was delivered; times stay UTC; the countdown ignores mouse
     moves; the paused tile is by design. Left for the owner: a new session right after
     start, running `serve`.
 39. Done 2026-12-10: Help → "Save debug logs…", `debug send` from the menu with a save
-    dialog. The owner's check in the app is left.
+    dialog. Checked by the owner 2026-12-15.
 41. Claude Code features worth knowing (a survey of its documentation, 2026-12-15): hook
     events, the status line's input, commands; nothing decided, for the owner to pick.
 40. macOS asks for access to the user's files at each new install (owner, 2026-12-09): a
-    usage text in Info.plist, a help line; Linux and Windows do not ask. Not decided.
+    usage text in Info.plist, a help line; Linux and Windows do not ask. Done (2.4): the
+    usage strings are in Info.plist, the help has its line.
 38. Catching up selects the last turn (the turns pane highlights it); scrolling a pane
-    such as messages moves the turns pane's highlight with it (owner, 2026-12-09). Decided,
-    not built ("soon"): the linked board, one place in time and one paused state for all
-    panes; the strip says "⏸ paused · f to catch up", no count.
+    such as messages moves the turns pane's highlight with it (owner, 2026-12-09). Built
+    2026-12-10 (3.11 to 3.14): the linked board, one place in time and one paused state
+    for all panes; the strip says "⏸ paused · f to catch up", no count. The owner's test
+    2026-12-15 passed; issues 6 and 7 found (phase 3 above).
 
 ## Left open by the reviews' fix plans (docs/archive/, 2026-12-02 and 2026-12-05), by id
 

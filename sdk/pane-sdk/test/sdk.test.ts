@@ -1,7 +1,7 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { EVENTS_MAX, connect, render, windowChannel } from "../src/index";
-import { fakeBoard, tick } from "./fake";
+import { ASK_MS, EVENTS_MAX, connect, render, windowChannel } from "../src/index";
+import { fakeBoard } from "./fake";
 
 test("connect says hello, resolves on init, answers pings", async () => {
   const board = fakeBoard();
@@ -24,7 +24,7 @@ test("props, slices, events and status reach their callbacks; messages of others
   const pane = await waiting;
   const seen: string[] = [];
   pane.onProps((p) => seen.push(`props ${p.mode}`));
-  pane.onSlice<{ entries: unknown[] }>("turns", (t) => seen.push(`turns ${t.entries.length}`));
+  pane.onSlice<{ entries: unknown[] }>("turns", (t) => seen.push(`turns ${t?.entries.length}`));
   pane.onEvents((e) => seen.push(`events ${e.length}`));
   const off = pane.onStatus((s) => seen.push(`status ${s?.state}`));
   expect(pane.props.size).toEqual({ w: 600, h: 400 }); // 9.8: the pane's size
@@ -79,32 +79,56 @@ test("calls: select and copy are sent; history, query and settings wait for the 
 });
 
 test("render draws the view for the mode, again after a change, once per burst", async () => {
-  const board = fakeBoard();
-  const waiting = connect(board.channel);
-  board.init();
-  const pane = await waiting;
-  const root = document.createElement("div");
-  let draws = 0;
-  const stop = render(
-    pane,
-    {
-      tile: (el) => void (el.textContent = `tile ${++draws}`),
-      full: (el) => void (el.textContent = `full ${++draws}`),
-    },
-    root,
-  );
-  expect(root.textContent).toBe("full 1");
-  for (let i = 0; i < 5; i++)
-    board.say({ type: "events", events: [{ kind: "x", turn: 1, seq: i }] });
-  await tick();
-  expect(root.textContent).toBe("full 2");
-  board.say({ type: "props", props: { ...pane.props, mode: "tile" } });
-  await tick();
-  expect(root.textContent).toBe("tile 3");
-  stop();
-  board.say({ type: "events", events: [] });
-  await tick();
-  expect(draws).toBe(3);
+  // issue 39 (the SDK review, C6): the redraw was queued as a microtask. In a browser
+  // each message is its own task and microtasks run between tasks, so every message
+  // of a burst drew; this test passed because the fake sent all five within one task
+  vi.useFakeTimers();
+  try {
+    const board = fakeBoard();
+    const waiting = connect(board.channel);
+    board.init();
+    const pane = await waiting;
+    const root = document.createElement("div");
+    let draws = 0;
+    const stop = render(
+      pane,
+      {
+        tile: (el) => void (el.textContent = `tile ${++draws}`),
+        full: (el) => void (el.textContent = `full ${++draws}`),
+      },
+      root,
+    );
+    expect(root.textContent).toBe("full 1");
+    // one message per task, as the browser delivers them: the microtasks run after each
+    const message = async (m: Record<string, unknown>) => {
+      board.say(m);
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    for (let i = 0; i < 5; i++)
+      await message({ type: "events", events: [{ kind: "x", turn: 1, seq: i }] });
+    expect(draws).toBe(1); // none yet: the draw waits for the burst to end
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.textContent).toBe("full 2");
+    await message({ type: "props", props: { ...pane.props, mode: "tile" } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.textContent).toBe("tile 3");
+    // redraw() is drawn with the burst too
+    stop.redraw();
+    stop.redraw();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(draws).toBe(4);
+    // stop() with a draw queued: it is not drawn, and no timer is left
+    await message({ type: "events", events: [] });
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(0);
+    await message({ type: "events", events: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(draws).toBe(4);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a pane keeps the newest EVENTS_MAX events, as the board does (PAN-16)", async () => {
@@ -134,4 +158,93 @@ test("the page's channel hears the board only, not another frame or window (PAN-
   off();
   from(parent, { ccboard: 1, type: "ping" }); // after off: nothing
   expect(heard).toEqual([{ ccboard: 1, type: "ping" }]);
+});
+
+test("a call the board never answers is rejected after 30 s, or after the time connect was given (issue 39)", async () => {
+  // `ask` had no timeout: a message the bridge left unanswered, or a query sent while
+  // the board was disconnected, was a promise that never settled
+  vi.useFakeTimers();
+  try {
+    expect(ASK_MS).toBe(30_000);
+    const board = fakeBoard();
+    const waiting = connect(board.channel);
+    board.init();
+    const pane = await waiting;
+    const said: string[] = [];
+    const hear = (name: string, p: Promise<unknown>) =>
+      void p.then(
+        () => said.push(`${name} answered`),
+        (e: Error) => said.push(`${name}: ${e.message}`),
+      );
+    hear("history", pane.history(2));
+    const req = board.sent.at(-1)!.req;
+    await vi.advanceTimersByTimeAsync(10_000);
+    hear("query", pane.query("SELECT 1"));
+    const answered = board.sent.at(-1)!.req;
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual(["history: no answer from the board after 30 s"]);
+    // an answer in time settles it and leaves no timer; one after the time is ignored
+    board.say({ type: "reply", req: answered, value: { columns: [], rows: [] } });
+    board.say({ type: "reply", req, value: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(said).toEqual([
+      "history: no answer from the board after 30 s",
+      "query answered",
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+    // the time is connect's to give
+    const other = fakeBoard();
+    const second = connect(other.channel, { timeout: 50 });
+    other.init();
+    hear("settings", (await second).settings.all());
+    await vi.advanceTimersByTimeAsync(49);
+    expect(said.length).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said.at(-1)).toBe("settings: no answer from the board after 0.05 s");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("connect outside the board is rejected at once, with what to do (issue 39)", async () => {
+  // the SDK review, B1: opened by itself (a file, a tab) the page is its own parent: it
+  // posted `hello` to itself and waited for ever, saying nothing
+  const said: string[] = [];
+  void connect().then(
+    () => said.push("connected"),
+    (e: Error) => said.push(e.message),
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(said).toEqual([
+    "this page is not inside the ccboard board: open the pane through `ccboard panes dev <its folder>`",
+  ]);
+  // in a frame, the page's channel is the board's
+  const framed = { parent: {}, addEventListener() {}, removeEventListener() {} };
+  expect(windowChannel(framed as unknown as Window).outside).toBe(false);
+  expect(windowChannel().outside).toBe(true);
+});
+
+test("two connects in one page do not share request numbers: a reply settles one call (issue 39)", async () => {
+  // the SDK review, B9: each `connect()` numbered its requests from 1 and both heard
+  // every reply, so the answer to one pane's first call settled the other's too
+  const board = fakeBoard();
+  const first = connect(board.channel);
+  const second = connect(board.channel);
+  board.init();
+  const [a, b] = await Promise.all([first, second]);
+  const said: string[] = [];
+  void a.history(1).then((events) => said.push(`a: ${events.length} events`));
+  const reqA = board.sent.at(-1)!.req;
+  void b.query("SELECT 1").then((rows) => said.push(`b: ${rows.columns.join()}`));
+  const reqB = board.sent.at(-1)!.req;
+  expect(reqB).not.toBe(reqA);
+  board.say({ type: "reply", req: reqA, value: [] });
+  await Promise.resolve();
+  expect(said).toEqual(["a: 0 events"]);
+  board.say({ type: "reply", req: reqB, value: { columns: ["1"], rows: [[1]] } });
+  await Promise.resolve();
+  expect(said).toEqual(["a: 0 events", "b: 1"]);
 });

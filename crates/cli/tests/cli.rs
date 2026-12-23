@@ -372,6 +372,20 @@ fn status_says_an_error_with_a_code_of_its_own() {
     );
 }
 
+/// A `ccboard` started by a test, killed and waited for when dropped: a failed assertion
+/// left it running, a server on a port with nobody to stop it (tests' review, 18).
+#[cfg(unix)]
+struct Reaped(std::process::Child);
+
+#[cfg(unix)]
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        // already ended and waited for: both do nothing
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn serve_stops_cleanly_on_sigterm() {
@@ -381,7 +395,7 @@ fn serve_stops_cleanly_on_sigterm() {
     // by a clean stop, shows whether the stop was clean.
     let env = Env::new();
     let bin = assert_cmd::cargo::cargo_bin("ccboard");
-    let mut serve = std::process::Command::new(bin)
+    let serve = std::process::Command::new(bin)
         .arg("serve")
         .env("CLAUDE_CONFIG_DIR", env.claude())
         .env("CCBOARD_DIR", env.app())
@@ -390,6 +404,7 @@ fn serve_stops_cleanly_on_sigterm() {
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
+    let mut serve = Reaped(serve);
     let info = env.app().join("server.json");
     let deadline = Instant::now() + std::time::Duration::from_secs(20);
     while !info.exists() && Instant::now() < deadline {
@@ -397,17 +412,17 @@ fn serve_stops_cleanly_on_sigterm() {
     }
     assert!(info.exists(), "the server never wrote server.json");
     let sent = std::process::Command::new("kill")
-        .args(["-TERM", &serve.id().to_string()])
+        .args(["-TERM", &serve.0.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
     let deadline = Instant::now() + std::time::Duration::from_secs(20);
     let status = loop {
-        if let Some(status) = serve.try_wait().unwrap() {
+        if let Some(status) = serve.0.try_wait().unwrap() {
             break Some(status);
         }
         if Instant::now() > deadline {
-            let _ = serve.kill();
+            let _ = serve.0.kill();
             break None;
         }
         std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
@@ -420,6 +435,106 @@ fn serve_stops_cleanly_on_sigterm() {
     assert!(!info.exists(), "server.json is left behind");
 }
 
+/// A made-up `tailscale` in a folder to put first on PATH (the real one never runs in a
+/// test): `status --json` gives a tailnet name, anything else runs `serve`.
+#[cfg(unix)]
+fn fake_tailscale(env: &Env, serve: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = env.root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1\" = status ]; then\n  echo '{{\"Self\": {{\"DNSName\": \"box.example.ts.net.\"}}}}'\n  exit 0\nfi\n{serve}\n"
+    );
+    let path = bin.join("tailscale");
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:/usr/bin:/bin", bin.display())
+}
+
+#[cfg(unix)]
+#[test]
+fn serve_stops_when_tailscale_serve_ends_at_once() {
+    // sweep 4, finding 5: `tailscale serve` that ended at once (HTTPS not enabled, port
+    // 443 served by something else) was never looked at: the tailnet address with the
+    // token was printed all the same and `ccboard serve` ran on
+    let env = Env::new();
+    let path = fake_tailscale(&env, "echo 'serve is not enabled' >&2\nexit 3");
+    let out = env
+        .cmd()
+        .args(["serve", "--tailscale"])
+        .env("PATH", path)
+        .timeout(std::time::Duration::from_secs(30))
+        .output()
+        .unwrap();
+    let (said, err) = (
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    assert!(
+        !said.contains("box.example.ts.net"),
+        "the tailnet address was printed: {said}"
+    );
+    assert_eq!(out.status.code(), Some(1), "{said}{err}");
+    assert!(err.contains("tailscale serve ended"), "{err}");
+    assert!(
+        !env.app().join("server.json").exists(),
+        "server.json is left behind"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn serve_prints_the_tailnet_address_while_tailscale_serve_runs() {
+    use std::io::BufRead;
+    let env = Env::new();
+    let path = fake_tailscale(&env, "trap 'exit 0' TERM\nwhile :; do sleep 0.05; done");
+    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let serve = std::process::Command::new(bin)
+        .args(["serve", "--tailscale"])
+        .env("CLAUDE_CONFIG_DIR", env.claude())
+        .env("CCBOARD_DIR", env.app())
+        .env("HOME", &env.root)
+        .env("PATH", path)
+        .current_dir(env.work())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut serve = Reaped(serve);
+    let lines = std::io::BufReader::new(serve.0.stdout.take().unwrap()).lines();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in lines.map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                return;
+            }
+        }
+    });
+    let wait = std::time::Duration::from_secs(30);
+    let local = rx.recv_timeout(wait).expect("the local address");
+    assert!(local.starts_with("http://127.0.0.1:"), "{local}");
+    let tailnet = rx.recv_timeout(wait).expect("the tailnet address");
+    assert!(
+        tailnet.starts_with("https://box.example.ts.net/?token="),
+        "{tailnet}"
+    );
+    let sent = std::process::Command::new("kill")
+        .args(["-TERM", &serve.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    let deadline = Instant::now() + wait;
+    let status = loop {
+        if let Some(status) = serve.0.try_wait().unwrap() {
+            break Some(status);
+        }
+        if Instant::now() > deadline {
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+    };
+    assert_eq!(status.and_then(|s| s.code()), Some(0), "a clean stop");
+}
+
 #[cfg(unix)]
 #[test]
 fn panes_dev_stops_cleanly_on_sigterm() {
@@ -428,7 +543,7 @@ fn panes_dev_stops_cleanly_on_sigterm() {
     let env = Env::new();
     let bin = assert_cmd::cargo::cargo_bin("ccboard");
     let clock = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/panes/clock");
-    let mut dev = std::process::Command::new(bin)
+    let dev = std::process::Command::new(bin)
         .args(["panes", "dev", "--no-open"])
         .arg(&clock)
         .env("CLAUDE_CONFIG_DIR", env.claude())
@@ -438,6 +553,7 @@ fn panes_dev_stops_cleanly_on_sigterm() {
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
+    let mut dev = Reaped(dev);
     let info = env.app().join("server.json");
     let deadline = Instant::now() + std::time::Duration::from_secs(20);
     while !info.exists() && Instant::now() < deadline {
@@ -445,17 +561,17 @@ fn panes_dev_stops_cleanly_on_sigterm() {
     }
     assert!(info.exists(), "panes dev never wrote server.json");
     let sent = std::process::Command::new("kill")
-        .args(["-TERM", &dev.id().to_string()])
+        .args(["-TERM", &dev.0.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
     let deadline = Instant::now() + std::time::Duration::from_secs(20);
     let status = loop {
-        if let Some(status) = dev.try_wait().unwrap() {
+        if let Some(status) = dev.0.try_wait().unwrap() {
             break Some(status);
         }
         if Instant::now() > deadline {
-            let _ = dev.kill();
+            let _ = dev.0.kill();
             break None;
         }
         std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
@@ -522,6 +638,35 @@ fn the_hook_writes_no_pointer_outside_its_folder() {
         })
         .unwrap_or_default();
     assert!(names.is_empty(), "no pointer for a bad id: {names:?}");
+}
+
+#[test]
+fn the_hook_refuses_an_id_with_a_colon_or_a_leading_dot() {
+    // issue 39 (the fourth sweep, 16): the hub's `safe_id` refuses these since issues 37
+    // and 39 (on Windows `C:x` is a file on another drive; `.x` is a hidden file), and
+    // the hook named `sessions/<id>.json` and `<id>.ended` by them all the same
+    let env = Env::new();
+    for id in ["C:x", "a:b", ".x"] {
+        for event in ["SessionStart", "Stop", "SessionEnd"] {
+            let mut p: Value = serde_json::from_str(&payload(&env, id, "startup")).unwrap();
+            p["hook_event_name"] = json!(event);
+            let out = env
+                .cmd()
+                .arg("hook")
+                .write_stdin(p.to_string())
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(0));
+        }
+    }
+    let names: Vec<String> = std::fs::read_dir(env.app().join("sessions"))
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(names.is_empty(), "nothing written for a bad id: {names:?}");
 }
 
 #[test]
@@ -786,6 +931,30 @@ fn without_carry_over_the_hook_copies_the_notes_and_reads_no_log() {
 }
 
 #[test]
+fn carried_notes_start_with_one_carried_over_line() {
+    // sweep 4, finding 10: notes that were themselves carried over kept their own first
+    // line under the new one: after n sessions the notes began with n of them
+    let env = Env::new();
+    env.log("mixed.jsonl", "previous");
+    let db = env.app().join("ccboard.sqlite");
+    {
+        let conn = ccboard_core::store::db::open(&db).unwrap();
+        let carried = "<!-- carried over from session aaaaaaaa -->\n\nkeep these\n";
+        ccboard_core::store::notes::notes_set(&conn, "previous", carried).unwrap();
+    }
+    hook(
+        &env,
+        &serde_json::from_str(&payload(&env, "next", "clear")).unwrap(),
+    );
+    let conn = ccboard_core::store::db::open(&db).unwrap();
+    let notes = ccboard_core::store::notes::notes_get(&conn, "next").unwrap();
+    assert_eq!(
+        notes,
+        "<!-- carried over from session previous -->\n\nkeep these\n"
+    );
+}
+
+#[test]
 fn carry_over_of_a_20_mb_log_is_fast() {
     // review.md B.8: only the lines that can make a to-do list are parsed. Under 50 ms
     // in --release (process start included); a debug build only has to finish.
@@ -989,6 +1158,8 @@ fn init_refuses_settings_that_are_not_an_object_or_whose_hooks_are_not() {
     for mine in [
         json!(["not", "an", "object"]),
         json!({"model": "opus", "hooks": "mine"}),
+        // issue 39: one level down, an event's hooks that are not a list
+        json!({"model": "opus", "hooks": {"Stop": {"mine": true}}}),
     ] {
         std::fs::write(&settings, mine.to_string()).unwrap();
         let (out, code) = stdout(env.cmd().arg("init").write_stdin("y\n"));
@@ -1239,6 +1410,157 @@ fn import_ccview_copies_the_archive_notes_marks_layouts_and_keys() {
     );
 }
 
+/// A session in the previous tool's archive: the mixed fixture's log and, with `last`,
+/// a meta that says when its last line was written.
+fn ccview_session(old: &Path, id: &str, last: Option<&str>) {
+    std::fs::create_dir_all(old).unwrap();
+    std::fs::copy(
+        fixtures().join("mixed.jsonl"),
+        old.join(format!("{id}.jsonl")),
+    )
+    .unwrap();
+    if let Some(last) = last {
+        let meta = json!({"session_id": id, "last_update": last});
+        std::fs::write(old.join(format!("{id}.meta.json")), meta.to_string()).unwrap();
+    }
+}
+
+#[test]
+fn import_ccview_marks_the_sessions_older_than_the_retention_to_keep() {
+    // issue 39 (the fourth sweep, 4; the owner's choice of 2026-12-22): an imported
+    // session whose last line was older than the retention's days was removed at the
+    // next sweep, and nothing said so
+    use ccboard_core::store::archive::{clean_archive, set_kept};
+    let env = Env::new();
+    let old = env.claude().join("ccview/archive");
+    // old by its meta; years ahead by its meta (not old under any clock); old by its
+    // log's time, having no meta
+    ccview_session(&old, MIXED, Some("2020-01-01T00:00:00.000Z"));
+    ccview_session(&old, "young", Some("2999-01-01T00:00:00.000Z"));
+    ccview_session(&old, "nometa", None);
+    set_mtime(&old.join("nometa.jsonl"), 1_000_000.0);
+    let said =
+        "2 of them are older than 90 days: they are marked to keep, so the retention leaves them";
+    let (out, _) = stdout(env.cmd().arg("import-ccview").write_stdin("n\n"));
+    let (note, question) = (out.find(said), out.find("Copy 3 archived sessions"));
+    assert!(
+        note.is_some() && note < question,
+        "said before the question: {out}"
+    );
+    assert!(out.contains("Nothing changed."), "{out}");
+    assert!(
+        !ccboard_core::store::db_path(&env.app()).exists(),
+        "a refused import makes no database"
+    );
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert!(out.contains(said) && code == 0, "{out}");
+    let archive = env.app().join("archive");
+    let kept = |id: &str| archive.join(format!("{id}.keep")).exists();
+    assert_eq!(
+        (kept(MIXED), kept("nometa"), kept("young")),
+        (true, true, false),
+        "the keep markers"
+    );
+    // the retention, 200 days after the old session's last line, leaves it
+    let now = 1_577_836_800.0 + 200.0 * 86_400.0;
+    set_mtime(&archive.join("nometa.jsonl"), 1_000_000.0);
+    let clean = || clean_archive(&archive, None, Some(90.0), None, &[], false, now);
+    assert_eq!(clean(), [], "nothing is removed");
+    assert!(archive.join(format!("{MIXED}.jsonl")).exists());
+    assert!(archive.join("nometa.jsonl").exists());
+    // and it is the marker that keeps it
+    set_kept(&archive, MIXED, false).unwrap();
+    let gone: Vec<String> = clean().into_iter().map(|a| a.session_id).collect();
+    assert_eq!(gone, [MIXED]);
+}
+
+#[test]
+fn import_ccview_counts_by_the_retention_setting_and_only_what_it_brings_in() {
+    use ccboard_core::store::{db, db_path, settings};
+    let days = |env: &Env, days: i64| {
+        let conn = db::open(&db_path(&env.app())).unwrap();
+        settings::put(&conn, &[("archive_days".to_string(), json!(days))].into()).unwrap();
+    };
+    // no limit: none is older, nothing is said, nothing is marked
+    let env = Env::new();
+    days(&env, 0);
+    ccview_session(
+        &env.claude().join("ccview/archive"),
+        MIXED,
+        Some("2020-01-01T00:00:00.000Z"),
+    );
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert!(out.contains("Imported 1 sessions") && code == 0, "{out}");
+    assert!(!out.contains("older than"), "{out}");
+    assert!(!env.app().join(format!("archive/{MIXED}.keep")).exists());
+    // the stored days; a session ccboard's archive already has is not brought in, so it
+    // is neither counted nor marked
+    let env = Env::new();
+    days(&env, 30);
+    let old = env.claude().join("ccview/archive");
+    ccview_session(&old, MIXED, Some("2020-01-01T00:00:00.000Z"));
+    ccview_session(&old, "there", Some("2020-01-01T00:00:00.000Z"));
+    ccview_session(
+        &env.app().join("archive"),
+        "there",
+        Some("2020-01-01T00:00:00.000Z"),
+    );
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    let said = "1 of them is older than 30 days: it is marked to keep, so the retention leaves it";
+    assert!(out.contains(said) && code == 0, "{out}");
+    assert!(env.app().join(format!("archive/{MIXED}.keep")).exists());
+    assert!(!env.app().join("archive/there.keep").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn import_ccview_skips_links_in_a_sessions_folder() {
+    // issue 39 (the fourth sweep, 15): a link in `ccview/archive/<id>/` was followed, so
+    // a folder from anywhere was copied into the archive (and a link to a parent folder
+    // was copied into itself until the path was too long)
+    use std::os::unix::fs::symlink;
+    let env = Env::new();
+    let old = env.claude().join("ccview/archive");
+    let outside = env.root.join("outside");
+    std::fs::create_dir_all(old.join(MIXED).join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("other.txt"), "not a session's").unwrap();
+    std::fs::write(old.join(MIXED).join("sub/own.txt"), "the session's").unwrap();
+    symlink(&outside, old.join(MIXED).join("linked-folder")).unwrap();
+    symlink(
+        outside.join("other.txt"),
+        old.join(MIXED).join("linked-file"),
+    )
+    .unwrap();
+    // and a session whose whole folder is a link
+    symlink(&outside, old.join("linked")).unwrap();
+    for id in [MIXED, "linked"] {
+        let text = std::fs::read(fixtures().join("mixed.jsonl")).unwrap();
+        std::fs::write(old.join(format!("{id}.jsonl")), text).unwrap();
+    }
+    let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
+    assert!(out.contains("Imported 2 sessions") && code == 0, "{out}");
+    let new = env.app().join("archive");
+    assert!(
+        new.join(MIXED).join("sub/own.txt").exists(),
+        "its own files"
+    );
+    let there = |p: PathBuf| p.symlink_metadata().is_ok();
+    assert!(
+        !there(new.join(MIXED).join("linked-folder")),
+        "a linked folder"
+    );
+    assert!(!there(new.join(MIXED).join("linked-file")), "a linked file");
+    assert!(
+        !there(new.join("linked")),
+        "a session's folder that is a link"
+    );
+    assert!(
+        outside.join("other.txt").exists(),
+        "what a link names stays"
+    );
+}
+
 #[test]
 fn measure_samples_a_process() {
     let env = Env::new();
@@ -1405,4 +1727,160 @@ fn config_export_then_import_into_a_fresh_data_folder() {
     );
     let (out, _) = stdout(to.cmd().args(["config", "import", file.to_str().unwrap()]));
     assert!(out.contains("Nothing to change"), "{out}");
+}
+
+// ---- panes ----------------------------------------------------------------------------
+
+/// A pane's folder under the test's `work`: its manifest and a page.
+fn pane_source(env: &Env, manifest: Value) -> PathBuf {
+    let folder = env.work().join(manifest["id"].as_str().unwrap());
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("manifest.json"), manifest.to_string()).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>hi</p>").unwrap();
+    folder
+}
+
+#[test]
+fn panes_remove_deletes_the_panes_settings_and_yes_says_what_it_accepts() {
+    // issue 39 (the SDK review, A7): `remove` deleted the folder only, so a pane
+    // installed later under the same id found the old one's settings; and `--yes`
+    // accepted what the manifest asks for without naming it
+    use ccboard_core::store::{db, db_path, settings};
+    let env = Env::new();
+    let folder = pane_source(
+        &env,
+        json!({"id": "letters", "title": "Letters",
+            "permissions": {"query": true, "network": ["https://api.example.com"]}}),
+    );
+    let (out, code) = stdout(env.cmd().args(["panes", "install", "--yes"]).arg(&folder));
+    assert_eq!(code, 0, "{out}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "letters: accepting without asking (--yes): the database, https://api.example.com",
+        "{out}"
+    );
+    assert!(lines[1].starts_with("installed letters"), "{out}");
+    // a pane that asks for nothing has nothing to say
+    let plain = pane_source(&env, json!({"id": "plain", "title": "Plain"}));
+    let (out, _) = stdout(env.cmd().args(["panes", "install", "--yes"]).arg(&plain));
+    assert!(out.starts_with("installed plain"), "{out}");
+
+    let saved = |values: Value| {
+        let conn = db::open(&db_path(&env.app())).unwrap();
+        let values = serde_json::from_value(values).unwrap();
+        settings::put(&conn, &values).unwrap();
+    };
+    saved(json!({"pane:letters": {"color": "red"}, "pane:letters-2": {"n": 1}, "theme": "dark"}));
+    let (out, code) = stdout(env.cmd().args(["panes", "remove", "letters"]));
+    assert_eq!(
+        (out.as_str(), code),
+        ("removed letters and its settings\n", 0)
+    );
+    let conn = db::open(&db_path(&env.app())).unwrap();
+    let left = settings::get_all(&conn).unwrap();
+    assert!(!left.contains_key("pane:letters"), "{left:?}");
+    // another pane's, and the board's own, stay
+    assert_eq!(left["pane:letters-2"], json!({"n": 1}));
+    assert_eq!(left["theme"], "dark");
+    drop(conn);
+    // a pane that is not installed: nothing is removed, its settings neither
+    saved(json!({"pane:ghost": {"n": 2}}));
+    let (_, code) = stdout(env.cmd().args(["panes", "remove", "ghost"]));
+    assert_ne!(code, 0);
+    let conn = db::open(&db_path(&env.app())).unwrap();
+    assert!(settings::get_all(&conn).unwrap().contains_key("pane:ghost"));
+}
+
+#[test]
+fn panes_remove_makes_no_database_where_there_is_none() {
+    use ccboard_core::store::db_path;
+    let env = Env::new();
+    let plain = pane_source(&env, json!({"id": "plain", "title": "Plain"}));
+    let (_, code) = stdout(env.cmd().args(["panes", "install"]).arg(&plain));
+    assert_eq!(code, 0);
+    let had = db_path(&env.app()).exists();
+    let (out, code) = stdout(env.cmd().args(["panes", "remove", "plain"]));
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(db_path(&env.app()).exists(), had);
+    assert!(!had, "install makes no database either");
+}
+
+#[test]
+fn panes_install_ends_by_saying_to_reload_an_open_board() {
+    // issue 39 (the SDK review, C2): the last line sent the reader straight to the pane
+    // menu, where a board that was already open does not have the pane
+    let env = Env::new();
+    let plain = pane_source(&env, json!({"id": "plain", "title": "Plain"}));
+    let (out, code) = stdout(env.cmd().args(["panes", "install"]).arg(&plain));
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        out.lines().last(),
+        Some(
+            "reload the board if it is open, then add the pane with Ctrl+p → Change pane \
+             to… → Plain"
+        ),
+        "{out}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn panes_dev_says_what_it_allowed_without_asking() {
+    // issue 39 (the SDK review, A3): `panes dev` allows everything the manifest asks
+    // for, on the real database, and said nothing about it
+    use std::io::Read;
+    let said = |manifest: Value| {
+        let env = Env::new();
+        let folder = pane_source(&env, manifest);
+        let dev = std::process::Command::new(assert_cmd::cargo::cargo_bin("ccboard"))
+            .args(["panes", "dev", "--no-open"])
+            .arg(&folder)
+            .env("CLAUDE_CONFIG_DIR", env.claude())
+            .env("CCBOARD_DIR", env.app())
+            .env("HOME", &env.root)
+            .current_dir(env.work())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut dev = Reaped(dev);
+        let info = env.app().join("server.json");
+        let deadline = Instant::now() + std::time::Duration::from_secs(20);
+        while !info.exists() && Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+        }
+        assert!(info.exists(), "panes dev never wrote server.json");
+        let sent = std::process::Command::new("kill")
+            .args(["-TERM", &dev.0.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+        // it ends by the signal, or the test fails here instead of waiting for ever
+        let deadline = Instant::now() + std::time::Duration::from_secs(20);
+        while dev.0.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "panes dev did not end");
+            std::thread::sleep(std::time::Duration::from_millis(20)); // the poll interval
+        }
+        // everything it printed (a few lines: the pipe never fills)
+        let mut out = String::new();
+        dev.0
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut out)
+            .unwrap();
+        out
+    };
+    let out = said(json!({"id": "letters", "title": "Letters",
+        "permissions": {"query": true, "network": ["https://api.example.com"]}}));
+    assert!(
+        out.lines()
+            .any(|l| l == "allowed without asking: the database, https://api.example.com"),
+        "{out}"
+    );
+    let out = said(json!({"id": "plain", "title": "Plain"}));
+    assert!(
+        out.lines().any(|l| l == "allowed without asking: nothing"),
+        "{out}"
+    );
 }

@@ -181,3 +181,72 @@ fn a_context_larger_than_the_window_the_model_id_suggests_is_read_as_the_larger_
     assert_eq!((window, known), (1_000_000, Some(200_000)));
     assert!((share - 0.3).abs() < 1e-9, "{share}");
 }
+
+/// A made-up answer whose four token counts are all `n`.
+fn answer_with(n: u64) -> serde_json::Value {
+    json!({"type": "assistant", "timestamp": "2026-11-24T10:00:01.000Z", "apiBlockIndex": 0,
+           "message": {"model": "claude-opus-5-5", "stop_reason": "end_turn",
+                       "usage": {"input_tokens": n, "output_tokens": n,
+                                 "cache_read_input_tokens": n, "cache_creation_input_tokens": n},
+                       "content": [{"type": "text", "text": "ok"}]}})
+}
+
+#[test]
+fn token_counts_near_the_largest_number_stop_there() {
+    // the log-parsing sweep (issue 39): a line with absurd counts added past u64::MAX,
+    // which panics in a debug build and wraps in a release one
+    let prompt = |text: &str| json!({"type": "user", "timestamp": "2026-11-24T10:00:00.000Z", "message": {"content": text}});
+    let lines = vec![
+        prompt("one"),
+        answer_with(u64::MAX - 5),
+        answer_with(u64::MAX - 5),
+        prompt("two"),
+        answer_with(u64::MAX),
+    ];
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    assert_eq!(c.context, u64::MAX);
+    let first = &c.per_turn[&1];
+    assert_eq!(
+        (
+            first.input,
+            first.output,
+            first.cache_read,
+            first.cache_create,
+            first.calls
+        ),
+        (u64::MAX, u64::MAX, u64::MAX, u64::MAX, 2)
+    );
+    assert_eq!(state.turns.get(1).unwrap().output_tokens, u64::MAX);
+    // the forecast adds the growth of the last turns: up, down and up again
+    let mut lines = Vec::new();
+    for context in [3, u64::MAX, 3, u64::MAX] {
+        lines.extend(turn(context));
+    }
+    let (state, _, _) = state_of_events(events_of(lines));
+    assert_eq!(state.cost.turns_to_compact, Some(0));
+}
+
+#[test]
+fn an_answer_with_no_usage_numbers_leaves_the_context_gauge() {
+    // the log-parsing sweep (issue 39): a line whose usage is all zeros (a made-up
+    // answer, not an API message) emptied the gauge; the share fell to 0, which
+    // re-arms "Context nearly full" for the next real answer
+    let mut lines = vec![model("claude-opus-5-5")];
+    lines.extend(turn(150_000));
+    lines.extend(turn(176_000));
+    let (before, _, _) = state_of_events(events_of(lines.clone()));
+    lines.push(
+        json!({"type": "assistant", "timestamp": "2026-11-24T10:00:02.000Z",
+        "message": {"model": "<synthetic>", "stop_reason": "stop_sequence",
+                    "usage": {"input_tokens": 0, "output_tokens": 0,
+                              "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0},
+                    "content": [{"type": "text", "text": "No response requested."}]}}),
+    );
+    let (state, _, _) = state_of_events(events_of(lines));
+    let c = &state.cost;
+    assert_eq!(c.context, 176_000);
+    assert!((c.context_share - 0.88).abs() < 1e-9, "{}", c.context_share);
+    assert_eq!(c.turns_to_compact, before.cost.turns_to_compact);
+    assert!(c.turns_to_compact.is_some());
+}

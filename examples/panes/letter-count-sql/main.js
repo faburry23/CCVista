@@ -17,7 +17,8 @@ let problem = "";
 async function ask(pane) {
   if (!pane.session) return;
   try {
-    rows = (await pane.query(SQL, [LETTER, pane.session.id])).rows;
+    // 1,000 rows, the most a query gives: left out, the limit is 50 turns
+    rows = (await pane.query(SQL, [LETTER, pane.session.id], 1000)).rows;
     problem = "";
   } catch (e) {
     problem = String(e.message ?? e);

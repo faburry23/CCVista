@@ -1,9 +1,16 @@
 # Writing a pane
 
+This page is about the board's built-in panes: React modules inside this repository. To
+write a pane of your own without changing ccboard (a folder with a web page, run in a
+sandbox), read [USER_PANES.md](USER_PANES.md) instead: what follows is for built-in
+panes, and a user pane's manifest and data differ (`session` and `system` in `slices`
+are refused in a user pane's manifest, for one).
+
 A pane is one module of the board that shows one kind of information: commands, diffs,
 cost and so on. Each pane lives in its own folder, `app/src/panes/<name>/`: an
 `index.tsx` that exports `definePane({ manifest, Tile, Full })`, and a test
-(`panes/commands/` splits the same into `manifest.ts`, `Tile.tsx` and `Full.tsx`).
+(`panes/commands/` splits the same into `index.ts`, `manifest.ts`, `Full.tsx` and
+`data.ts`; a list pane, it has no tile).
 
 A **state pane** (cost, to-dos, git) has two renderings. The **tile** is small: a few
 lines, no scrolling, shown when the pane's rectangle is below the size its manifest
@@ -29,7 +36,6 @@ export interface PaneManifest {
 
 A pane gives `tileThreshold` and a `Tile`, or `tile: false` and no `Tile`: `definePane`
 refuses any other mix.
-```
 
 A **passive** pane only redraws when new data arrives and may stay visible all day. An
 **active** pane (a game, an animated chart) has its own loop, which runs only while the

@@ -11,8 +11,9 @@ import {
 import { useEdge } from "../lib/edge";
 import { foundText, Needle, type Found } from "../lib/find";
 import { driveSub, drivesSub, followSub, pauseSub } from "../lib/follow";
-import { copied, notify } from "../lib/notice";
+import { copied, notify, whenCopied } from "../lib/notice";
 import { LeafArgs, LeafContext, PANE_KEY, sendPaneKey } from "../lib/paneKeys";
+import { dropUnshown } from "../lib/subs";
 import { PANES } from "../panes/registry";
 import { Home } from "../shell/Home";
 import { PaneFrame, modeFor } from "../shell/PaneFrame";
@@ -214,8 +215,7 @@ function Leaf({
                     select,
                     place,
                     copy: (text: string) => {
-                      api.copy(text);
-                      notify(copied(text));
+                      whenCopied(api.copy(text), () => notify(copied(text)));
                     },
                     requestHistory: (turn: number) => api.history(turn, sub),
                     filter,
@@ -460,6 +460,11 @@ export function Board({
   const zoomed = useUi((s) => s.zoomed);
   const home = useUi((s) => s.home);
   useSubTargets();
+  // a subscription whose last leaf went with a layout change is given up (issue 39).
+  // On the layout alone: a session shown here is followed a moment before its leaf
+  // carries its name (showHere)
+  const api = useBoardApi();
+  useEffect(() => dropUnshown(api.send), [tree, api]);
   // a string: a new array on every read would draw the board again each time
   const others = useBoard((s) =>
     Object.keys(s.subs)

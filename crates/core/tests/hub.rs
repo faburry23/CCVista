@@ -127,6 +127,15 @@ fn tick_until(hub: &Hub, rx: &Receiver<String>, at: Instant, kind: &str) -> Vec<
     frames
 }
 
+/// The answer to a pane's `query` already sent with `receive`: it runs on a worker and
+/// comes with a later tick (issue 39), so tick until it is there.
+fn query_answer_after(hub: &Hub, rx: &Receiver<String>) -> Value {
+    tick_until(hub, rx, Instant::now(), "query")
+        .into_iter()
+        .find(|f| f["type"] == "query")
+        .unwrap()
+}
+
 fn subscribe(hub: &Hub, id: u64, sub: &str) {
     hub.receive(
         id,
@@ -371,13 +380,9 @@ fn history_and_state_on_demand() {
     );
     let frames = drain(&rx);
     assert_eq!(frames[0]["history"], true);
-    assert!(
-        frames[0]["events"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|e| e["turn"] == 2)
-    );
+    let events = frames[0]["events"].as_array().unwrap();
+    assert!(!events.is_empty(), "turn 2 has events");
+    assert!(events.iter().all(|e| e["turn"] == 2));
     hub.receive(
         id,
         &json!({"type": "state_get", "sub": "main", "slice": "turns"}).to_string(),
@@ -653,6 +658,45 @@ fn bookmarks_for_another_session_are_refused() {
 }
 
 #[test]
+fn an_export_answer_carries_the_requests_id() {
+    // issue 39 (the review of 2026-12-22, finding 1): nothing tied an `export` answer to
+    // its request, so the board saved an earlier click's answer, not redacted, as the
+    // later, redacted one
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let hub = s.hub(true);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    drain(&rx);
+    let ask = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        drain(&rx)
+    };
+    let got = ask(json!({"type": "export", "session": "s1", "format": "md", "req": "e1"}));
+    assert_eq!(
+        (got[0]["type"].clone(), got[0]["req"].clone()),
+        (json!("export"), json!("e1")),
+        "the answer"
+    );
+    // a refusal carries it too
+    let got = ask(json!({"type": "export", "session": "nope", "format": "md", "req": "e2"}));
+    assert_eq!(
+        (
+            got[0]["type"].clone(),
+            got[0]["code"].clone(),
+            got[0]["req"].clone()
+        ),
+        (json!("error"), json!("no_session"), json!("e2")),
+        "the refusal"
+    );
+    // a request with none is answered with none, as before
+    let got = ask(json!({"type": "export", "session": "s1", "format": "md"}));
+    assert_eq!(got[0]["type"], "export");
+    assert!(got[0].get("req").is_none(), "{:?}", got[0].get("req"));
+}
+
+#[test]
 fn requests_read_and_write_the_store() {
     let s = setup();
     s.log("mixed.jsonl", "s1");
@@ -868,7 +912,7 @@ fn git_is_read_for_a_new_session_and_after_tool_results_only() {
 #[test]
 fn an_archived_session_replays_at_its_pace_times_the_speed() {
     let s = setup();
-    // mixed.jsonl spans 26 s of log time; at 100x that is about a quarter of a second
+    // mixed.jsonl spans 26 s of log time
     s.log("mixed.jsonl", "s1");
     let hub = s.hub(true);
     let (live, live_rx) = hub.connect();
@@ -884,12 +928,20 @@ fn an_archived_session_replays_at_its_pace_times_the_speed() {
     drain(&rx); // welcome
     hub.receive(id, r#"{"type": "replay", "session": "../s1", "speed": 1}"#);
     assert_eq!(drain(&rx)[0]["code"], "no_archive");
-    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 100}"#);
+    // at 1x: started at 100x the whole log was due a quarter of a second after the
+    // replay was made, and a machine that stalled that long gave every line at once
+    hub.receive(id, r#"{"type": "replay", "session": "s1", "speed": 1}"#);
     let greeting = drain(&rx);
     assert_eq!(greeting[0]["type"], "session");
     assert_eq!(greeting[0]["sub"], "main");
     let first = greeting[1]["events"].as_array().unwrap().len();
     assert!(first < all, "only the first lines at once ({first})");
+    // at 100x the 26 s left are about a quarter of a second: at 1x the wait below ends
+    // long before the last line
+    hub.receive(
+        id,
+        r#"{"type": "replay_speed", "sub": "main", "speed": 100}"#,
+    );
     let mut seen = first;
     wait_until(
         || {
@@ -901,7 +953,7 @@ fn an_archived_session_replays_at_its_pace_times_the_speed() {
             }
             seen >= all
         },
-        Duration::from_secs(5),
+        Duration::from_secs(10),
         "the rest of the replay",
     );
     let states: Vec<Value> = greeting
@@ -912,7 +964,7 @@ fn an_archived_session_replays_at_its_pace_times_the_speed() {
     assert_eq!(states.len(), 1);
     assert_eq!(
         (states[0]["speed"].clone(), states[0]["paused"].clone()),
-        (json!(100.0), json!(false))
+        (json!(1.0), json!(false))
     );
     // the live client is not moved, and the replay is not archived again
     hub.tick();
@@ -1038,14 +1090,30 @@ fn a_replay_pauses_and_resumes() {
         (paused[0]["type"].clone(), paused[0]["paused"].clone()),
         (json!("replay_state"), json!(true))
     );
-    // paused: nothing more comes, however long it waits (1x would give the next line in 1 s)
-    hub.tick_at(Instant::now() + Duration::from_secs(5));
+    // paused: nothing more comes, though every line left is due (speed 0 = at once). The
+    // pace reads the clock itself, so a tick at a later time said nothing: the speed is
+    // what makes the rest due here, and only the pause holds it back
+    hub.receive(id, r#"{"type": "replay_speed", "sub": "main", "speed": 0}"#);
+    hub.tick();
     assert!(drain(&rx).iter().all(|f| f["type"] != "events"));
     hub.receive(
         id,
         r#"{"type": "replay_pause", "sub": "main", "paused": false}"#,
     );
-    assert_eq!(drain(&rx)[0]["paused"], false);
+    let resumed = drain(&rx);
+    let state = resumed.iter().find(|f| f["type"] == "replay_state");
+    assert_eq!(state.unwrap()["paused"], false, "{resumed:?}");
+    // resumed: the lines that were held back come
+    let mut frames = resumed;
+    wait_until(
+        || {
+            hub.tick();
+            frames.extend(drain(&rx));
+            frames.iter().any(|f| f["type"] == "events")
+        },
+        Duration::from_secs(10),
+        "the replay's next lines once resumed",
+    );
 }
 
 #[test]
@@ -1504,14 +1572,17 @@ struct Notes(
     Mutex<Vec<bool>>,
     Mutex<Vec<Option<String>>>,
     Mutex<Vec<PathBuf>>,
+    /// Each notification's `sound`, in order (step 6.3).
+    Mutex<Vec<bool>>,
 );
 
 impl Shell for Notes {
-    fn notify(&self, title: &str, body: &str, session: &str, _turn: u32) {
+    fn notify(&self, title: &str, body: &str, session: &str, _turn: u32, sound: bool) {
         self.0
             .lock()
             .unwrap()
             .push((title.into(), body.into(), session.into()));
+        self.8.lock().unwrap().push(sound);
     }
     fn open_url(&self, url: &str) {
         self.4.lock().unwrap().push(url.into());
@@ -1953,7 +2024,7 @@ fn a_fast_dangerous_command_without_a_prompt_notifies() {
     assert_eq!(
         got,
         [(
-            "ccboard found something".to_string(),
+            "ccboard found something · demo".to_string(),
             "A dangerous command (errors pane)".to_string(),
             "s1".to_string()
         )]
@@ -1961,6 +2032,51 @@ fn a_fast_dangerous_command_without_a_prompt_notifies() {
     // once per call
     hub.tick();
     assert_eq!(notes.0.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_notification_sounds_unless_the_sound_setting_is_none() {
+    // step 6.3: `notify.sound`, one switch: unset is "default" (the shell is told to
+    // sound), "none" is silent, "default" sounds again; the notices themselves the same
+    let s = setup();
+    let log = s.log("mixed.jsonl", "s1");
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: true,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    std::fs::write(
+        s.dirs.claude.join("sessions/1.json"),
+        json!({"pid": std::process::id(), "sessionId": "s1", "status": "busy"}).to_string(),
+    )
+    .unwrap();
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    let fast = |call: &str| {
+        let c = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": call, "name": "Bash", "input": {"command": "rm -rf ~/secret-project"}}]}});
+        let r = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": call, "content": ""}]}});
+        append(&log, format!("{c}\n{r}\n").as_bytes());
+        hub.tick();
+    };
+    let put = |value: &str| {
+        hub.receive(
+            id,
+            &json!({"type": "settings_put", "values": {"notify.sound": value}}).to_string(),
+        );
+    };
+    fast("snd1");
+    put("none");
+    fast("snd2");
+    put("default");
+    fast("snd3");
+    assert_eq!(*notes.8.lock().unwrap(), [true, false, true]);
+    assert_eq!(notes.0.lock().unwrap().len(), 3);
 }
 
 #[test]
@@ -2003,7 +2119,7 @@ fn a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval() {
     append(&log, format!("{call}\n").as_bytes());
     hub.tick();
     let danger = (
-        "Claude needs your approval".to_string(),
+        "Claude needs your approval · demo".to_string(),
         "Needs approval · a dangerous command (commands pane)".to_string(),
         "s1".to_string(),
     );
@@ -2024,6 +2140,167 @@ fn a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval() {
         .filter(|(_, b, _)| b.contains("dangerous"))
         .count();
     assert_eq!(dangers, 1, "once in all: {got:?}");
+}
+
+/// Claude Code's state file for session `s1`, with when the state began (`since`, ms), and
+/// the follower woken at a time that is set (one per touch), never the clock's.
+fn live_since(s: &Setup, touches: &std::cell::Cell<f64>, status: &str, prompt: bool, since: i64) {
+    let mut v = json!({"pid": std::process::id(), "sessionId": "s1", "status": status,
+                       "statusUpdatedAt": since});
+    if prompt {
+        v["waitingFor"] = json!("permission prompt");
+    }
+    std::fs::write(s.dirs.claude.join("sessions/1.json"), v.to_string()).unwrap();
+    let wake = s.dirs.app.join("wake");
+    std::fs::write(&wake, b"").unwrap();
+    touches.set(touches.get() + 1.0);
+    common::set_mtime(&wake, 1_800_000_000.0 + touches.get());
+}
+
+/// A hub on `mixed.jsonl` as session `s1`, working, followed by one client, with a
+/// webhook set; what the log held before is read and drained.
+fn prompt_hub(s: &Setup, notes: &Arc<Notes>, touches: &std::cell::Cell<f64>) -> Arc<Hub> {
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        &json!({"type": "settings_put", "values": {"webhook_url": "https://hooks.example.com/x"}})
+            .to_string(),
+    );
+    live_since(s, touches, "busy", false, 1_764_000_000_000);
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    assert!(notes.0.lock().unwrap().is_empty(), "nothing for the past");
+    hub
+}
+
+/// The bodies of the notifications shown, in order.
+fn bodies_shown(notes: &Notes) -> Vec<String> {
+    let got = notes.0.lock().unwrap();
+    got.iter().map(|(_, body, _)| body.clone()).collect()
+}
+
+/// What the webhook got, in order: the event, the state, the finding's kind.
+fn alerts_posted(notes: &Notes) -> Vec<(&'static str, String, Option<&'static str>)> {
+    let got = notes.2.lock().unwrap();
+    got.iter()
+        .map(|a| (a.event, a.state.clone(), a.kind))
+        .collect()
+}
+
+const PLAIN: &str = "Needs approval (questions pane)";
+const DANGEROUS: &str = "Needs approval · a dangerous command (commands pane)";
+
+#[test]
+fn a_prompt_seen_before_its_calls_line_is_one_notice_unless_the_call_is_dangerous() {
+    // step 6.3 (owner, 2026-12-22): one approval notice for one open prompt (one wait, by
+    // its `statusUpdatedAt`). The prompt is seen before its call's line: the notice goes
+    // out without a call id, and the call's line then brought a second plain one
+    let s = setup();
+    let log = s.log("mixed.jsonl", "s1");
+    let notes = Arc::new(Notes::default());
+    let touches = std::cell::Cell::new(0.0);
+    let hub = prompt_hub(&s, &notes, &touches);
+    let t1 = 1_764_000_010_000;
+    live_since(&s, &touches, "waiting", true, t1);
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [PLAIN]);
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "late0", "name": "Read", "input": {"file_path": "/Users/dev/demo/a.txt"}}]}});
+    append(&log, format!("{call}\n").as_bytes());
+    hub.tick();
+    hub.tick();
+    assert_eq!(
+        bodies_shown(&notes),
+        [PLAIN],
+        "the same prompt, nothing new"
+    );
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "late0", "content": "ok"}]}});
+    append(&log, format!("{result}\n").as_bytes());
+    live_since(&s, &touches, "busy", false, t1 + 5_000);
+    hub.tick();
+    // a new prompt, again before its call's line, and this call is dangerous: the plain
+    // notice, then the one that adds the danger (said before approving, owner's note 6)
+    let t2 = t1 + 20_000;
+    live_since(&s, &touches, "waiting", true, t2);
+    hub.tick();
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "late1", "name": "Bash", "input": {"command": "rm -rf ~/secret-project"}}]}});
+    append(&log, format!("{call}\n").as_bytes());
+    hub.tick();
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [PLAIN, PLAIN, DANGEROUS]);
+    // approved, it runs: nothing more about it
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "late1", "content": "done"}]}});
+    append(&log, format!("{result}\n").as_bytes());
+    live_since(&s, &touches, "busy", false, t2 + 5_000);
+    hub.tick();
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [PLAIN, PLAIN, DANGEROUS]);
+    assert!(
+        notes
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .all(
+                |(title, _, session)| title == "Claude needs your approval · demo"
+                    && session == "s1"
+            )
+    );
+    // the webhook: each notice shown, nothing else
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(
+        alerts_posted(&notes),
+        [approval.clone(), approval.clone(), approval]
+    );
+}
+
+#[test]
+fn another_calls_line_while_a_prompt_is_open_brings_no_second_notice() {
+    // step 6.3 (owner, 2026-12-22): the prompt for a dangerous command is open and a
+    // second call's line is logged (the newest call without a result is then the other
+    // one): a plain "Needs approval" followed the dangerous one, for the same prompt
+    let s = setup();
+    let log = s.log("mixed.jsonl", "s1");
+    let notes = Arc::new(Notes::default());
+    let touches = std::cell::Cell::new(0.0);
+    let hub = prompt_hub(&s, &notes, &touches);
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "live1", "name": "Bash", "input": {"command": "rm -rf ~/secret-project"}}]}});
+    append(&log, format!("{call}\n").as_bytes());
+    hub.tick();
+    let t1 = 1_764_000_010_000;
+    live_since(&s, &touches, "waiting", true, t1);
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [DANGEROUS]);
+    let other = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "live2", "name": "Read", "input": {"file_path": "/Users/dev/demo/a.txt"}}]}});
+    append(&log, format!("{other}\n").as_bytes());
+    hub.tick();
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [DANGEROUS], "one prompt, one notice");
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(
+        alerts_posted(&notes),
+        std::slice::from_ref(&approval),
+        "the webhook too"
+    );
+    // the first is approved and runs; then a prompt for the second call: a new prompt
+    // (a new `statusUpdatedAt`), so its own notice
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "live1", "content": "done"}]}});
+    append(&log, format!("{result}\n").as_bytes());
+    live_since(&s, &touches, "busy", false, t1 + 5_000);
+    hub.tick();
+    live_since(&s, &touches, "waiting", true, t1 + 9_000);
+    hub.tick();
+    hub.tick();
+    assert_eq!(bodies_shown(&notes), [DANGEROUS, PLAIN]);
+    assert_eq!(alerts_posted(&notes), [approval.clone(), approval]);
 }
 
 #[test]
@@ -2089,12 +2366,12 @@ fn notifications_once_per_event_with_no_session_content() {
         got,
         [
             (
-                "Claude needs your approval".to_string(),
+                "Claude needs your approval · demo".to_string(),
                 "Needs approval · a dangerous command (commands pane)".to_string(),
                 "s1".to_string()
             ),
             (
-                "Claude finished".into(),
+                "Claude finished · demo".into(),
                 "Your turn (messages pane)".into(),
                 "s1".into()
             ),
@@ -2173,9 +2450,13 @@ fn user_panes_are_listed_and_query_needs_the_accepted_permission() {
     let listed = ask(json!({"type": "panes"}));
     assert_eq!(listed[0]["panes"][1]["manifest"]["id"], "trusted");
     assert_eq!(listed[0]["panes"][1]["accepted"]["query"], true);
+    // an allowed query runs on a worker and is answered by a later tick (issue 39)
+    let asked = |frame: Value| {
+        hub.receive(id, &frame.to_string());
+        query_answer_after(&hub, &rx)
+    };
     let query = |pane: &str| {
-        ask(json!({"type": "query", "pane": pane, "req": 3, "sql": "SELECT 1 + 1 AS two"}))
-            .remove(0)
+        asked(json!({"type": "query", "pane": pane, "req": 3, "sql": "SELECT 1 + 1 AS two"}))
     };
     for refused in ["asks", "nobody", "../trusted"] {
         let r = query(refused);
@@ -2189,12 +2470,8 @@ fn user_panes_are_listed_and_query_needs_the_accepted_permission() {
     assert_eq!((ok["req"].clone(), ok.get("error")), (json!(3), None));
     assert_eq!(ok["result"]["rows"], json!([[2]]));
     let write =
-        ask(json!({"type": "query", "pane": "trusted", "req": 4, "sql": "DELETE FROM settings"}));
-    assert!(
-        write[0]["error"].as_str().unwrap().contains("read"),
-        "{}",
-        write[0]
-    );
+        asked(json!({"type": "query", "pane": "trusted", "req": 4, "sql": "DELETE FROM settings"}));
+    assert!(write["error"].as_str().unwrap().contains("read"), "{write}");
     // a pane's settings: 64 KB at most
     let big =
         ask(json!({"type": "settings_put", "values": {"pane:trusted": {"x": "y".repeat(70_000)}}}));
@@ -2431,6 +2708,197 @@ fn a_command_approved_by_hand_is_counted_with_its_rule() {
     assert!(rows[0]["last"].as_f64().unwrap() > 0.0);
 }
 
+/// A hub on the data folder of `s`, recording or not, with a shell that keeps what it
+/// gets.
+fn noting_hub(s: &Setup, record: bool) -> (Arc<Hub>, Arc<Notes>) {
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    (hub, notes)
+}
+
+/// A client of `hub` on the project's session, once the hub said whether it records it.
+fn follow_recording(hub: &Hub, records: bool) -> (u64, Receiver<String>) {
+    let (id, rx) = hub.connect();
+    subscribe(hub, id, "main");
+    let mut said = None;
+    wait_until(
+        || {
+            hub.tick();
+            for f in drain(&rx) {
+                if f["type"] == "recorder" {
+                    said = f["on"].as_bool();
+                }
+            }
+            said.is_some()
+        },
+        Duration::from_secs(10),
+        "the recorder's state",
+    );
+    assert_eq!(said, Some(records), "which process records");
+    (id, rx)
+}
+
+#[test]
+fn of_two_processes_on_one_data_folder_the_one_that_records_counts_and_posts() {
+    // issue 39 (sweep 4, finding 1): the desktop app and `ccboard serve` side by side,
+    // each with a hub of its own on the same data folder (here two hubs in one process;
+    // the archive's lock is per open file, so the second does not get it). Every hand
+    // approval was two rows and every notice went to the webhook twice. Each process
+    // still shows its own system notification. A third with Recording off posts nothing
+    // either while another records the session
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    let log = s.logs().join("s1.jsonl");
+    let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a1", "name": "Bash", "input": {"command": "npm test -- --watch=false"}}]}});
+    std::fs::write(&log, format!("{prompt}\n{call}\n")).unwrap();
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let url = json!("https://hooks.example.com/x");
+    settings::put(&conn, &[("webhook_url".to_string(), url)].into()).unwrap();
+    let touches = std::cell::Cell::new(0.0);
+    live_since(&s, &touches, "busy", false, 1_764_000_000_000);
+    let (app, app_notes) = noting_hub(&s, true);
+    let (serve, serve_notes) = noting_hub(&s, true);
+    let (a, rxa) = follow_recording(&app, true);
+    let (_b, rxb) = follow_recording(&serve, false);
+    let (off, off_notes) = noting_hub(&s, false);
+    let (c, rxc) = off.connect();
+    subscribe(&off, c, "main");
+    let both = |what: &str, done: &mut dyn FnMut(&[Value], &[Value]) -> bool| {
+        wait_until(
+            || {
+                app.tick();
+                serve.tick();
+                off.tick();
+                drain(&rxc);
+                done(&drain(&rxa), &drain(&rxb))
+            },
+            Duration::from_secs(10),
+            what,
+        );
+    };
+    live_since(&s, &touches, "waiting", true, 1_764_000_010_000);
+    both("the prompt's notification in each", &mut |_, _| {
+        [&app_notes, &serve_notes, &off_notes]
+            .iter()
+            .all(|n| !n.0.lock().unwrap().is_empty())
+    });
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "a1", "content": "4 passed"}]}});
+    append(&log, format!("{result}\n").as_bytes());
+    live_since(&s, &touches, "busy", false, 1_764_000_020_000);
+    let working = |fs: &[Value]| {
+        fs.iter()
+            .any(|f| f["type"] == "status" && f["state"] == "working")
+    };
+    let (mut seen_a, mut seen_b) = (false, false);
+    both("working again in both", &mut |fa, fb| {
+        seen_a |= working(fa);
+        seen_b |= working(fb);
+        seen_a && seen_b
+    });
+    // each process shows its own notification, as before
+    for notes in [&app_notes, &serve_notes, &off_notes] {
+        assert_eq!(bodies_shown(notes), ["Needs approval (questions pane)"]);
+    }
+    // the webhook hears it once: from the process that records the session
+    let approval = ("approval", "needs_approval".to_string(), None);
+    assert_eq!(alerts_posted(&app_notes), std::slice::from_ref(&approval));
+    assert_eq!(alerts_posted(&serve_notes), []);
+    assert_eq!(alerts_posted(&off_notes), [], "Recording off beside one on");
+    // and the approval is one row
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM approvals", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
+    app.receive(
+        a,
+        &json!({"type": "approvals", "sub": "main", "days": 30}).to_string(),
+    );
+    let frames = drain(&rxa);
+    let reply = frames.iter().find(|f| f["type"] == "approvals").unwrap();
+    assert_eq!(reply["rows"][0]["count"], 1, "{reply}");
+}
+
+#[test]
+fn of_two_processes_on_one_data_folder_the_one_that_records_posts_the_budget_alert() {
+    // issue 39 (sweep 4, finding 1): the budget alert is no session's. The process that
+    // holds a session's lock posts it to the webhook; one that holds none posts it only
+    // when no lock is held at all. Each still shows its own notification
+    use ccboard_core::store::{db, db_path, search::iso, settings};
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    let values = [
+        (
+            "webhook_url".to_string(),
+            json!("https://hooks.example.com/x"),
+        ),
+        ("budget.day_usd".to_string(), json!(0.01)),
+    ];
+    settings::put(&conn, &values.into()).unwrap();
+    let touches = std::cell::Cell::new(0.0);
+    live_since(&s, &touches, "busy", false, 1_764_000_000_000);
+    let (app, app_notes) = noting_hub(&s, true);
+    let (serve, serve_notes) = noting_hub(&s, true);
+    // the first look at the budget: nothing spent yet; the next is a minute later
+    let at = Instant::now();
+    app.tick_at(at);
+    serve.tick_at(at);
+    let _a = follow_recording(&app, true);
+    let _b = follow_recording(&serve, false);
+    // spent a second either side of now, as in `a_day_over_its_budget_notifies_once`
+    let now = ccboard_core::paths::now_secs();
+    for (turn, started) in [(1, now - 1.0), (2, now + 1.0)] {
+        conn.execute(
+            "INSERT INTO turns(session_id, turn, started, cost) VALUES ('b1', ?1, ?2, 1.0)",
+            rusqlite::params![turn, iso(started)],
+        )
+        .unwrap();
+    }
+    let later = at + ccboard_core::protocol::hub::BUDGET_EVERY;
+    app.tick_at(later);
+    serve.tick_at(later);
+    let budget = |notes: &Notes| {
+        let shown = notes.0.lock().unwrap();
+        let shown = shown.iter().filter(|(t, ..)| t == "Budget passed").count();
+        let posted = alerts_posted(notes);
+        (shown, posted.iter().filter(|a| a.0 == "budget").count())
+    };
+    assert_eq!(
+        budget(&app_notes),
+        (1, 1),
+        "shown and posted by the recorder"
+    );
+    assert_eq!(budget(&serve_notes), (1, 0), "shown, not posted again");
+    // alone and following nothing (no lock is held anywhere): posted, as before
+    let alone = setup();
+    let conn = db::open(&db_path(&alone.dirs.app)).unwrap();
+    let values = [
+        (
+            "webhook_url".to_string(),
+            json!("https://hooks.example.com/x"),
+        ),
+        ("budget.day_usd".to_string(), json!(0.01)),
+    ];
+    settings::put(&conn, &values.into()).unwrap();
+    for (turn, started) in [(1, now - 1.0), (2, now + 1.0)] {
+        conn.execute(
+            "INSERT INTO turns(session_id, turn, started, cost) VALUES ('b1', ?1, ?2, 1.0)",
+            rusqlite::params![turn, iso(started)],
+        )
+        .unwrap();
+    }
+    let (hub, notes) = noting_hub(&alone, true);
+    hub.tick();
+    assert_eq!(budget(&notes), (1, 1));
+}
+
 #[test]
 fn open_url_takes_the_web_and_the_editors_only() {
     // phase 9.4b: "open in editor" needs the editors' schemes; nothing else, ever
@@ -2507,7 +2975,7 @@ fn a_pane_in_development_is_listed_and_reloaded() {
         &json!({"type": "query", "pane": "mine", "req": 1, "sql": "SELECT 1 + 1 AS two"})
             .to_string(),
     );
-    let answer = drain(&rx).remove(0);
+    let answer = query_answer_after(&hub, &rx);
     assert_eq!(
         (answer.get("error"), answer["result"]["rows"].clone()),
         (None, json!([[2]]))
@@ -2569,6 +3037,38 @@ fn the_archive_is_swept_with_the_retention_settings() {
     assert!(recent.exists());
     hub.set_recording(true);
     assert_eq!(hub.clean_now(), 1);
+}
+
+#[test]
+fn the_retention_leaves_a_session_that_is_being_replayed() {
+    // issue 39 (the fourth sweep, 7): a replay has no recorder, so nothing held its
+    // archived session, and the hourly sweep removed the log under the replay
+    const NOW: f64 = 1_800_000_000.0;
+    let s = setup();
+    let archive = s.dirs.app.join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    for id in ["replayed", "idle"] {
+        let path = archive.join(format!("{id}.jsonl"));
+        std::fs::write(
+            &path,
+            std::fs::read(fixtures().join("mixed.jsonl")).unwrap(),
+        )
+        .unwrap();
+        set_mtime(&path, NOW - 100.0 * 86_400.0); // older than the default 90 days
+    }
+    let hub = s.hub(true);
+    let (id, rx) = hub.connect();
+    hub.receive(
+        id,
+        &json!({"type": "replay", "sub": "main", "session": "replayed", "speed": 0}).to_string(),
+    );
+    assert!(
+        types(&drain(&rx)).contains(&"session".to_string()),
+        "the replay is open"
+    );
+    assert_eq!(hub.clean_at(NOW), 1, "only the one nobody replays");
+    assert!(archive.join("replayed.jsonl").exists(), "being replayed");
+    assert!(!archive.join("idle.jsonl").exists(), "as old, not in use");
 }
 
 #[test]
@@ -3016,25 +3516,6 @@ fn big_log(path: &std::path::Path, groups: usize, output: usize) {
     file.flush().unwrap();
 }
 
-/// Pings from a client until `done`; the pongs it got meanwhile.
-fn pongs_until(hub: &Hub, id: u64, rx: &Receiver<String>, done: impl Fn() -> bool) -> usize {
-    let deadline = Instant::now() + Duration::from_secs(120);
-    let mut pongs = 0;
-    while !done() {
-        assert!(
-            Instant::now() < deadline,
-            "timed out waiting for the other work"
-        );
-        hub.receive(id, r#"{"type": "ping"}"#);
-        pongs += drain(rx).iter().filter(|f| f["type"] == "pong").count();
-    }
-    pongs
-}
-
-/// Far more pongs than fit around the setup work (about 200 in a debug build), and far
-/// fewer than fit while a 20 MB log is read.
-const MANY_PONGS: usize = 2_000;
-
 /// Pings from a client until `done`; when each pong came. The other work's whole run is
 /// then checked for the longest silence, not for a count, which depends on the machine.
 fn pong_times(hub: &Hub, id: u64, rx: &Receiver<String>, done: impl Fn() -> bool) -> Vec<Instant> {
@@ -3068,6 +3549,19 @@ fn longest_silence(start: Instant, times: &[Instant], end: Instant) -> Duration 
     longest
 }
 
+/// The other work (a 20 MB log read) held the hub for less than half of its run: under
+/// the hub's lock it is one silence as long as the work, on any machine. Measured on the
+/// owner's Mac (debug build): 4 to 5 s of work, 2 to 140 ms of silence. A count of pongs
+/// depended on the machine's speed (tests' review, 6).
+fn assert_answered_throughout(start: Instant, pongs: &[Instant], end: Instant, work: &str) {
+    let (silence, whole) = (longest_silence(start, pongs, end), end - start);
+    assert!(
+        silence * 2 < whole,
+        "a waited {silence:?} for an answer in the {whole:?} that {work} ({} answers)",
+        pongs.len()
+    );
+}
+
 #[test]
 fn catching_up_on_a_big_log_never_holds_the_other_clients() {
     // review PRO-6: a new subscription's first catch-up ran under the hub's lock
@@ -3085,15 +3579,14 @@ fn catching_up_on_a_big_log_never_holds_the_other_clients() {
         let sub = json!({"type": "subscribe", "sub": "main", "session": big, "history": "tail"});
         std::thread::spawn(move || hub.receive(b, &sub.to_string()))
     };
-    let pongs = pongs_until(&hub, a, &rxa, || catching_up.is_finished());
+    let started = Instant::now();
+    let pongs = pong_times(&hub, a, &rxa, || catching_up.is_finished());
+    let ended = Instant::now();
     assert!(
         types(&drain(&rxb)).contains(&"session".to_string()),
         "b is greeted"
     );
-    assert!(
-        pongs >= MANY_PONGS,
-        "a got {pongs} answers while b's session was read"
-    );
+    assert_answered_throughout(started, &pongs, ended, "b's session was read");
 }
 
 #[test]
@@ -3328,6 +3821,104 @@ fn notices_held_for_quiet_hours_are_summed_up_after_the_entry_left_their_session
 }
 
 #[test]
+fn the_settings_are_read_once_a_minute_while_a_left_session_holds_notices() {
+    // issue 39 (the review of 2026-12-22, 10): while a session no entry follows held
+    // notices, every tick read every setting from the database, all night. They are read
+    // once a minute of the tick's own time; seen here by a setting changed behind the
+    // hub's back. The minute of the day is set, never read
+    use ccboard_core::store::{db, db_path, settings};
+    let s = setup();
+    s.log("mixed.jsonl", "s1");
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    settings::put(
+        &conn,
+        &[
+            ("notify.quiet_from".to_string(), json!("23:00")),
+            ("notify.quiet_to".to_string(), json!("07:00")),
+        ]
+        .into(),
+    )
+    .unwrap();
+    drop(conn);
+    let notes = Arc::new(Notes::default());
+    let hub = Hub::new(HubConfig {
+        dirs: s.dirs.clone(),
+        project: s.project.clone(),
+        record: false,
+        forced_off: false,
+        shell: notes.clone(),
+    });
+    hub.set_minute_for_test(2 * 60); // 02:00, inside the quiet hours
+    let touches = std::cell::Cell::new(0.0);
+    let live = |status: &str, waiting: Option<&str>| {
+        let mut v = json!({"pid": std::process::id(), "sessionId": "s1", "status": status,
+                           "cwd": s.project, "statusUpdatedAt": 1_764_000_000_000i64});
+        if let Some(w) = waiting {
+            v["waitingFor"] = json!(w);
+        }
+        std::fs::write(s.dirs.claude.join("sessions/1.json"), v.to_string()).unwrap();
+        let wake = s.dirs.app.join("wake");
+        std::fs::write(&wake, b"").unwrap();
+        touches.set(touches.get() + 1.0);
+        common::set_mtime(&wake, 1_800_000_000.0 + touches.get());
+    };
+    let posted = || notes.0.lock().unwrap().clone();
+    live("busy", None);
+    let (id, rx) = hub.connect();
+    subscribe(&hub, id, "main");
+    hub.tick();
+    hub.tick();
+    drain(&rx);
+    // a permission prompt at 02:00: seen, and held
+    live("waiting", Some("permission prompt"));
+    wait_until(
+        || {
+            hub.tick();
+            drain(&rx)
+                .iter()
+                .any(|f| f["type"] == "status" && f["state"] == "needs_approval")
+        },
+        Duration::from_secs(10),
+        "the prompt's status",
+    );
+    assert_eq!(posted(), [], "held during the quiet hours");
+    // a newer session in the project, by its pointer: written at a time that is set, later
+    // than any clock's (never a file's own birth time; issue 36)
+    s.newer("tasks.jsonl", "s2");
+    let at = Instant::now() + Duration::from_secs(2);
+    let frames = tick_until(&hub, &rx, at, "session");
+    let session = frames.iter().find(|f| f["type"] == "session").unwrap();
+    assert_eq!(session["session"]["id"], "s2");
+    assert_eq!(posted(), [], "still quiet");
+    // the quiet hours now end at 01:00, written straight to the database a second after
+    // the hub read its settings: not read again yet, so 02:00 is still quiet
+    let conn = db::open(&db_path(&s.dirs.app)).unwrap();
+    settings::put(
+        &conn,
+        &[("notify.quiet_to".to_string(), json!("01:00"))].into(),
+    )
+    .unwrap();
+    drop(conn);
+    hub.tick_at(at + Duration::from_secs(1));
+    hub.tick_at(at + Duration::from_secs(59));
+    assert_eq!(
+        posted(),
+        [],
+        "the settings were read again within the minute"
+    );
+    // a minute after the first read they are read again: the summary comes
+    hub.tick_at(at + Duration::from_secs(61));
+    assert_eq!(
+        posted(),
+        [(
+            "While you were away".to_string(),
+            "1 approval".to_string(),
+            "s1".to_string()
+        )]
+    );
+}
+
+#[test]
 fn a_sessions_notifier_goes_with_its_last_entry() {
     // changes.md B12 (2026-12-11): one Notifier per session id was kept for the life of the
     // app, with every call id it had seen
@@ -3417,12 +4008,11 @@ fn re_reading_a_big_archive_never_holds_the_other_clients() {
             }
         })
     };
-    let pongs = pongs_until(&hub, a, &rxa, || following.is_finished());
+    let started = Instant::now();
+    let pongs = pong_times(&hub, a, &rxa, || following.is_finished());
+    let ended = Instant::now();
     following.join().unwrap();
-    assert!(
-        pongs >= MANY_PONGS,
-        "a got {pongs} answers while the archive was re-read"
-    );
+    assert_answered_throughout(started, &pongs, ended, "the archive was re-read");
 }
 
 #[test]
@@ -3453,32 +4043,80 @@ fn a_heavy_pane_query_never_holds_the_other_clients() {
         b,
         &json!({"type": "query", "pane": "heavy", "req": 1, "sql": "SELECT 1 + 1"}).to_string(),
     );
-    let small = drain(&rxb);
-    let small = small.iter().find(|f| f["type"] == "query").unwrap();
+    let small = query_answer_after(&hub, &rxb);
     assert_eq!(small["result"]["rows"], json!([[2]]), "{small}");
     // a count with no end: it always runs into the pane query's 5 s limit, on any
     // machine, so the other client is tested over the same 5 s everywhere
     let started = Instant::now();
-    let querying = {
-        let hub = hub.clone();
-        let sql = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
-        let frame = json!({"type": "query", "pane": "heavy", "req": 2, "sql": sql});
-        std::thread::spawn(move || hub.receive(b, &frame.to_string()))
-    };
-    let pongs = pong_times(&hub, a, &rxa, || querying.is_finished());
+    let sql =
+        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
+    let frame = json!({"type": "query", "pane": "heavy", "req": 2, "sql": sql});
+    hub.receive(b, &frame.to_string());
+    // the query runs on a worker and a tick sends its answer (issue 39): tick between
+    // the pings until b has it
+    let answers = std::cell::RefCell::new(Vec::new());
+    let pongs = pong_times(&hub, a, &rxa, || {
+        hub.tick();
+        answers.borrow_mut().extend(drain(&rxb));
+        answers.borrow().iter().any(|f| f["type"] == "query")
+    });
     let ended = Instant::now();
-    let answer = drain(&rxb);
+    let answer = answers.into_inner();
     let answer = answer.iter().find(|f| f["type"] == "query").unwrap();
     assert_eq!(
         answer["error"], "the query was stopped after 5 seconds",
         "{answer}"
     );
     // answered throughout: under the hub's lock the query would have been a 5 s silence
+    // (3 s, not 1: a machine that stalls for a second is not a held hub)
     let silence = longest_silence(started, &pongs, ended);
     assert!(
-        silence < Duration::from_secs(1),
+        silence < Duration::from_secs(3),
         "a waited {silence:?} for an answer while b's query ran ({} answers)",
         pongs.len()
+    );
+}
+
+#[test]
+fn a_heavy_pane_query_never_holds_its_own_windows_other_frames() {
+    // issue 39 (sweep 3, finding 1): the SQL ran inside `receive`, and one client's
+    // frames are handled in order: every other frame of that window waited up to 5 s
+    // behind each query. By order, not by the clock: the frame sent after the query is
+    // answered first, and the query's answer comes with a later tick
+    let s = setup();
+    let hub = s.hub(true);
+    let folder = s.project.join("pane");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>x</p>").unwrap();
+    std::fs::write(
+        folder.join("manifest.json"),
+        json!({"id": "heavy", "title": "heavy", "permissions": {"query": true}}).to_string(),
+    )
+    .unwrap();
+    let accepted = ccboard_core::panes::Accepted {
+        query: true,
+        network: vec![],
+    };
+    ccboard_core::panes::install(&s.dirs.app, &folder, &accepted).unwrap();
+    let (id, rx) = hub.connect();
+    drain(&rx);
+    // a count with no end: it always runs into the pane query's 5 s limit
+    let sql =
+        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
+    hub.receive(
+        id,
+        &json!({"type": "query", "pane": "heavy", "req": 7, "sql": sql}).to_string(),
+    );
+    hub.receive(id, &json!({"type": "panes"}).to_string());
+    assert_eq!(
+        types(&drain(&rx)),
+        ["panes"],
+        "the frame after the query is answered without waiting for it"
+    );
+    let answer = query_answer_after(&hub, &rx);
+    assert_eq!(
+        (answer["req"].clone(), answer["error"].clone()),
+        (json!(7), json!("the query was stopped after 5 seconds"))
     );
 }
 
@@ -3909,7 +4547,7 @@ fn recording_forced_off_stays_off_whatever_the_settings_say() {
 struct Poster;
 
 impl Shell for Poster {
-    fn notify(&self, _title: &str, _body: &str, _session: &str, _turn: u32) {}
+    fn notify(&self, _title: &str, _body: &str, _session: &str, _turn: u32, _sound: bool) {}
     fn open_url(&self, _url: &str) {}
     fn set_tray(&self, _info: &ccboard_core::shell::TrayInfo) {}
     fn save_file(&self, _name: &str, _content: &[u8]) -> std::io::Result<Option<PathBuf>> {

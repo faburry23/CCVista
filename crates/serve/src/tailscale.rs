@@ -4,7 +4,10 @@
 
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long `tailscale serve` is watched after its start, for one that ends at once.
+pub const START_WAIT: Duration = Duration::from_secs(2);
 
 /// The macOS app's command-line binary.
 pub const TAILSCALE_APP: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
@@ -53,9 +56,34 @@ pub struct Proxy {
 impl Proxy {
     /// Start `tailscale serve` for a port.
     pub fn start(cli: &str, port: u16) -> std::io::Result<Self> {
-        let cmd = serve_command(cli, port);
+        Self::spawn(&serve_command(cli, port))
+    }
+
+    fn spawn(cmd: &[String]) -> std::io::Result<Self> {
         let child = Command::new(&cmd[0]).args(&cmd[1..]).spawn()?;
         Ok(Self { child: Some(child) })
+    }
+
+    /// Its exit status when it ends within `wait`, None while it still runs then: a
+    /// `tailscale serve` that cannot serve (HTTPS not enabled for the tailnet, the port
+    /// served by something else, logged out) ends at once, and nothing looked (sweep 4,
+    /// finding 5).
+    pub fn ended_within(&mut self, wait: Duration) -> std::io::Result<Option<ExitStatus>> {
+        let Some(child) = self.child.as_mut() else {
+            return Ok(None);
+        };
+        let deadline = Instant::now() + wait;
+        loop {
+            if let Some(status) = child.try_wait()? {
+                // waited for: its pid may be another process's by the time of the drop
+                self.child = None;
+                return Ok(Some(status));
+            }
+            if Instant::now() >= deadline {
+                return Ok(None);
+            }
+            std::thread::sleep(Duration::from_millis(20)); // the poll interval
+        }
     }
 }
 
@@ -101,6 +129,22 @@ mod tests {
             super::serve_command("/x/tailscale", 8123),
             ["/x/tailscale", "serve", "http://127.0.0.1:8123"]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_proxy_that_ends_at_once_is_seen_and_one_that_runs_is_not() {
+        // sweep 4, finding 5; a shell in place of `tailscale`, which never runs here
+        use std::time::Duration;
+        let sh = |script: &str| ["sh", "-c", script].map(String::from);
+        let mut ended = super::Proxy::spawn(&sh("exit 3")).unwrap();
+        let status = ended.ended_within(Duration::from_secs(30)).unwrap();
+        assert_eq!(status.and_then(|s| s.code()), Some(3));
+        assert!(ended.child.is_none(), "nothing is left to signal");
+        let mut runs =
+            super::Proxy::spawn(&sh("trap 'exit 0' TERM; while :; do sleep 0.05; done")).unwrap();
+        assert_eq!(runs.ended_within(Duration::from_millis(100)).unwrap(), None);
+        assert!(runs.child.is_some(), "stopped when dropped");
     }
 
     /// A shell that runs `script` once it has set its traps, which it says on stdout.

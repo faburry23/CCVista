@@ -103,7 +103,7 @@ impl Recording {
 }
 
 impl Shell for Recording {
-    fn notify(&self, _: &str, _: &str, _: &str, _: u32) {
+    fn notify(&self, _: &str, _: &str, _: &str, _: u32, _: bool) {
         self.got("notify");
     }
     fn open_url(&self, _: &str) {
@@ -142,7 +142,7 @@ fn every_shell_method_reaches_the_host() {
     // default ran and the tray's Recording item never followed the settings screen
     let host = Arc::new(Recording::default());
     let shell = WebhookShell::new(host.clone());
-    shell.notify("t", "b", "s1", 1);
+    shell.notify("t", "b", "s1", 1, true);
     shell.open_url("https://example.com");
     shell.set_tray(&ccboard_core::shell::TrayInfo::of(
         ccboard_core::follow::LiveState::Working,

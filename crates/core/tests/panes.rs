@@ -97,9 +97,150 @@ fn the_csp_allows_the_accepted_origins_only() {
     assert!(none.contains("connect-src 'none'"));
     assert!(none.contains("default-src 'none'"));
     assert!(none.contains("frame-ancestors 'self'"));
+    // issue 39 (sweep 3, finding 15): the page opened by itself, as a tab, is sandboxed
+    // as it is in the board's frame: scripts, and no same origin
+    assert!(none.ends_with("; sandbox allow-scripts"), "{none}");
     let one = panes::csp(&Accepted {
         query: false,
         network: vec!["https://api.example.com".into()],
     });
     assert!(one.contains("connect-src https://api.example.com;"));
+}
+
+fn refusal(change: serde_json::Value) -> Option<String> {
+    let tmp = TempDir::new();
+    let mut m = manifest();
+    for (k, v) in change.as_object().unwrap() {
+        m[k] = v.clone();
+    }
+    let folder = pane_folder(&tmp, m);
+    panes::read_manifest(&folder).err().map(|e| e.to_string())
+}
+
+#[test]
+fn an_unknown_slice_and_a_bad_tile_threshold_are_refused_by_name() {
+    // issue 39 (the SDK review, D2): a misspelt slice ("turn") was accepted and was
+    // `null` in the pane for ever; a tileThreshold of any shape went on to the board
+    let err = refusal(json!({"slices": ["turns", "turn"]})).expect("\"turn\" is no slice");
+    assert!(err.starts_with("manifest.json: slices: \"turn\""), "{err}");
+    // the message lists every name: the core's slices, then the two the board adds
+    for name in ccboard_core::state::SLICES
+        .iter()
+        .chain(&["events", "status"])
+    {
+        assert!(err.contains(name), "{name} is not in: {err}");
+    }
+    // every name of the list is accepted
+    let all = panes::slice_names();
+    assert_eq!(all.len(), ccboard_core::state::SLICES.len() + 2);
+    assert_eq!(refusal(json!({"slices": all})), None);
+    // the board gives a user pane no `session` or `system` slice
+    for name in ["session", "system"] {
+        assert!(refusal(json!({"slices": [name]})).is_some(), "{name}");
+    }
+    for bad in [
+        json!({"w": "200", "h": 100}),
+        json!({"w": 200}),
+        json!([200, 100]),
+        json!(200),
+        json!(null),
+    ] {
+        let err = refusal(json!({"tileThreshold": bad})).expect("not {w, h} numbers");
+        assert!(
+            err.starts_with("manifest.json: tileThreshold ") && err.contains(&bad.to_string()),
+            "{err}"
+        );
+    }
+    assert_eq!(refusal(json!({"tileThreshold": {"w": 0, "h": 12.5}})), None);
+    // left out is still fine: the pane is never told `tile`
+    let tmp = TempDir::new();
+    let mut m = manifest();
+    m.as_object_mut().unwrap().remove("tileThreshold");
+    assert!(panes::read_manifest(&pane_folder(&tmp, m)).is_ok());
+}
+
+#[test]
+fn a_built_in_panes_id_is_refused_at_install() {
+    // issue 39 (the SDK review, D1): a pane named `cost` installed, the command said
+    // "installed", and the board left it out without a word
+    let tmp = TempDir::new();
+    let app = tmp.join("app");
+    let mut m = manifest();
+    m["id"] = json!("cost");
+    let folder = pane_folder(&tmp, m);
+    let err = panes::install(&app, &folder, &Accepted::default())
+        .expect_err("cost is a built-in pane")
+        .to_string();
+    assert_eq!(
+        err,
+        "manifest.json: id \"cost\" is a built-in pane's id: choose another"
+    );
+    assert!(!panes::dir(&app).join("cost").exists(), "nothing is copied");
+    // `panes dev` would open the built-in pane in its place
+    assert!(panes::dev(&folder).is_err());
+    // one installed before this rule is still listed, so it can be removed
+    std::fs::create_dir_all(panes::dir(&app)).unwrap();
+    std::fs::rename(&folder, panes::dir(&app).join("cost")).unwrap();
+    assert_eq!(panes::list(&app).len(), 1);
+    panes::remove(&app, "cost").unwrap();
+    // every id of the list is one a manifest could have
+    assert!(panes::BUILT_IN.iter().all(|id| panes::good_id(id)));
+    assert!(panes::BUILT_IN.contains(&"plot") && !panes::BUILT_IN.contains(&"letter-count"));
+}
+
+#[test]
+fn a_path_with_a_backslash_is_refused() {
+    // issue 39 (the SDK review, A9): the hidden-file rule split on `/` only, so on
+    // Windows `sub\.env` was one part that does not start with a dot, and the file
+    // system then read `\` as a separator
+    for path in [
+        "sub\\.env",
+        "lib\\app.js",
+        "\\index.html",
+        "..\\x",
+        "a/b\\c",
+    ] {
+        assert!(!panes::good_path(path), "{path}");
+    }
+    assert!(panes::good_path("lib/app.js"));
+    let tmp = TempDir::new();
+    let folder = pane_folder(&tmp, manifest());
+    // a file that really has the character in its name (possible outside Windows)
+    if std::fs::write(folder.join("lib\\app.js"), "x").is_ok() {
+        assert!(panes::file_in(&folder, "lib\\app.js").is_none());
+    }
+    let mut m = manifest();
+    m["entry"] = json!("lib\\app.js");
+    let err = panes::read_manifest(&pane_folder(&tmp, m)).unwrap_err();
+    assert!(err.to_string().contains("entry"), "{err}");
+}
+
+#[test]
+fn an_origin_may_leave_the_port_out_and_the_refusal_says_so() {
+    // issue 39 (the SDK review, D2): `http://host` passed while the doc comment said
+    // `http://host:port` and the refusal said only "write https://host". The port is
+    // optional (docs/USER_PANES.md, permissions.network): code and words agree now
+    for ok in [
+        "https://api.example.com",
+        "https://api.example.com:8443",
+        "http://localhost",
+        "http://localhost:8080",
+    ] {
+        assert!(panes::good_origin(ok), "{ok}");
+    }
+    for bad in [
+        "ftp://x",
+        "https://",
+        "https://a/b",
+        "http://[::1]:80",
+        "a.com",
+    ] {
+        assert!(!panes::good_origin(bad), "{bad}");
+    }
+    let err = refusal(json!({"permissions": {"network": ["https://a.com/path"]}})).unwrap();
+    assert_eq!(
+        err,
+        "manifest.json: network origin \"https://a.com/path\": write https://host or \
+         http://host, with :port when it needs one, and no path"
+    );
 }

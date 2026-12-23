@@ -252,6 +252,37 @@ fn redaction_replaces_secrets_and_anonymizes() {
 }
 
 #[test]
+fn an_ssh_remote_is_no_email_address() {
+    // issue 39: `git@github.com:org/repo` came out as `[email]:org/repo`
+    let who = Identity::default();
+    for (i, (text, wanted)) in [
+        (
+            "git remote add origin git@github.com:org/repo.git\n",
+            "git remote add origin git@github.com:org/repo.git\n",
+        ),
+        (
+            "origin\tssh://git@github.com/org/repo.git (fetch)\n",
+            "origin\tssh://git@github.com/org/repo.git (fetch)\n",
+        ),
+        // an address stays one: before a colon, at a line's end, and with a path
+        // after it when it is a person's
+        ("ask bob@example.com: he knows\n", "ask [email]: he knows\n"),
+        ("write to bob@example.com:\n", "write to [email]:\n"),
+        ("mail git@example.com about it\n", "mail [email] about it\n"),
+        (
+            "scp x alice@build.example.com:/srv/x\n",
+            "scp x [email]:/srv/x\n",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let out = redact(text, &who, &mut Report::default());
+        assert_eq!(out, *wanted, "case {i}");
+    }
+}
+
+#[test]
 fn one_turn_only() {
     // phase 9.3d: every format keeps only the turn asked for; the file is named for it
     use ccboard_core::export::export_name;
@@ -408,6 +439,95 @@ fn a_redacted_json_export_always_parses() {
     assert_eq!(login["input"]["api_key"], "[REDACTED:secret-field]");
     assert_eq!(login["input"]["note"], "C:\\Users\\dev \"quoted\"");
     assert!(!json.contains("/Users/dev"), "{json}");
+}
+
+#[test]
+fn a_value_under_a_secret_s_name_is_not_repeated_in_the_call_s_line() {
+    // issue 39: an MCP call's line shows its first input value. Under `api_key` that
+    // value was replaced in the JSON export's `input` only: `vault · login <the value>`
+    // stayed in its `summary` and in the Markdown and HTML call lines
+    let dir = common::TempDir::new();
+    let mut log = std::fs::read_to_string(fixtures().join("mixed.jsonl")).unwrap();
+    log += &format!(
+        "{}\n",
+        serde_json::json!({"type": "assistant", "timestamp": "2026-11-24T10:01:01.000Z",
+        "message": {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "toolu_login", "name": "mcp__vault__login",
+                "input": {"api_key": "abcd1234efgh", "team": "made-up-team"}}]}})
+    );
+    let path = dir.join("mixed.jsonl");
+    std::fs::write(&path, log).unwrap();
+    let t = Transcript::load(&path).unwrap();
+    let who = Identity::default();
+    for format in ["md", "html", "json"] {
+        let plain = render(&t, format, &Options::default()).unwrap();
+        assert!(
+            plain.contains("abcd1234efgh"),
+            "{format}: the call is exported"
+        );
+        let out = exported(&t, format, &who);
+        assert!(
+            !out.contains("abcd1234efgh"),
+            "{format} keeps the value of the call's first input"
+        );
+        assert!(out.contains("[REDACTED:secret-field]"), "{format}");
+    }
+    let json = exported(&t, "json", &who);
+    assert!(json.contains("made-up-team"), "the other input stays");
+    let doc: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let login = doc["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == "toolu_login")
+        .unwrap();
+    assert_eq!(login["summary"], "vault · login [REDACTED:secret-field]");
+    assert_eq!(login["input"]["api_key"], "[REDACTED:secret-field]");
+}
+
+#[test]
+fn a_value_under_a_secret_s_name_is_replaced_whole() {
+    // issue 39 (the review of 2026-12-22, 3): the rule's value stops at a blank, a quote,
+    // `&` or a backslash, so `"password": "correct horse battery"` kept two words and a
+    // value with one of those among its first four characters stayed whole
+    use ccboard_core::export::redact::redact_fields;
+    let mut input = serde_json::json!({
+        "password": "correct horse battery",
+        "db_password": "p&ss w0rd",
+        "api_key": "ab\"cdefgh",
+        "nested": [{"Auth-Token": "a\\b c", "secret": "pässwörd"}],
+        // these stay: three characters, already replaced, a key that names no secret,
+        // a value that is no string
+        "token": "abc",
+        "passwd": "[REDACTED:github-token]",
+        "note": "correct horse battery",
+        "max_tokens": 4096,
+    });
+    let mut report = Report::default();
+    assert!(redact_fields(&mut input, &mut report));
+    assert_eq!(
+        input,
+        serde_json::json!({
+            "password": "[REDACTED:secret-field]",
+            "db_password": "[REDACTED:secret-field]",
+            "api_key": "[REDACTED:secret-field]",
+            "nested": [{"Auth-Token": "[REDACTED:secret-field]",
+                        "secret": "[REDACTED:secret-field]"}],
+            "token": "abc",
+            "passwd": "[REDACTED:github-token]",
+            "note": "correct horse battery",
+            "max_tokens": 4096,
+        })
+    );
+    assert_eq!(report.hits.len(), 5, "{:?}", report.hits);
+    assert!(report.hits.iter().all(|h| h.0 == "secret-field"));
+    // a whole document's fields go the same way
+    let mut doc = serde_json::json!({"input": {"password": "correct horse battery"}});
+    ccboard_core::export::redact::redact_document(&mut doc, &Identity::default(), &mut report);
+    assert_eq!(doc["input"]["password"], "[REDACTED:secret-field]");
+    // nothing to replace: said so
+    let mut plain = serde_json::json!({"note": "text", "token": "abc"});
+    assert!(!redact_fields(&mut plain, &mut report));
 }
 
 #[test]

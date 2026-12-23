@@ -118,10 +118,18 @@ fn bash_start(
 fn output_file(output: &str) -> Option<String> {
     const MARK: &str = "Output is being written to: ";
     let rest = &output[output.find(MARK)? + MARK.len()..];
-    // to the first ".output" of the line, not of the first word: a folder's name may
-    // hold a space (issue 38)
+    // to the first ".output" of the line that ends the path, not of the first word: a
+    // folder's name may hold a space (issue 38). The path ends where the line does, at
+    // a space or at the sentence's full stop: a folder may be named `my.outputs`
+    // (issue 39)
     let line = rest.lines().next()?;
-    let end = line.find(".output")? + ".output".len();
+    let end = line
+        .match_indices(".output")
+        .map(|(at, found)| at + found.len())
+        .find(|&end| {
+            let after = &line[end..];
+            after.is_empty() || after == "." || after.starts_with(' ') || after.starts_with(". ")
+        })?;
     Some(line[..end].to_string())
 }
 
@@ -175,6 +183,26 @@ mod tests {
         assert_eq!(
             output_file(spaced).as_deref(),
             Some("/Users/dev/My Projects/tasks/bg2.output")
+        );
+        // issue 39 (sweep 3, finding 12): a folder whose name holds ".output"; the path
+        // ended there, at a file that does not exist
+        let dotted = "Command running in background with ID: bg1. Output is being written to: /tmp/my.outputs/bg1.output. You will";
+        assert_eq!(
+            output_file(dotted).as_deref(),
+            Some("/tmp/my.outputs/bg1.output")
+        );
+        // the line may end at the path, with or without the sentence's full stop
+        for ends in ["/tmp/a.output.d/bg1.output", "/tmp/a.output.d/bg1.output."] {
+            let text = format!("Output is being written to: {ends}\nYou will");
+            assert_eq!(
+                output_file(&text).as_deref(),
+                Some("/tmp/a.output.d/bg1.output"),
+                "{ends}"
+            );
+        }
+        assert_eq!(
+            output_file("Output is being written to: /tmp/x.outputs"),
+            None
         );
         assert_eq!(exit_code_in("failed (exit code 1)"), Some(1));
         assert_eq!(exit_code_in("completed"), None);

@@ -223,6 +223,9 @@ pub const GIT_EVERY: Duration = Duration::from_secs(2);
 pub const CLEAN_EVERY: Duration = Duration::from_secs(3600);
 /// ...the first time this long after the hub's first tick, so starting stays fast.
 pub const CLEAN_FIRST: Duration = Duration::from_secs(120);
+/// While a session no entry follows holds notices, the settings are read this often
+/// (the quiet hours are judged by the minute).
+const HELD_SETTINGS_EVERY: Duration = Duration::from_secs(60);
 
 /// How often the day's and the week's spend are checked against the budget (9.10b).
 pub const BUDGET_EVERY: Duration = Duration::from_secs(60);
@@ -254,6 +257,9 @@ pub(super) struct Inner {
     wake_tx: Sender<()>,
     /// When the archive is swept next (set on the first tick).
     next_clean: Option<Instant>,
+    /// The settings `release_held` read, and the tick's time when it did: read again a
+    /// minute later, not on every tick (issue 39). None while no left session holds.
+    held_settings: Option<(Instant, BTreeMap<String, Value>)>,
     /// Each session's notifier, by session id: one however many entries follow it, so an
     /// event is posted once (review PRO-10).
     notifiers: BTreeMap<String, Notifier>,
@@ -276,6 +282,10 @@ pub(super) struct Inner {
     /// History answers read again from a log on workers, to send (review PRO-6).
     history_tx: Sender<Answer>,
     history_rx: Receiver<Answer>,
+    /// Answers to user panes' queries run on workers, to send: the client and the frame
+    /// (issue 39).
+    query_tx: Sender<(u64, ServerFrame)>,
+    query_rx: Receiver<(u64, ServerFrame)>,
 }
 
 /// A turn read again on a worker: the client, its subscription, the session it was read
@@ -292,6 +302,7 @@ impl Hub {
         let (wake_tx, wake_rx) = channel();
         let (built_tx, built_rx) = channel();
         let (history_tx, history_rx) = channel();
+        let (query_tx, query_rx) = channel();
         // always open: settings, layouts, notes and bookmarks live there whether or not
         // sessions are recorded; `record` gates the archive and the index only (review B.2)
         let db = crate::store::db::open(&crate::store::db_path(&cfg.dirs.app))
@@ -310,6 +321,7 @@ impl Hub {
             next_system: None,
             wake_tx: wake_tx.clone(),
             next_clean: None,
+            held_settings: None,
             notifiers: BTreeMap::new(),
             budget: Notifier::default(),
             minute: None,
@@ -321,6 +333,8 @@ impl Hub {
             built_rx,
             history_tx,
             history_rx,
+            query_tx,
+            query_rx,
         };
         Arc::new(Self {
             inner: Mutex::new(inner),
@@ -406,7 +420,8 @@ impl Hub {
         };
         c.last_seen = Instant::now();
         // a user pane's SQL may run for seconds: only its permission is checked under the
-        // lock (review PRO-6 = STO-6)
+        // lock (review PRO-6 = STO-6), and it runs on a worker, as a turn read again
+        // below: this client's next frames do not wait behind it (issue 39)
         if let ClientFrame::Query {
             pane,
             req,
@@ -417,10 +432,22 @@ impl Hub {
             && inner.pane_may_query(pane)
         {
             let path = crate::store::db_path(&inner.cfg.dirs.app);
+            let (done, wake) = (inner.query_tx.clone(), inner.wake_tx.clone());
             drop(inner);
-            let answer =
-                super::requests::pane_answer(&path, pane.clone(), *req, sql, params, *limit);
-            self.lock().send(id, &answer);
+            let (pane, req, limit) = (pane.clone(), *req, *limit);
+            let (sql, params) = (sql.clone(), params.clone());
+            // the answer is sent by the next tick, which the worker wakes
+            let run = move || {
+                let answer = super::requests::pane_answer(&path, pane, req, &sql, &params, limit);
+                let _ = done.send((id, answer));
+                let _ = wake.send(());
+            };
+            if let Err(e) = std::thread::Builder::new()
+                .name("ccboard-query".into())
+                .spawn(run)
+            {
+                tracing::warn!(error = %e, "cannot start a worker for a pane's query");
+            }
             return;
         }
         // the project's file list runs `git ls-files` or walks the folder, which can take
@@ -477,8 +504,10 @@ impl Hub {
         {
             let app = inner.cfg.dirs.app.clone();
             drop(inner);
+            // an export's answer, or its error, carries the request's id (issue 39)
+            let req = frame.req().map(str::to_string);
             if let Some(answer) = super::requests::off_lock(&app, frame) {
-                self.lock().send(id, &answer);
+                self.lock().send(id, &answer.with_req(req.as_deref()));
             }
             return;
         }
@@ -615,7 +644,12 @@ impl Hub {
     /// Sweep the archive now with the retention settings (`archive_days`,
     /// `archive_max_mb`); the hub also does it once an hour. Returns the sessions removed.
     pub fn clean_now(&self) -> usize {
-        self.lock().clean()
+        self.clean_at(now_secs())
+    }
+
+    /// [`Hub::clean_now`] with a given "now", in seconds since 1970 (tests).
+    pub fn clean_at(&self, now: f64) -> usize {
+        self.lock().clean(now)
     }
 
     /// Whether the hub records.
@@ -707,16 +741,9 @@ fn replay_key(client: u64, sub: &str, session: &str) -> String {
     format!("replay:{client}:{sub}:{session}")
 }
 
-/// An archived session's id that names a file inside the archive folder. No colon: on
-/// Windows `C:x` joined to the archive is a file on drive C (issue 37). No dot first:
-/// `.` joined to the archive is the archive folder itself, which a delete then emptied
-/// (issue 39).
-pub(super) fn safe_id(session: &str) -> bool {
-    !session.is_empty()
-        && !session.starts_with('.')
-        && !session.contains(['/', '\\', ':'])
-        && !session.contains("..")
-}
+/// An archived session's id that names a file inside the archive folder: the hook checks
+/// its ids the same way, so the function is the core's (issue 39).
+pub(super) use crate::paths::safe_id;
 
 /// Events in groups whose JSON stays under [`CHUNK_BYTES`].
 pub fn chunks(events: &[Event]) -> Vec<Vec<Event>> {
@@ -1098,8 +1125,11 @@ impl Inner {
                 let Some(root) = self.project_root(id, &sub) else {
                     return;
                 };
-                let never = [self.cfg.dirs.claude.clone(), self.cfg.dirs.app.clone()];
-                let p = crate::project::preview(&root, Path::new(&path), &never);
+                let home = crate::paths::home_dir();
+                let dirs = &self.cfg.dirs;
+                let never =
+                    crate::project::never_previewed(&dirs.claude, &dirs.app, home.as_deref());
+                let p = crate::project::preview(&root, Path::new(&path), &never, home.as_deref());
                 let frame = ServerFrame::File {
                     sub,
                     path,
@@ -1314,7 +1344,15 @@ impl Inner {
         if entry.follower.is_some() || entry.building {
             return None;
         }
-        self.find(&key, Instant::now())
+        let build = self.find(&key, Instant::now())?;
+        // an entry nobody subscribed to, taken up again: it is in use from here on, not
+        // only once `subscribe` runs after the read. The idle close removed it during a
+        // read longer than its wait, and the log was read a second time under the lock
+        // (issue 39). A client gone meanwhile releases it again in `subscribe`
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.empty_since = None;
+        }
+        Some(build)
     }
 
     /// The project folder of a client's subscription (the session's working folder).
@@ -1396,8 +1434,9 @@ impl Inner {
     }
 
     /// A tick found a new session: read it on a worker, installed on a later tick.
-    fn spawn_build(&self, build: Build) {
+    fn spawn_build(&mut self, build: Build) {
         let (tx, wake) = (self.built_tx.clone(), self.wake_tx.clone());
+        let key = build.key.clone();
         let spawned = std::thread::Builder::new()
             .name("ccboard-follow".into())
             .spawn(move || {
@@ -1406,6 +1445,11 @@ impl Inner {
             });
         if let Err(e) = spawned {
             tracing::warn!(error = %e, "cannot start a worker to read a session");
+            // nothing will be installed: the entry is no longer building, so the next
+            // look for its session tries again (it stayed "building" for ever; issue 38)
+            if let Some(entry) = self.entries.get_mut(&key) {
+                entry.building = false;
+            }
         }
     }
 
@@ -1555,6 +1599,11 @@ impl Inner {
                 self.send_history(id, &sub, turn, &events);
             }
         }
+        // panes' queries answered on workers since the last tick (issue 39); a client
+        // that went away meanwhile gets nothing
+        while let Ok((id, answer)) = self.query_rx.try_recv() {
+            self.send(id, &answer);
+        }
         let silent: Vec<u64> = self
             .clients
             .iter()
@@ -1623,7 +1672,7 @@ impl Inner {
         for key in keys {
             self.tick_entry(&key, now);
         }
-        self.release_held();
+        self.release_held(now);
         self.system_sample(now);
         self.live_sessions(now);
         self.heartbeat(now);
@@ -1632,7 +1681,7 @@ impl Inner {
             None => self.next_clean = Some(now + CLEAN_FIRST),
             Some(t) if now >= t => {
                 self.next_clean = Some(now + CLEAN_EVERY);
-                self.clean();
+                self.clean(now_secs());
             }
             Some(_) => {}
         }
@@ -1758,8 +1807,8 @@ impl Inner {
     /// Remove archived sessions past the retention settings. Only while recording (with
     /// recording off the archive is left as the user left it); `clean_archive` never
     /// takes a session a recorder holds or one updated in the last 24 hours, and keeps
-    /// notes and bookmarks.
-    fn clean(&mut self) -> usize {
+    /// notes and bookmarks. A session this hub follows or replays stays too.
+    fn clean(&mut self, now: f64) -> usize {
         let Some(db) = self.db.as_ref().filter(|_| self.cfg.record) else {
             return 0;
         };
@@ -1776,14 +1825,19 @@ impl Inner {
         let dir = crate::store::archive_dir(&self.cfg.dirs.app);
         // the folders the user keeps (owner's note 16)
         let keep = crate::store::settings::keep_projects(&settings);
-        let gone = crate::store::archive::clean_archive(
+        // never one this hub follows or replays: a replay has no recorder to hold its
+        // session, and its log went under it (issue 39); the user's own delete refuses
+        // the same ones
+        let in_use = self.running_ids();
+        let gone = crate::store::archive::clean_archive_except(
             &dir,
             Some(db),
             days,
             max_mb,
             &keep,
+            &in_use,
             false,
-            now_secs(),
+            now,
         );
         if !gone.is_empty() {
             let bytes: u64 = gone.iter().map(|a| a.size).sum();
@@ -1858,9 +1912,9 @@ impl Inner {
         }
         self.send_batch(key, batch.events, batch.replay, batch.deltas);
         self.notify(key, notices);
-        if let (Some((project, command)), true, Some(db)) =
-            (approved, self.cfg.record, self.db.as_ref())
-        {
+        // of two processes on one data folder, the one that records it counts it (issue 39)
+        let approved = approved.filter(|_| self.cfg.record && self.speaks_for(key));
+        if let (Some((project, command)), Some(db)) = (approved, self.db.as_ref()) {
             let at = crate::paths::now_secs();
             if let Err(e) =
                 crate::store::settings::record_approval(db, project.as_deref(), &command, at)
@@ -2230,6 +2284,44 @@ impl Inner {
             .is_some_and(|(k, _)| k == key)
     }
 
+    /// Whether this process is the one that counts the session's hand approvals and
+    /// posts its notices to the webhook (issue 39; sweep 4, finding 1). The desktop app
+    /// and `ccboard serve` on one data folder each have a hub, and each did both. The
+    /// one whose recorder holds the session's archive lock does; so does any process
+    /// while nobody holds it (recording off everywhere, or no recorder got the lock),
+    /// which is how it was. A process with Recording off beside one that records the
+    /// session leaves it to that one. Asked only when there is something to count or
+    /// post: the lock is tried (and let go at once) when no recorder here holds it.
+    fn speaks_for(&self, key: &str) -> bool {
+        let Some(f) = self.entries.get(key).and_then(|e| e.follower.as_ref()) else {
+            return true;
+        };
+        let session = f.session();
+        if self.records(Some(&session.path)) {
+            return true;
+        }
+        let archive = crate::store::archive_dir(&self.cfg.dirs.app);
+        !crate::store::archive::held(&archive, &session.session_id)
+    }
+
+    /// [`Inner::speaks_for`] for what is no session's (the budget alert): this process
+    /// holds a session's archive lock, or nobody holds any.
+    fn speaks_for_all(&self) -> bool {
+        if self.records(None) {
+            return true;
+        }
+        !crate::store::archive::any_held(&crate::store::archive_dir(&self.cfg.dirs.app))
+    }
+
+    /// A recorder of this hub holds the archive lock: of the session whose log is at
+    /// `path`, or of any session.
+    fn records(&self, path: Option<&Path>) -> bool {
+        self.entries.values().any(|e| {
+            e.recorder.as_ref().is_some_and(|r| r.owner)
+                && path.is_none_or(|p| e.follower.as_ref().is_some_and(|f| f.session().path == p))
+        })
+    }
+
     /// System notifications through the shell, unless their setting is off (PLAN 12),
     /// held during quiet hours (phase 9.2d). Called with none on the status heartbeat, so
     /// what was held goes out once the quiet hours end.
@@ -2254,24 +2346,38 @@ impl Inner {
             .and_then(|f| f.live())
             .map(|l| serde_json::to_value(l.state).ok())
             .and_then(|v| v.and_then(|v| v.as_str().map(str::to_string)));
+        // the title names the project folder when the log has said it (step 6.3)
+        let project = entry
+            .follower
+            .as_ref()
+            .map(project_name)
+            .unwrap_or_default();
         let settings = self.all_settings();
-        let (shown, quiet) = self.deliver(&settings, &session, state, notices);
+        let sound = super::notify::sound(settings.get(super::notify::SOUND));
+        let post = !notices.is_empty() && self.speaks_for(key);
+        let (shown, quiet) = self.deliver(&settings, &session, state, notices, post);
         let minute = self.minute();
         let Some(n) = self.notifiers.get_mut(&session) else {
             return;
         };
         for n in n.quiet(shown, quiet, minute) {
-            self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+            let n = n.named(&project);
+            self.cfg
+                .shell
+                .notify(&n.title, &n.body, &session, n.turn, sound);
         }
     }
 
     /// What was held during quiet hours for sessions no entry follows any more (issue 27):
     /// `notify` asks only the notifier of the session an entry follows now, so one whose
     /// entry switched to a newer session, or was closed, was never asked again. On every
-    /// tick; nothing is read while no such notifier holds anything. The summary goes out
+    /// tick; nothing is read while no such notifier holds anything, and while one does
+    /// the settings are read once a minute of the ticks' own time (issue 39: every tick
+    /// read them all, all night; the quiet hours are judged by the minute), so a changed
+    /// setting reaches these notifiers up to a minute late. The summary goes out
     /// under the old session's id once the quiet hours end, and the notifier then goes
     /// unless its session still runs (as when its last entry closes).
-    fn release_held(&mut self) {
+    fn release_held(&mut self, now: Instant) {
         let orphans: Vec<String> = self
             .notifiers
             .iter()
@@ -2286,11 +2392,20 @@ impl Inner {
             .map(|(id, _)| id.clone())
             .collect();
         if orphans.is_empty() {
+            self.held_settings = None;
             return;
         }
-        let settings = self.all_settings();
+        let fresh = |(read, _): &(Instant, _)| {
+            now.checked_duration_since(*read)
+                .is_some_and(|d| d < HELD_SETTINGS_EVERY)
+        };
+        if !self.held_settings.as_ref().is_some_and(fresh) {
+            self.held_settings = Some((now, self.all_settings()));
+        }
+        let settings = self.held_settings.clone().map(|h| h.1).unwrap_or_default();
         // no notices: nothing for the webhook, which got each one when it happened
-        let (_, quiet) = self.deliver(&settings, "", None, Vec::new());
+        let (_, quiet) = self.deliver(&settings, "", None, Vec::new(), false);
+        let sound = super::notify::sound(settings.get(super::notify::SOUND));
         let minute = self.minute();
         for session in orphans {
             let Some(n) = self.notifiers.get_mut(&session) else {
@@ -2299,7 +2414,9 @@ impl Inner {
             let shown = n.quiet(Vec::new(), quiet, minute);
             let done = !n.holding();
             for n in shown {
-                self.cfg.shell.notify(&n.title, &n.body, &session, n.turn);
+                self.cfg
+                    .shell
+                    .notify(&n.title, &n.body, &session, n.turn, sound);
             }
             if done && !self.live.iter().any(|s| s.id == session) {
                 self.notifiers.remove(&session);
@@ -2321,19 +2438,22 @@ impl Inner {
             .unwrap_or_default()
     }
 
-    /// Each notice to the webhook, which gets every event (step 6.2); then the ones whose
-    /// `notify.*` setting is on, and the quiet hours, for the system notifications.
+    /// Each notice to the webhook, which gets every event (step 6.2), when this process
+    /// is the one that posts them (`post`: [`Inner::speaks_for`], issue 39); then the ones
+    /// whose `notify.*` setting is on, and the quiet hours, for the system notifications.
     fn deliver(
         &self,
         settings: &BTreeMap<String, Value>,
         session: &str,
         state: Option<String>,
         notices: Vec<Notice>,
+        post: bool,
     ) -> (Vec<Notice>, Option<super::notify::Quiet>) {
         let webhook = settings
             .get("webhook_url")
             .and_then(|v| v.as_str())
-            .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
+            .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+            .filter(|_| post);
         for n in &notices {
             if let Some(url) = webhook {
                 self.cfg.shell.alert(&crate::shell::Alert {
@@ -2409,11 +2529,13 @@ impl Inner {
         if notices.is_empty() && !self.budget.holding() {
             return;
         }
-        let (shown, quiet) = self.deliver(&settings, "", None, notices);
+        let post = !notices.is_empty() && self.speaks_for_all();
+        let (shown, quiet) = self.deliver(&settings, "", None, notices, post);
+        let sound = super::notify::sound(settings.get(super::notify::SOUND));
         let minute = self.minute();
         let notices = self.budget.quiet(shown, quiet, minute);
         for n in notices {
-            self.cfg.shell.notify(&n.title, &n.body, "", n.turn);
+            self.cfg.shell.notify(&n.title, &n.body, "", n.turn, sound);
         }
     }
 
@@ -2624,6 +2746,18 @@ fn local_minute() -> u32 {
     now.hour() * 60 + now.minute()
 }
 
+/// The name of the folder a session works in, "" when its log has not said it: what the
+/// tray and a notification's title call the project.
+fn project_name(f: &Follower) -> String {
+    f.adapter()
+        .meta()
+        .cwd
+        .as_deref()
+        .and_then(|c| std::path::Path::new(c).file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// The tray's glance at a session (phase 9.2c): no command, no question text.
 fn tray_info(f: &Follower, live: &crate::follow::LiveStatus) -> crate::shell::TrayInfo {
     use crate::shell::Waiting;
@@ -2640,18 +2774,10 @@ fn tray_info(f: &Follower, live: &crate::follow::LiveStatus) -> crate::shell::Tr
         }
         _ => None,
     };
-    let project = f
-        .adapter()
-        .meta()
-        .cwd
-        .as_deref()
-        .and_then(|c| std::path::Path::new(c).file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
     crate::shell::TrayInfo {
         state: live.state,
         since: live.since,
-        project,
+        project: project_name(f),
         turn: f.adapter().meta().turns,
         waiting,
     }
@@ -2759,5 +2885,59 @@ mod tests {
         for good in ["s1", "0f8fad5b-d9cb-469f-a165-70867728950e", "agent-a1b2"] {
             assert!(safe_id(good), "{good:?}");
         }
+    }
+
+    #[test]
+    fn an_empty_entry_subscribed_again_is_not_closed_while_its_session_is_read() {
+        // issue 39 (the fourth sweep, 8): `prepare` reused an entry nobody subscribed to
+        // and left its `empty_since`, so the idle close removed it while its session was
+        // read off the lock; the log was then read a second time under the lock
+        use super::super::frames::parse_client;
+        use super::{Hub, HubConfig, IDLE_CLOSE};
+        use crate::follow::locator::encode_project;
+        use crate::paths::Dirs;
+        use std::time::{Duration, Instant};
+        let tmp = std::env::temp_dir().join(format!("ccboard-hub-reuse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("proj")).unwrap();
+        let tmp = crate::paths::canonical(&tmp).unwrap();
+        let (dirs, project) = (
+            Dirs {
+                claude: tmp.join("claude"),
+                app: tmp.join("app"),
+            },
+            tmp.join("proj"),
+        );
+        let logs = dirs.claude.join("projects").join(encode_project(&project));
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::create_dir_all(&dirs.app).unwrap();
+        let hub = Hub::new(HubConfig {
+            dirs,
+            project,
+            record: false,
+            forced_off: false,
+            shell: std::sync::Arc::new(crate::shell::NoopShell),
+        });
+        let subscribe = r#"{"type": "subscribe", "sub": "main", "project": null}"#;
+        // a folder with no session yet, and its only subscriber leaves: an empty entry
+        let (id, _rx) = hub.connect();
+        hub.receive(id, subscribe);
+        hub.receive(id, r#"{"type": "unsubscribe", "sub": "main"}"#);
+        // a session comes, and the folder is subscribed to again: read off the lock
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/mixed.jsonl"
+        );
+        std::fs::write(logs.join("s1.jsonl"), std::fs::read(fixture).unwrap()).unwrap();
+        let mut inner = hub.lock();
+        assert_eq!(inner.entries.len(), 1);
+        assert!(inner.entries.values().all(|e| e.follower.is_none()));
+        let build = inner.prepare(id, &parse_client(subscribe).unwrap());
+        assert!(build.is_some(), "the session is there to read");
+        // the read takes longer than the idle close waits
+        inner.tick(Instant::now() + IDLE_CLOSE + Duration::from_secs(1));
+        assert_eq!(inner.entries.len(), 1, "closed while its session was read");
+        drop(inner);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

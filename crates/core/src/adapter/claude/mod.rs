@@ -236,7 +236,7 @@ impl ClaudeAdapter {
         match str_of(d, "subtype") {
             // Slash commands and their output are sometimes logged this way instead.
             "local_command" => match d.get("content").and_then(Value::as_str) {
-                Some(content) => self.classify(env, content, 0, false),
+                Some(content) => self.classify_command(env, content),
                 None => Vec::new(),
             },
             "compact_boundary" => {

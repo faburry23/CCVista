@@ -25,16 +25,41 @@ const O_NONBLOCK: i32 = 0x0004;
 #[cfg(not(target_os = "macos"))]
 const O_NONBLOCK: i32 = 0o4000;
 
-/// Opens the pipe's writer end without waiting (so a reread waiting to open it goes on),
-/// then closes it.
+/// Whether the pipe's writer end opened without waiting, and closes it again. It opens
+/// only while something has the pipe open for reading, or waits to (ENXIO otherwise).
+fn open_writer(pipe: &Path) -> bool {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(O_NONBLOCK)
+        .open(pipe)
+        .is_ok()
+}
+
+/// Lets a reread that waits to open the pipe go on, and waits until it let go of the
+/// pipe: the writer end is opened and closed until that succeeds (the reread's worker
+/// has reached its own open) and then until it fails again (the reread read to the end
+/// and closed the pipe). Tried once, a release that came before the worker's open was
+/// lost: the reread waited for ever, and the test timed out or passed without its reread
+/// (tests' review, 3 and 12). One success is not enough either: on macOS a writer that
+/// closes before the waiting reader runs leaves it waiting (seen 24 times in 3,000).
 struct Release(PathBuf);
 
 impl Drop for Release {
     fn drop(&mut self) {
-        let _ = std::fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(O_NONBLOCK)
-            .open(&self.0);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        for (reading, what) in [
+            (true, "the reread to open the log"),
+            (false, "the reread to finish with the log"),
+        ] {
+            while open_writer(&self.0) != reading {
+                if Instant::now() >= deadline {
+                    // never a second panic while the test is already failing
+                    assert!(std::thread::panicking(), "timed out waiting for {what}");
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5)); // the poll interval, not a wait
+            }
+        }
     }
 }
 
@@ -123,7 +148,8 @@ fn a_blocked_reread_of_an_old_turn_does_not_delay_another_sessions_frames() {
             }
         })
     };
-    let deadline = Instant::now() + Duration::from_secs(3);
+    // 10 s: a stalled machine is not a held hub, which stays held until the test lets go
+    let deadline = Instant::now() + Duration::from_secs(10);
     let mut got = None;
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         let Ok(text) = rxb.recv_timeout(left) else {
@@ -140,7 +166,7 @@ fn a_blocked_reread_of_an_old_turn_does_not_delay_another_sessions_frames() {
     let frame = got.expect("session b's new line while a's history reread waited");
     assert_eq!(frame["events"][0]["kind"], "ToolCall");
     // a writer opens the log: the reread's open returns, it reads nothing, and the next
-    // tick sends its answer
+    // ticks send its answer
     drop(_release);
     let mut answer = None;
     wait_until(
@@ -156,16 +182,6 @@ fn a_blocked_reread_of_an_old_turn_does_not_delay_another_sessions_frames() {
         "a's history answer",
     );
     assert_eq!(answer.unwrap()["turn"], 1);
-}
-
-/// Whether nothing has the pipe open for reading any more (a writer's open without
-/// waiting then fails).
-fn no_reader(pipe: &Path) -> bool {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .custom_flags(O_NONBLOCK)
-        .open(pipe)
-        .is_err()
 }
 
 #[test]
@@ -242,11 +258,7 @@ fn a_history_answer_that_comes_after_the_subscription_moved_on_is_dropped() {
     );
     // the reread's open returns, it reads to the end and lets go of the pipe
     drop(release);
-    wait_until(
-        || no_reader(&log_a),
-        Duration::from_secs(10),
-        "the reread to finish with a's log",
-    );
+    assert!(!open_writer(&log_a), "the reread finished with a's log");
     // its answer is for session a: nothing is sent for it. (The frame would be there on
     // the first ticks; the window is how long this looks for what must not come.)
     let deadline = Instant::now() + Duration::from_millis(500);

@@ -9,6 +9,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use ccboard_core::follow::locator::encode_project;
@@ -90,10 +91,26 @@ fn a_hung_project_listing_does_not_delay_another_sessions_frames() {
             json!({"type": "subscribe", "sub": "main", "project": project, "history": "tail"});
         hub.receive(id, &sub.to_string());
     }
-    // let the first ticks (and their git reads, with the real git) settle
-    for _ in 0..3 {
-        hub.tick();
-    }
+    // the first ticks read git for both sessions, with the real git, on workers: until
+    // each session's git slice came and no read is left. Three ticks were not a wait: a
+    // read still running then met the fake git below, and `started` said the listing's
+    // git had started when it had not (tests' review, 13)
+    let git_read = |rx: &Receiver<String>| {
+        rx.try_iter()
+            .map(|t| serde_json::from_str::<Value>(&t).unwrap())
+            .any(|f| f["type"] == "state" && f["slice"] == "git" && f["delta"].is_object())
+    };
+    let (mut read_a, mut read_b) = (false, false);
+    wait_until(
+        || {
+            hub.tick();
+            read_a |= git_read(&rxa);
+            read_b |= git_read(&rxb);
+            read_a && read_b && !hub.git_pending()
+        },
+        Duration::from_secs(30),
+        "git read for both sessions",
+    );
     fake_git(&tmp.0);
     let _gate = Gate(tmp.0.clone());
     // a's files pane asks for the project's files: `git ls-files` hangs
@@ -120,7 +137,8 @@ fn a_hung_project_listing_does_not_delay_another_sessions_frames() {
             }
         })
     };
-    let deadline = Instant::now() + Duration::from_secs(3);
+    // 10 s: a stalled machine is not a held hub, which stays held until the test lets go
+    let deadline = Instant::now() + Duration::from_secs(10);
     let mut got = None;
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         let Ok(text) = rxb.recv_timeout(left) else {

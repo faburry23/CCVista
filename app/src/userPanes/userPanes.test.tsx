@@ -3,10 +3,15 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import frames from "../../../tests/fixtures/frames/mixed.json";
 import { PANES } from "../panes/registry";
-import { BoardContext } from "../shell/context";
+import { BoardContext, type BoardApi } from "../shell/context";
 import { Shell } from "../shell/Shell";
 import { useBoard } from "../store/store";
-import type { ClientFrame, ServerFrame, UserPaneInfo } from "../store/types";
+import type {
+  BoardEvent,
+  ClientFrame,
+  ServerFrame,
+  UserPaneInfo,
+} from "../store/types";
 import { useUi } from "../store/ui";
 import { reset } from "../test/board";
 import { attach } from "../transport/connect";
@@ -34,7 +39,10 @@ const info = (query = false): UserPaneInfo => ({
   accepted: { query, network: [] },
 });
 
-function board(pane: UserPaneInfo) {
+function board(
+  pane: UserPaneInfo,
+  history: BoardApi["history"] = async () => [],
+) {
   const sent: ClientFrame[] = [];
   const t = new FakeTransport(frames as ServerFrame[]);
   attach(t);
@@ -46,7 +54,7 @@ function board(pane: UserPaneInfo) {
       value={{
         send: (f) => void sent.push(f),
         copy: () => {},
-        history: async () => [],
+        history,
       }}
     >
       <Shell sizes={{ "": { w: 800, h: 500 } }} />
@@ -71,6 +79,30 @@ function board(pane: UserPaneInfo) {
 }
 const last = (got: Record<string, unknown>[], type: string) =>
   [...got].reverse().find((m) => m.type === type);
+/** What the frame on screen now is sent, from here on. */
+function listen(): {
+  iframe: HTMLIFrameElement;
+  got: Record<string, unknown>[];
+} {
+  const iframe =
+    document.querySelector<HTMLIFrameElement>(".user-pane iframe")!;
+  const got: Record<string, unknown>[] = [];
+  vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(
+    (m: unknown) => void got.push(m as Record<string, unknown>),
+  );
+  return { iframe, got };
+}
+/** A history the test answers when it chooses: `answer[i]` settles the i-th request. */
+function heldHistory() {
+  const turns: number[] = [];
+  const answer: ((events: BoardEvent[]) => void)[] = [];
+  const history: BoardApi["history"] = (turn) =>
+    new Promise<BoardEvent[]>((resolve) => {
+      turns.push(turn);
+      answer.push(resolve);
+    });
+  return { turns, answer, history };
+}
 
 test("an installed pane runs sandboxed from its own address, and gets its slices", () => {
   const { t, iframe, got, say } = board(info());
@@ -553,4 +585,323 @@ test("a user pane is linked to the board's place unless its manifest says timeli
   still.manifest.timeline = false;
   registerUserPanes([still]);
   expect(PANES["letters"].manifest.timeline).toBe(false);
+});
+
+test("a history answer that comes after the frame was remade is dropped, not given to the new frame (issue 39)", async () => {
+  // the answer was posted to whatever frame was there by then: the new page numbers
+  // its requests from 1 again, and its own request 1 was settled with another turn's
+  // events
+  const held = heldHistory();
+  const { t, iframe, got, say } = board(info(), held.history);
+  say({ type: "hello" });
+  say({ type: "history", req: 1, turn: 2 });
+  say({ type: "history", req: 2, turn: 3 });
+  expect(held.turns).toEqual([2, 3]);
+  // answered while the frame that asked is still there: delivered
+  const events = [{ kind: "UserPrompt", turn: 2, seq: 5 }] as BoardEvent[];
+  await act(async () => held.answer[0](events));
+  expect(last(got, "reply")).toEqual({
+    ccboard: 1,
+    type: "reply",
+    req: 1,
+    value: events,
+    error: undefined,
+  });
+  // `ccboard pane dev`, a file saved: a new frame
+  act(() => t.push({ type: "pane_reload", id: "letters" }));
+  const now = listen();
+  expect(now.iframe).not.toBe(iframe);
+  await act(async () => held.answer[1]([]));
+  expect(now.got.filter((m) => m.type === "reply")).toEqual([]);
+});
+
+test("a frame has four history requests open at most; a further one is refused at once (issue 39)", async () => {
+  // every `history` message became a request to the server, a thread and a read of the
+  // log there: a pane asking in a loop (a bug is enough) had no limit
+  const held = heldHistory();
+  const { got, say } = board(info(), held.history);
+  say({ type: "hello" });
+  for (let req = 1; req <= 5; req++) say({ type: "history", req, turn: req });
+  expect(held.turns).toEqual([1, 2, 3, 4]);
+  expect(got.filter((m) => m.type === "reply")).toEqual([
+    {
+      ccboard: 1,
+      type: "reply",
+      req: 5,
+      value: undefined,
+      error: "too many history requests at once (4 at most)",
+    },
+  ]);
+  // one answered: room for one more
+  await act(async () => held.answer[0]([]));
+  say({ type: "history", req: 6, turn: 6 });
+  say({ type: "history", req: 7, turn: 7 });
+  expect(held.turns).toEqual([1, 2, 3, 4, 6]);
+  expect(last(got, "reply")).toMatchObject({ req: 7, error: /too many/ });
+});
+
+test("a frame has four queries open at most; one the server never answered stops counting after 30 s (issue 39)", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-22T10:00:00Z"));
+    const { t, sent, got, say } = board(info(true));
+    say({ type: "hello" });
+    const queries = () =>
+      sent.filter((f) => f.type === "query") as unknown as {
+        req: number;
+        sql: string;
+      }[];
+    for (let req = 1; req <= 5; req++)
+      say({ type: "query", req, sql: `select ${req}` });
+    expect(queries().map((f) => f.sql)).toEqual([
+      "select 1",
+      "select 2",
+      "select 3",
+      "select 4",
+    ]);
+    expect(got.filter((m) => m.type === "reply")).toEqual([
+      {
+        ccboard: 1,
+        type: "reply",
+        req: 5,
+        value: undefined,
+        error: "too many queries at once (4 at most)",
+      },
+    ]);
+    // one answered: room for one more, and no more than one
+    act(() =>
+      t.push({
+        type: "query",
+        pane: "letters",
+        req: queries()[0].req,
+        result: { columns: [], rows: [] },
+      }),
+    );
+    say({ type: "query", req: 6, sql: "select 6" });
+    say({ type: "query", req: 7, sql: "select 7" });
+    expect(queries().map((f) => f.sql)).toEqual([
+      "select 1",
+      "select 2",
+      "select 3",
+      "select 4",
+      "select 6",
+    ]);
+    expect(last(got, "reply")).toMatchObject({ req: 7, error: /too many/ });
+    // the four open ones get no answer (sent while the board was disconnected): just
+    // under 30 s later they still count, at 30 s they do not, or the pane could never
+    // ask again
+    vi.setSystemTime(new Date("2026-12-22T10:00:29.999Z"));
+    say({ type: "query", req: 8, sql: "select 8" });
+    expect(last(got, "reply")).toMatchObject({ req: 8, error: /too many/ });
+    vi.setSystemTime(new Date("2026-12-22T10:00:30Z"));
+    say({ type: "query", req: 9, sql: "select 9" });
+    expect(queries().pop()?.sql).toBe("select 9");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("settings.set is taken ten times a second, hello twice; a new frame starts its own count (issue 39)", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-22T10:00:00Z"));
+    const { t, sent, got, say } = board(info());
+    const puts = () => sent.filter((f) => f.type === "settings_put").length;
+    const inits = (list: Record<string, unknown>[]) =>
+      list.filter((m) => m.type === "init").length;
+    // each hello was answered with a full init: every kept event and slice
+    for (let i = 0; i < 3; i++) say({ type: "hello" });
+    expect(inits(got)).toBe(2);
+    // each settings.set was a store update and a frame of up to 64 KB to the server
+    for (let req = 1; req <= 11; req++)
+      say({ type: "settings.set", req, key: "n", value: req });
+    expect(puts()).toBe(10);
+    expect(got.filter((m) => m.type === "reply" && m.error)).toEqual([
+      {
+        ccboard: 1,
+        type: "reply",
+        req: 11,
+        value: undefined,
+        error: "too many settings.set in one second (10 at most)",
+      },
+    ]);
+    // the second is not over yet
+    vi.setSystemTime(new Date("2026-12-22T10:00:00.999Z"));
+    say({ type: "hello" });
+    say({ type: "settings.set", req: 12, key: "n", value: 12 });
+    expect(inits(got)).toBe(2);
+    expect(puts()).toBe(10);
+    // a new frame in that same second (a reload) is heard: its count is its own
+    act(() => t.push({ type: "pane_reload", id: "letters" }));
+    const now = listen();
+    const sayNow = (m: Record<string, unknown>) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { ccboard: 1, ...m },
+            source: now.iframe.contentWindow,
+          }),
+        );
+      });
+    sayNow({ type: "hello" });
+    sayNow({ type: "settings.set", req: 1, key: "n", value: 13 });
+    expect(inits(now.got)).toBe(1);
+    expect(puts()).toBe(11);
+    // the next second: both are taken again
+    vi.setSystemTime(new Date("2026-12-22T10:00:01.999Z"));
+    for (let i = 0; i < 3; i++) sayNow({ type: "hello" });
+    expect(inits(now.got)).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("three messages that got no answer are answered: an inherited settings key, a value JSON cannot hold, a limit that is no whole number (issue 39)", () => {
+  const { sent, got, say } = board(info(true));
+  say({ type: "hello" });
+  // `all[key]` found Object.prototype's own function, which postMessage cannot clone:
+  // it threw in the listener and the pane's promise hung
+  say({ type: "settings.set", req: 1, key: "color", value: "red" });
+  for (const [i, key] of [
+    "constructor",
+    "toString",
+    "hasOwnProperty",
+  ].entries()) {
+    say({ type: "settings.get", req: 10 + i, key });
+    const reply = last(got, "reply") as { req: number; value?: unknown };
+    expect(reply.req).toBe(10 + i);
+    expect(typeof reply.value).toBe("undefined");
+  }
+  // the pane's own key of such a name is still read
+  say({ type: "settings.set", req: 2, key: "constructor", value: "mine" });
+  say({ type: "settings.get", req: 3, key: "constructor" });
+  expect(last(got, "reply")).toMatchObject({ req: 3, value: "mine" });
+  // JSON.stringify threw before the reply
+  const puts = sent.filter((f) => f.type === "settings_put").length;
+  const cycle: Record<string, unknown> = {};
+  cycle.self = cycle;
+  for (const [i, value] of [10n, cycle].entries()) {
+    say({ type: "settings.set", req: 20 + i, key: "odd", value });
+    expect(last(got, "reply")).toEqual({
+      ccboard: 1,
+      type: "reply",
+      req: 20 + i,
+      value: undefined,
+      error: "settings.set needs a value JSON can hold",
+    });
+  }
+  expect(sent.filter((f) => f.type === "settings_put").length).toBe(puts);
+  say({ type: "settings.get", req: 4, key: "odd" });
+  expect(typeof (last(got, "reply") as { value?: unknown }).value).toBe(
+    "undefined",
+  );
+  // the server reads `limit` as a whole number: 1e300 went out as it was, the frame
+  // could not be read there, and the question stayed open for good
+  const limits = () =>
+    (
+      sent.filter((f) => f.type === "query") as unknown as { limit?: number }[]
+    ).map((f) => f.limit);
+  say({ type: "query", req: 30, sql: "select 1", limit: 1e300 });
+  say({ type: "query", req: 31, sql: "select 1", limit: Infinity });
+  say({ type: "query", req: 32, sql: "select 1", limit: 50 });
+  expect(limits()).toEqual([
+    Number.MAX_SAFE_INTEGER,
+    Number.MAX_SAFE_INTEGER,
+    50,
+  ]);
+});
+
+test("an active pane hidden and shown: the new frame's queries are its own, the old frame's answers are dropped (issue 39)", () => {
+  // the open queries were forgotten only at a reload: after a hide and show the old
+  // frame's four still counted against the new one, and their answers reached it under
+  // the old frame's numbers
+  const clock: UserPaneInfo = {
+    manifest: {
+      ...info(true).manifest,
+      id: "clock",
+      kind: "active",
+    },
+    accepted: { query: true, network: [] },
+  };
+  const sent: ClientFrame[] = [];
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  act(() => t.push({ type: "panes", panes: [clock] }));
+  useUi.setState({
+    tree: {
+      split: "right",
+      size: 0.5,
+      first: { view: "clock" },
+      second: { view: "commands" },
+    },
+    focused: "s",
+  });
+  render(
+    <BoardContext.Provider
+      value={{
+        send: (f) => void sent.push(f),
+        copy: () => {},
+        history: async () => [],
+      }}
+    >
+      <Shell sizes={{ f: { w: 400, h: 500 }, s: { w: 400, h: 500 } }} />
+    </BoardContext.Provider>,
+  );
+  const sayTo = (iframe: HTMLIFrameElement, m: Record<string, unknown>) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { ccboard: 1, ...m },
+          source: iframe.contentWindow,
+        }),
+      );
+    });
+  const queries = () =>
+    sent.filter((f) => f.type === "query") as unknown as {
+      req: number;
+      sql: string;
+    }[];
+  const old = listen();
+  for (let req = 1; req <= 4; req++)
+    sayTo(old.iframe, { type: "query", req, sql: `select ${req}` });
+  expect(queries().length).toBe(4);
+  // commands zoomed and back: the clock's frame is gone, then a new one
+  act(() => useUi.setState({ zoomed: "s" }));
+  act(() => useUi.setState({ zoomed: null }));
+  const now = listen();
+  expect(now.iframe).not.toBe(old.iframe);
+  sayTo(now.iframe, { type: "query", req: 1, sql: "select 'new'" });
+  expect(now.got.filter((m) => m.type === "reply")).toEqual([]);
+  expect(queries().map((f) => f.sql)).toEqual([
+    "select 1",
+    "select 2",
+    "select 3",
+    "select 4",
+    "select 'new'",
+  ]);
+  // the old frame's first answer, then the new frame's own
+  for (const [i, value] of [
+    [0, "old"],
+    [4, "new"],
+  ] as const)
+    act(() =>
+      t.push({
+        type: "query",
+        pane: "clock",
+        req: queries()[i].req,
+        result: { columns: ["x"], rows: [[value]] },
+      }),
+    );
+  expect(now.got.filter((m) => m.type === "reply")).toEqual([
+    {
+      ccboard: 1,
+      type: "reply",
+      req: 1,
+      value: { columns: ["x"], rows: [["new"]] },
+      error: undefined,
+    },
+  ]);
+  // neither answer is kept: the old frame's was dropped as it arrived
+  expect(useBoard.getState().queryReplies).toEqual({});
 });

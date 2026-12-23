@@ -3,15 +3,17 @@ import type { Channel } from "../src/index";
 
 export function fakeBoard() {
   const sent: Record<string, unknown>[] = [];
-  let handler: ((m: unknown) => void) | null = null;
+  // every listener hears every message, as every `message` listener of a page does
+  const handlers = new Set<(m: unknown) => void>();
   const channel: Channel = {
     post: (m) => void sent.push(m),
     listen: (h) => {
-      handler = h;
-      return () => (handler = null);
+      handlers.add(h);
+      return () => void handlers.delete(h);
     },
   };
-  const say = (m: Record<string, unknown>) => handler?.({ ccboard: 1, ...m });
+  const say = (m: Record<string, unknown>) =>
+    handlers.forEach((h) => h({ ccboard: 1, ...m }));
   const init = (extra: Record<string, unknown> = {}) =>
     say({
       type: "init",

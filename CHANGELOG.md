@@ -3,9 +3,94 @@
 ## Unreleased
 
 ### Core and command line
+- One approval prompt gives one "Claude needs your approval" notification. A second
+  comes for the same prompt only to say the command is dangerous, when ccboard saw the
+  prompt before the command; never a plain one after the dangerous one, and no second
+  one when another command is logged while the prompt is open. The webhook gets the
+  same.
+- With the desktop app and `ccboard serve` running side by side on the same data, a
+  command you approve by hand is counted once (it was twice in the approvals pane), and
+  the webhook gets each event of a recorded session once: from the one that records it.
+  Each still shows its own system notification.
+- `ccboard import-ccview` marks the sessions it brings in that are older than the
+  archive's days to keep, and says how many before it asks (the retention removed them
+  soon after the app next started, and nothing said so).
+- Security: with a session started in your home folder or in a folder above it, the
+  files pane no longer previews a hidden file of your home folder either (`~/.netrc`,
+  `~/.npmrc`, `~/.zsh_history`); it says "a hidden file or folder of your home folder:
+  not read". A project's own hidden files are still previewed.
+- A finding (a dangerous command, a secret, an unverified claim) sits right after the
+  entry that caused it when a log is read in one go; it came after the turns that
+  followed, and its turn's own entries lacked it.
+- A session open in two Claude Code processes shows the one that waits for you or
+  works, not an idle one that changed later (the tab said "your turn", and "Claude
+  finished" was sent, while Claude worked).
+- A tool call whose result never comes (Claude Code killed during a command) no longer
+  adds tool time to its turn; the turn's tools could sum to more than the turn lasted.
+- A command that ended well and printed a first line "Exit code 3" keeps that line and
+  its own exit code. A background task's output is found when a folder on its path is
+  named like `my.outputs`.
+- A redacted JSON export, and a tool call's inputs in any redacted export, replace the
+  whole value under a key that names a secret (`"password": "correct horse battery"`
+  kept two words; a value with `&` or a quote stayed whole).
+- Security: with a session started in a folder above your home folder (`/Users`, `/`),
+  the files pane never previews a file in a hidden folder of your home folder
+  (`~/.ssh`, `~/.aws`, `~/.config`); and Claude Code's `~/.claude.json` is never
+  previewed.
+- `ccboard query` and a pane's query: an answer holds at most 8 MiB of values ("the
+  answer is larger than 8 MB: ask for fewer rows or shorter values"), and one text
+  value is cut at 1 MiB.
+- The retention no longer removes an archived session while it is being replayed or
+  followed, and no longer takes a session a recorder has just started on.
+- The commands that bring the index up to date before they read leave a session that is
+  being recorded to its recorder (its rows could go in twice), and index a long archive
+  a piece at a time instead of holding it whole in memory; `ccboard reindex` keeps such
+  a session's rows.
+- `ccboard ps --kill` kills hard only the processes it listed (a process id taken by
+  another program meanwhile is left alone), and counts the ones it killed hard as
+  stopped.
+- `ccboard serve --tailscale` stops with an error when `tailscale serve` ends at once
+  (HTTPS not enabled for the tailnet, logged out), before it prints an address that
+  would not work.
+- `ccboard hook --carry-over` reads the previous log from its end, not whole, at every
+  session start; carried notes begin with one "carried over" line, not one more each
+  time. A to-do list made by the task tools more than 64 MiB back in a log is carried
+  without the items made there, or not at all.
+- `ccboard import-ccview` skips links in a session's folder (a link to a folder was
+  copied as that folder).
+- The hook refuses a session id with a colon or a leading dot, as the rest of ccboard
+  does.
+- During quiet hours the settings are read once a minute, not on every tick, while a
+  session you left holds notifications; a setting changed then is seen up to a minute
+  later for those.
+- A redacted export and the secrets watcher now find a password given on a command line
+  (`--password=…`, `--password …`), `curl -u user:password`, an `Authorization: Basic …`
+  or `X-Api-Key: …` header, and `aws_secret_access_key = …`. A flag's help text, a
+  placeholder and a `$VARIABLE` are left alone.
+- A redacted export keeps an SSH remote readable (`git@github.com:org/repo` came out as
+  `[email]:org/repo`), and a tool call's line no longer repeats a value given under a
+  secret's name (`api_key`) that was already replaced in its input.
+- Security, macOS and Linux: a new archive log, its `meta.json`, the copies of tool
+  results and task outputs and a new database are created for your user only (0600; they
+  were 0644). Files already there keep the mode they have.
+- `bash <(curl …)` is flagged as `curl … | bash` is (a download run by a shell unread).
+- `ccboard init` and the app's Install hook… refuse a `settings.json` in which one of the
+  hook's events holds something that is not a list, instead of replacing it.
+- `ccboard config import` refuses a file that sets a risk rule that does not exist, and
+  imports nothing of it.
+- A paced replay no longer stalls after a line whose tool input holds a `"timestamp"`
+  far in the future.
+- Search no longer loses a line after a write to the archive was cut short (a full
+  disk). The rows a failed write to the search index kept are written at the next poll,
+  also when the session has ended and its log no longer grows.
+- The context gauge and its forecast keep their value after an answer with no usage
+  numbers (one Claude Code makes up itself); it emptied the gauge. Token counts near the
+  largest number stop there. A `local_command` line with no known tag no longer starts a
+  turn. The "log format" count keeps at most 64 kinds by name, the rest as "other".
+- A session whose reading could not be started is tried again (it was never followed).
 - A session whose command was cut off (Claude Code killed, then resumed) no longer reads
   "working" for ever once Claude answers. A session open in two Claude Code processes
-  shows the state of the one that changed last, and one process ending no longer hides
+  shows the state of either (which one: the entry above), and one process ending no longer hides
   the other. A session's row on Home agrees with its tab when Claude Code writes a
   status word this version does not know.
 - A redacted JSON export always parses (a replacement could cut an escaped character
@@ -91,6 +176,44 @@
 - `CCBOARD_DEBUG=1` writes a debug log in the data folder.
 
 ### Server and board
+- Notifications: the title names the project folder ("Claude needs your approval ·
+  demo"), so two sessions' notices are told apart; the folder's name only. A new
+  setting, Settings → Notification sound: default or none.
+- Copying says "copied…" only when the clipboard took the text, and "not copied" when
+  the browser refused it: a pane's copy, Copy board as text, the resume command, a
+  search hit's line, the board's address in Settings.
+- Security: Export saves only the answer to its last click. An earlier click's answer
+  that came later (the unredacted one after a redacted one was asked for) could still
+  be saved.
+- Home: an "Ended today" card prints when the session ended (one begun yesterday showed
+  yesterday's time).
+- The files pane: `y`, `Y`, `g` and Ctrl+o no longer act on a marked file that `t` or
+  the filter took out of the list; with a file open they act on that one.
+- A replay asked for in a pane that the server refuses (it has no archive of that
+  session) says "replay refused: …" on the strip; the pane stayed empty with no word.
+- A pane closed while it showed another session, or dropped by a preset or a loaded
+  layout, no longer leaves that session followed until the page is reloaded.
+- Layouts and settings changed while the board is disconnected are sent as the newest
+  layout per name and one settings change, not every one in turn.
+- The notes pane says "notes cannot be read" when there is no database, not
+  "loading…" for good.
+- A user pane's slow query no longer holds up the rest of its own window (the strip,
+  the other panes' requests).
+- While Home is open the panes behind it take no key (`z`, the arrows, Enter, `/` and
+  Ctrl+w acted on panes nobody saw); `h` leaves Home also when a files pane has the
+  focus. `End` no longer makes a pane behind Home or a screen catch up.
+- Home's "Ended today" lists the sessions that ended today. It listed those that
+  started today, so one begun before midnight was missing.
+- Search: Enter on "more" loads the next fifty (it opened the marked hit).
+- The files pane: Enter no longer opens a marked file that `t` or the filter took out of
+  the list. Two files panes on one session each show their own file (one stayed on
+  "reading…").
+- A background task whose id holds a quote no longer replaces the tasks pane with an
+  error.
+- Settings → Import… lists what the file would change and asks before applying it (it
+  applied at once, a webhook address and the archive's limits included).
+- With a session started in your home folder, the files pane never previews a file in
+  one of its hidden folders (`~/.ssh`, `~/.aws`, `~/.config`).
 - Documents corrected: the hook registers four events (SessionEnd too); the webhook gets
   the budget and context notifications as well; SECURITY lists git on the project folder
   and every program ccboard runs; the schema's finding kinds include `loop`.
@@ -235,6 +358,16 @@
 - Settings, layouts, notes and bookmarks are kept with recording off too.
 
 ### Desktop app (macOS)
+- Notifications sound: by the notification library's source they were silent on macOS
+  until now; Settings → Notification sound → none keeps them silent.
+- Security: a user pane's frame can load only ccboard's own pages inside the app's
+  windows, so a pane cannot take its frame to another site there (this relies on the
+  system's web view; in a browser tab the rule is not set).
+- A menu-bar or tray item that is a board key (Zoom pane, Pane menu…, Catch up, Follow
+  newest, Copy board as text) does nothing while a screen or Home covers the panes, as
+  the key itself.
+- ⌘W on the `main` window while another window is on screen: the next new window is
+  `main` again, with its layout (it could not be reached again until the next start).
 - Help → Turn on Claude Code's to-do tools…: shows the one line it adds to Claude Code's
   settings, asks, and adds it, so the To-dos pane has a list to show on every model; the
   same item takes it out again. A value you set yourself is left alone.
@@ -334,10 +467,51 @@
 - A tester kit (`make tester`): the app with a guide, for someone trying it on their Mac.
 
 ### Your own panes
+- Install and `ccboard panes dev` refuse a manifest with a slice name that is not one
+  (the refusal lists them; `session` and `system` are refused too), a `tileThreshold`
+  that is not `{w, h}` numbers, a built-in pane's id (`id "cost" is a built-in pane's
+  id: choose another`) and a path with a `\`. **A pane already installed with an
+  unknown slice or a bad threshold is no longer listed by `panes list` or shown by the
+  board, and `panes remove` answers "no installed pane named": install a corrected
+  folder under the same id, which replaces it.** A misspelt slice was `null` for ever,
+  and a pane with a built-in's id installed and never showed.
+- `ccboard panes remove <id>` also deletes the pane's settings and prints `removed <id>
+  and its settings`; a pane installed later under the same id found the old ones.
+- `ccboard panes install` asks for the database in full: "`<id>` asks to read ccboard's
+  database: every recorded session, your notes, bookmarks, approvals and ccboard's
+  settings (read-only SQL). Allow?". With `--yes` it first prints what it accepts. Its
+  last line says to reload the board if it is open. `panes dev` prints `allowed without
+  asking: …`. An origin's refusal says the port is optional.
+- Under `ccboard panes dev` a changed `manifest.json` takes effect at the reload,
+  without reloading the browser tab (new slices, page, title, a database permission
+  just added). Installing or removing a pane still needs an open board reloaded.
+- `@ccboard/pane-sdk` 0.3.0: `render` draws once for a burst of messages, not once per
+  message, and stopping it cancels a draw that was waiting; `connect()` in a page
+  opened by itself rejects at once and says to use `ccboard panes dev`; two `connect()`
+  calls in one page no longer settle each other's calls; the types say what arrives
+  (`onSlice`'s handler gets `T | null`, `select` takes `Selected`, a `query` parameter
+  may be a number, bound as text). Not run in a browser or the desktop app.
+- The `letter-count-sql` example asks for 1,000 rows (it showed the first 50 turns);
+  `make examples` installs the SDK's packages first.
+- A pane's frame is limited in what it asks at once: four open `history` requests, four
+  open queries, ten `settings.set` a second; a further one is refused with an error
+  that says so. A pane with no permissions could flood the board and the server.
+- The SDK rejects a call the board has not answered after 30 s ("no answer from the
+  board after 30 s"); `connect(channel, { timeout })` sets another time. Three calls
+  that hung now answer: `settings.get("constructor")`, `settings.set` with a value JSON
+  cannot hold, a query with a huge `limit`.
+- An answer to `history` or a query that comes after the pane's frame was remade (a
+  reload, a pane hidden and shown) is dropped, not given to the new page.
+- A pane's `.htm`, `.jpg`, `.gif`, `.webp`, `.wasm`, `.txt` and `.map` files are served
+  as what they are (a pane whose entry was `index.htm` showed nothing).
+- A pane's page opened by itself in a browser tab runs sandboxed too. A pane's
+  selection leaves out a call or a file longer than 4,096 characters.
+- The pane SDK has a README, and docs/USER_PANES.md says what the code does: every
+  slice's fields, the limits and their errors, what does not work in a pane, debugging.
 - Security: a pane's `select` message could carry any request to the server (change a
   setting, write notes, open an address) whatever its permissions. It now carries a
   turn, a line, a call and a file, and nothing else.
 - A pane's settings limit (64 KB) is counted in bytes on the board as on the server: a
   large value in a non-Latin script was reported saved and then lost.
 - Install a folder as a sandboxed pane (`ccboard panes install`), with the `@ccboard/pane-sdk`
-  package, a dev loop (`ccboard pane dev`) and four examples.
+  package, a dev loop (`ccboard panes dev`) and four examples.

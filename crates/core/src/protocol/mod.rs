@@ -5,3 +5,5 @@ pub mod hub;
 pub mod notify;
 mod requests;
 pub mod system;
+
+pub use requests::PANE_SETTINGS;

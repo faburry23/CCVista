@@ -184,7 +184,9 @@ function Full(props: PaneProps) {
     setFlashing(new Set(hits));
     if (exact.length)
       document
-        .querySelector(`[data-task="${exact[0]}"]`)
+        // an id is not always a plain word: a quote in it broke the selector, and the
+        // pane with it (issue 39)
+        .querySelector(`[data-task="${CSS.escape(exact[0])}"]`)
         ?.scrollIntoView?.({ block: "nearest" });
     const timer = setTimeout(() => setFlashing(new Set()), FLASH_MS);
     return () => clearTimeout(timer);

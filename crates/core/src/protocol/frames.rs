@@ -298,6 +298,10 @@ pub enum ClientFrame {
         /// Only this turn (phase 9.3d).
         #[serde(default)]
         turn: Option<u32>,
+        /// A request id that comes back on the answer and on any `error` for it: the
+        /// board saves only the answer to its last request (issue 39).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Open an archived session as a subscription, replayed at a speed.
     Replay {
@@ -831,6 +835,9 @@ pub enum ServerFrame {
         name: String,
         /// The exported text.
         content: String,
+        /// The request's id, when the request gave one (issue 39).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req: Option<String>,
     },
     /// Something went wrong; not fatal.
     Error {
@@ -1030,13 +1037,14 @@ pub const SERVER_TYPES: [&str; 38] = [
 
 impl ClientFrame {
     /// The request id a client gave, for the frames that take one (`replay`, `rules_init`,
-    /// `file_diff`, `sessions_delete`; changes.md B5): the board pairs the answer, or the
-    /// `error`, with its ask by it.
+    /// `file_diff`, `export`, `sessions_delete`; changes.md B5): the board pairs the
+    /// answer, or the `error`, with its ask by it.
     pub fn req(&self) -> Option<&str> {
         match self {
             ClientFrame::Replay { req, .. }
             | ClientFrame::RulesInit { req }
             | ClientFrame::FileDiff { req, .. }
+            | ClientFrame::Export { req, .. }
             | ClientFrame::Sessions { req, .. }
             | ClientFrame::SessionsKeep { req, .. }
             | ClientFrame::SessionsKeepProject { req, .. }
@@ -1048,14 +1056,15 @@ impl ClientFrame {
 
 impl ServerFrame {
     /// The frame with the request's id on it, for the kinds that carry one (`error`,
-    /// `sessions`, `rules`, `file_diff`); any other frame is returned as it was.
+    /// `sessions`, `rules`, `file_diff`, `export`); any other frame is returned as it was.
     pub fn with_req(mut self, req: Option<&str>) -> Self {
         if let Some(r) = req {
             match &mut self {
                 ServerFrame::Error { req, .. }
                 | ServerFrame::Sessions { req, .. }
                 | ServerFrame::Rules { req, .. }
-                | ServerFrame::FileDiff { req, .. } => *req = Some(r.to_string()),
+                | ServerFrame::FileDiff { req, .. }
+                | ServerFrame::Export { req, .. } => *req = Some(r.to_string()),
                 _ => {}
             }
         }

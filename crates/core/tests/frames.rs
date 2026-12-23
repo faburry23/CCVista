@@ -119,6 +119,7 @@ fn every_client_frame() -> Vec<ClientFrame> {
             redact: true,
             full: false,
             turn: Some(2),
+            req: Some("r1".into()),
         },
         ClientFrame::Replay {
             sub: sub(),
@@ -387,6 +388,7 @@ fn every_server_frame() -> Vec<ServerFrame> {
             format: "md".into(),
             name: "x.md".into(),
             content: "# x".into(),
+            req: Some("r1".into()),
         },
         ServerFrame::Error {
             code: "bad_frame".into(),

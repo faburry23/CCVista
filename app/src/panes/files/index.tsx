@@ -235,7 +235,15 @@ function useProject(
 function Preview({ path, visible }: { path: string; visible: boolean }) {
   const api = useBoardApi();
   const sub = useSubName();
-  const file = useSub((s) => s.file);
+  const newest = useSub((s) => s.file);
+  // the board holds the newest answer only: a second files pane's answer replaced this
+  // one's, and this pane stayed on "reading…" (issue 39). The last answer for this
+  // pane's own file is kept here
+  const [kept, setKept] = useState<typeof newest>(null);
+  useEffect(() => {
+    if (newest?.path === path) setKept(newest);
+  }, [newest, path]);
+  const file = newest?.path === path ? newest : kept;
   const version = useFiles().find((f) => f.path === path)?.versions.length ?? 0;
   useEffect(() => {
     if (visible) api.send({ type: "file_read", sub, path });
@@ -349,14 +357,26 @@ function Full(props: PaneProps) {
     setPicked(path);
     showChange(path);
   };
-  usePaneKey("expand", () => mark && open(mark));
-  usePaneKey("sync", () => current && showChange(current));
+  // only a mark the list shows: one filtered out (t, the filter) has no row to see, and
+  // Enter opened it all the same (issue 39)
+  usePaneKey("expand", () => mark && markedRow != null && open(mark));
+  // y, Y, g and Ctrl+o likewise (issue 39): the mark while the list shows it, else the
+  // open file, which the detail still shows; never a mark with no row. `current` stays
+  // the arrows' own: the mark is where it was when its row is back
+  const target = (markedRow != null ? mark : null) ?? picked;
+  usePaneKey("sync", () => target && showChange(target));
   // phase 9.4b, note 11: the file at its first line, or the session's diff of it, picked
   // in a menu at the file
   const api = useBoardApi();
   const askDiff = useFileDiff();
   const [choosing, setChoosing] = useState<string | null>(null);
-  usePaneKey("open_editor", () => current && setChoosing(current));
+  // its menu is drawn at the file's row: with no row it waited and came up when the row
+  // was back
+  usePaneKey(
+    "open_editor",
+    () =>
+      target && fileRows.some((r) => r.path === target) && setChoosing(target),
+  );
   const menuFor = (path: string) =>
     choosing === path ? (
       <OpenMenu
@@ -374,14 +394,14 @@ function Full(props: PaneProps) {
       />
     ) : null;
   usePaneKey("copy", () => {
-    if (!current) return;
-    props.copy(`@${rel(current, root)}`);
-    setCopied(current);
+    if (!target) return;
+    props.copy(`@${rel(target, root)}`);
+    setCopied(target);
   });
   usePaneKey("copy_more", () => {
-    if (!current) return;
-    props.copy(current);
-    setCopied(current);
+    if (!target) return;
+    props.copy(target);
+    setCopied(target);
   });
   return (
     <div className="files-full">

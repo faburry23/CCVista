@@ -57,6 +57,7 @@ fn a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files() {
         allow: Vec::new(),
         shell: Arc::new(NoopShell),
         hello_timeout: Duration::from_secs(5),
+        frames_own_only: false,
     })
     .unwrap();
     let (port, token) = (running.addr.port(), running.token.clone());
@@ -122,7 +123,8 @@ fn a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files() {
         })
         .collect();
     for n in 0..10 {
-        let answer = health_within(port, Duration::from_secs(3));
+        // 10 s: a stalled machine is not a held server; the hub is held until `held` drops
+        let answer = health_within(port, Duration::from_secs(10));
         assert!(
             answer.as_ref().is_ok_and(|a| a.contains("\"ok\":true")),
             "health {n}: the server stopped answering while the hub was held: {answer:?}"

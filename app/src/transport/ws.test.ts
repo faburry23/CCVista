@@ -195,3 +195,47 @@ test("a layout or a setting saved while disconnected goes out when the connectio
   ]);
   t.close();
 });
+
+test("held while disconnected: one layout per name, the newest; the settings as one frame (issue 39)", () => {
+  // the review of 2026-12-22, finding 5: the board saves `last` half a second after
+  // every change of the layout, and each one was kept and sent, a write each
+  const { t, timers } = setup();
+  t.connect();
+  FakeSocket.made[0].open();
+  FakeSocket.made[0].close();
+  t.send({ type: "layout_put", name: "last", tree: { view: "turns" } });
+  t.send({ type: "settings_put", values: { theme: "light", density: "cosy" } });
+  t.send({ type: "layout_put", name: "work", tree: { view: "files" } });
+  t.send({ type: "layout_put", name: "last", tree: { view: "commands" } });
+  t.send({ type: "settings_put", values: { theme: "dark", ui_scale: 1.1 } });
+  timers.find((x) => x.ms === BACKOFF[0])?.fn();
+  const ws = FakeSocket.made[1];
+  ws.open();
+  expect(ws.sent.map((s) => JSON.parse(s)).slice(2)).toEqual([
+    { type: "layout_put", name: "last", tree: { view: "commands" } },
+    {
+      type: "settings_put",
+      values: { theme: "dark", density: "cosy", ui_scale: 1.1 },
+    },
+    { type: "layout_put", name: "work", tree: { view: "files" } },
+  ]);
+  t.close();
+});
+
+test("a refused connection drops what was held and holds nothing more (issue 39)", () => {
+  // after `refused` nothing is ever sent: what was held, and every save after it, stayed
+  // in memory for as long as the page was open
+  const { t, timers } = setup();
+  const held = () => (t as unknown as { held: ClientFrame[] }).held;
+  t.connect();
+  FakeSocket.made[0].open();
+  FakeSocket.made[0].close();
+  t.send({ type: "layout_put", name: "last", tree: { view: "turns" } });
+  expect(held().length).toBe(1);
+  timers.find((x) => x.ms === BACKOFF[0])?.fn();
+  FakeSocket.made[1].close(4403);
+  expect(held()).toEqual([]);
+  t.send({ type: "layout_put", name: "last", tree: { view: "files" } });
+  t.send({ type: "settings_put", values: { theme: "light" } });
+  expect(held()).toEqual([]);
+});

@@ -42,6 +42,8 @@ test("letter-count-sql asks the database for this session and draws the rows", a
   await tick();
   const q = board.sent.find((m) => m.type === "query")!;
   expect(q.params).toEqual(["a", "s1"]);
+  // every turn the database will give (1,000 rows at most), not the first 50 (issue 39)
+  expect(q.limit).toBe(1000);
   expect(String(q.sql)).toContain("FROM answers WHERE session_id = ?");
   board.say({ type: "reply", req: q.req, value: { columns: ["turn", "letters"], rows: [[1, 4], [2, 1]] } });
   await started;

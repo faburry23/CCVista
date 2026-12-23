@@ -148,7 +148,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "the session's project folder",
         "",
-        "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link",
+        "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or ccboard's own folder, nor Claude Code's `~/.claude.json`; and, when the session runs in your home folder or in a folder above it, never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`)",
     ),
     row(
         Read,
@@ -195,7 +195,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it)",
-        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date",
+        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; and `ccboard panes remove <id>` (that pane's settings)",
         "your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics",
     ),
     row(
@@ -285,7 +285,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`<app dir>/panes/<id>/` and its `ccboard-install.json`",
-        "`ccboard panes install` or the board's install",
+        "`ccboard panes install`",
         "a copy of the pane's folder, and the permissions you accepted for it",
     ),
     row(
@@ -333,8 +333,8 @@ pub const ROWS: &[Row] = &[
     row(
         Delete,
         "`<app dir>/panes/<id>/`",
-        "`ccboard panes remove <id>` or the board's remove",
-        "an installed pane",
+        "`ccboard panes remove <id>`",
+        "an installed pane; its settings (`pane:<id>` in the database's settings) are deleted with it",
     ),
     row(
         Delete,

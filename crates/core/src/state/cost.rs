@@ -35,7 +35,7 @@ impl TokenSums {
             .iter_mut()
             .zip([u.input, u.output, u.cache_read, u.cache_create])
         {
-            *sum += n;
+            *sum = sum.saturating_add(n);
         }
     }
 
@@ -86,7 +86,7 @@ pub fn turns_to_compact(sizes: &[u64], window: u64) -> Option<u64> {
     if growth.is_empty() {
         return None;
     }
-    let rate = growth.iter().sum::<u64>() as f64 / growth.len() as f64;
+    let rate = growth.iter().map(|g| *g as f64).sum::<f64>() / growth.len() as f64;
     let left = (AUTOCOMPACT_SHARE * window as f64 - *recent.last()? as f64) / rate;
     Some(left.max(0.0).floor() as u64)
 }
@@ -138,15 +138,22 @@ pub struct Cost {
 impl Cost {
     fn usage(&mut self, turn: u32, sidechain: bool, u: &Usage) {
         self.unsaved.add(u);
-        if !sidechain {
-            self.context = u.cache_read + u.cache_create + u.input;
+        let context = u
+            .cache_read
+            .saturating_add(u.cache_create)
+            .saturating_add(u.input);
+        // a line with no input at all is no API message (a made-up answer): it says
+        // nothing of the context, and 0 would empty the gauge (the log-parsing sweep)
+        if !sidechain && context > 0 {
+            self.context = context;
             self.ctx_at_turn.insert(turn, self.context);
         }
         let t = self.per_turn.entry(turn).or_default();
-        t.input += u.input;
-        t.output += u.output;
-        t.cache_read += u.cache_read;
-        t.cache_create += u.cache_create;
+        // a line may say any number: the sums stop at the largest (the log-parsing sweep)
+        t.input = t.input.saturating_add(u.input);
+        t.output = t.output.saturating_add(u.output);
+        t.cache_read = t.cache_read.saturating_add(u.cache_read);
+        t.cache_create = t.cache_create.saturating_add(u.cache_create);
         t.calls += 1;
     }
 

@@ -226,6 +226,63 @@ fn events_of_turn() {
     assert!(f.events_of_turn(999, None).is_none());
 }
 
+/// A log of two turns whose first has a risky command (a finding).
+fn risky_then_a_second_turn(path: &Path) {
+    let ts = |s: u32| format!("2026-12-01T10:00:{s:02}.000Z");
+    let lines = [
+        json!({"type": "user", "timestamp": ts(0), "cwd": "/Users/dev/demo", "message": {"content": "ship it"}}),
+        json!({"type": "assistant", "timestamp": ts(1), "message": {"id": "m1", "content": [
+            {"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "git push --force origin main"}}]}}),
+        json!({"type": "user", "timestamp": ts(2), "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "c1", "content": "done"}]}}),
+        json!({"type": "user", "timestamp": ts(3), "message": {"content": "thanks"}}),
+        json!({"type": "assistant", "timestamp": ts(4), "message": {"id": "m2", "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": "You are welcome."}]}}),
+    ];
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    std::fs::write(path, text).unwrap();
+}
+
+/// The place (line, turn) of each kept event, with `true` for a finding.
+fn places<'a>(events: impl Iterator<Item = &'a Event>) -> Vec<(u64, u32, bool)> {
+    use ccboard_core::model::EventBody;
+    events
+        .map(|e| (e.seq, e.turn, matches!(e.body, EventBody::Finding(_))))
+        .collect()
+}
+
+#[test]
+fn a_finding_sits_right_after_the_event_that_caused_it() {
+    // issue 39: the findings of a whole chunk were added after its last event, so the
+    // first turn's finding sat after the second turn, and the first turn's kept events
+    // had none
+    let s = setup();
+    let path = s.tmp.join("two-turns.jsonl");
+    risky_then_a_second_turn(&path);
+    let want = [
+        (1, 1, false),
+        (2, 1, false),
+        (2, 1, true),
+        (3, 1, false),
+        (4, 2, false),
+        (5, 2, false),
+    ];
+    let mut f = Follower::new(session_at(path.clone()), &s.dirs, Options::default());
+    let events = drain(&mut f);
+    assert_eq!(places(events.iter()), want, "the batch");
+    assert_eq!(places(f.history()), want, "the ring");
+    let one = f.events_of_turn(1, None).unwrap();
+    assert_eq!(places(one.iter()), want[..4], "turn 1's kept events");
+    // the same when the log is read as history (starting at its end)
+    let tail = Options { tail: true };
+    let f = Follower::new(session_at(path), &s.dirs, tail);
+    assert_eq!(
+        places(f.history()),
+        want,
+        "the ring after a start at the end"
+    );
+}
+
 // ---- live status ----------------------------------------------------------------------
 
 #[test]
@@ -876,6 +933,50 @@ fn a_second_process_on_the_session_is_seen_while_the_first_one_lives() {
     write("2.json", "busy", 2_000); // a second process, working now
     let st = reader.read(LogFacts::default());
     assert_eq!(st.state, LiveState::Working, "{st:?}");
+}
+
+#[test]
+fn of_two_processes_the_one_that_works_or_waits_is_shown_before_an_idle_one() {
+    // issue 39 (the review of 2026-12-22, 4): the file changed last was taken, so a
+    // process that went idle at 10:05 hid one working since 10:00: "your turn" (and
+    // "Claude finished") while Claude worked
+    let s = setup();
+    let me = std::process::id();
+    let sessions = s.dirs.claude.join("sessions");
+    let write = |name: &str, status: &str, waiting: Option<&str>, at: i64| {
+        let mut body =
+            json!({"pid": me, "sessionId": "s", "status": status, "statusUpdatedAt": at});
+        if let Some(w) = waiting {
+            body["waitingFor"] = json!(w);
+        }
+        std::fs::write(sessions.join(name), body.to_string()).unwrap();
+    };
+    let mut reader = StatusReader::new(&s.dirs, "s");
+    let mut both = |want: LiveState, since: i64, why: &str| {
+        let st = reader.read(LogFacts::default());
+        assert_eq!((st.state, st.since), (want, Some(since)), "{why}: {st:?}");
+        let live = live_sessions(&s.dirs);
+        assert_eq!(live.len(), 1, "{why}");
+        assert_eq!((live[0].state, live[0].since), (want, Some(since)), "{why}");
+    };
+    write("1.json", "busy", None, 3_000);
+    write("2.json", "idle", None, 5_000); // went idle later
+    both(LiveState::Working, 3_000, "busy before idle");
+    // a process that waits for the user comes before one that works, whichever it is
+    write("3.json", "waiting", Some("permission prompt"), 1_000);
+    both(LiveState::NeedsApproval, 1_000, "an approval before busy");
+    write("3.json", "waiting", Some("input needed"), 2_000);
+    both(LiveState::NeedsInput, 2_000, "a question before busy");
+    // of two in one state, the one that changed last
+    write("3.json", "busy", None, 4_000);
+    both(LiveState::Working, 4_000, "the newer of two that work");
+    write("1.json", "idle", None, 6_000);
+    write("3.json", "idle", None, 4_000);
+    both(
+        LiveState::YourTurn,
+        6_000,
+        "the newest of three that are idle",
+    );
 }
 
 #[test]

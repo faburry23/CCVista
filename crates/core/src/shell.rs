@@ -60,7 +60,9 @@ pub struct Alert {
 /// must forward every one of them, or the host's never runs (changes.md A1, 2026-12-11).
 pub trait Shell: Send + Sync {
     /// Show a system notification; clicking it opens the board on that session and turn.
-    fn notify(&self, title: &str, body: &str, session: &str, turn: u32);
+    /// `sound`: with the system's notification sound (the setting `notify.sound`, step
+    /// 6.3); false for a silent one.
+    fn notify(&self, title: &str, body: &str, session: &str, turn: u32, sound: bool);
     /// Open a URL in the system browser.
     fn open_url(&self, url: &str);
     /// Show Claude's state in the tray: the icon, and a quick glance in its menu and
@@ -145,7 +147,7 @@ impl TrayInfo {
 pub struct NoopShell;
 
 impl Shell for NoopShell {
-    fn notify(&self, _title: &str, _body: &str, _session: &str, _turn: u32) {}
+    fn notify(&self, _title: &str, _body: &str, _session: &str, _turn: u32, _sound: bool) {}
     fn open_url(&self, _url: &str) {}
     fn set_tray(&self, _info: &TrayInfo) {}
     fn save_file(

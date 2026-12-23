@@ -54,8 +54,7 @@ impl TurnTime {
 #[derive(Debug, Default, Serialize)]
 pub struct Timing {
     turns: BTreeMap<u32, TurnTime>,
-    /// The calls running: their kind, when they started (or when the turn they run on
-    /// in did), and the turn that made them.
+    /// The calls running: their kind, when they started, and the turn that made them.
     #[serde(skip)]
     calls: HashMap<String, (&'static str, i64, u32)>,
 }
@@ -77,20 +76,13 @@ impl Slice for Timing {
         let mut out = Vec::new();
         if matches!(event.body, EventBody::UserPrompt(_)) {
             // a prompt queued while a call runs starts a turn before the call's result:
-            // the call's time so far is the old turn's, the rest the new one's (issue 38:
-            // the calls were forgotten here and the rest was counted as the model's). A
-            // call two turns back never gets its result (review STA-12)
+            // the call is kept, and its time is split between the two turns when the
+            // result comes (issue 38: the calls were forgotten here and the rest was
+            // counted as the model's). A call two turns back never gets its result
+            // (review STA-12)
             self.calls
                 .retain(|_, (_, _, turn)| super::still_pending(*turn, event.turn));
             if let Some(last) = self.turns.values_mut().next_back() {
-                if !self.calls.is_empty() {
-                    for (kind, start, _) in self.calls.values_mut() {
-                        *last.tools.entry((*kind).to_string()).or_default() +=
-                            (last.end_ms - *start).max(0) as u64;
-                        *start = t;
-                    }
-                    last.refresh();
-                }
                 last.waiting_ms = ((t - last.end_ms).max(0) as u64).min(WAIT_CAP_MS);
                 out.push(upsert(Self::NAME, last.turn, &*last));
             }
@@ -104,21 +96,47 @@ impl Slice for Timing {
             self.turns.insert(event.turn, turn);
             return out;
         }
-        let Some(cur) = self.turns.values_mut().next_back() else {
+        let Some((now, begun)) = self
+            .turns
+            .values()
+            .next_back()
+            .map(|c| (c.turn, c.start_ms))
+        else {
             return out;
         };
-        cur.end_ms = cur.end_ms.max(t);
+        // (kind, the time from here on is the current turn's)
+        let mut ended = None;
         match &event.body {
             EventBody::ToolCall(c) => {
                 self.calls
                     .insert(c.id.clone(), (tool_kind(&c.name), t, event.turn));
             }
             EventBody::ToolResult(r) => {
-                if let Some((kind, start, _)) = self.calls.remove(&r.tool_use_id) {
-                    *cur.tools.entry(kind.to_string()).or_default() += (t - start).max(0) as u64;
+                if let Some((kind, start, turn)) = self.calls.remove(&r.tool_use_id) {
+                    // the call of a turn before this one (a prompt came while it ran):
+                    // its time up to that turn's end is that turn's, the time since the
+                    // prompt this one's. Given only now, with the result: a call whose
+                    // result never comes adds no time (issue 39: it was given the time
+                    // up to its turn's end at the prompt, so the tools' sum passed the
+                    // turn's length and the model had none)
+                    let before = (turn != now).then(|| self.turns.get_mut(&turn)).flatten();
+                    ended = Some((kind, if before.is_some() { begun } else { start }));
+                    if let Some(old) = before {
+                        *old.tools.entry(kind.to_string()).or_default() +=
+                            (old.end_ms - start).max(0) as u64;
+                        old.refresh();
+                        out.push(upsert(Self::NAME, old.turn, &*old));
+                    }
                 }
             }
             _ => {}
+        }
+        let Some(cur) = self.turns.values_mut().next_back() else {
+            return out;
+        };
+        cur.end_ms = cur.end_ms.max(t);
+        if let Some((kind, from)) = ended {
+            *cur.tools.entry(kind.to_string()).or_default() += (t - from).max(0) as u64;
         }
         cur.refresh();
         out.push(upsert(Self::NAME, cur.turn, &*cur));

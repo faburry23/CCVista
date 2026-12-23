@@ -565,3 +565,164 @@ fn the_shape_check_refuses_values() {
     ));
     assert!(!only_keys_and_types(r#"{"type": 42}"#));
 }
+
+/// What the third sweep (2026-12-22) could not settle by reading: four counts, numbers only.
+#[derive(Default)]
+struct Sweep {
+    /// Assistant lines with a text block, by `stop_reason` ("null" for none).
+    text_by_stop: BTreeMap<String, u64>,
+    /// The last such line before the next prompt (or the log's end), by `stop_reason`.
+    last_text_by_stop: BTreeMap<String, u64>,
+    with_block_index: u64,
+    without_block_index: u64,
+    /// Message ids written on more than one line, none of them with `apiBlockIndex`.
+    split_without_index: u64,
+    /// The same, where more than one of those lines carries `usage`.
+    split_without_index_usage_repeated: u64,
+    /// User lines holding a `tool_result` block and a `text` block together.
+    text_beside_result: u64,
+    results_alone: u64,
+    /// User lines by origin ("human", "none", "other").
+    origin: BTreeMap<String, u64>,
+    /// User lines whose text starts with a slash-command or local-command tag, by origin.
+    command_origin: BTreeMap<String, u64>,
+}
+
+fn origin_of(v: &serde_json::Value) -> &'static str {
+    match v.pointer("/origin/kind").and_then(|k| k.as_str()) {
+        Some("human") => "human",
+        Some(_) => "other",
+        None => "none",
+    }
+}
+
+fn stop_of(v: &serde_json::Value) -> String {
+    match v.pointer("/message/stop_reason").and_then(|s| s.as_str()) {
+        Some(
+            s @ ("end_turn" | "tool_use" | "stop_sequence" | "max_tokens" | "pause_turn"
+            | "refusal"),
+        ) => s.to_string(),
+        Some(_) => "other".to_string(),
+        None => "null".to_string(),
+    }
+}
+
+fn sweep_log(lines: &[serde_json::Value], s: &mut Sweep) {
+    let mut last_text: Option<String> = None;
+    // message id -> (lines, lines with apiBlockIndex, lines with usage)
+    let mut by_id: BTreeMap<String, (u64, u64, u64)> = BTreeMap::new();
+    for v in lines {
+        if v.get("isSidechain").and_then(|b| b.as_bool()) == Some(true) {
+            continue;
+        }
+        let blocks = v.pointer("/message/content").and_then(|c| c.as_array());
+        let has = |kind: &str| {
+            blocks.is_some_and(|b| {
+                b.iter()
+                    .any(|x| x.get("type").and_then(|t| t.as_str()) == Some(kind))
+            })
+        };
+        match v.get("type").and_then(|t| t.as_str()) {
+            Some("assistant") => {
+                let indexed =
+                    !matches!(v.get("apiBlockIndex"), None | Some(serde_json::Value::Null));
+                if indexed {
+                    s.with_block_index += 1;
+                } else {
+                    s.without_block_index += 1;
+                }
+                if let Some(id) = v.pointer("/message/id").and_then(|i| i.as_str()) {
+                    let e = by_id.entry(id.to_string()).or_default();
+                    e.0 += 1;
+                    e.1 += u64::from(indexed);
+                    e.2 += u64::from(v.pointer("/message/usage").is_some_and(|u| u.is_object()));
+                }
+                if has("text") {
+                    let stop = stop_of(v);
+                    bump_any(&mut s.text_by_stop, &stop);
+                    last_text = Some(stop);
+                }
+            }
+            Some("user") => {
+                let content = v.pointer("/message/content");
+                if has("tool_result") {
+                    if has("text") {
+                        s.text_beside_result += 1;
+                    } else {
+                        s.results_alone += 1;
+                    }
+                    continue;
+                }
+                let origin = origin_of(v);
+                bump_any(&mut s.origin, origin);
+                let text = content.map(texts_of).unwrap_or_default();
+                let first = text.first().map(|t| t.trim_start()).unwrap_or_default();
+                if first.starts_with("<command-name>") || first.starts_with("<local-command") {
+                    bump_any(&mut s.command_origin, origin);
+                }
+                if v.get("isMeta").and_then(|b| b.as_bool()) != Some(true)
+                    && let Some(stop) = last_text.take()
+                {
+                    bump_any(&mut s.last_text_by_stop, &stop);
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(stop) = last_text {
+        bump_any(&mut s.last_text_by_stop, &stop);
+    }
+    for (lines, indexed, usage) in by_id.values() {
+        if *lines > 1 && *indexed == 0 {
+            s.split_without_index += 1;
+            s.split_without_index_usage_repeated += u64::from(*usage > 1);
+        }
+    }
+}
+
+#[test]
+fn the_shapes_the_third_sweep_asks_about() {
+    if std::env::var_os("CCBOARD_REAL_LOGS").is_none() {
+        println!("skipped: set CCBOARD_REAL_LOGS=1 to count over every local log");
+        return;
+    }
+    std::panic::set_hook(Box::new(|_| {}));
+    let root = claude_dir().expect("no home folder");
+    let logs = session_logs(&root);
+    assert!(!logs.is_empty(), "no local logs found");
+    let mut s = Sweep::default();
+    for path in &logs {
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        let lines: Vec<serde_json::Value> = bytes
+            .split(|b| *b == b'\n')
+            .filter(|l| !l.is_empty())
+            .filter_map(|l| serde_json::from_slice(l).ok())
+            .collect();
+        sweep_log(&lines, &mut s);
+    }
+    println!("== sweep 3, finding 10: assistant text lines by stop_reason ==");
+    print_tool_counts("every text line", &s.text_by_stop);
+    print_tool_counts(
+        "the last text before the next prompt or the end",
+        &s.last_text_by_stop,
+    );
+    println!("== sweep 3, finding 11: apiBlockIndex ==");
+    println!(
+        "assistant lines with it: {}, without: {}",
+        s.with_block_index, s.without_block_index
+    );
+    println!(
+        "message ids on several lines with none: {} (usage on more than one line: {})",
+        s.split_without_index, s.split_without_index_usage_repeated
+    );
+    println!("== sweep 3, finding 9: text beside a tool_result ==");
+    println!(
+        "user lines with both: {}, with results only: {}",
+        s.text_beside_result, s.results_alone
+    );
+    println!("== sweep 3, finding 5: origin of user lines ==");
+    print_tool_counts("user lines without a result", &s.origin);
+    print_tool_counts("of them, starting with a command tag", &s.command_origin);
+}

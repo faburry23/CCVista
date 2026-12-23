@@ -56,7 +56,8 @@ impl Plan {
     }
 }
 
-/// What importing `file` would change; an error when it is not a ccboard file.
+/// What importing `file` would change; an error when it is not a ccboard file, or when
+/// a setting it would write is for a rule that does not exist.
 pub fn plan(conn: &Connection, file: &Value) -> Result<Plan, String> {
     if file.get("ccboard").and_then(Value::as_u64) != Some(VERSION) {
         return Err("not a ccboard settings file (no \"ccboard\": 1)".into());
@@ -67,6 +68,10 @@ pub fn plan(conn: &Connection, file: &Value) -> Result<Plan, String> {
     if let Some(values) = file.get("settings").and_then(Value::as_object) {
         for (k, v) in values.iter().filter(|(k, _)| kept(k)) {
             if now.get(k) != Some(v) {
+                // as the hub's `settings_put` refuses it (issue 38)
+                if crate::watch::risk::unknown_rule(k) {
+                    return Err(format!("{k}: no built-in rule has that name"));
+                }
                 out.settings
                     .push((k.clone(), now.get(k).cloned(), v.clone()));
             }

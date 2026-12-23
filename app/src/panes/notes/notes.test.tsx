@@ -83,6 +83,9 @@ test("full: the saved notes, autosave a second after typing, the notes are asked
 
 test("full: Ctrl+n adds a timestamped entry; bookmarks are listed and select", () => {
   const at = new Date(2026, 10, 28, 14, 5); // the time the entry is stamped with
+  // local, not UTC: the tests' time zone is three hours behind (vite.config.ts), so a
+  // stamp made from the UTC hour would say 17:05 (issue 36)
+  expect(at.getTimezoneOffset()).toBe(180);
   vi.useFakeTimers();
   vi.setSystemTime(at);
   editor();
@@ -251,4 +254,38 @@ test("the pane swapped before another session's notes came saves nothing (issue 
   expect(document.querySelector(".notes-editor")).toBeNull();
   act(() => void vi.advanceTimersByTime(5_000));
   expect(sent.filter((f) => f.type === "notes_set")).toEqual([]);
+});
+
+test("with no database the editor says the notes cannot be read, not loading… (issue 39)", () => {
+  // the review of 2026-12-22, finding 7: the server answers `notes_get` with the error
+  // `no_store` and never a `notes` frame, and the pane said "loading…" for good
+  const t = new FakeTransport(frames as ServerFrame[]);
+  attach(t);
+  t.connect();
+  useUi.setState({ tree: { view: "notes" }, focused: "" });
+  render(<Shell sizes={{ "": FULL }} />);
+  const head = () => document.querySelector(".notes-head")?.textContent;
+  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  expect(head()).toContain("loading…");
+  // another request's error is not about the notes
+  act(() =>
+    t.push({ type: "error", code: "no_session", message: "no such session" }),
+  );
+  expect(head()).toContain("loading…");
+  act(() =>
+    t.push({
+      type: "error",
+      code: "no_store",
+      message: "the database could not be opened (see the debug log)",
+    }),
+  );
+  expect(head()).toContain("notes cannot be read");
+  expect(head()).not.toContain("loading…");
+  // still nothing is typed over notes that never came
+  expect(area.readOnly).toBe(true);
+  // notes that do come after all are shown, and the editor is the user's
+  act(() => t.push(notes));
+  expect(head()).toContain("saved");
+  expect(head()).not.toContain("notes cannot be read");
+  expect(area.readOnly).toBe(false);
 });

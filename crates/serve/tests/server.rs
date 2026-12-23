@@ -36,10 +36,28 @@ impl Server {
     }
 }
 
-/// The wait for `hello` in these tests (the server's own is 10 s).
-const HELLO: std::time::Duration = std::time::Duration::from_secs(1);
+/// The wait for `hello` in these tests, as the server's own. It was 1 s for every test:
+/// a machine that stalled for a second between the connection and the `hello` got 4408
+/// where the test asked for 4403 or a welcome (tests' review, 4).
+const HELLO: std::time::Duration = std::time::Duration::from_secs(10);
+/// The wait in the one test that lets it run out.
+const SHORT_HELLO: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn server(allow: &[&str]) -> Server {
+    server_waiting(allow, HELLO)
+}
+
+/// A server that waits `hello` for a socket's first frame.
+fn server_waiting(allow: &[&str], hello: std::time::Duration) -> Server {
+    server_with(allow, hello, false)
+}
+
+/// The desktop app's server: its own page is served under `frame-src 'self'`.
+fn app_server() -> Server {
+    server_with(&[], HELLO, true)
+}
+
+fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool) -> Server {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let root = std::env::temp_dir().join(format!(
@@ -64,7 +82,8 @@ fn server(allow: &[&str]) -> Server {
         port: 0,
         allow: allow.iter().map(|a| a.to_string()).collect(),
         shell: Arc::new(NoopShell),
-        hello_timeout: HELLO,
+        hello_timeout: hello,
+        frames_own_only,
     };
     Server {
         running: Some(start(cfg).unwrap()),
@@ -167,10 +186,10 @@ fn a_bad_token_is_closed_with_4403() {
 #[test]
 fn a_socket_that_never_says_hello_is_closed_with_4408() {
     // review.md B.9
-    let s = server(&[]);
+    let s = server_waiting(&[], SHORT_HELLO);
     rt().block_on(async {
         let mut ws = ws_connect(s.port(), None).await.unwrap();
-        let msg = tokio::time::timeout(HELLO * 5, ws.next())
+        let msg = tokio::time::timeout(SHORT_HELLO * 10, ws.next())
             .await
             .expect("closed by the server")
             .unwrap()
@@ -343,6 +362,99 @@ fn stopping_returns_while_a_board_is_still_connected() {
     let _ = client.join();
 }
 
+/// The `Content-Security-Policy` headers of a raw response, as sent (issue 22).
+fn policies(text: &str) -> Vec<String> {
+    let head = text.split("\r\n\r\n").next().unwrap_or("");
+    head.lines()
+        .filter_map(|line| line.split_once(':'))
+        .filter(|(name, _)| name.eq_ignore_ascii_case("content-security-policy"))
+        .map(|(_, value)| value.trim().to_string())
+        .collect()
+}
+
+/// A made-up pane `letters`, installed in the server's app folder.
+fn install_letters(s: &Server) {
+    let folder = s.root.join("pane-src");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>letters</p>").unwrap();
+    std::fs::write(
+        folder.join("manifest.json"),
+        r#"{"id": "letters", "title": "Letters"}"#,
+    )
+    .unwrap();
+    ccboard_core::panes::install(
+        &s.root.join("app"),
+        &folder,
+        &ccboard_core::panes::Accepted::default(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_apps_page_lets_its_frames_load_only_the_boards_own_pages() {
+    // issue 22: a user pane's frame cannot go to another site inside the app's window
+    let s = app_server();
+    for path in [
+        "/?app=1",
+        "/?token=abc&follow=any&app=1",
+        "/?follow=any&app=1&window=w2",
+        "/index.html?app=1",
+    ] {
+        let (status, text) = get(s.port(), path, &[]);
+        assert_eq!(status, 200, "{path}");
+        assert_eq!(policies(&text), ["frame-src 'self'"], "{path}: {text}");
+    }
+    // the same server's page in a browser tab (the app's Help menu): its web page pane
+    // frames other sites, so no policy; nor on anything that is not the page
+    for path in [
+        "/",
+        "/?token=abc&follow=any",
+        "/?app=0",
+        "/?xapp=1",
+        "/?app=10",
+        "/index.html",
+        "/api/health?app=1",
+    ] {
+        let (status, text) = get(s.port(), path, &[]);
+        assert_eq!(status, 200, "{path}");
+        assert_eq!(policies(&text), [""; 0], "{path}: {text}");
+    }
+}
+
+#[test]
+fn ccboard_serve_sends_its_page_with_no_policy() {
+    // a browser tab's web page pane is an iframe of another site
+    let s = server(&[]);
+    for path in ["/", "/?app=1", "/index.html", "/index.html?app=1"] {
+        let (status, text) = get(s.port(), path, &[]);
+        assert_eq!(status, 200, "{path}");
+        assert_eq!(policies(&text), [""; 0], "{path}: {text}");
+    }
+}
+
+#[test]
+fn a_user_panes_file_keeps_its_own_policy_on_the_apps_server() {
+    for s in [app_server(), server(&[])] {
+        install_letters(&s);
+        for path in [
+            "/panes/letters/index.html",
+            "/panes/letters/index.html?app=1",
+        ] {
+            let (status, text) = get(s.port(), path, &[]);
+            assert_eq!(status, 200, "{path}");
+            let sent = policies(&text);
+            assert_eq!(sent.len(), 1, "{path}: {text}");
+            assert_eq!(
+                sent[0],
+                ccboard_core::panes::csp(&ccboard_core::panes::Accepted::default()),
+                "{path}"
+            );
+            assert!(sent[0].starts_with("default-src 'none'"), "{path}: {text}");
+            assert!(!sent[0].contains("frame-src 'self'"), "{path}: {text}");
+        }
+    }
+}
+
 #[test]
 fn user_pane_files_are_served_under_their_csp() {
     let s = server(&[]);
@@ -372,6 +484,8 @@ fn user_pane_files_are_served_under_their_csp() {
         "the origin was not accepted at install: {text}"
     );
     assert!(lower.contains("x-content-type-options: nosniff"));
+    // issue 39: sandboxed by the header too, for a page opened outside the board's frame
+    assert!(lower.contains("; sandbox allow-scripts\r\n"), "{text}");
     assert!(text.ends_with("<p>letters</p>"));
     for missing in [
         "/panes/letters/ccboard-install.json",
@@ -380,6 +494,51 @@ fn user_pane_files_are_served_under_their_csp() {
         "/panes/letters/..%2F..%2Fserver.json",
     ] {
         assert_eq!(get(s.port(), missing, &[]).0, 404, "{missing}");
+    }
+}
+
+#[test]
+fn a_user_panes_files_are_served_as_what_they_are() {
+    // issue 39 (sweep 3, finding 8): with `nosniff`, a page named `index.htm` or a
+    // `.wasm` module served as `application/octet-stream` is not drawn or not loaded
+    let s = server(&[]);
+    let folder = s.root.join("pane-kinds");
+    std::fs::create_dir_all(&folder).unwrap();
+    let kinds = [
+        ("index.htm", "text/html; charset=utf-8"),
+        ("photo.jpg", "image/jpeg"),
+        ("photo.jpeg", "image/jpeg"),
+        ("moving.gif", "image/gif"),
+        ("small.webp", "image/webp"),
+        ("module.wasm", "application/wasm"),
+        ("notes.txt", "text/plain; charset=utf-8"),
+        ("app.js.map", "application/json"),
+        // as before
+        ("app.js", "text/javascript; charset=utf-8"),
+        ("data.bin", "application/octet-stream"),
+    ];
+    for (name, _) in kinds {
+        std::fs::write(folder.join(name), "x").unwrap();
+    }
+    std::fs::write(
+        folder.join("manifest.json"),
+        r#"{"id": "kinds", "title": "Kinds", "entry": "index.htm"}"#,
+    )
+    .unwrap();
+    ccboard_core::panes::install(
+        &s.root.join("app"),
+        &folder,
+        &ccboard_core::panes::Accepted::default(),
+    )
+    .unwrap();
+    for (name, kind) in kinds {
+        let (status, text) = get(s.port(), &format!("/panes/kinds/{name}"), &[]);
+        assert_eq!(status, 200, "{name}");
+        let lower = text.to_lowercase();
+        assert!(
+            lower.contains(&format!("content-type: {kind}\r\n")),
+            "{name} is served as {kind}: {text}"
+        );
     }
 }
 
@@ -405,6 +564,7 @@ fn a_server_that_stops_leaves_the_running_ones_file() {
         allow: Vec::new(),
         shell: Arc::new(NoopShell),
         hello_timeout: HELLO,
+        frames_own_only: false,
     };
     let first = start(config()).unwrap();
     let second = start(config()).unwrap();

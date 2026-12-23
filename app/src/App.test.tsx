@@ -783,8 +783,13 @@ test("#sessions in the address opens the sessions screen (the tray's menu)", () 
   expect(window.location.hash).toBe("");
 });
 
-test("notices: zoom and copy say what happened, then go after 3 s", () => {
+test("notices: zoom and copy say what happened, then go after 3 s", async () => {
   vi.useFakeTimers();
+  // "copied" is said once the clipboard took the text (issue 39); jsdom has none
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: () => Promise.resolve() },
+    configurable: true,
+  });
   try {
     register({
       ...quiet("commands"),
@@ -801,11 +806,12 @@ test("notices: zoom and copy say what happened, then go after 3 s", () => {
     );
     act(() => void fireEvent.keyDown(window, { key: "z" }));
     expect(screen.getByTestId("strip").textContent).toContain("every pane");
-    act(() => void fireEvent.click(screen.getByTestId("cp")));
+    await act(async () => void fireEvent.click(screen.getByTestId("cp")));
     expect(screen.getByTestId("strip").textContent).toContain("copied 2 lines");
     act(() => void vi.advanceTimersByTime(3001));
     expect(screen.getByTestId("strip").textContent).not.toContain("copied");
   } finally {
+    delete (navigator as { clipboard?: unknown }).clipboard;
     vi.useRealTimers();
   }
 });

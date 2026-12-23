@@ -11,7 +11,7 @@ import {
   resizeLeaf,
 } from "../layout/tree";
 import { actionFor, hint, keyName } from "../lib/keys";
-import { notify } from "../lib/notice";
+import { notify, whenCopied, type Copied } from "../lib/notice";
 import { boardText } from "../lib/summary";
 import { scoped } from "../lib/window";
 import { sendPaneKey } from "../lib/paneKeys";
@@ -20,7 +20,13 @@ import { PANES } from "../panes/registry";
 import { entries } from "../store/slices";
 import { useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
-import { closePane, setLayout, toggleZoom, useUi } from "../store/ui";
+import {
+  closePane,
+  setLayout,
+  toggleZoom,
+  useUi,
+  type Screen,
+} from "../store/ui";
 import { devPane, inApp } from "../transport/live";
 import { registerUserPanes } from "../userPanes";
 import { useBoardApi } from "./context";
@@ -129,6 +135,19 @@ const OVER_A_SCREEN = new Set([
   "search",
 ]);
 
+/** Whether a board or pane action is silent now, however it came (a key pressed, the
+ * menu bar's or the tray's `#key/…`). A screen covers the panes: they take no key behind
+ * it (Ctrl+w closed one, z zoomed, j and k moved, / opened a filter: issue 34); Escape
+ * and the keys that open a screen still act, the rest is the screen's own. Home hides
+ * the panes too (issue 39): the same keys act, and the one that leaves Home. */
+function covered(
+  action: string,
+  ui: { screen: Screen | null; home: boolean },
+): boolean {
+  if (OVER_A_SCREEN.has(action)) return false;
+  return ui.screen != null || (ui.home && action !== "home");
+}
+
 /** Whether `el` is a button or a link that has the keyboard's focus ring. */
 function keyboardFocused(el: HTMLElement | null): boolean {
   const control = el?.closest?.("button, a[href], [role=button]");
@@ -143,7 +162,7 @@ function keyboardFocused(el: HTMLElement | null): boolean {
 export function boardKey(
   action: string | null,
   send: (f: ClientFrame) => void = () => {},
-  copy: (text: string) => void = () => {},
+  copy: (text: string) => Copied = () => {},
 ): boolean {
   const ui = useUi.getState();
   const dirs: Record<string, "left" | "right" | "up" | "down"> = {
@@ -242,8 +261,9 @@ export function boardKey(
     case "copy_board": {
       // phase 9.4d: the board as plain text, for a chat
       const text = boardText(useBoard.getState(), Date.now());
-      copy(text);
-      notify(`copied board (${text.split("\n").length} lines)`);
+      whenCopied(copy(text), () =>
+        notify(`copied board (${text.split("\n").length} lines)`),
+      );
       return true;
     }
     case "next_mark":
@@ -276,7 +296,7 @@ export function boardKey(
 export function runHashAction(
   action: HashAction,
   send: (f: ClientFrame) => void,
-  copy: (text: string) => void = () => {},
+  copy: (text: string) => Copied = () => {},
 ): void {
   switch (action.kind) {
     case "screen":
@@ -287,6 +307,9 @@ export function runHashAction(
       });
       return;
     case "key":
+      // from the menu bar or the tray it went past what a pressed key is held to: Zoom
+      // pane, Catch up and Copy board acted on panes behind a screen or Home (issue 39)
+      if (covered(action.id, useUi.getState())) return;
       if (!boardKey(action.id, send, copy))
         paneAction(action.id, useUi.getState().focused);
       return;
@@ -332,12 +355,15 @@ export function Shell({
   const api = useBoardApi();
   const theme = useUi((s) => s.theme);
   const density = useUi((s) => s.density);
-  // the installed user panes (step 8.1): asked for on each connection, registered once
+  // the installed user panes (step 8.1): asked for on each connection, and again at each
+  // `pane_reload` (`ccboard panes dev` saw a file change, which may be manifest.json:
+  // issue 39), registered when the list changed
   const userPanes = useBoard((s) => s.userPanes);
   const online = useBoard((s) => s.connection === "open");
+  const paneReloads = useBoard((s) => s.paneReloads);
   useEffect(() => {
     if (online) api.send({ type: "panes" });
-  }, [online, api]);
+  }, [online, api, paneReloads]);
   const registered = useRef("");
   const panesKey = JSON.stringify(userPanes);
   if (registered.current !== panesKey) {
@@ -471,8 +497,12 @@ export function Shell({
       const over = useUi.getState().screen || useUi.getState().menu;
       if (typing && !(e.key === "Escape" && over)) return;
       const ui = useUi.getState();
-      const view =
-        leaves(ui.tree).find((l) => l.path === ui.focused)?.leaf.view ?? null;
+      // Home covers the panes: the focused one's own keys are not read (in a files pane
+      // h is the file's versions, and h did not leave Home there: issue 39)
+      const view = ui.home
+        ? null
+        : (leaves(ui.tree).find((l) => l.path === ui.focused)?.leaf.view ??
+          null);
       const name = keyName(e);
       // Enter and Space on a button or a link focused with the keyboard are its own
       // (a Home card, a strip tab, "Esc · close"): the board took them and the button
@@ -506,6 +536,9 @@ export function Shell({
         }
       }
       if (name === "End") {
+        // behind a screen or Home the pane is not on screen: End stays the browser's
+        // (the screen scrolls to its end; issue 39)
+        if (ui.screen != null || ui.home) return;
         // End (fixed): the focused pane catches up (f does every pane)
         document
           .querySelectorAll(`.leaf[data-path="${ui.focused}"]`)
@@ -515,11 +548,8 @@ export function Shell({
       }
       const action =
         name === "Escape" ? "back" : actionFor(name, ui.keys, view);
-      // a screen covers the panes: they take no key behind it (Ctrl+w closed one, z
-      // zoomed, j and k moved, / opened a filter: issue 34). Escape and the keys that
-      // open a screen still act; the rest is the screen's own
-      if (ui.screen != null && action != null && !OVER_A_SCREEN.has(action))
-        return;
+      // behind a screen or Home the panes take no key (issues 34 and 39)
+      if (action != null && covered(action, ui)) return;
       if (boardKey(action, api.send, api.copy)) e.preventDefault();
       else if (action) {
         paneAction(action, ui.focused);

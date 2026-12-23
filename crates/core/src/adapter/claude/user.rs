@@ -87,6 +87,23 @@ impl ClaudeAdapter {
         images: u32,
         queued: bool,
     ) -> Vec<Event> {
+        self.classify_from(env, text, images, Some(queued))
+    }
+
+    /// The text of a `system` / `local_command` line: the same notices, but never a
+    /// prompt. Text with no tag known here is nothing a user typed, so it starts no turn
+    /// (issue 39).
+    pub(super) fn classify_command(&mut self, env: Envelope, text: &str) -> Vec<Event> {
+        self.classify_from(env, text, 0, None)
+    }
+
+    fn classify_from(
+        &mut self,
+        env: Envelope,
+        text: &str,
+        images: u32,
+        queued: Option<bool>,
+    ) -> Vec<Event> {
         // injected reminders before the text are not what the user typed (review ADP-2)
         let (reminders, text) = split_reminders(text);
         let mut out: Vec<Event> = reminders
@@ -97,12 +114,13 @@ impl ClaudeAdapter {
         out
     }
 
+    /// `queued` is `None` for text that cannot be a prompt (a `local_command` line's).
     fn classify_text(
         &mut self,
         mut env: Envelope,
         text: &str,
         images: u32,
-        queued: bool,
+        queued: Option<bool>,
     ) -> Vec<Event> {
         let stripped = text.trim_start();
         // bash mode (`! cmd`) and a failed slash command's output (review ADP-2)
@@ -155,6 +173,9 @@ impl ClaudeAdapter {
         if stripped.is_empty() && images == 0 {
             return Vec::new();
         }
+        let Some(queued) = queued else {
+            return Vec::new();
+        };
         // a subagent's prompt (its lines inline in the parent's log) is no turn of the
         // session (PLAN 7.1: a turn starts at each real user prompt; review ADP-6)
         if env.sidechain {

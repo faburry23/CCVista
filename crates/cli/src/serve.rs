@@ -7,7 +7,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use ccboard_core::paths::Dirs;
 use ccboard_core::shell::NoopShell;
-use ccboard_serve::tailscale::{Proxy, cli, dns_name};
+use ccboard_serve::tailscale::{Proxy, START_WAIT, cli, dns_name};
 use ccboard_serve::{ServeConfig, start};
 
 #[derive(clap::Args)]
@@ -47,6 +47,7 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         allow: a.allow.clone(),
         shell: Arc::new(NoopShell),
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
+        frames_own_only: false,
     };
     // watched before the server starts: a signal that comes while it starts is kept for
     // the wait below, not left to end the process with server.json behind
@@ -56,7 +57,14 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
     let proxy = if a.tailscale {
         let cli = cli().context("tailscale is not installed (https://tailscale.com/download)")?;
         let name = dns_name(&cli).context("tailscale has no tailnet name: is it logged in?")?;
-        let proxy = Proxy::start(&cli, running.addr.port())?;
+        let mut proxy = Proxy::start(&cli, running.addr.port())?;
+        // before the address with the token is printed: a `tailscale serve` that ended
+        // at once serves nothing there, or something else does (sweep 4, finding 5)
+        if let Some(status) = proxy.ended_within(START_WAIT)? {
+            anyhow::bail!(
+                "tailscale serve ended at once ({status}): the board is not on your tailnet"
+            );
+        }
         println!("https://{name}/?token={}", running.token);
         Some(proxy)
     } else {

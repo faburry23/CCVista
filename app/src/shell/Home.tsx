@@ -53,7 +53,10 @@ function RunningCard({ r, now }: { r: LiveSession; now: number }) {
  * keeps it) and Replay. */
 function ArchivedCard({ r, open }: { r: SessionRow; open: boolean }) {
   const api = useBoardApi();
-  const started = parseTs(r.started);
+  // an Ended today card says when it ended, as its place in that list goes (the start
+  // of a session begun yesterday read as the day before's time, issue 39); a row
+  // without that time, and an Older card, its start
+  const at = (open ? parseTs(r.last_update) : null) ?? parseTs(r.started);
   const openIt = () => {
     const tabs = useBoard.getState().endedTabs;
     if (!tabs.some((t) => t.id === r.id))
@@ -76,9 +79,7 @@ function ArchivedCard({ r, open }: { r: SessionRow; open: boolean }) {
       <span className="home-project">
         {projectOf(r.project) || r.id.slice(0, 8)}
       </span>
-      {started != null ? (
-        <span className="dim">{localTime(started)}</span>
-      ) : null}
+      {at != null ? <span className="dim">{localTime(at)}</span> : null}
       {r.title ? <span>{r.title}</span> : null}
       <span>
         {r.turns} turn{r.turns === 1 ? "" : "s"}
@@ -182,8 +183,11 @@ export function Home() {
   const [query, setQuery] = useState("");
   const now = useNow(live.some((r) => r.state === "working"));
   const today = localDay(now);
+  // by when it ended: the time of its last line (it went by the start, so a session
+  // begun before midnight and ended today was not there, issue 39); a row without
+  // that time goes by its start
   const isToday = (r: SessionRow) => {
-    const t = parseTs(r.started);
+    const t = parseTs(r.last_update) ?? parseTs(r.started);
     return t != null && localDay(t) === today;
   };
   const runs = (id: string) => live.some((r) => r.id === id);

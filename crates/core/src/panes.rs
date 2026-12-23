@@ -51,7 +51,7 @@ pub struct Manifest {
     /// `passive` or `active`.
     #[serde(default = "passive")]
     pub kind: String,
-    /// The slices it reads.
+    /// The slices it reads: names of [`slice_names`].
     #[serde(default)]
     pub slices: Vec<String>,
     /// Its version.
@@ -63,7 +63,8 @@ pub struct Manifest {
     /// What it asks for.
     #[serde(default)]
     pub permissions: Permissions,
-    /// The other fields (`tileThreshold`, `keys`...), passed on to the board.
+    /// The other fields (`tileThreshold`, `keys`...), passed on to the board;
+    /// `tileThreshold`, when there, is `{w, h}` numbers.
     #[serde(flatten)]
     pub rest: serde_json::Map<String, Value>,
 }
@@ -123,8 +124,40 @@ impl From<std::io::Error> for PaneError {
     }
 }
 
+/// The ids of the board's own panes (`app/src/panes/`, as its registry holds them). The
+/// board leaves out a user pane with one of these, so install and `panes dev` refuse it.
+/// The board's test `app/src/panes/builtin.test.ts` reads this list from this file and
+/// compares it with the registry: keep the declaration in this shape.
+pub const BUILT_IN: [&str; 25] = [
+    "commands",
+    "questions",
+    "diffs",
+    "turns",
+    "todos",
+    "recap",
+    "errors",
+    "tests",
+    "cost",
+    "web",
+    "tasks",
+    "git",
+    "timeline",
+    "context",
+    "system",
+    "notes",
+    "files",
+    "history",
+    "messages",
+    "page",
+    "runner",
+    "snake",
+    "plot",
+    "approvals",
+    "agents",
+];
+
 /// A pane id: lowercase letters, digits and `-`, 1 to 40 characters. A built-in
-/// pane's id is refused by the board, not here.
+/// pane's id ([`BUILT_IN`]) is refused by [`read_new`], at install and `panes dev`.
 pub fn good_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 40
@@ -133,7 +166,8 @@ pub fn good_id(id: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// An origin a pane may name: `https://host` or `http://host:port`, nothing more.
+/// An origin a pane may name: `https://host` or `http://host`, each with `:port` when it
+/// needs one, nothing more (no path, no address in brackets).
 pub fn good_origin(origin: &str) -> bool {
     let Some(rest) = origin
         .strip_prefix("https://")
@@ -147,10 +181,23 @@ pub fn good_origin(origin: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c))
 }
 
-/// A path inside a pane's folder: relative, no `..`, no hidden parts.
+/// The names a manifest's `slices` may hold: the core's slices ([`crate::state::SLICES`])
+/// and the two the board adds for a pane, `events` (the event stream) and `status`
+/// (Claude's state).
+pub fn slice_names() -> Vec<&'static str> {
+    crate::state::SLICES
+        .iter()
+        .copied()
+        .chain(["events", "status"])
+        .collect()
+}
+
+/// A path inside a pane's folder: relative, no `..`, no hidden parts, and no `\`, which
+/// Windows reads as a separator (`sub\.env` would pass the hidden-part rule as one part).
 pub fn good_path(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
+        && !path.contains('\\')
         && path
             .split('/')
             .all(|p| !p.is_empty() && !p.starts_with('.') && p != "..")
@@ -183,9 +230,38 @@ pub fn read_manifest(folder: &Path) -> Result<Manifest, PaneError> {
             m.entry
         )));
     }
+    let names = slice_names();
+    if let Some(bad) = m.slices.iter().find(|s| !names.contains(&s.as_str())) {
+        return Err(PaneError::Manifest(format!(
+            "slices: {bad:?} is not a slice; the slices are {}",
+            names.join(", ")
+        )));
+    }
+    if let Some(t) = m.rest.get("tileThreshold")
+        && !(t.is_object() && t["w"].is_number() && t["h"].is_number())
+    {
+        return Err(PaneError::Manifest(format!(
+            "tileThreshold {t}: write {{\"w\": 300, \"h\": 200}}, two numbers in CSS px"
+        )));
+    }
     if let Some(bad) = m.permissions.network.iter().find(|o| !good_origin(o)) {
         return Err(PaneError::Manifest(format!(
-            "network origin {bad:?}: write https://host"
+            "network origin {bad:?}: write https://host or http://host, with :port when it \
+             needs one, and no path"
+        )));
+    }
+    Ok(m)
+}
+
+/// [`read_manifest`] for a pane about to be installed or served by `panes dev`: its id
+/// must not be a built-in pane's, which the board would leave out without a word. A pane
+/// already installed is read without this, so it can still be listed and removed.
+pub fn read_new(folder: &Path) -> Result<Manifest, PaneError> {
+    let m = read_manifest(folder)?;
+    if BUILT_IN.contains(&m.id.as_str()) {
+        return Err(PaneError::Manifest(format!(
+            "id {:?} is a built-in pane's id: choose another",
+            m.id
         )));
     }
     Ok(m)
@@ -223,7 +299,7 @@ fn copy_tree(from: &Path, to: &Path, total: &mut u64) -> Result<(), PaneError> {
 /// Copy a pane's folder into the app folder, replacing an earlier install of the same id,
 /// and record what was accepted (only what the manifest asked for).
 pub fn install(app: &Path, folder: &Path, accepted: &Accepted) -> Result<Installed, PaneError> {
-    let manifest = read_manifest(folder)?;
+    let manifest = read_new(folder)?;
     let accepted = Accepted {
         query: accepted.query && manifest.permissions.query,
         network: accepted
@@ -310,7 +386,7 @@ pub fn file_in(folder: &Path, path: &str) -> Option<PathBuf> {
 /// A pane served from its own folder while it is being written (`ccboard pane dev`):
 /// what it asks for is allowed.
 pub fn dev(folder: &Path) -> Result<Installed, PaneError> {
-    let manifest = read_manifest(folder)?;
+    let manifest = read_new(folder)?;
     let accepted = Accepted {
         query: manifest.permissions.query,
         network: manifest.permissions.network.clone(),
@@ -320,7 +396,9 @@ pub fn dev(folder: &Path) -> Result<Installed, PaneError> {
 
 /// The Content-Security-Policy an installed pane's files are served with: its own files
 /// only, and the network origins the user accepted (none by default); it may be framed
-/// only by the board (the server's own origin, `'self'`).
+/// only by the board (the server's own origin, `'self'`). `sandbox allow-scripts` is what
+/// the board's iframe has: the page opened by itself, as a tab, runs without the server's
+/// origin too (issue 39).
 pub fn csp(accepted: &Accepted) -> String {
     let connect = if accepted.network.is_empty() {
         "'none'".to_string()
@@ -330,6 +408,7 @@ pub fn csp(accepted: &Accepted) -> String {
     format!(
         "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
          img-src 'self' data:; font-src 'self'; connect-src {connect}; \
-         form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+         form-action 'none'; base-uri 'none'; frame-ancestors 'self'; \
+         sandbox allow-scripts"
     )
 }

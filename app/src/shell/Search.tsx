@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 
 import { localDay, parseTs } from "../lib/format";
-import { notify } from "../lib/notice";
+import { notify, whenCopied } from "../lib/notice";
 import { replayLabel, startReplay } from "../lib/replay";
 import { useBoard } from "../store/store";
 import type { ClientFrame } from "../store/types";
@@ -122,8 +122,7 @@ export function Search() {
   useEffect(() => setAt(0), [query, kind]);
   const shown = useMemo(() => hits.slice(0, limit), [hits, limit]);
   const copy = (h: Hit) => {
-    api.copy(h.line);
-    notify("copied the line");
+    whenCopied(api.copy(h.line), () => notify("copied the line"));
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") return; // the board closes the screen
@@ -132,6 +131,9 @@ export function Search() {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
       setAt((i) => Math.min(Math.max(0, i + step), shown.length - 1));
+    } else if (e.key === "Enter" && e.target instanceof HTMLButtonElement) {
+      // "more" keeps its Enter, which loads the next fifty: it opened the marked hit
+      // (issue 39)
     } else if (e.key === "Enter" && shown[at]) {
       e.preventDefault();
       openHit(shown[at], api.send);

@@ -423,9 +423,30 @@ lines), `attachment:queued_command` (a queued prompt that is neither a string no
 of blocks), `orphan-result` (a result for a call never seen), `second-result` (§5's
 duplicate that is neither an error nor an interruption), `bad-json`, and
 `adapter-error` (a panic while reading the line). Each kind keeps up to three shapes:
-keys and JSON types, never values. The errors pane shows one "⚠ log format" entry with
+keys and JSON types, never values. A kind's name can come from the log, so only
+the first 64 kinds are counted under their own name and every later one under `other`;
+the total loses nothing (issue 39). The errors pane shows one "⚠ log format" entry with
 the total and the top kinds, and the context pane a line under environment. On
 2026-11-26 every local log gave zero, and again on 2026-12-03 (67 logs, the opt-in
 `real_logs` test). A non-zero count after a Claude Code update is the cue to survey the
 logs (as above) and update the adapter and this file.
 
+## Counts from real logs (2026-12-22)
+
+Run on the owner's logs with the opt-in `real_logs` test
+(`the_shapes_the_third_sweep_asks_about`), numbers only, to settle four guesses of a
+code review ([plans/issues.md](plans/issues.md), issue 39). Sidechain lines are not
+counted.
+
+- **Assistant lines with a text block, by `stop_reason`:** `end_turn` 1469, `tool_use`
+  2803, `stop_sequence` 21, null 7. **The last of them before the next prompt** (the
+  next user line with no result that is not meta) **or the log's end:** `end_turn` 1427,
+  `tool_use` 35, `stop_sequence` 18, null 7. So every text line with no stop reason was
+  a turn's last text.
+- **`apiBlockIndex` (§3):** 27694 assistant lines carry it, 21 do not; no message id
+  written on several lines lacks it.
+- **A `tool_result` and a `text` block in one user line:** 0 of 13661 user lines with a
+  result.
+- **User lines without a result, by `origin.kind` (§4):** `human` 1385, no `origin` 304,
+  another kind 154. The 241 of them whose text starts with `<command-name>` or
+  `<local-command` all have no `origin`.

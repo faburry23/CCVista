@@ -245,6 +245,44 @@ fn slash_command_logged_as_system_local_command() {
 }
 
 #[test]
+fn a_local_command_line_without_a_known_tag_starts_no_turn() {
+    // issue 39: a `system` / `local_command` line whose content has none of the tags of
+    // LOG_FORMAT §4 fell through to the prompt and started a turn
+    let mut adapter = ClaudeAdapter::new();
+    let events = feed_json(
+        &mut adapter,
+        json!({"type": "system", "subtype": "local_command", "content": "Compacted the conversation"}),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(adapter.meta().turns, 0);
+    // a reminder before it is still a notice, and the rest still no prompt
+    let events = feed_json(
+        &mut adapter,
+        json!({"type": "system", "subtype": "local_command",
+               "content": "<system-reminder>be brief</system-reminder>plain text"}),
+    );
+    assert_eq!(
+        notices(&events),
+        [("system_reminder".into(), "be brief".into())]
+    );
+    assert_eq!(events.len(), 1);
+    // the real prompt after them is the first turn
+    let events = feed_json(
+        &mut adapter,
+        json!({"type": "user", "message": {"content": "hello"}}),
+    );
+    assert!(matches!(
+        events[..],
+        [Event {
+            turn: 1,
+            body: EventBody::UserPrompt(_),
+            ..
+        }]
+    ));
+    assert_eq!(adapter.meta().turns, 1);
+}
+
+#[test]
 fn cost_state_line() {
     let mut adapter = ClaudeAdapter::new();
     let events = feed_json(
@@ -311,6 +349,33 @@ fn unknown_shapes_are_counted_by_kind() {
     assert_eq!(s.total(), 4, "known noise and blank lines are not drift");
     assert!(s.summary(4).starts_with("4 unknown shapes in this log ("));
     assert_eq!(ClaudeAdapter::new().skipped().summary(4), "");
+}
+
+#[test]
+fn the_kinds_of_unknown_shapes_are_bounded() {
+    // issue 39: a log with many distinct `type` values (line or block) made one counter
+    // and up to three shapes each, without end
+    use ccboard_core::adapter::{KINDS_MAX, OTHER_KIND};
+    let mut adapter = ClaudeAdapter::new();
+    for i in 0..1000 {
+        feed_json(
+            &mut adapter,
+            json!({"type": format!("future-{i}"), "message": {"content": "?"}}),
+        );
+    }
+    // a kind seen before the bound still counts under its own name
+    feed_json(
+        &mut adapter,
+        json!({"type": "future-0", "message": {"content": "?"}}),
+    );
+    let s = adapter.skipped();
+    assert_eq!(s.total(), 1001, "nothing is lost from the total");
+    assert_eq!(s.most_common().len(), KINDS_MAX + 1);
+    assert_eq!(s.shapes().len(), KINDS_MAX + 1);
+    assert_eq!(s.get("line:future-0"), 2);
+    assert_eq!(s.get(&format!("line:future-{}", KINDS_MAX - 1)), 1);
+    assert_eq!(s.get(&format!("line:future-{KINDS_MAX}")), 0);
+    assert_eq!(s.get(OTHER_KIND), 1000 - KINDS_MAX as u64);
 }
 
 #[test]
@@ -457,6 +522,31 @@ fn sidechain_result_is_labelled() {
         .unwrap();
     assert!(side.sidechain);
     assert_eq!(results(&events)["toolu_side"].tool.as_deref(), Some("Read"));
+}
+
+#[test]
+fn a_successful_command_that_prints_exit_code_keeps_its_first_line() {
+    // issue 39 (sweep 3, finding 2): `echo "Exit code 3"` ended well, yet its result had
+    // exit code 3 and no first line. LOG_FORMAT 5: the prefix is written on errors only
+    let mut adapter = ClaudeAdapter::new();
+    let result = |id: &str, is_error: bool| {
+        json!({"type": "user", "message": {"content": [{
+            "type": "tool_result", "tool_use_id": id, "is_error": is_error,
+            "content": "Exit code 3\nthe rest",
+        }]}, "toolUseResult": {"stdout": "Exit code 3\nthe rest", "stderr": ""}})
+    };
+    let mut events = feed_json(&mut adapter, result("printed", false));
+    events.extend(feed_json(&mut adapter, result("failed", true)));
+    let r = results(&events);
+    let printed = &r["printed"];
+    assert_eq!(printed.content, "Exit code 3\nthe rest");
+    assert_eq!(printed.exit_code, Some(0));
+    // a failed command's prefix is its exit code, as before
+    let failed = &r["failed"];
+    assert_eq!(
+        (failed.exit_code, failed.content.as_str()),
+        (Some(3), "the rest")
+    );
 }
 
 #[test]

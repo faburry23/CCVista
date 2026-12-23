@@ -137,6 +137,7 @@ export function applyFrame(
           format: f.format,
           name: f.name,
           content: f.content,
+          ...(f.req ? { req: f.req } : {}),
         },
       };
     case "layouts":
@@ -164,6 +165,18 @@ export function applyFrame(
           },
         };
       }
+      // a leaf's own replay refused (issue 39; the fourth sweep, finding 12): it is
+      // asked without a `req`, the frame names its subscription. It replays nothing
+      // any more and the shell says why, as for the strip's; it stayed "replaying",
+      // an empty pane with no word
+      const own = f.sub != null && f.sub !== "main" ? s.subs[f.sub] : undefined;
+      if (f.code === "no_archive" && f.sub != null && own?.replaying)
+        return {
+          ...touched,
+          errors,
+          replayError: { session: own.replaying.session, message: f.message },
+          subs: { ...s.subs, [f.sub]: { ...own, replaying: null } },
+        };
       return { ...touched, errors };
     }
     case "live": {

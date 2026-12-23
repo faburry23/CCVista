@@ -8,10 +8,12 @@
 //! open to-dos on a fresh start or `/clear`: Claude Code adds that text to Claude's
 //! context, and it is the only thing ccboard ever hands to Claude.
 
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use ccboard_core::adapter::claude::last_todos_in_log;
 use ccboard_core::follow::locator::encode_project;
+use ccboard_core::model::{TodoSource, TodoUpdate};
 use ccboard_core::paths::{Dirs, mtime, now_secs};
 use ccboard_core::store::archive::write_atomic;
 use ccboard_core::store::{archive_dir, db, db_path, notes};
@@ -82,7 +84,8 @@ fn text<'a>(payload: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// The main session a payload names: its id (`session_id`, else the log's name), never a
-/// subagent's, and never an id that is a path out of the sessions folder (review SYS-16).
+/// subagent's, and never an id that is a path out of the sessions folder (review SYS-16):
+/// the same check as for an archived session's id (issue 39).
 fn session_id(payload: &Value) -> Option<String> {
     if text(payload, "agent_id").is_some() {
         return None; // a subagent's event: keep following the main session
@@ -90,7 +93,7 @@ fn session_id(payload: &Value) -> Option<String> {
     let id = text(payload, "session_id")
         .map(str::to_string)
         .or_else(|| text(payload, "transcript_path").map(|t| stem(Path::new(t))))?;
-    (!id.is_empty() && !id.contains(['/', '\\']) && !id.contains("..")).then_some(id)
+    ccboard_core::paths::safe_id(&id).then_some(id)
 }
 
 /// The pointer a payload gives: its id and the file's JSON; None without a log and a
@@ -203,11 +206,13 @@ pub fn carry_over(dirs: &Dirs, payload: &Value, todos: bool) -> String {
     if !todos {
         return String::new();
     }
-    let Ok(bytes) = std::fs::read(&prev) else {
+    let Ok(mut log) = std::fs::File::open(&prev) else {
         return String::new();
     };
     // only the lines that can make a to-do list are parsed (review.md B.8)
-    let (last, last_time) = ccboard_core::adapter::claude::last_todos_in_log(&bytes);
+    let Ok((last, last_time)) = last_todos(&mut log, TODO_BLOCK, TODO_TAIL) else {
+        return String::new();
+    };
     let open: Vec<_> = last
         .map(|u| u.items)
         .unwrap_or_default()
@@ -232,6 +237,65 @@ pub fn carry_over(dirs: &Dirs, payload: &Value, todos: bool) -> String {
     out.join("\n")
 }
 
+/// The first block read from the end of the previous log; each next read doubles what
+/// is held.
+const TODO_BLOCK: u64 = 1024 * 1024;
+/// The most of the previous log read, from its end: a list the task tools made further
+/// back than this is carried without the items made there, or not at all.
+const TODO_TAIL: u64 = 64 * 1024 * 1024;
+
+/// The last to-do list of a log and the log's last time, read from the log's end in
+/// blocks (the first of `block` bytes), `most` bytes at the most: the whole log was read
+/// at every start, 228 MB of it for a long session (sweep 4, finding 10). The reading
+/// stops at a whole list (`TodoWrite`'s, or one carried over): nothing before it changes
+/// it. The task tools build theirs from every create and update, so for such a list the
+/// reading goes on to the log's start, or to `most`.
+fn last_todos<R: Read + Seek>(
+    log: &mut R,
+    block: u64,
+    most: u64,
+) -> std::io::Result<(Option<TodoUpdate>, Option<String>)> {
+    let len = log.seek(SeekFrom::End(0))?;
+    let floor = len.saturating_sub(most);
+    let mut start = len;
+    let mut tail: Vec<u8> = Vec::new();
+    loop {
+        let grow = (tail.len() as u64).max(block).max(1);
+        let from = start.saturating_sub(grow).max(floor);
+        let mut bytes = vec![0; (start - from) as usize];
+        log.seek(SeekFrom::Start(from))?;
+        log.read_exact(&mut bytes)?;
+        bytes.extend_from_slice(&tail);
+        (tail, start) = (bytes, from);
+        // whole lines only: the first, cut by the block, waits for the next read
+        let lines = match tail.iter().position(|b| *b == b'\n') {
+            _ if start == 0 => &tail[..],
+            Some(newline) => &tail[newline + 1..],
+            None => &[],
+        };
+        let (last, time) = last_todos_in_log(lines);
+        let whole = last
+            .as_ref()
+            .is_some_and(|u| u.carried || u.source == TodoSource::TodoWrite);
+        if whole || start == floor {
+            return Ok((last, time));
+        }
+    }
+}
+
+/// Notes without the "carried over" line they begin with, when they were themselves
+/// carried over: every session added one more (sweep 4, finding 10).
+fn without_carried_line(notes: &str) -> &str {
+    let notes = notes.trim();
+    let (first, rest) = notes.split_once('\n').unwrap_or((notes, ""));
+    let first = first.trim_end();
+    if first.starts_with("<!-- carried over from session ") && first.ends_with("-->") {
+        rest.trim_start()
+    } else {
+        notes
+    }
+}
+
 fn copy_notes(dirs: &Dirs, from: &str, to: &str) {
     let path = db_path(&dirs.app);
     if !path.exists() {
@@ -242,16 +306,118 @@ fn copy_notes(dirs: &Dirs, from: &str, to: &str) {
         return;
     };
     let text = notes::notes_get(&conn, from).unwrap_or_default();
-    if text.trim().is_empty() || !notes::notes_get(&conn, to).unwrap_or_default().is_empty() {
+    let text = without_carried_line(&text);
+    if text.is_empty() || !notes::notes_get(&conn, to).unwrap_or_default().is_empty() {
         return;
     }
     let short: String = from.chars().take(8).collect();
     let _ = notes::notes_set(
         &conn,
         to,
-        &format!(
-            "<!-- carried over from session {short} -->\n\n{}\n",
-            text.trim()
-        ),
+        &format!("<!-- carried over from session {short} -->\n\n{text}\n"),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Cursor, Read, Seek, SeekFrom};
+
+    use ccboard_core::adapter::claude::last_todos_in_log;
+
+    use super::last_todos;
+
+    /// A log that counts the bytes read from it.
+    struct Counted {
+        log: Cursor<Vec<u8>>,
+        read: u64,
+    }
+
+    impl Read for Counted {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.log.read(buf)?;
+            self.read += n as u64;
+            Ok(n)
+        }
+    }
+
+    impl Seek for Counted {
+        fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+            self.log.seek(to)
+        }
+    }
+
+    fn counted(data: &[u8]) -> Counted {
+        Counted {
+            log: Cursor::new(data.to_vec()),
+            read: 0,
+        }
+    }
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+        std::fs::read(dir.join(name)).unwrap()
+    }
+
+    /// Log lines with no to-do in them, `bytes` or a little more.
+    fn padding(bytes: usize) -> Vec<u8> {
+        let line = serde_json::json!({"type": "user", "timestamp": "2026-11-24T09:00:00.000Z",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "other", "content": "x".repeat(10_000)}]}});
+        let line = format!("{line}\n");
+        line.repeat(bytes / line.len() + 1).into_bytes()
+    }
+
+    const KIB: u64 = 1024;
+
+    #[test]
+    fn a_whole_list_is_found_from_the_end_of_the_log() {
+        // sweep 4, finding 10: the whole previous log was read at every start
+        let mut data = padding(4 * 1024 * 1024);
+        data.extend(fixture("todowrite.jsonl"));
+        data.extend(padding(100_000));
+        let mut log = counted(&data);
+        let got = last_todos(&mut log, 64 * KIB, u64::MAX).unwrap();
+        assert!(got.0.as_ref().is_some_and(|u| !u.items.is_empty()));
+        assert_eq!(got, last_todos_in_log(&data), "as the whole log says");
+        assert!(
+            log.read < data.len() as u64 / 4,
+            "{} bytes read of {}",
+            log.read,
+            data.len()
+        );
+    }
+
+    #[test]
+    fn the_task_tools_list_is_read_back_to_its_first_line() {
+        // the task tools build the list from every create and update: stopping at the
+        // last of them would lose items
+        let mut data = fixture("tasks.jsonl");
+        data.extend(padding(1024 * 1024));
+        let mut log = counted(&data);
+        let got = last_todos(&mut log, 64 * KIB, u64::MAX).unwrap();
+        assert!(got.0.as_ref().is_some_and(|u| u.items.len() > 1));
+        assert_eq!(got, last_todos_in_log(&data), "as the whole log says");
+    }
+
+    #[test]
+    fn no_more_than_the_cap_is_read() {
+        let mut data = fixture("tasks.jsonl");
+        data.extend(padding(1024 * 1024));
+        let mut log = counted(&data);
+        let (last, time) = last_todos(&mut log, 64 * KIB, 256 * KIB).unwrap();
+        assert!(log.read <= 256 * KIB, "{} bytes read", log.read);
+        // what the cap costs: a list made further back than the cap is not carried
+        assert_eq!(last, None);
+        assert!(time.is_some(), "the log's last time is in its last lines");
+    }
+
+    #[test]
+    fn a_log_shorter_than_a_block_and_an_empty_one() {
+        let data = fixture("todowrite.jsonl");
+        let got = last_todos(&mut counted(&data), 1024 * KIB, u64::MAX).unwrap();
+        assert_eq!(got, last_todos_in_log(&data));
+        assert_eq!(
+            last_todos(&mut counted(b""), 64 * KIB, u64::MAX).unwrap(),
+            (None, None)
+        );
+    }
 }

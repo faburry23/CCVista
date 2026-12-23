@@ -6,6 +6,11 @@ The filter ({key:filter}) keeps the entries with the text and marks every place 
 drawn. In commands, diffs, messages, errors and turns its box counts the matches and steps
 through them; in tasks, to-dos, files, recap, web and tests it counts them. Timeline and
 history have no filter ([find in a pane](10-start.md#find-in-a-pane)).
+In commands, diffs, messages, errors, turns and files {key:next_entry} and {key:prev_entry}
+move one entry at a time. {key:sync} shows the selected entry in the other panes (in
+commands, diffs, messages, errors, web, agents and files), as a click does. {key:copy} and
+{key:copy_more} copy from the selected entry; each pane's section says what. The strip
+says "copied…" when the clipboard took the text, "not copied" when the browser refused it.
 
 ## Commands (`commands`)
 
@@ -14,7 +19,10 @@ output (all of a short one), its status (✓, ✗, ~ for a harmless non-zero exi
 was risky (⚠ caution, ☠ danger), and ↻ on the call that closed a loop (see errors). Other tools are one line each. A rule per turn shows the
 prompt; a click on it selects the turn, and while a long turn scrolls by its rule stays
 at the top of the pane. {key:expand} (or a double-click) opens an entry (the full output of an old one is read
-from the log), {key:failures_only} shows failures only. Progress notes are in the messages pane, not here.
+from the log), {key:failures_only} shows failures only. {key:copy} copies the command (another tool's
+line), {key:copy_more} its output. On a file edit {key:open_editor} opens the file in your
+editor at the first changed line ([open in editor](40-screens.md#open-in-editor)); on
+anything else it says "not a file edit". Progress notes are in the messages pane, not here.
 
 ## Questions (`questions`)
 
@@ -28,12 +36,15 @@ yourself before accepting it. {key:expand} opens or closes a change; {key:open_e
 opens the file in your editor at the first changed line, or this turn's or the session's
 diff of it ([open in editor](40-screens.md#open-in-editor)). {key:diff_side} shows the changes
 side by side (old on the left, new on the right) and back; the pane keeps the choice with
-the layout, and its title says "side by side".
+the layout, and its title says "side by side". {key:copy} copies the change's file path
+(every path, one per line, when it has several), {key:copy_more} the diff itself (a new
+file's whole text).
 
 ## Turns (`turns`)
 
 One line per turn: the prompt, the time, how many commands and files. Bookmarked turns
-have a star. A click selects the turn everywhere.
+have a star. A click selects the turn everywhere. {key:copy} copies the selected turn's
+prompt (the newest turn's when none is selected).
 A turn that cost far more than the session's usual one (3× its median turn and at least
 $0.25, once five turns have a cost) is marked ⬆ with its cost; Settings → Mark costly
 turns turns the mark off.
@@ -63,7 +74,12 @@ Everything that needed you: failed commands, denied ones, tool errors, API error
 (Claude's request failed: a login that expired, an overloaded server), interruptions,
 compactions (the conversation was summarized to make room), findings (a dangerous
 command, a secret in the output, a claim of success with nothing to show for it, a loop)
-and, when the log has lines ccboard does not understand, one "log format" entry. Your
+and, when the log has lines ccboard does not understand, one "log format" entry. A
+secret's finding names what it is and where, never the value: a key or a token of a
+known service, a private key, a password in a URL, a secret assignment, and also a password on
+a command line (`--password …`), a password given to curl (`curl -u user:password`), a
+basic authorization or an API key header, an AWS secret key. A flag's help text, a
+placeholder and a `$VARIABLE` raise nothing. Your
 own risk rules live in `rules.toml` in the data folder (Help → Open data folder), one
 `[[rule]]` each: a `name`, a `level` (`danger`, the default, or `caution`), an optional
 `reason`, and either a `pattern` (a regular expression on the command) or a `command`
@@ -75,7 +91,8 @@ are read again when the file changes. When it has a mistake, a "⚠ your rules" 
 the top says what: your rules are off until it is fixed, the built-in ones still run. Grouped by kind, the worst first (danger, secrets, failures, denials…), each line
 with its turn. {key:ack} clears what is on screen: the pane empties, and from then on
 anything it shows is new, so a glance at a second monitor means something. {key:toggle_done}
-shows the cleared entries again; the title counts only the new ones. A **loop** (↻, amber) is Claude going round in circles within a turn: the same
+shows the cleared entries again; the title counts only the new ones. {key:expand} opens
+or closes an entry; {key:copy} copies its title and detail. A **loop** (↻, amber) is Claude going round in circles within a turn: the same
 command failing three times in a row, one file edited five times without running
 anything, or the same tests run four times without passing once. It never notifies.
 
@@ -98,12 +115,14 @@ Code compacts (92 %); past the first, the "≈ N turns to auto-compact" line tur
 
 ## Web (`web`)
 
-Every web fetch and search Claude made, with its address.
+Every web fetch and search Claude made, with its address. {key:expand} opens or closes
+an entry; {key:copy} copies its address (a search's words), {key:copy_more} a search's
+results, one title and address per line.
 
 ## Tasks (`tasks`)
 
-Background commands, monitors and agents, with their status. Open one to see its last lines of
-output while it runs. {key:toggle_done} shows finished ones, {key:failures_only} failed
+Background commands, monitors and agents, with their status. Open one ({key:expand}, or a
+click) to see its last lines of output while it runs. {key:toggle_done} shows finished ones, {key:failures_only} failed
 ones only. {key:ack} clears the finished and failed tasks on screen (running ones stay);
 the title counts the running tasks and the failures you have not cleared.
 
@@ -129,26 +148,42 @@ of the whole machine too (the same unit as the gauge above), and their memory.
 
 Your notes for the session, kept with it. {key:new_entry} starts a new timestamped entry.
 Bookmarks are listed here too. On a pane showing another session the box says "loading…"
-and takes no typing until that session's notes have come.
+and takes no typing until that session's notes have come. When they cannot be read
+(ccboard has no database to keep them in), it says "notes cannot be read".
 
 ## Files (`files`)
 
 The project's files, marked with what Claude read and changed. The pane opens on the
 list: click a file to read it, or move with {key:next_entry} and {key:prev_entry} and
-open it with {key:expand}.
+open it with {key:expand} (only while the list shows the marked file: when
+{key:files_touched} or a filter hides it, {key:expand} does nothing and the mark is back
+when the file is).
 {key:files_touched} shows touched files only, {key:files_view} switches between the file
 and its changes, {key:files_history} lists its versions in this session. {key:open_editor}
 opens the file in your editor, or the session's diff of it ([open in editor](40-screens.md#open-in-editor)).
+{key:copy} copies the file as `@<path from the project folder>`, ready to paste into a
+prompt for Claude Code; {key:copy_more} copies its full path. The pane says "path copied".
+{key:copy}, {key:copy_more}, {key:sync} and {key:open_editor} act on the marked file only
+while the list shows it: when {key:files_touched} or a filter hides it they act on the
+open file, or do nothing when none is open.
+
+The pane reads files of the session's folder only, and never Claude Code's or ccboard's
+own. When the session was started in your home folder (or a folder above it), it does
+not read a hidden file of your home folder (`~/.netrc`, `~/.npmrc`) nor anything in a
+hidden folder of it (`~/.ssh`, `~/.aws`): the name is listed, and in place of the text
+the pane says "a hidden file or folder of your home folder: not read". A project's own
+hidden files (`.env`, `.github`) are read.
 
 ## History (`history`)
 
 The earlier sessions that changed the file selected in the files pane. A row shows that
-change's diff.
+change's diff; {key:expand} shows the newest one's.
 
 ## Messages (`messages`)
 
 Your prompts and Claude's answers, as Markdown. {key:notes_toggle} shows Claude's progress
-notes between the answers. A long session opens on its newest part ("older entries not
+notes between the answers. {key:expand} opens or folds the selected message; {key:copy}
+copies its text. A long session opens on its newest part ("older entries not
 shown"); {key:prev_turn} and {key:next_turn}, or a click in the turns pane, bring an older
 turn back. An image in a message is shown as its address ("[image: … · https://…]"),
 never loaded: the board asks no other site for anything.

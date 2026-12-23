@@ -12,11 +12,17 @@ session running), with how long it has been so. Next to it: the project, the tur
 
 A row of tabs under it: **🏠 Home** first, then one tab per running session (and the ended
 ones you kept), and **+** at the end, which goes to Home. Home shows every session as a
-card: the running ones with their state, turn and cost, the ones that ended today (a
-session that ends while Home is open stays there as ENDED, with Open and Copy resume
-command, whether or not its tab was hidden), and a search over older ones; a click on a card shows that session on the board. {key:home}
+card: the running ones with their state, turn and cost, the ones that ended today (by
+the time of their last line, so one that started yesterday and ended today is there; a
+session that ends while the board is open stays there for the rest of that day as ENDED,
+with Open and Copy resume command, whether or not its tab was hidden; its card prints when it ended, an older one's when it started), and a search over older ones; a click on a card shows that session on the board. {key:home}
 opens Home (except in a focused files pane, where {key:files_history} is the file's
-versions); press it again, or Escape, to go back. A session's tab shows its state, how long
+versions); press it again, or Escape, to go back. While Home is open the panes behind it
+take no key: {key:home}, Escape and the keys that open a screen (settings, sessions,
+search, export, help) are the ones that act, and `End` does nothing to a pane. The
+desktop app's menu-bar items that are board keys (Zoom pane, Pane menu…, Catch up,
+Follow newest session, Copy board as text) do nothing then either, nor while a screen
+is open. A session's tab shows its state, how long
 a working one has worked, and its project; click it to put that session on the board (see
 "Which session the board shows" below).
 
@@ -59,10 +65,14 @@ same with the mouse). A turn the pane has nothing of lands on the last entry bef
 The board has one place in time. Scroll up in messages (or any reading pane) and the whole
 board pauses: the other panes go to the turn you are reading and follow your scroll; the
 turns pane's highlight shows where you are. The strip says "⏸ paused · catching up in
-20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`,
+20 s"; {key:catch_up} catches up (View → Catch up), so does a click on those words, `End`
+(with no screen and no Home over the panes),
 or scrolling the pane you read back to its bottom. After a while without a key or a scroll
-the board catches up by itself (Settings → Catch up after). A filter in a pane pauses
-nothing. Notifications, the strip's state and the menu bar icon stay live while you read.
+the board catches up by itself (Settings → Catch up after). A filter in a pane does not
+pause the board: that pane shows "⏸ paused · filter active, Esc" in its bottom corner,
+which says only that its own list is held on the filter (it shows what matches, and
+catching up does not move it); the board is not paused and the other panes go on.
+`Escape` clears the filter and the marker. Notifications, the strip's state and the menu bar icon stay live while you read.
 "Follow" is the word for the
 session the board shows ([which session](#which-session-the-board-shows)).
 
@@ -140,6 +150,8 @@ save, load or reset layouts, and open the keys (Keys…). Drag a divider, or use
 **Show another session here…** in a pane's menu ({key:pane_menu}) puts another session in
 that pane: one running now, or, through **Replay an archived session…**, one from the
 archive, replayed from its start. The pane's title names that session's project, dimmed.
+When the server refuses the replay (it has no archive of that session), the pane stops
+replaying and the strip says "replay refused: …".
 The other panes, the strip and its tabs stay on the main session. **Back to the main
 session** in the same menu puts the pane back. The choice is saved with the layout.
 
@@ -152,7 +164,9 @@ desktop app's View menu has the presets too.
 
 ## Copy and bookmarks
 
-{key:copy} copies the selected entry, {key:copy_more} its output or diff. {key:mark}
+{key:copy} copies the selected entry, {key:copy_more} its output or diff. The strip
+says "copied…" once the clipboard took the text, and "not copied" when the browser
+refused it (the window was not in front, for one). {key:mark}
 bookmarks the selected turn with a label, {key:next_mark} jumps to the next bookmark.
 
 {key:copy_board} (and View → Copy board as text in the desktop app) copies the whole board

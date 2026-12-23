@@ -1,12 +1,14 @@
 //! `ccboard panes`: install, list and remove user panes (step 8.1). Installing copies the
 //! folder into the app folder; what the pane asks for (the database, network origins) is
-//! asked here, once, and only what you accept is allowed.
+//! asked here, once, and only what you accept is allowed. Removing deletes the copy and
+//! the pane's own settings.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
 use ccboard_core::panes::{self, Accepted};
 use ccboard_core::paths::Dirs;
+use ccboard_core::store::{db, db_path, settings};
 
 #[derive(clap::Subcommand)]
 pub enum Panes {
@@ -64,7 +66,7 @@ fn stamp(folder: &std::path::Path) -> Vec<(PathBuf, std::time::SystemTime, u64)>
 fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8> {
     use ccboard_serve::{ServeConfig, start};
     let folder = ccboard_core::paths::canonical(folder)?;
-    let m = panes::read_manifest(&folder)?;
+    let m = panes::read_new(&folder)?;
     let dirs = Dirs::from_env();
     // the saved Recording setting, as `ccboard serve` reads it (review SYS-18)
     let record = ccboard_core::store::settings::recording(&dirs.app);
@@ -79,6 +81,7 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
         allow: Vec::new(),
         shell: std::sync::Arc::new(ccboard_core::shell::NoopShell),
         hello_timeout: ccboard_serve::HELLO_TIMEOUT,
+        frames_own_only: false,
     })?;
     running.hub.set_dev_pane(Some(folder.clone()));
     let url = format!("{}&pane={}", running.url(), m.id);
@@ -88,6 +91,8 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
         m.id,
         folder.display()
     );
+    // no question is asked here, as install asks: say what that allowed
+    println!("allowed without asking: {}", asks_for(&m.permissions));
     if !no_open {
         let opener = if cfg!(target_os = "macos") {
             "open"
@@ -126,6 +131,30 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
     Ok(0)
 }
 
+/// What a manifest asks for, as words: "the database, https://api.example.com", or
+/// "nothing".
+fn asks_for(p: &panes::Permissions) -> String {
+    let mut all: Vec<&str> = Vec::new();
+    if p.query {
+        all.push("the database");
+    }
+    all.extend(p.network.iter().map(String::as_str));
+    if all.is_empty() {
+        "nothing".to_string()
+    } else {
+        all.join(", ")
+    }
+}
+
+/// The install question for `permissions.query`: the whole database, so it says what
+/// that holds.
+fn database_question(id: &str) -> String {
+    format!(
+        "{id} asks to read ccboard's database: every recorded session, your notes, bookmarks, \
+         approvals and ccboard's settings (read-only SQL). Allow?"
+    )
+}
+
 fn ask(question: &str) -> bool {
     print!("{question} [y/N] ");
     let _ = std::io::stdout().flush();
@@ -138,16 +167,11 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
     let app = Dirs::from_env().app;
     match cmd {
         Panes::Install { folder, yes } => {
-            let m = panes::read_manifest(folder)?;
+            let m = panes::read_new(folder)?; // refused before anything is asked
             let interactive = std::io::stdin().is_terminal();
             let mut accepted = Accepted::default();
             if m.permissions.query {
-                accepted.query = *yes
-                    || (interactive
-                        && ask(&format!(
-                            "{} asks to read your sessions' database (read-only SQL). Allow?",
-                            m.id
-                        )));
+                accepted.query = *yes || (interactive && ask(&database_question(&m.id)));
             }
             for origin in &m.permissions.network {
                 if *yes
@@ -160,6 +184,14 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
             let asked = m.permissions.query || !m.permissions.network.is_empty();
             if asked && !interactive && !yes {
                 eprintln!("not a terminal: nothing the pane asked for is allowed (use --yes)");
+            }
+            if asked && *yes {
+                // said before the copy, so an update that asks for more shows it
+                println!(
+                    "{}: accepting without asking (--yes): {}",
+                    m.id,
+                    asks_for(&m.permissions)
+                );
             }
             let done = panes::install(&app, folder, &accepted)?;
             println!(
@@ -174,8 +206,10 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
                     done.accepted.network.join(", ")
                 }
             );
+            // a board that is already open asked for the panes when it connected
             println!(
-                "add it to the board with Ctrl+p → Change pane to… → {}",
+                "reload the board if it is open, then add the pane with Ctrl+p → Change pane \
+                 to… → {}",
                 done.manifest.title
             );
         }
@@ -201,7 +235,15 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
         }
         Panes::Remove { id } => {
             panes::remove(&app, id)?;
-            println!("removed {id}");
+            // its settings go with it (`pane:<id>` in the database), or a pane installed
+            // later under the same id would find them. No database: none to delete.
+            let db = db_path(&app);
+            if db.exists() {
+                let key = format!("{}{id}", ccboard_core::protocol::PANE_SETTINGS);
+                let gone = std::collections::BTreeMap::from([(key, serde_json::Value::Null)]);
+                settings::put(&db::open(&db)?, &gone)?;
+            }
+            println!("removed {id} and its settings");
         }
         Panes::Dev {
             folder,
@@ -210,4 +252,34 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
         } => return dev(folder, *port, *no_open),
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_database_question_says_what_the_database_holds() {
+        // issue 39 (the SDK review, A2): "your sessions' database" is the whole
+        // database: every session of every project, the notes, the approved commands
+        // and the settings table
+        assert_eq!(
+            database_question("letters"),
+            "letters asks to read ccboard's database: every recorded session, your notes, \
+             bookmarks, approvals and ccboard's settings (read-only SQL). Allow?"
+        );
+    }
+
+    #[test]
+    fn what_a_manifest_asks_for_in_words() {
+        let mut p = panes::Permissions::default();
+        assert_eq!(asks_for(&p), "nothing");
+        p.network = vec!["https://a.example".into(), "http://localhost:8080".into()];
+        assert_eq!(asks_for(&p), "https://a.example, http://localhost:8080");
+        p.query = true;
+        assert_eq!(
+            asks_for(&p),
+            "the database, https://a.example, http://localhost:8080"
+        );
+    }
 }

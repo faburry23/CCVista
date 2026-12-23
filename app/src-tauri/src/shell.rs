@@ -41,17 +41,42 @@ fn board_in_front(app: &AppHandle) -> bool {
     })
 }
 
+/// The name the notification plugin takes for the system's own notification sound, read
+/// in the sources of the versions in `Cargo.lock` (step 6.3): on macOS the literal
+/// `NSUserNotificationDefaultSoundName` (mac-notification-sys 0.6.15, `notify.m`: any
+/// other word is a sound file's name, and no name at all is a silent notification); on
+/// Windows `Default` (tauri-winrt-notification's `Sound::from_str`; without a name
+/// notify-rust 4.19 silences the toast). Elsewhere none: the notification server decides.
+#[cfg(target_os = "macos")]
+const SYSTEM_SOUND: Option<&str> = Some("NSUserNotificationDefaultSoundName");
+#[cfg(windows)]
+const SYSTEM_SOUND: Option<&str> = Some("Default");
+#[cfg(not(any(target_os = "macos", windows)))]
+const SYSTEM_SOUND: Option<&str> = None;
+
+/// The sound to give a notification: none when `notify.sound` is `"none"` (`sound`
+/// false), so it is shown silently.
+fn sound_name(sound: bool) -> Option<&'static str> {
+    SYSTEM_SOUND.filter(|_| sound)
+}
+
 impl Shell for AppShell {
     /// The title and body are the hub's (protocol/notify.rs): a state and a pane name.
     /// A click brings the app to the front (macOS); no turn is passed (additions.md 2.2).
-    fn notify(&self, title: &str, body: &str, _session: &str, _turn: u32) {
+    /// `sound`: the setting `notify.sound` (step 6.3); with it, the system's own
+    /// notification sound where this platform has a name for one ([`sound_name`]).
+    fn notify(&self, title: &str, body: &str, _session: &str, _turn: u32, sound: bool) {
         let app = self.app.clone();
         let (title, body) = (title.to_string(), body.to_string());
         let _ = self.app.run_on_main_thread(move || {
             if board_in_front(&app) {
                 return;
             }
-            if let Err(e) = app.notification().builder().title(title).body(body).show() {
+            let mut notification = app.notification().builder().title(title).body(body);
+            if let Some(name) = sound_name(sound) {
+                notification = notification.sound(name);
+            }
+            if let Err(e) = notification.show() {
                 tracing::warn!(error = %e, "notification not shown");
             }
         });
@@ -306,5 +331,14 @@ mod tests {
         for bad in ["p1", "/p1", "w2/", "page-x/p1"] {
             assert_eq!(split_page_id(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_silent_notification_names_no_sound() {
+        // step 6.3: no notification is shown here; only the name the builder would get
+        assert_eq!(sound_name(false), None);
+        assert_eq!(sound_name(true), SYSTEM_SOUND);
+        #[cfg(target_os = "macos")]
+        assert_eq!(sound_name(true), Some("NSUserNotificationDefaultSoundName"));
     }
 }
