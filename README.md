@@ -82,8 +82,15 @@ change, move, close panes; layouts), `z` zooms the focused pane, `,` opens the s
 
 The packages on the [releases](https://github.com/faburry23/ccboard/releases) page are
 built from the tag by [the release workflow](.github/workflows/release.yml), on GitHub's
-machines. They are not signed: there is no paid developer certificate yet. No checksums
-are published either. If you would rather not run an unsigned build, build from source.
+machines. They are not signed: there is no paid developer certificate yet. If you would
+rather not run an unsigned build, build from source.
+
+0.2.0-rc.1 has no checksums; the releases after it carry `SHA256SUMS.txt`. To check a
+download, get `SHA256SUMS.txt` from the same release, put it beside the file and run
+`shasum -a 256 --ignore-missing -c SHA256SUMS.txt` (Linux: `sha256sum --ignore-missing -c
+SHA256SUMS.txt`; Windows PowerShell: `Get-FileHash <file> -Algorithm SHA256`, and compare
+with the file's line). `OK` means the file is complete and unchanged. The sums are not a
+signature: they come from the same page as the files.
 
 - **macOS, Apple silicon** (`ccboard_0.2.0_aarch64.dmg`; macOS 10.15 or newer). Open the
   `.dmg` and drag ccboard to Applications. Opening it then says:
@@ -200,8 +207,9 @@ the app offers **Update hook…** when the registered hook points to another cop
 
 ## More
 
-- `ccboard --help` lists every command: status, search (`grep`), statistics, export,
-  read-only SQL (`query`), cleaning the archive, your own panes (`panes`).
+- `ccboard --help` lists every user command: status, search (`grep`), statistics, export,
+  read-only SQL (`query`), cleaning the archive, your own panes (`panes`). (`hook`, which
+  Claude Code runs, and `measure`, a developer's tool, work and are not listed.)
 - [docs/SECURITY.md](docs/SECURITY.md): everything ccboard reads, writes, deletes and
   listens on, and what it never does. `ccboard audit` prints it with your real paths.
 - [docs/USER_PANES.md](docs/USER_PANES.md): write your own pane.
