@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fit, ShowsMore } from "../../lib/fit";
 import { current, hint, keyName } from "../../lib/keys";
 import { usePaneKey } from "../../lib/paneKeys";
+import { ANSWER_WAIT_MS } from "../../lib/req";
 import { useBoardApi } from "../../shell/context";
 import { useBoard } from "../../store/store";
 import { useUi } from "../../store/ui";
@@ -128,6 +129,27 @@ function Full(props: PaneProps) {
     if (unanswered(sub) === saved) setSub(sub, { notesSent: null });
     if (!editing.current && unanswered(sub) === null) setText(saved);
   }, [saved, session, sub]);
+  // sent, the connection open, and no answer after the wait: said, where "saving…"
+  // stayed for good with nothing in flight. The text stays in the editor; the next
+  // keystroke sends again, and so does a connection that comes back
+  const pending = useSub((s) =>
+    s.notesSent?.session === s.session?.id ? s.notesSent : null,
+  );
+  const [noAnswer, setNoAnswer] = useState<typeof pending>(null);
+  useEffect(() => {
+    if (!pending || !open) return;
+    const t = setTimeout(() => setNoAnswer(pending), ANSWER_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [pending, open]);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const back = open && !wasOpen.current;
+    wasOpen.current = open;
+    const again = unanswered(sub);
+    if (!back || again == null || !session) return;
+    api.send({ type: "notes_set", sub, session, text: again });
+    sentFor(sub, session, again);
+  }, [open, api, sub, session]);
   useEffect(() => {
     if (state !== "editing" || !session || editFor.current !== session) return;
     const t = setTimeout(() => {
@@ -193,7 +215,9 @@ function Full(props: PaneProps) {
           ? state === "saved" && text === saved
             ? "saved"
             : open
-              ? "saving…"
+              ? state === "saved" && pending != null && noAnswer === pending
+                ? "not saved: no answer"
+                : "saving…"
               : refused
                 ? "not saved: refused"
                 : "not saved yet: disconnected"

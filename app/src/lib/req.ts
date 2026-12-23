@@ -10,3 +10,8 @@ export const nextReq = (): string => `r${++n}`;
 export const resetReq = (): void => {
   n = 0;
 };
+
+/** How long the board waits for the answer to something it sent with no id (the notes,
+ * the bookmarks) before it says "no answer": the server answers nothing when its write
+ * fails, and an answer is lost with its connection. As long as Export… waits. */
+export const ANSWER_WAIT_MS = 5000;

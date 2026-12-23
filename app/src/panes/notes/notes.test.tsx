@@ -10,6 +10,7 @@ import { useUi } from "../../store/ui";
 import { FULL, TILE, reset, showPane } from "../../test/board";
 import { attach } from "../../transport/connect";
 import { FakeTransport } from "../../transport/fake";
+import { ANSWER_WAIT_MS } from "../../lib/req";
 import { stamp } from ".";
 import { setSub } from "../../store/sub";
 import { showHere } from "../../lib/subs";
@@ -93,7 +94,7 @@ test("the editor says saved once the server has answered with the text, saving�
   act(() => void vi.advanceTimersByTime(1001));
   expect(sent.filter((f) => f.type === "notes_set").length).toBe(1);
   expect(head()).toMatch(/· saving…$/);
-  act(() => void vi.advanceTimersByTime(60_000));
+  act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS - 1));
   expect(head()).toMatch(/· saving…$/);
   // an answer with another text (to a `notes_get` asked before the save) is not this
   // save's, and does not take what was typed out of the editor
@@ -417,4 +418,67 @@ test("an answer that comes while the editor is not shown still ends the wait: sh
   expect(head()).toMatch(/· saved$/);
   act(() => void vi.advanceTimersByTime(60_000));
   expect(sent.filter((f) => f.type === "notes_set").length).toBe(1);
+});
+
+test("notes sent and not answered on an open connection: not saved, no answer, after the wait; the next keystroke sends again, and a late answer says saved", () => {
+  // the server answers nothing when its write fails, and an answer can be lost with
+  // its connection: the head said "saving…" for good, with nothing in flight
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  const area = document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  const sets = () => sent.filter((f) => f.type === "notes_set");
+  fireEvent.change(area, { target: { value: "one" } });
+  act(() => void vi.advanceTimersByTime(1001));
+  expect(sets().length).toBe(1);
+  act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS - 1));
+  expect(head()).toMatch(/· saving…$/);
+  act(() => void vi.advanceTimersByTime(1));
+  expect(head()).toMatch(/· not saved: no answer$/);
+  // what was typed stays, and nothing is sent again on its own
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(area.value).toBe("one");
+  expect(sets().length).toBe(1);
+  // the next keystroke is saved as any other, with its own wait
+  fireEvent.change(area, { target: { value: "one, two" } });
+  expect(head()).toMatch(/· saving…$/);
+  act(() => void vi.advanceTimersByTime(1001));
+  expect(sets().map((f) => f.text)).toEqual(["one", "one, two"]);
+  expect(head()).toMatch(/· saving…$/);
+  act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS));
+  expect(head()).toMatch(/· not saved: no answer$/);
+  // an answer that comes after all
+  act(() => t.push({ type: "notes", sub: "main", text: "one, two" }));
+  expect(head()).toMatch(/· saved$/);
+});
+
+test("notes not answered are sent again when the connection comes back; the editor shown again waits once more", () => {
+  vi.useFakeTimers();
+  const { sent, t } = editor();
+  const area = () =>
+    document.querySelector<HTMLTextAreaElement>(".notes-editor")!;
+  const sets = () => sent.filter((f) => f.type === "notes_set");
+  fireEvent.change(area(), { target: { value: "one" } });
+  act(() => void vi.advanceTimersByTime(1001));
+  act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS));
+  expect(head()).toMatch(/· not saved: no answer$/);
+  // left and shown again: the text is kept, and said not saved after another wait
+  act(() => useUi.setState({ tree: { view: "turns" } }));
+  act(() => useUi.setState({ tree: { view: "notes" } }));
+  expect(area().value).toBe("one");
+  act(() => void vi.advanceTimersByTime(ANSWER_WAIT_MS));
+  expect(head()).toMatch(/· not saved: no answer$/);
+  expect(sets().length).toBe(1);
+  // the connection is lost and comes back: sent again, and waited for again
+  act(() => t.close());
+  expect(head()).toMatch(/· not saved yet: disconnected$/);
+  act(() => t.connect());
+  expect(sets().map((f) => f.text)).toEqual(["one", "one"]);
+  expect(area().value).toBe("one");
+  expect(head()).toMatch(/· saving…$/);
+  act(() => t.push({ type: "notes", sub: "main", text: "one" }));
+  expect(head()).toMatch(/· saved$/);
+  // answered: a later reconnect sends nothing
+  act(() => t.close());
+  act(() => t.connect());
+  expect(sets().length).toBe(2);
 });
