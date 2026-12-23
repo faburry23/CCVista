@@ -173,10 +173,11 @@ notification that did not arrive, a key that did nothing: all worth an issue. So
 anything you expected to find and did not.
 
 **Known limits.** macOS on Apple silicon is the only system tested by hand. English only
-for now.
+for now. The known issues of this pre-release are in its
+[release notes](docs/release-notes/0.2.0-rc.1.md).
 
-**Removing ccboard.** Help → Remove hook… (if you installed it), quit from the menu bar
-icon, then delete `/Applications/ccboard.app` and the data folder
+**Removing ccboard.** Help → Remove hook… (if you installed it), turn Launch at login
+off (if you turned it on), quit from the menu bar icon, then delete `/Applications/ccboard.app` and the data folder
 `~/Library/Application Support/ccboard` (your archive of sessions, settings and notes).
 What the system kept for the app goes with two more folders:
 `~/Library/Application Support/com.felipeburry.ccboard` (the window's position) and
