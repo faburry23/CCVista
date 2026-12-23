@@ -11,7 +11,8 @@
 //                  {ccboard: 1, type: "reply", req, value?, error?}
 //                  {ccboard: 1, type: "ping"}
 //   pane → board   {ccboard: 1, type: "hello"}
-//                  {ccboard: 1, type: "select", sel} · "copy" {text} · "pong"
+//                  {ccboard: 1, type: "select", sel} · "pong"
+//                  {ccboard: 1, type: "copy", req?, text}   answered when it has a `req`
 //                  {ccboard: 1, type: "found", found: {index, total} | null}  (9.9b)
 //                  {ccboard: 1, type: "history", req, turn}
 //                  {ccboard: 1, type: "query", req, sql, params?, limit?}
@@ -79,6 +80,12 @@ export const SETTINGS_SET_PER_SECOND = 10;
 /** How many `hello` messages a frame is answered in one second: each answer is an
  * `init`, every kept event and slice. */
 export const HELLO_PER_SECOND = 2;
+/** How many `copy` messages a frame may send in one second: each puts the pane's text
+ * over whatever the user had on the clipboard. */
+export const COPY_PER_SECOND = 3;
+/** The most characters one `copy` may carry: far past anything a person copies from a
+ * pane, and the clipboard is not handed 64 MB. */
+export const COPY_TEXT_MAX = 1024 * 1024;
 
 /** One second's count of a message. */
 type Rate = { at: number; n: number };
@@ -97,6 +104,7 @@ const noUse = (el: HTMLIFrameElement | null) => ({
   history: 0,
   hello: { at: 0, n: 0 } as Rate,
   set: { at: 0, n: 0 } as Rate,
+  copy: { at: 0, n: 0 } as Rate,
 });
 
 /** The settings key a pane's own settings live under. */
@@ -250,9 +258,45 @@ export function useBridge(
           if (sel) propsRef.current.select(sel);
           break;
         }
-        case "copy":
-          if (typeof m.text === "string") propsRef.current.copy(m.text);
+        case "copy": {
+          // a `copy` without a `req` (a pane built with SDK 0.3.0 or older) is held
+          // to the same limits and gets no answer, as before
+          const refuse = (error: string) => {
+            if (m.req !== undefined) reply(m.req, undefined, error);
+          };
+          if (typeof m.text !== "string") {
+            refuse("copy needs a text");
+            break;
+          }
+          if (m.text.length > COPY_TEXT_MAX) {
+            refuse(
+              `copy takes ${COPY_TEXT_MAX.toLocaleString("en-US")} characters at most`,
+            );
+            break;
+          }
+          // a pane the user is not in does not write the clipboard by itself. The
+          // board cannot see a click inside the frame (the frame is another origin):
+          // it knows which pane is focused on the board, and whether this frame is
+          // the document's active element, which a click inside it makes it
+          if (
+            !propsRef.current.focused &&
+            document.activeElement !== frame.current
+          ) {
+            refuse(
+              "copy is taken only from the focused pane (click in the pane first)",
+            );
+            break;
+          }
+          if (!within(mine.copy, COPY_PER_SECOND, Date.now())) {
+            refuse(`too many copy in one second (${COPY_PER_SECOND} at most)`);
+            break;
+          }
+          propsRef.current.copy(m.text);
+          // taken by the board: whether the clipboard took it, the board's notice
+          // tells the user ("not copied"), not the pane
+          if (m.req !== undefined) reply(m.req, true);
           break;
+        }
         case "found": {
           // the filter box's counter; a user pane counts, it does not step (9.9b)
           const f = m.found as { index?: unknown; total?: unknown } | null;

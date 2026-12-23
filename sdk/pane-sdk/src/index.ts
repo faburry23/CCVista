@@ -6,8 +6,8 @@
 /** The events a pane keeps, the newest first to go: as many as the board keeps. */
 export const EVENTS_MAX = 5000;
 
-/** How long a call (history, query, settings) waits for the board's answer before its
- * promise is rejected, in ms. */
+/** How long a call (history, query, settings, copy) waits for the board's answer before
+ * its promise is rejected, in ms. */
 export const ASK_MS = 30_000;
 
 /** Claude's state (PLAN Appendix B). */
@@ -143,7 +143,17 @@ export interface Pane {
    * line; `call`, a tool call's id; `file`, a path). The board passes on these four and
    * nothing else. */
   select(sel: Selected): void;
-  copy(text: string): void;
+  /** Ask the board to copy the text to the clipboard. Resolves when the board took the
+   * text (whether the clipboard did, the board's notice tells the user, not the pane).
+   * Rejects when the board refused it: a text over 1,048,576 characters ("copy takes
+   * 1,048,576 characters at most"), a fourth copy in one second ("too many copy in one
+   * second (3 at most)"), or a pane the user is not in ("copy is taken only from the
+   * focused pane (click in the pane first)"): the board takes a copy from the pane
+   * focused on the board, or from a frame the user clicked in. It returned nothing up
+   * to SDK 0.3.0. A board from before these limits (ccboard 0.2.0) never answers a
+   * copy: the promise rejects with "no answer from the board" although the text was
+   * copied. */
+  copy(text: string): Promise<void>;
   /** What the filter box's counter shows: the match you show as current (0-based, -1 for
    * none) of how many your pane holds for `props.filter`; null for no counter. */
   found(found: { index: number; total: number } | null): void;
@@ -350,7 +360,7 @@ export function connect(
           return on(set as Set<Handler<T | null>>, cb);
         },
         select: (sel: Selected) => send({ type: "select", sel }),
-        copy: (text: string) => send({ type: "copy", text }),
+        copy: (text: string) => ask<boolean>({ type: "copy", text }).then(() => undefined),
         found: (found: { index: number; total: number } | null) =>
           send({ type: "found", found }),
         history: (turn: number) => ask<BoardEvent[]>({ type: "history", turn }),

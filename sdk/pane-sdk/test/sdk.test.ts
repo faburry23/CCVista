@@ -46,21 +46,33 @@ test("props, slices, events and status reach their callbacks; messages of others
   expect(pane.slices.cost).toEqual({});
 });
 
-test("calls: select and copy are sent; history, query and settings wait for the reply", async () => {
+test("calls: select and found are sent; copy, history, query and settings wait for the reply", async () => {
   const board = fakeBoard();
   const waiting = connect(board.channel);
   board.init();
   const pane = await waiting;
   pane.select({ turn: 3 });
-  pane.copy("hi");
   pane.found({ index: -1, total: 4 });
   pane.found(null);
   expect(board.sent.slice(1)).toEqual([
     { ccboard: 1, type: "select", sel: { turn: 3 } },
-    { ccboard: 1, type: "copy", text: "hi" },
     { ccboard: 1, type: "found", found: { index: -1, total: 4 } },
     { ccboard: 1, type: "found", found: null },
   ]);
+  // copy waits for the board's answer: taken, or refused with the board's reason
+  const copied = pane.copy("hi");
+  const c = board.sent.at(-1)!;
+  expect(c.req).toEqual(expect.any(Number));
+  expect(c).toEqual({ ccboard: 1, type: "copy", text: "hi", req: c.req });
+  board.say({ type: "reply", req: c.req, value: true });
+  expect(await copied).toBeUndefined();
+  const tooLong = pane.copy("x");
+  board.say({
+    type: "reply",
+    req: board.sent.at(-1)!.req,
+    error: "copy takes 1,048,576 characters at most",
+  });
+  await expect(tooLong).rejects.toThrow("copy takes 1,048,576 characters at most");
   const rows = pane.query("SELECT 1", [], 5);
   const q = board.sent.at(-1)!;
   expect(q).toMatchObject({ type: "query", sql: "SELECT 1", limit: 5 });
