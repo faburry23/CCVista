@@ -176,11 +176,7 @@ describe("each frame type", () => {
         tail_seq: 2,
       },
     ]);
-    expect([
-      s.subs.main.events.length,
-      s.subs.main.loading,
-      s.subs.main.tailSeq,
-    ]).toEqual([2, true, 2]);
+    expect([s.subs.main.events.length, s.subs.main.loading]).toEqual([2, true]);
     expect(s.subs.main.olderEvents).toBe(0);
     s = replay(
       [

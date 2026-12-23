@@ -51,10 +51,6 @@ function withEvents(events: BoardEvent[], more: BoardEvent[]): BoardEvent[] {
   return all.length > EVENTS_MAX ? all.slice(all.length - EVENTS_MAX) : all;
 }
 
-function tail(events: BoardEvent[], tailSeq: number): number {
-  return events.reduce((m, e) => Math.max(m, e.seq), tailSeq);
-}
-
 /** The changes one frame makes. `now` is ms since 1970 (for "last update"). */
 export function applyFrame(
   s: BoardState,
@@ -254,7 +250,6 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
           project: null,
           file: null,
           events: [],
-          tailSeq: 0,
           olderEvents: 0,
           loading: true,
           selection: null,
@@ -279,7 +274,6 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
         none: null,
         loading: true,
         events: [],
-        tailSeq: 0,
         olderEvents: 0,
       };
     case "none":
@@ -295,7 +289,6 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
     case "snapshot":
       return {
         events: withEvents(s.events, f.events),
-        tailSeq: Math.max(f.tail_seq, tail(f.events, s.tailSeq)),
         // the last chunk says how many older events the first page left out (9.7b)
         olderEvents: f.before ?? s.olderEvents,
         loading: f.more,
@@ -304,7 +297,6 @@ function applySub(s: SubState, f: ServerFrame, now: number): Partial<SubState> {
       if (f.history) return {}; // a history answer goes to the pane that asked
       return {
         events: withEvents(s.events, f.events),
-        tailSeq: tail(f.events, s.tailSeq),
         changed: f.replay ? s.changed : { ...s.changed, events: now },
       };
     case "state": {

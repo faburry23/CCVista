@@ -71,8 +71,6 @@ export interface LiveChange {
 export interface SubState {
   slices: Partial<Record<SliceName, SliceValue>>;
   events: BoardEvent[];
-  /** The newest event's seq seen. */
-  tailSeq: number;
   /** Still receiving the history. */
   loading: boolean;
   /** Events older than the first page that the server left out (9.7b): a turn among
@@ -248,7 +246,6 @@ export interface BoardState {
 export const emptySub = (): SubState => ({
   slices: {},
   events: [],
-  tailSeq: 0,
   loading: false,
   olderEvents: 0,
   returnTo: null,
