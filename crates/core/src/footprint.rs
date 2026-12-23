@@ -148,7 +148,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "the session's project folder",
         "",
-        "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or ccboard's own folder, nor Claude Code's `~/.claude.json`; and never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`), also when the session runs in that folder",
+        "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or ccboard's own folder, nor Claude Code's `~/.claude.json`; and never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`), nor one in an application data folder of it (macOS: `~/Library/Application Support`, `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers`, `Group Containers`; Windows: `~/AppData` except `AppData\\Local\\Temp`), also when the session runs in that folder",
     ),
     row(
         Read,
