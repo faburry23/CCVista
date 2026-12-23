@@ -10,6 +10,12 @@ use regex::Regex;
 /// A JSON key that names a secret, as the `secret-field` rule reads it (any case).
 const SECRET_KEY: &str = r"[a-z0-9_\-]*(?:password|passwd|secret|token|api_?key)[a-z0-9_\-]*";
 
+/// What stands between a command's name and one of its flags: the rest of the command,
+/// to the next `|`, `;` or `&` that no quote holds and no backslash escapes, a line
+/// continued with a backslash included (a quoted URL with `&` in it, a header with `;`).
+/// The regex crate matches in time linear in the text whatever the pattern's shape.
+const GAP: &str = r"(?:[^\n|;&'\x22\\]|\x22[^\x22\n]*\x22|'[^'\n]*'|\\(?s:.))*?";
+
 /// A whole key that names a secret ([`redact_field`]).
 static SECRET_KEY_ONLY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!("(?i)^{SECRET_KEY}$")).expect("a valid pattern"));
@@ -87,10 +93,14 @@ pub static SECRET_RULES: LazyLock<Vec<(&'static str, Regex, usize)>> = LazyLock:
             r"(?m)(?:^|[\s'\x22])--password(?:=|[ \t]+)(?:\x22([^\x22\n$][^\x22\n]{3,})\x22|'([^'\n$][^'\n]{3,})'|([0-9][^\s'\x22<>|&;]{3,}|[^\s'\x22<>|&;0-9$\[\-](?:[0-9][^\s'\x22<>|&;]{2,}|[^\s'\x22<>|&;0-9](?:[0-9][^\s'\x22<>|&;]+|[^\s'\x22<>|&;0-9]+[0-9][^\s'\x22<>|&;]*))))",
             1,
         ),
-        // `curl -u user:password` (also `--user`), on curl's own command
+        // `curl -u user:password` on curl's own command, as curl takes it: `--user`,
+        // `-u` joined to other short flags (`-sSu`) or to its value (`-uuser:password`).
+        // The user may be a `$VARIABLE`, the password not
         rule(
             "curl-user",
-            r"\bcurl\b[^\n|;&]*?[ \t](?:-u|--user)(?:=|[ \t]+)(?:\x22[^\s:'\x22$]+:([^\x22\n$][^\x22\n]*)\x22|'[^\s:'\x22$]+:([^'\n$][^'\n]*)'|[^\s:'\x22$<]+:([^\s'\x22$<][^\s'\x22]*))",
+            &format!(
+                r"\bcurl\b{GAP}[ \t](?:-[A-Za-z0-9]*u[ \t]*|--user(?:=|[ \t]+))(?:\x22[^\s:'\x22]+:([^\x22\n$][^\x22\n]*)\x22|'[^\s:'\x22]+:([^'\n$][^'\n]*)'|[^\s:'\x22<\-][^\s:'\x22<]*:([^\s'\x22$<][^\s'\x22]*))"
+            ),
             1,
         ),
         // `Authorization: Basic <base64>`, also as a JSON or dict field. Base64 has a
@@ -142,6 +152,7 @@ static PREFILTER: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| {
         ("bearer-token", Regex::new(r"(?i)bearer").unwrap()),
         ("basic-auth", Regex::new(r"(?i)authorization").unwrap()),
         ("api-key-header", Regex::new(r"(?i)x-api-key").unwrap()),
+        ("curl-user", Regex::new(r"curl").unwrap()),
         // the rule's bounded span is a large pattern: only where a key is named
         ("private-key", Regex::new(r"PRIVATE KEY-----").unwrap()),
         (

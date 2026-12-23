@@ -1,0 +1,119 @@
+//! What a redacted export must not give away, and what it must leave as it was (the
+//! review of 2026-12-23). Every value here is made up. A failure names its case by
+//! number, never the value.
+
+mod common;
+
+use ccboard_core::export::redact::{Identity, Report, find, redact_secrets};
+use ccboard_core::export::{Options, Transcript, render_redacted};
+use serde_json::json;
+
+/// The cases (a command, its output, the value planted in one of them) whose value is
+/// still in a redacted export, as "format: case N" (N from 1). The log is made up: one
+/// Bash call per case, each with one result.
+fn kept(cases: &[(&str, &str, &str)]) -> Vec<String> {
+    let tmp = common::TempDir::new();
+    let path = tmp.join("made-up.jsonl");
+    let mut text = json!({"type": "user", "cwd": "/Users/dev/demo",
+        "message": {"role": "user", "content": "run them"}})
+    .to_string()
+        + "\n";
+    for (i, (command, output, _)) in cases.iter().enumerate() {
+        let id = format!("c{i}");
+        text += &(json!({"type": "assistant", "message": {"content": [{"type": "tool_use",
+            "id": id, "name": "Bash", "input": {"command": command}}]}})
+        .to_string()
+            + "\n");
+        text += &(json!({"type": "user", "message": {"content": [{"type": "tool_result",
+            "tool_use_id": id, "content": output}]}})
+        .to_string()
+            + "\n");
+    }
+    std::fs::write(&path, text).unwrap();
+    let t = Transcript::load(&path).unwrap();
+    let mut kept = Vec::new();
+    for format in ["md", "html", "json", "review"] {
+        let plain = ccboard_core::export::render(&t, format, &Options::default()).unwrap();
+        let mut report = Report::default();
+        let out = render_redacted(
+            &t,
+            format,
+            &Options::default(),
+            &Identity::default(),
+            &mut report,
+        )
+        .unwrap();
+        for (i, (_, _, planted)) in cases.iter().enumerate() {
+            // the case is a case only where the plain export shows the value
+            if format != "review" {
+                assert!(plain.contains(planted), "{format}: case {} is shown", i + 1);
+            }
+            if out.contains(planted) {
+                kept.push(format!("{format}: case {}", i + 1));
+            }
+        }
+    }
+    kept
+}
+
+/// The lines (by number, from 0) in which a rule finds something or that redaction
+/// changes.
+fn touched(lines: &[&str]) -> Vec<usize> {
+    (0..lines.len())
+        .filter(|i| {
+            let line = lines[*i];
+            !find(line, false).is_empty() || redact_secrets(line, &mut Report::default()) != line
+        })
+        .collect()
+}
+
+#[test]
+fn a_password_given_to_curl_is_gone_however_u_is_written() {
+    let cases = [
+        // after a quoted URL with `&` in it
+        (
+            "curl \"https://example.com/api?a=1&b=2\" -u admin:PLANTED1x9",
+            "ok",
+            "PLANTED1x9",
+        ),
+        // -u joined to other short flags, and to its value (both are curl's own syntax)
+        (
+            "curl -sSu admin:PLANTED2x9 https://example.com/api",
+            "ok",
+            "PLANTED2x9",
+        ),
+        (
+            "curl -uadmin:PLANTED3x9 https://example.com/api",
+            "ok",
+            "PLANTED3x9",
+        ),
+        // the user from a variable, the password written out
+        (
+            "curl -u \"$USER:PLANTED4x9\" https://example.com/api",
+            "ok",
+            "PLANTED4x9",
+        ),
+        // after a header with `;` in it, and on a continuation line
+        (
+            "curl -H 'Accept: a/b;q=1' -u admin:PLANTED5x9 https://example.com",
+            "ok",
+            "PLANTED5x9",
+        ),
+        (
+            "curl https://example.com/api \\\n  -u admin:PLANTED6x9",
+            "ok",
+            "PLANTED6x9",
+        ),
+    ];
+    let kept = kept(&cases);
+    assert!(kept.is_empty(), "still in the redacted export: {kept:#?}");
+    // another program's -u, and curl's own with nothing to hide
+    let lines = [
+        "curl -s https://x.example && docker run -u 1000:1000 image",
+        "curl -s 'https://x.example/a;b' | sort -u k:v1",
+        "curl -sS https://x.example/api -o out:1",
+        "curl -sSu \"$USER:$PASS\" https://x.example",
+        "curl -Lu alice https://x.example:8080/api",
+    ];
+    assert_eq!(touched(&lines), [0usize; 0]);
+}
