@@ -75,7 +75,7 @@ enum Command {
     Query(queries::QueryArgs),
     /// The ccboard processes running on this machine (and stopping them).
     Ps(ps::Args),
-    /// The hook Claude Code runs (reads JSON on stdin, prints nothing, exits 0).
+    /// The hook Claude Code runs (reads JSON on stdin, exits 0; prints only with --carry-over).
     Hook(hook::Args),
     /// Show the hook registration for Claude Code's settings, and add it if you say so.
     Init(init::Args),

@@ -20,7 +20,7 @@ jobs:
             bundles: msi
     runs-on: ${{ matrix.os }}
     # no cache, Rust's or pnpm's: a release builds from scratch, so nothing an earlier run
-    # saved goes into the signed bundle; slower, and releases are rare
+    # saved goes into the released bundle; slower, and releases are rare
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
