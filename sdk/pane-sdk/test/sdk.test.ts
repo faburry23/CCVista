@@ -207,3 +207,22 @@ test("a call the board never answers is rejected after 30 s, or after the time c
     vi.useRealTimers();
   }
 });
+
+test("connect outside the board is rejected at once, with what to do (issue 39)", async () => {
+  // the SDK review, B1: opened by itself (a file, a tab) the page is its own parent: it
+  // posted `hello` to itself and waited for ever, saying nothing
+  const said: string[] = [];
+  void connect().then(
+    () => said.push("connected"),
+    (e: Error) => said.push(e.message),
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(said).toEqual([
+    "this page is not inside the ccboard board: open the pane through `ccboard panes dev <its folder>`",
+  ]);
+  // in a frame, the page's channel is the board's
+  const framed = { parent: {}, addEventListener() {}, removeEventListener() {} };
+  expect(windowChannel(framed as unknown as Window).outside).toBe(false);
+  expect(windowChannel().outside).toBe(true);
+});

@@ -91,11 +91,16 @@ export interface Rows {
 export interface Channel {
   post(message: Record<string, unknown>): void;
   listen(handler: (message: unknown) => void): () => void;
+  /** True when there is no board on the other end: the page was opened by itself (a
+   * file, a tab), not in the board's frame. `connect` then rejects at once. */
+  outside?: boolean;
 }
 
 /** The page's own channel to the board. */
 export function windowChannel(win: Window = window): Channel {
   return {
+    // opened by itself, a page is its own parent
+    outside: win.parent === win,
     post: (m) => win.parent.postMessage(m, "*"),
     listen: (handler) => {
       const on = (e: MessageEvent) => {
@@ -153,12 +158,19 @@ export interface ConnectOptions {
   timeout?: number;
 }
 
-/** Connect to the board: resolves when the board answered with `init`. */
+/** Connect to the board: resolves when the board answered with `init`. Outside the board
+ * (the page opened by itself, with no frame around it) it rejects at once. */
 export function connect(
   channel: Channel = windowChannel(),
   options: ConnectOptions = {},
 ): Promise<Pane> {
   const timeout = options.timeout ?? ASK_MS;
+  if (channel.outside)
+    return Promise.reject(
+      new Error(
+        "this page is not inside the ccboard board: open the pane through `ccboard panes dev <its folder>`",
+      ),
+    );
   return new Promise((resolve) => {
     const listeners = {
       props: new Set<Handler<Props>>(),
