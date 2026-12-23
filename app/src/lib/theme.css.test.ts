@@ -203,3 +203,22 @@ test("a disabled control in a screen is dimmer than a live one and still readabl
     expect(live / off).toBeGreaterThanOrEqual(2);
   }
 });
+
+test("the small buttons take clicks on at least 24 by 24 px without growing", () => {
+  const SMALL = [
+    ".pane-tools button",
+    ".find-step",
+    ".page-bar button",
+    ".screen-close",
+    ".replay-controls button",
+  ];
+  const area = rule(shellCss, SMALL.map((s) => `${s}::after`).join(", "));
+  expect(area).toMatchObject({
+    content: '""',
+    position: "absolute",
+    width: "max(100%, 24px)",
+    height: "max(100%, 24px)",
+  });
+  // the area is placed against the button itself
+  expect(rule(shellCss, SMALL.join(", ")).position).toBe("relative");
+});

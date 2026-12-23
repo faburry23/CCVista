@@ -1521,3 +1521,27 @@ button.home-card {
   color: var(--fg-dim);
   cursor: default;
 }
+
+/* a pointer target of at least 24 by 24 px (WCAG 2.5.8) where the button is smaller: the
+   button's box stays as it is, an unseen area centred on it takes the click. Not for the
+   buttons in a table's rows (the area would reach into the next row) nor the strip's. */
+.pane-tools button,
+.find-step,
+.page-bar button,
+.screen-close,
+.replay-controls button {
+  position: relative;
+}
+.pane-tools button::after,
+.find-step::after,
+.page-bar button::after,
+.screen-close::after,
+.replay-controls button::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 24px);
+  height: max(100%, 24px);
+  transform: translate(-50%, -50%);
+}
