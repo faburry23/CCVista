@@ -4,8 +4,10 @@ One section per pane, in the order the pane menu adds them. Keys listed here wor
 the pane has the focus. Every pane also takes the board's keys ([keys](30-keys.md)).
 The filter ({key:filter}) keeps the entries with the text and marks every place it is
 drawn. In commands, diffs, messages, errors and turns its box counts the matches and steps
-through them; in tasks, to-dos, files, recap, web and tests it counts them. Timeline and
-history have no filter ([find in a pane](10-start.md#find-in-a-pane)).
+through them; in tasks, to-dos, files, recap, web and tests it counts them. Questions,
+cost, git, timeline, context, system, notes, history, web page, the games, plot,
+approvals and agents have no filter: {key:filter} there opens nothing and the strip says
+so ([find in a pane](10-start.md#find-in-a-pane)).
 In commands, diffs, messages, errors, turns and files {key:next_entry} and {key:prev_entry}
 move one entry at a time. {key:sync} shows the selected entry in the other panes (in
 commands, diffs, messages, errors, web, agents and files), as a click does. {key:copy} and
@@ -73,12 +75,15 @@ turns turns the mark off.
 Everything that needed you: failed commands, denied ones, tool errors, API errors
 (Claude's request failed: a login that expired, an overloaded server), interruptions,
 compactions (the conversation was summarized to make room), findings (a dangerous
-command, a secret in the output, a claim of success with nothing to show for it, a loop)
+command, a secret in the output, a claim of success with nothing to show for it (a
+claim is backed only by a passing run that started after the last file change), a loop)
 and, when the log has lines ccboard does not understand, one "log format" entry. A
 secret's finding names what it is and where, never the value: a key or a token of a
 known service, a private key, a password in a URL, a secret assignment, and also a password on
 a command line (`--password …`), a password given to curl (`curl -u user:password`), a
-basic authorization or an API key header, an AWS secret key. A flag's help text, a
+basic authorization or an API key header, an AWS secret key, a secret in a settings line
+(`password: …`), a password given to a command (`mysql -p…`), a key or token in a
+header, a secret in an address's parameter. A flag's help text, a
 placeholder and a `$VARIABLE` raise nothing. Your
 own risk rules live in `rules.toml` in the data folder (Help → Open data folder), one
 `[[rule]]` each: a `name`, a `level` (`danger`, the default, or `caution`), an optional
@@ -99,7 +104,18 @@ anything, or the same tests run four times without passing once. It never notifi
 ## Tests (`tests`)
 
 Test runs found in the commands: passed and failed counts per run and the names of the
-failing tests.
+failing tests. A run is a command whose program is a test runner (cargo, pytest,
+unittest, jest, vitest, go, a package manager's test script, make or just with a test
+target, mocha, rspec, dotnet, maven, gradle, phpunit, deno, swift, ctest, tox, nox,
+playwright), not one that only names it. A run sent to the background is listed when it
+ends.
+
+A run that ended in an error is never shown as passed: after printing good counts it
+reads "stopped: exit N · 5 passed before it stopped". A runner whose summary is not read
+is listed by its exit status: "passed (no counts read)" or "failed (exit N)". When the
+exit status is not the runner's (`cargo test | tail -5`, `… || true`) and no summary was
+read, the run reads "ran; result not known (exit status hidden)" and backs no "tests
+pass" claim; start the command with `set -o pipefail` to make the status count.
 
 ## Cost (`cost`)
 
@@ -112,6 +128,8 @@ With a daily budget set (Settings), the title row also shows today's share of it
 of today"). A costly turn's row in the turns table is marked ⬆. The context bar has two
 ticks: where ccboard warns you (85 %) and where Claude
 Code compacts (about 92 %, ccboard's assumption); past the first, the "≈ N turns to auto-compact" line turns amber.
+"+ ?" after the total means some tokens are of a model Claude Code has not priced yet;
+they are added at its next saved total.
 
 ## Web (`web`)
 
@@ -130,10 +148,12 @@ the title counts the running tasks and the failures you have not cleared.
 
 The branch, the uncommitted files (those Claude changed are marked) and the commits made
 during this session. Read-only: ccboard never runs a git command that changes anything.
+A submodule's own uncommitted changes are not listed.
 
 ## Timeline (`timeline`)
 
 One bar per turn: thinking, time in tools by kind, and the time Claude waited for you.
+Calls of one kind that ran side by side count once.
 
 ## Context (`context`)
 
@@ -146,7 +166,12 @@ of the whole machine too (the same unit as the gauge above), and their memory.
 
 ## Notes (`notes`)
 
-Your notes for the session, kept with it. {key:new_entry} starts a new timestamped entry.
+Your notes for the session, kept with it. {key:new_entry} starts a new timestamped entry
+(in the editor too when the key is a chord; a plain key is typed there).
+The editor's head says *saving…* from your last keystroke until the server has answered,
+then *saved*. With no connection it says *not saved yet: disconnected*: what you typed is
+kept, also when you leave the editor, and is sent when the board is connected to that
+session again.
 Bookmarks are listed here too. On a pane showing another session the box says "loading…"
 and takes no typing until that session's notes have come. When they cannot be read
 (ccboard has no database to keep them in), it says "notes cannot be read".
@@ -168,11 +193,15 @@ while the list shows it: when {key:files_touched} or a filter hides it they act 
 open file, or do nothing when none is open.
 
 The pane reads files of the session's folder only, and never Claude Code's or ccboard's
-own. When the session was started in your home folder (or a folder above it), it does
-not read a hidden file of your home folder (`~/.netrc`, `~/.npmrc`) nor anything in a
-hidden folder of it (`~/.ssh`, `~/.aws`): the name is listed, and in place of the text
-the pane says "a hidden file or folder of your home folder: not read". A project's own
-hidden files (`.env`, `.github`) are read.
+own. Wherever the session was started, it does not read a hidden file of your home
+folder (`~/.netrc`, `~/.npmrc`) nor anything in a hidden folder of it (`~/.ssh`,
+`~/.aws`, `~/.config`): the name is listed, and in place of the text the pane says "a
+hidden file or folder of your home folder: not read". The same goes for an application
+data folder of your home folder (macOS: `~/Library/Application Support`, `Keychains`,
+`Cookies`, `Mail`, `Messages`, `Containers`, `Group Containers`; Windows: `~/AppData`,
+except its temp folder): "an application data folder of your home folder: not read". So
+a session started in `~/.config/nvim` previews nothing. A project's own hidden files
+(`.env`, `.github`) are read.
 
 ## History (`history`)
 

@@ -16,8 +16,9 @@
   `tailscale serve` ends at once, `serve` stops with an error before it prints an
   address).
 - `reindex`: rebuild the database from the archive.
-- `query`: a read-only SQL query on the database (1,000 rows and 8 MiB of values at
-  most; one text value is cut at 1 MiB).
+- `query`: a read-only SQL query on the database (1,000 rows and an answer of 8 MiB as
+  JSON at most; one text value is cut at 1 MiB, and a statement that builds a value over
+  16 MiB fails with "string or blob too big").
 - `ps`: the ccboard processes running on this machine; `ps --kill` stops them, or
   only the ids you name (it asks each to stop, waits, then kills only the ones it listed
   that still run).
@@ -37,6 +38,10 @@ second is a developer's tool: both work, and `ccboard hook --help` answers), and
 older than the days the archive is kept ("2 of them are older than 90 days: they are
 marked to keep, so the retention leaves them."): those get the same mark as Keep in the
 Sessions screen (🔒), so the retention does not remove them; Unkeep there takes it off.
+When what it would bring in is larger than the archive's size limit it says that too,
+before it asks: the kept ones do not count toward the limit, and of the others the
+retention removes the oldest. A file there whose name is not a session's id is skipped,
+and counted ("1 log is skipped: its name is not a session's id.").
 
 Where a command asks `[y/N]` (`init`, `import-ccview`, `config import`, `panes install`),
 `y`, `Y` or `yes` says yes and anything else says no; `--yes` on each skips the question.

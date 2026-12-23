@@ -74,7 +74,9 @@ from the server, never with the session's
 content. Leave it empty for none. **Send a test** posts
 `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to the address in the
 box (saved or not) and says how it went: "sent (200)" when it arrived, another status when
-the address refused it, or the error (the address never shown past its host).
+the address refused it, or the error (the address never shown past its host). A
+redirect is not followed: an address that answers with one gets nothing, and the test
+says "sent (302)".
 
 **To your phone with ntfy:** install the ntfy app and subscribe to a topic with a name
 nobody would guess (`ccboard-` and random letters: anyone who knows it can read it). Type

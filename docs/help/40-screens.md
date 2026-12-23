@@ -16,7 +16,13 @@ limit), a daily and a weekly budget with today's and this week's spend under the
 built-in rule with what it catches: its level (its own by default; off, caution or danger)
 and whether it notifies (off: the command is still marked ☠ or ⚠ in the panes, nothing
 pops up). `pipe-to-shell`, a download run by a shell unread, covers `curl … | bash` and
-also `bash <(curl …)`. Under the table, your own rules in `rules.toml` and **Edit rules…**, which
+also `bash <(curl …)`. The rules come in families: deleting (`rm -r`, `find -delete`,
+`rsync --delete`), git (a forced push, a rewritten history, a remote branch deleted,
+`--no-verify`), secrets leaving the machine, databases, containers and clusters,
+infrastructure and cloud, publishing, disks and the system. A command is judged by what
+it runs, not by the words it carries: a commit message or an `echo` that names `rm -rf`
+is not marked, nor is a dry run (`--dry-run`). Publishing (`npm publish`) is a caution:
+marked ⚠, not notified. Under the table, your own rules in `rules.toml` and **Edit rules…**, which
 creates the file (every built-in rule named in its comments, and two examples) if it is
 not there and opens it; in a browser tab it shows where the file is.
 
@@ -79,7 +85,8 @@ by turn, {key:replay_pause} or ▶ shows the rest at once, or pick a speed first
 
 **Keep and delete.** A right-click on a row, or its ⋯ button, opens its menu: **Keep**
 (the retention never removes it; 🔒 marks it), **Keep this project's sessions** (every
-session of that folder, now and later), **Copy resume command** (one session that is not
+session of that folder, now and later; kept sessions and kept folders do not count toward
+the archive's size limit), **Copy resume command** (one session that is not
 running: the line that resumes it in a Terminal, `cd` to its folder and `claude --resume`
 with its id; ccboard only copies it, and Claude Code resumes a session only while it
 still keeps that session's log), and **Delete…**, which asks first, with "their
@@ -91,7 +98,8 @@ index's; a delete gives the space back.
 The replay bar's buttons: ⏮ starts the replay again, ⏸ and ▶ pause and resume, ⏭
 ({key:replay_step}) goes to the next turn, ⏩ ({key:replay_end}) to the end. The speed menu
 changes the speed from where the replay is. "turn N of M" says where it is; type a later
-turn in the field and press Enter to go there. A replay only goes forward: to see an
+turn in the field and press Enter to go there. After Enter the keyboard is the board's
+again ({key:replay_pause} pauses). A replay only goes forward: to see an
 earlier turn, start it again. A paused replay stays paused after a jump, at the turn's
 prompt. "⧉ resume" copies the replayed session's resume command, as the Sessions menu does.
 
@@ -128,6 +136,9 @@ prompts first, from every session, ready to copy.
 (ticked) exports just that turn: its prompt, commands, diffs and answer, in a file named
 `<id8>-turn-<N>` (the session id's first 8 characters). The desktop app asks where to save; a
 browser tab downloads the file.
+
+Redaction is a best effort: it replaces secrets written in the forms it knows, and it
+can miss one written another way, so read the export before you share it.
 
 ## The menu bar (desktop app)
 

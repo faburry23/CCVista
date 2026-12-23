@@ -23,7 +23,8 @@ take no key: {key:home}, Escape and the keys that open a screen (settings, sessi
 search, export, help) are the ones that act, and `End` does nothing to a pane. The
 desktop app's menu-bar items that are board keys (Zoom pane, Pane menu…, Catch up,
 Follow newest session, Copy board as text) do nothing then either, nor while a screen
-is open. A session's tab shows its state, how long
+is open. The open pane menu covers the panes the same way: only Escape and
+{key:pane_menu} act. A session's tab shows its state, how long
 a working one has worked, and its project; click it to put that session on the board (see
 "Which session the board shows" below).
 
@@ -70,7 +71,8 @@ turns pane's highlight shows where you are. The strip says "⏸ paused · catchi
 or scrolling the pane you read back to its bottom. `End`
 (with no screen and no Home over the panes) catches up too, but takes only the focused
 pane to its newest entry. After a while without a key or a scroll
-the board catches up by itself (Settings → Catch up after). A filter in a pane does not
+the board catches up by itself (Settings → Catch up after). While the board is paused,
+scrolling on down without reaching the bottom starts the 20 s over. A filter in a pane does not
 pause the board: that pane shows "⏸ paused · filter active, Esc" in its bottom corner,
 which says only that its own list is held on the filter (it shows what matches, and
 catching up does not move it); the board is not paused and the other panes go on.
@@ -92,7 +94,8 @@ still lists the session and a click there brings it back. **Copy resume command*
 ended session's tab (⧉) or card puts `cd '<folder>' && claude --resume <id>` in your
 clipboard; paste it in any Terminal (`--resume` finds a session only from its own folder).
 ccboard never runs it. After a replay, "back to live"
-returns to the session you were on.
+returns to the session you were on. During a replay, a click on a session's tab (also the
+replayed session's own) leaves the replay for that session.
 
 **The pinned tab** is the session you keep watching. **📌** before the project's name pins
 the session on the board (its tab shows 📌 too); click it again to unpin. Look at another
@@ -137,7 +140,8 @@ The box counts the matches ("12 matches", then "3 of 12"). `Enter` in the box go
 next one and `Shift+Enter` to the previous, as the ↓ and ↑ beside it do; with the focus in
 the pane, {key:find_next} and {key:find_prev} do the same. The list scrolls to it, a folded
 entry opens on it, and it is the entry {key:sync}, {key:expand} and {key:copy} act on. In
-commands, diffs, messages, errors and turns; the other panes count only.
+commands, diffs, messages, errors and turns; tasks, to-dos, files, recap, web and tests
+count only. The other panes have no filter: {key:filter} there says so.
 
 ## The pane menu
 
@@ -170,6 +174,9 @@ desktop app's View menu has the presets too.
 says "copied…" once the clipboard took the text, and "not copied" when the browser
 refused it (the window was not in front, for one). {key:mark}
 bookmarks the selected turn with a label, {key:next_mark} jumps to the next bookmark.
+The strip says "bookmarked" once the server has answered; with no connection it says
+"not saved yet: disconnected", and the bookmark is sent when the board is connected to
+that session again.
 
 {key:copy_board} (and View → Copy board as text in the desktop app) copies the whole board
 as plain text, ready to paste in a chat: the state, what Claude waits for, the last five

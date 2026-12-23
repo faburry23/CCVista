@@ -32,6 +32,14 @@ ccboard can learn the new lines.
 The board needs the token in its address. Open the exact address `ccboard serve`
 printed, or the desktop app.
 
+## The board says "disconnected" again and again
+
+When the board says "disconnected" and reconnects again and again while the app runs,
+the server could not follow a session and closed its connections on purpose, so the board
+does not show old data as live. Notes, settings and other saved data are safe. Turn on
+the debug log (below), restart ccboard, make it happen again and send the log: it has a
+line "the hub's tick panicked".
+
 ## Which port?
 
 `ccboard audit` prints the port in use. `ccboard ps` lists the running ccboard processes.
