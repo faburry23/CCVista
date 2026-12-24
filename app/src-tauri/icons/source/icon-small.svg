@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ccboard">
+<defs>
+<linearGradient id="bgsmall" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#1f2632"/>
+<stop offset="1" stop-color="#0e1116"/>
+</linearGradient>
+</defs>
+<rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bgsmall)"/>
+<rect x="19" y="19" width="474" height="474" rx="105" fill="none" stroke="#fff" stroke-opacity=".10" stroke-width="6"/>
+<rect x="40" y="40" width="432" height="318" rx="40" fill="#364152"/>
+<rect x="40" y="380" width="270" height="92" rx="28" fill="#364152"/>
+<rect x="332" y="380" width="140" height="92" rx="28" fill="#39c5cf"/>
+<path d="M214.1 104.1A74.48 74.48 0 1 0 214.1 199.9" fill="none" stroke="#e8ecf2" stroke-width="47.04" stroke-linecap="round"/>
+<circle cx="172.68" cy="148.08" r="39.2" fill="#39c5cf"/>
+<path d="M402.1 104.1A74.48 74.48 0 1 0 402.1 199.9" fill="none" stroke="#e8ecf2" stroke-width="47.04" stroke-linecap="round"/>
+<circle cx="360.68" cy="148.08" r="39.2" fill="#39c5cf"/>
+<path d="M185.8 316.2Q277.6 332.4 326.2 275.7" fill="none" stroke="#39c5cf" stroke-width="51.3" stroke-linecap="round"/>
+</svg>

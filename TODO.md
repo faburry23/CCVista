@@ -46,12 +46,10 @@ them); what the owner still has to check is under "Owner checks".
 
 **First, what the session of 2026-12-23 left** (the hand-over,
 [handover-2026-12-23.md](docs/plans/handover-2026-12-23.md), says how to do each; in this order).
-- [ ] **Watch pull request 44** (`dev` to `main`, open since 2026-12-23): Linux and
-  Windows CI passed on it; `bench` failed for a real reason (a replay twice as slow as on
-  `main`; fixed, see the hand-over's top) and runs only on pull requests: **run `make
-  bench` by hand after a change to `state/`, `watch/`, `follow/`, `adapter/` or
-  `export/redact.rs`**, `make test` skips it. Results are on the pull request, not here. Fix what fails with one commit and one push; do not rerun in a loop;
-  **never merge: the owner does.** Do not open a second pull request.
+- [x] **Pull request 44** (`dev` to `main`): every check passed, `bench` and macOS
+  included, and the owner merged it on 2026-12-23. `bench` runs only on pull requests and
+  `make test` skips it: **run `make bench` by hand after a change to `state/`, `watch/`,
+  `follow/`, `adapter/` or `export/redact.rs`**.
 - [x] **The full check on `dev`:** `make lint && make test` exit 0 three times on
   2026-12-23, the last after the pane query batch: 1576 passed, 0 failed, 9 ignored.
   After it came documentation commits and one Windows-only lint fix in `paths.rs`.
@@ -60,8 +58,8 @@ them); what the owner still has to check is under "Owner checks".
   Its three decisions are the owner's (the hand-over, section 7).
 - [x] **The documents the batches owe:** written for every batch (two passes and the
   query batch's own).
-- [ ] **The wiki** (`~/Desktop/Development/Rust/ccboard-wiki/`, outside the repository):
-  pushed on 2026-12-23. After the merge its CHANGELOG link in `What-Changed.md` changes from `dev` to `main`.
+- [x] **The wiki** (`~/Desktop/Development/Rust/ccboard-wiki/`, outside the repository):
+  pushed on 2026-12-23; its CHANGELOG link points at `main` since 2026-12-24.
 - [x] **Push `dev` and open the pull request** to `main`: done 2026-12-23, pull request 44.
 - [x] **One owner per data folder** (the architecture review's change 4): on `dev`, six
   commits "Owner: …". Its trade-off is the owner's to confirm (the hand-over, section 7).
@@ -178,8 +176,8 @@ everything after is built once, on the versions that ship; one commit each).
   2026-12-21 (6.3 was not expanded; its parts 1, 2 and 3 were built 2026-12-22 from the
   plan's "Decided" list and the owner's answers, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
   nothing to change in `release.yml` (6.1a); 0.2.0 is in and on `main` (6.1b; pull request 41,
-  CI green on the three systems, merged by the owner 2026-12-22); the tag `v0.2.0-rc.1` exists and its release is a draft (seen with `git tag` and `gh release list`, 2026-12-23), built before the fixes of that day; left: the owner's tag
-  `v0.2.0-rc.2` on `main` after the next merge, and its `.dmg` on a fresh account (6.1c).
+  CI green on the three systems, merged by the owner 2026-12-22); the tag `v0.2.0-rc.1` exists and its release is a draft (seen with `git tag` and `gh release list`, 2026-12-23), built before the fixes of that day; `v0.2.0-rc.2` was tagged, built and published by the
+  owner (seen published 2026-12-24), who installed it and said it works; left: the `.dmg` on a fresh account (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
 - [ ] **Note 26** better notifications (6.3): text, colours, sounds; the duplicate "Claude needs
@@ -206,6 +204,12 @@ everything after is built once, on the versions that ship; one commit each).
 
 ## Waiting on the owner (built; only the owner can finish these)
 
+- [ ] **The name, before `v0.2.0`:** another project is called `ccboard` too, a Claude Code
+  dashboard in Rust (github.com/FlorianBruniaux/ccboard; on crates.io since 2026-02-11).
+  Keep the name or rename; the owner is undecided and liked `ccvista` most of the names
+  offered (2026-12-24). Nothing is renamed until the owner says.
+- [ ] **The new icon** in the built app: the Dock, Finder and the app switcher (macOS may
+  show the old one until the Dock restarts).
 - [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
   owner's triage). One commit per item, the item deleted from
   [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B1 to B6, B8 to B14 (B9, B10, B11 and B13 in part), B16 to B18 (B18 in part). Left: B7, B15, and the open halves.
@@ -302,9 +306,8 @@ style sheets or run in jsdom; in this order, in the build made after the merge).
 - [ ] **Private vulnerability reporting** the README sends a security report to the
   repository's Security tab → Report a vulnerability: turn it on in the repository's
   settings (Code security), or that page offers nothing.
-- [ ] **Publish rc.2, not rc.1** the draft `v0.2.0-rc.1` was built from `main` before
-  these fixes: do not publish it. After the pull request is merged, tag
-  `v0.2.0-rc.2` on `main` and publish that one.
+- [x] **Publish rc.2, not rc.1:** `v0.2.0-rc.2` is published (seen 2026-12-24). The old
+  draft `v0.2.0-rc.1` can be deleted; do not publish it.
 - [ ] **The release workflow at that tag** (its first run since it was changed): the
   version job passes for the tag; the Rust channel step works on Windows; Tauri
   accepts `-- --locked`; the checksums job finds the draft and adds

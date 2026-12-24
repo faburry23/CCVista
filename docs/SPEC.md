@@ -465,7 +465,7 @@ ccboard/
     plans/                    live plans for open work: steps.md (open steps), next.md, …
     archive/                  finished records, frozen: phases.md (steps done), review.md,
                               PARITY.md, the reviews of 2026-12-02 and 2026-12-05
-  scripts/                    check-links.mjs (lint), tray-icons.py, tester/ (the tester kit)
+  scripts/                    check-links.mjs (lint), tray-icons.py, app-icons.sh, tester/ (the tester kit)
   tests/fixtures/             copied from ref:tests/fixtures (scrubbed), new ones added here
   .github/workflows/          ci.yml, bench.yml (pull requests to main), release.yml (tags)
   Makefile                    dev, test, lint, fmt, build, measure, bench, examples, tester

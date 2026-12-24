@@ -228,6 +228,7 @@
 - Troubleshooting: what to do when the board says "disconnected" again and again.
 
 ### Changed
+- The app has its own icon: a board whose main pane is a face, with two C's for eyes.
 - When two ccboards run on one data folder (the app and `ccboard serve`), the first is
   the owner: only it records, applies the retention, deletes sessions and posts to the
   webhook. The second shows sessions, says so in Settings under Recording, and takes
