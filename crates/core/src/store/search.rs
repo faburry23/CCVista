@@ -481,7 +481,7 @@ pub fn stats(
             files.remove(key).unwrap_or_default().into_iter().collect();
         top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         r.top_files = top.into_iter().take(5).collect();
-        r.pass_rate = (r.test_turns > 0).then(|| r.test_green as f64 / r.test_turns as f64);
+        r.pass_rate = (r.test_turns > 0).then_some(r.test_green as f64 / r.test_turns as f64);
     }
     Ok(rows.into_values().rev().collect())
 }
