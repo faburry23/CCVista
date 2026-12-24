@@ -351,7 +351,7 @@ JSON on stdin:
 
 ### SessionEnd hook input (from Claude Code's docs, not yet seen in a real run)
 
-Registered by ccboard since the follow plan's FLW-1 (2026-12-05). Sent on `/exit`, `/clear`
+Registered by CCVista since the follow plan's FLW-1 (2026-12-05). Sent on `/exit`, `/clear`
 (for the session being left; the new one gets a SessionStart with `source: "clear"`),
 logout and other ends. The common fields, plus `reason`:
 
@@ -361,7 +361,7 @@ logout and other ends. The common fields, plus `reason`:
  "reason": "clear|logout|prompt_input_exit|other"}
 ```
 
-- It cannot block the end; its stdout is not added to anything. ccboard writes
+- It cannot block the end; its stdout is not added to anything. CCVista writes
   `<app dir>/sessions/<id>.ended` (`{"time", "pids"}`: the time, and the process ids above
   the hook, one of them the Claude Code process that ended) and touches `wake`; the pointer
   is left as it is. A running process counts as ended only when the mark names it (a

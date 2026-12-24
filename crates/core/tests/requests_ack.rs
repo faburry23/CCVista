@@ -8,11 +8,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
-use ccboard_core::follow::locator::encode_project;
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::frames::parse_server;
-use ccboard_core::protocol::hub::{Hub, HubConfig};
-use ccboard_core::shell::NoopShell;
+use ccvista_core::follow::locator::encode_project;
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::frames::parse_server;
+use ccvista_core::protocol::hub::{Hub, HubConfig};
+use ccvista_core::shell::NoopShell;
 use common::{TempDir, fixtures};
 use serde_json::{Value, json};
 
@@ -90,7 +90,7 @@ fn following(s: &Setup) -> (Arc<Hub>, u64, Receiver<String>) {
 /// Every write to `tables` fails from now on: a trigger, planted through a second
 /// connection, aborts each insert and each delete of a row.
 fn fail_writes(s: &Setup, tables: &[&str]) {
-    let db = ccboard_core::store::db::open(&ccboard_core::store::db_path(&s.dirs.app)).unwrap();
+    let db = ccvista_core::store::db::open(&ccvista_core::store::db_path(&s.dirs.app)).unwrap();
     for t in tables {
         db.execute_batch(&format!(
             "CREATE TRIGGER planted_i_{t} BEFORE INSERT ON {t}

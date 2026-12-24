@@ -27,7 +27,7 @@
   come back for the owner.
   **B.15a–c (the web page pane), the owner's checks:** zoom and un-zoom it with the ⤢ / ⤡
   button in its bar; ✕ closes the page, the address field is there while zoomed, a new
-  address can be typed; with `CCBOARD_DEBUG=1`, play a video, zoom in and out three times
+  address can be typed; with `CCVISTA_DEBUG=1`, play a video, zoom in and out three times
   and drag a divider: nothing freezes for more than a frame or two. If something does, the
   debug log has a "page op asked" / "page op done" line per op with `waited_ms` and
   `took_ms`: send the lines around the freeze, with Activity Monitor's memory pressure and
@@ -58,7 +58,7 @@
 ### Phase 7 — other devices and other systems
 
 - **7.1 Browser on another device** (M)
-  **Do:** `ccboard serve --tailscale` (2.3) end to end; a web app manifest and icons so
+  **Do:** `ccvista serve --tailscale` (2.3) end to end; a web app manifest and icons so
   the page can be added to a phone or tablet home screen; touch: tap selects, tap on a
   tile zooms, swipe from the left edge goes back, long-press copies. Note in README:
   some browsers deliver notifications only to an installed page over HTTPS.
@@ -78,11 +78,11 @@
 ### Phase 8 — user panes and the SDK
 
 - **8.2 The SDK and the dev loop** (M)
-  **Do:** `sdk/pane-sdk/`: an npm package `@ccboard/pane-sdk` with the TypeScript types
+  **Do:** `sdk/pane-sdk/`: an npm package `@ccvista/pane-sdk` with the TypeScript types
   of 9.2 and Appendix A, a `connect()` that performs the bridge handshake and returns
   typed `props` as a subscribable object, `onSlice(name, cb)`, `onEvents(cb)`,
   `query()`, `settings`, and a `render(tile, full)` helper for plain DOM or React. A
-  `ccboard pane dev <folder>` command serves the folder with hot reload and opens the
+  `ccvista pane dev <folder>` command serves the folder with hot reload and opens the
   board with that pane in a `one` layout. `docs/USER_PANES.md`: a tutorial that builds
   the letter counter in under one hundred lines, plus the API reference.
   **Test:** the SDK's own tests against a fake bridge; the tutorial's code compiles and
@@ -99,7 +99,7 @@ steps 9.10 to 9.12 on 2026-12-02; each on its own, in any order.
 - **9.10 Budget alerts** (S; one commit per lettered part; written 2026-12-02,
   deferred) Claude Code's cost is per session; nothing adds up a day or a week. Two
   limits in US dollars, each off by default, each with one notification when passed. The
-  money is an estimate: Claude Code's own saved totals plus ccboard's estimate since
+  money is an estimate: Claude Code's own saved totals plus CCVista's estimate since
   (the `cost` slice's `since_saved`), as the cost pane already shows with "≈". Nothing
   new is read: the turns already carry `cost_usd` and the index already has `turns.cost`.
   **9.10a The spend.** `store::search::spend(conn, from, to) -> f64`: the sum of
@@ -181,25 +181,25 @@ steps 9.10 to 9.12 on 2026-12-02; each on its own, in any order.
   terminal, a way to measure CPU and memory as the owner does (4.5), and a page that says
   how to open an unsigned app and what to send back. **Do:** (1) Help → "Debug log (from
   the next start)", a tick item: ticked, it writes `<app dir>/debug-log.on`; unticked, it
-  removes it; `paths::debug_wanted` honours the file next to `CCBOARD_DEBUG=1`, so the
+  removes it; `paths::debug_wanted` honours the file next to `CCVISTA_DEBUG=1`, so the
   app and the command start the log at their next start; a notification says so. Help →
   Open debug log's notice names the item instead of the variable. (2) `scripts/tester/`:
-  `TESTER.md`; `ccboard-debug.command` (quits ccboard, opens it with `CCBOARD_DEBUG=1` for
-  that run, finds the app in /Applications or next to the script); `ccboard-measure.command`
-  (asks for the hours, runs the bundled `ccboard measure --find --interval 30 --log` into
-  `~/Desktop/ccboard-measure-<date>.csv`). (3) `make tester`: the .app, TESTER.md and the
-  scripts zipped as `target/release/ccboard-tester.zip`. **Files:** `crates/core/src/paths.rs`,
+  `TESTER.md`; `ccvista-debug.command` (quits CCVista, opens it with `CCVISTA_DEBUG=1` for
+  that run, finds the app in /Applications or next to the script); `ccvista-measure.command`
+  (asks for the hours, runs the bundled `ccvista measure --find --interval 30 --log` into
+  `~/Desktop/ccvista-measure-<date>.csv`). (3) `make tester`: the .app, TESTER.md and the
+  scripts zipped as `target/release/ccvista-tester.zip`. **Files:** `crates/core/src/paths.rs`,
   `app/src-tauri/src/menu.rs`, `scripts/tester/*`, `Makefile`, `docs/SECURITY.md`,
   `README.md`. **Test:** `paths::tests::the_flag_file_turns_the_debug_log_on`;
   `menu::tests::the_app_side_items_send_no_hash` (the new id). **Help (rule 13):**
-  `90-troubleshooting.md` "The debug log" and "Testing ccboard for someone else";
+  `90-troubleshooting.md` "The debug log" and "Testing CCVista for someone else";
   `40-screens.md` the Help menu's items. **Done when:** on the owner's Mac, Help → Debug
   log ticks, a restart writes `debug.log` (since note 20: this run's file in `debug-logs`;
   checked by the owner 2026-12-09) and Help → Open debug log opens it; `make tester`
   gives a zip; on a Mac without Rust the two scripts run from the unzipped folder and the
-  CSV has rows for `ccboard-app` and `claude`.
+  CSV has rows for `ccvista-app` and `claude`.
 
-**Later, not in this plan:** a `ccboard mcp` command exposing `query_readonly` and
+**Later, not in this plan:** a `ccvista mcp` command exposing `query_readonly` and
 `search` to an MCP client, so Claude itself can ask about past sessions with targeted
 queries. Read-only and opt-in, like `--carry-over`, because results enter Claude's
 context.

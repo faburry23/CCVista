@@ -19,8 +19,8 @@ in [the event model](SPEC.md#appendix-a--events).
    it. Each side checks the other's: the server serves only a `hello` with its own
    version, and the board, at a `welcome` with another (an older server, which does not
    check), applies no frame, closes, and says "this page is from another version of
-   ccboard: reload". The desktop app bundles both sides; the case is a browser tab left
-   open across an update of `ccboard serve`.
+   ccvista: reload". The desktop app bundles both sides; the case is a browser tab left
+   open across an update of `ccvista serve`.
 3. The client sends `{"type":"subscribe","sub":"main","project":null,"history":"all"}`.
    `project: null` means the session the locator picks for the server's folder; a path
    means that project; `"any": true` means the newest live session anywhere.
@@ -91,7 +91,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `settings_get` / `settings_put` | `values?`; `settings_put` also `req?` ("Request ids" below) | includes changed keys; a `rules.<name>.…` key whose name is no built-in rule is refused with `error` `unknown_rule` (owner's note 7), a user pane's settings over 64 KB with `too_big` |
 | `sessions` | `query?`, `day?`, `req?` | archived sessions |
 | `spend` | | the local day's and week's (from Monday) spend in US dollars, summed from the index's turns (phase 9.10c); the answer is `spend` |
-| `sessions_delete` | `ids: string[]`, `notes?: bool` (false), `query?`, `day?`, `req?` | delete archived sessions (owner's note 16): each one's log, meta, lock, keep marker, folder, diffs and index rows, and with `notes` its notes and bookmarks; an `error` per id refused (`bad_frame` not a session id, `session_running` followed by a board, running or being recorded, `delete_failed` its index rows could not be removed, or a file of it stayed: the message names the file, the session stays listed with its meta and keep marker), then `sessions` for `query` and `day`. In a guest, while another ccboard owns the data folder (`owner.lock`, SPEC 3.7), nothing is deleted: one `error` with code `not_owner` ("another ccboard owns this data folder: delete it there"), with the `req` |
+| `sessions_delete` | `ids: string[]`, `notes?: bool` (false), `query?`, `day?`, `req?` | delete archived sessions (owner's note 16): each one's log, meta, lock, keep marker, folder, diffs and index rows, and with `notes` its notes and bookmarks; an `error` per id refused (`bad_frame` not a session id, `session_running` followed by a board, running or being recorded, `delete_failed` its index rows could not be removed, or a file of it stayed: the message names the file, the session stays listed with its meta and keep marker), then `sessions` for `query` and `day`. In a guest, while another CCVista owns the data folder (`owner.lock`, SPEC 3.7), nothing is deleted: one `error` with code `not_owner` ("another CCVista owns this data folder: delete it there"), with the `req` |
 | `sessions_keep` | `ids: string[]`, `keep: bool`, `query?`, `day?`, `req?` | keep archived sessions from the retention (the `<id>.keep` marker), or no longer; the answer is `sessions` for `query` and `day` |
 | `sessions_keep_project` | `project`, `keep: bool`, `query?`, `day?`, `req?` | keep a folder's archived sessions from the retention (the setting `archive.keep_projects`), or no longer; the answer is `sessions` for `query` and `day` |
 | `search` | `query?` (""), `kind?`, `limit?` (50; 500 at most) | full-text search; `kind`: `prompts`, `commands`, `files`, `answers` or `notes`; an empty `query` with a `kind` lists that kind's newest entries |
@@ -113,7 +113,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `replay_step` | `sub` | move a replay to the next turn's prompt (`replay_seek` to the turn after the current one) |
 | `task_output` | `sub`, `task_id` | the last 40 lines of a background task's output (from the last 256 KB of the file its log line named, or the archive's copy) |
 | `system_on` / `system_off` | `sub` | system samples, once a second; they go to every subscription of that client, whichever `sub` asked |
-| `shell` | `action: "open_url"\|"save"\|"page"\|"new_window"\|"open_path"`, `args?` | native actions through the Shell trait (`page`: a web page pane's webview, step 4.3, its `id` `<window>/<page>` (`main/p1`, `w2/p1`; owner's note 10); `new_window {session?}`: the app opens another window on the board, on that session when given, owner's note 10; other hosts do nothing; `open_path {path}`: `rules.toml` of ccboard's own folder in the system's app for it, owner's note 7, refused for any other path, issue 25); `pong` when done, `error` `bad_shell` when refused |
+| `shell` | `action: "open_url"\|"save"\|"page"\|"new_window"\|"open_path"`, `args?` | native actions through the Shell trait (`page`: a web page pane's webview, step 4.3, its `id` `<window>/<page>` (`main/p1`, `w2/p1`; owner's note 10); `new_window {session?}`: the app opens another window on the board, on that session when given, owner's note 10; other hosts do nothing; `open_path {path}`: `rules.toml` of CCVista's own folder in the system's app for it, owner's note 7, refused for any other path, issue 25); `pong` when done, `error` `bad_shell` when refused |
 | `ping` | | every 20 s |
 | `log` | `what`, `data?` (ids, counts, yes/no) | a line for the debug log from the board (why it followed, asked, let go; owner's note 20); kept short and plain by the hub, no reply |
 | `webhook_test` | `url` | Settings → Send a test (owner's note 31): the server posts `{"event":"test","session":"","turn":0,"state":"test","kind":null}` to `url` (5 s at most) and answers `webhook_test`; a host without network code answers that it has none |
@@ -132,7 +132,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `state` | `sub`, `slice`, `snapshot?`, `delta?`, `deltas?` | derived state |
 | `status` | `sub`, `state`, `detail` (null when none), `since` (null when unknown), `doing` | on change and every 5 s |
 | `select` | `sub`, `turn`, `call`, `file`, `seq`, `src` (each null when the selection has none), `origin` | from another client |
-| `recorder` | `sub`, `on: bool`, `stopped?: string` | whether this server records the subscription's session; `stopped` says why not when Recording is on: in a guest, "another ccboard owns this data folder: this one only shows the session and records nothing of it" |
+| `recorder` | `sub`, `on: bool`, `stopped?: string` | whether this server records the subscription's session; `stopped` says why not when Recording is on: in a guest, "another CCVista owns this data folder: this one only shows the session and records nothing of it" |
 | `system` | `sub`, `sample{cpu_per_core[], mem, swap, load, claude{cpu, rss}}` | |
 | `skipped` | `sub`, `counts`, `shapes: {kind: [shape]}` (keys and JSON types, never values; up to three per kind) | drift counters, on change |
 | `notes` | `sub`, `text`, `req?` | reply to `notes_get` and `notes_set`, sent to the asking client only; `req` is the `notes_set`'s, when it gave one. No answer when the subscription follows no session or the write failed, unless the `notes_set` gave a `req`: then an `error` with it ("Request ids" below). The board sends a `req` and says "saved" when this frame comes back with it, or with the text it sent (a server that sends no `req` back); at an `error` with it, "not saved:" and the message |
@@ -154,7 +154,7 @@ in [the event model](SPEC.md#appendix-a--events).
 | `file_history` | `sub`, `path`, `rows[]` | reply to `file_history`, newest session first |
 | `stats` | `rows[]` | reply to `stats` |
 | `panes` | `panes: [{manifest, accepted}]` | reply to `panes` |
-| `pane_reload` | `id` | a file of the pane `ccboard pane dev` serves changed: reload it; the board also asks `panes` again, since the file may be `manifest.json` |
+| `pane_reload` | `id` | a file of the pane `ccvista pane dev` serves changed: reload it; the board also asks `panes` again, since the file may be `manifest.json` |
 | `query` | `pane`, `req`, `result` (`{columns, rows}` or null), `error?` | reply to `query`; refused unless the pane's install accepted the database. Eight pane queries run at once, over every client, and four of one pane id at most: one more is answered at once with `error` "busy: too many queries are running, ask again in a moment" |
 | `export` | `session`, `format`, `name`, `content`, `req?` | reply to `export`; `req` is the request's id, when the request gave one |
 | `error` | `code`, `message`, `sub?`, `req?` | non-fatal; `req` when the request that caused it gave one ("Request ids" below) |

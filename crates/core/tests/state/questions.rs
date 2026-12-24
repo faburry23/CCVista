@@ -1,4 +1,4 @@
-use ccboard_core::state::Slice;
+use ccvista_core::state::Slice;
 use serde_json::json;
 
 use super::{events_of, state_of, state_of_events};
@@ -44,9 +44,9 @@ fn an_unanswered_question_is_open_until_a_new_prompt() {
 fn risks_without_a_result_are_capped_at_the_newest_50() {
     // review.md B.14: 5,000 danger findings for calls that never finish took 41 s through
     // State (the slice is sent whole on each change); now it keeps the newest 50
-    use ccboard_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
-    use ccboard_core::state::State;
-    use ccboard_core::state::questions::RISKS_MAX;
+    use ccvista_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
+    use ccvista_core::state::State;
+    use ccvista_core::state::questions::RISKS_MAX;
     let finding = |i: u64| Event {
         turn: 1,
         seq: i,

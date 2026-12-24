@@ -1,5 +1,5 @@
 //! The hook's registration in Claude Code's `settings.json` (PLAN 9.6a): pure functions on
-//! JSON values, no file I/O. `ccboard init` and the desktop app's Help menu both use them,
+//! JSON values, no file I/O. `ccvista init` and the desktop app's Help menu both use them,
 //! and each writes the file itself (atomically, after asking).
 
 use std::path::Path;
@@ -19,6 +19,16 @@ pub struct Hook {
     /// The [`EVENTS`] with none of ours (an install from before one was added): Update
     /// hook… adds them.
     pub missing: Vec<String>,
+}
+
+impl Hook {
+    /// Registered by the app under its old name (`ccboard hook`): it tells the old app's
+    /// folder which session is live, not this one's.
+    pub fn old_name(&self) -> bool {
+        Path::new(&self.command)
+            .file_stem()
+            .is_some_and(|name| name == crate::legacy::NAME)
+    }
 }
 
 /// Characters a shell reads in a word (`$`, quotes, a backtick, `\`…): a path with any
@@ -56,9 +66,10 @@ pub fn snippet(command: &str, carry_over: bool) -> Value {
     }})
 }
 
-/// The hook a command string is, when it is ours: `<path to ccboard> hook` or
-/// `<path to ccboard> hook --carry-over`, the path maybe quoted. A command of someone
-/// else's that happens to end in " hook" is not ours: the program must be `ccboard`.
+/// The hook a command string is, when it is ours: `<path to ccvista> hook` or
+/// `<path to ccvista> hook --carry-over`, the path maybe quoted. A command of someone
+/// else's that happens to end in " hook" is not ours: the program must be `ccvista`,
+/// or `ccboard`, its name until 2026-12-24.
 pub fn parse(command: &str) -> Option<Hook> {
     let cmd = command.trim();
     let (program, carry_over) = if let Some(p) = cmd.strip_suffix(" hook --carry-over") {
@@ -80,7 +91,9 @@ pub fn parse(command: &str) -> Option<Hook> {
             .to_string()
     };
     let name = Path::new(&program).file_name()?.to_str()?;
-    (name == "ccboard" || name == "ccboard.exe").then(|| Hook {
+    let stem = name.strip_suffix(".exe").unwrap_or(name);
+    // the old name too: Update and Remove hook… must find what ccboard registered
+    (stem == "ccvista" || stem == crate::legacy::NAME).then(|| Hook {
         command: program.clone(),
         carry_over,
         missing: Vec::new(),
@@ -272,7 +285,7 @@ pub const TODO_VAR: &str = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
 pub enum TodoTools {
     /// Not set (or no `env` to set it in).
     Unset,
-    /// Set to `"1"`: what ccboard writes.
+    /// Set to `"1"`: what CCVista writes.
     On,
     /// Set to something else, as JSON text: the user's, never changed here.
     Other(String),

@@ -12,11 +12,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ccboard_core::follow::follower::HISTORY_MAX;
-use ccboard_core::follow::locator::encode_project;
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::hub::{Hub, HubConfig};
-use ccboard_core::shell::NoopShell;
+use ccvista_core::follow::follower::HISTORY_MAX;
+use ccvista_core::follow::locator::encode_project;
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::hub::{Hub, HubConfig};
+use ccvista_core::shell::NoopShell;
 use common::{TempDir, append, fixtures, wait_until};
 use serde_json::{Value, json};
 

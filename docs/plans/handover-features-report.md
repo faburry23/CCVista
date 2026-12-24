@@ -18,7 +18,7 @@ Checked and cleared: L3959, 3965, 3974, 4636 (template names), L4434–4436, 474
 Gone from the code:
 - `DELETE_ERRORS` (L4942, 4993 "`app/src/shell/Screens.tsx:1008` `DELETE_ERRORS`", 4994, 5028) — removed by a6802ff (B5, request ids).
 - `DIFF_ERRORS` (L2481 "`lib/OpenMenu.tsx:26` `DIFF_ERRORS = […]`", 2491, 2504, 2538) — same commit.
-- `until_stopped` (L2932, L3647) — now `ccboard_serve::Stop` `watch`/`wait` (8b55ecd); L2908 has the new one.
+- `until_stopped` (L2932, L3647) — now `ccvista_serve::Stop` `watch`/`wait` (8b55ecd); L2908 has the new one.
 - `TauriShell` (L7368, 7391) — the type is `AppShell` (app/src-tauri/src/shell.rs:22).
 - `settings_set`, `layout_set` (L2168, 2169, 2176) — frames are `settings_put`, `layout_put`.
 - `Batch{events, replay, status, state_deltas}` (L671) — the field is `deltas`.
@@ -82,7 +82,7 @@ After the snapshot, also unmentioned: a_replay_asked_for_again_is_greeted_once, 
 ## 5. The six features of 2026-12-22 (complete)
 - todo_menu.rs: entry at L888 (under F-08; code and tests in one bullet, unit tests unnamed). F-33 not updated (L3085 ids, L3102 "eight").
 - Settings row "This board in a browser": no Code bullet; only inside a Tests bullet at L4923 (F-51).
-- `ccboard_serve::Stop`: entry at L2908 with its test; L2932 and L3647 still say `until_stopped`; L3381 names `StopSignals` (exists).
+- `ccvista_serve::Stop`: entry at L2908 with its test; L2932 and L3647 still say `until_stopped`; L3381 names `StopSignals` (exists).
 - `Hub::set_minute_for_test` (and `release_held`, its test): no entry anywhere.
 - `project::preview`'s `never`: L7425 only (Appendix G, with its test); L7132 and L7424 not updated.
 - `paneSelection`: entry at L5314 with its test.

@@ -57,7 +57,7 @@ board saves one layout, `last` (`Shell.tsx`), and two follow keys, `follow.pin` 
    that it restores by label for windows created after setup, or create them in setup).
 8. **Capability:** `windows: ["main", "w*"]` (*verify first* that Tauri 2 capabilities take
    glob patterns in `windows`; else list `w2` to `w9` and refuse a tenth with a notification
-   "ccboard opens up to 9 windows").
+   "CCVista opens up to 9 windows").
 9. **Web page pane webviews:** the board sends `page` ops with id `<label>/page-<n>`;
    `AppShell::page` splits the label and attaches to that window (`page_on_main` becomes
    `page_on(label, …)`).
@@ -191,7 +191,7 @@ closed by not calling `prevent_close`. Gaps the decisions left are settled in th
 ### 4.6 The windows open at quit come back
 
 - **Read first:** `lib.rs` `RunEvent::Exit`, `tray.rs` `toggle_recording`
-  (`hub.put_settings`), `ccboard_core::store::settings` (*verify first*: a reader usable in
+  (`hub.put_settings`), `ccvista_core::store::settings` (*verify first*: a reader usable in
   `setup` beside `recording(&dirs.app)`; if none, ask the advisor).
 - **Change (settled):** at `Exit`, before the server stops, the setting `windows.open` = the
   visible labels but `main`; at `setup`, after `main`, each saved label is created again

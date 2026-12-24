@@ -1,4 +1,4 @@
-use ccboard_core::state::Slice;
+use ccvista_core::state::Slice;
 use serde_json::{Value, json};
 
 use super::{events_of, state_of_events};

@@ -1,4 +1,4 @@
-// @ccboard/pane-sdk: the bridge between your pane's page and the ccboard board, typed
+// @ccvista/pane-sdk: the bridge between your pane's page and the CCVista board, typed
 // (docs/USER_PANES.md). `connect()` says hello, waits for the board's `init`, answers its
 // pings, and gives you a `Pane`: the props and data now, callbacks when they change, and
 // the calls (select, copy, history, query, settings).
@@ -185,7 +185,7 @@ export interface Pane {
    * a frame that has the keyboard focus (a click inside the pane gives it). `copy`
    * returned nothing before it returned a promise: a call whose promise nobody
    * catches is an unhandled rejection when it is refused. A board from before these
-   * limits (ccboard 0.2.0) never answers a copy: the promise rejects with "no answer
+   * limits (CCVista 0.2.0) never answers a copy: the promise rejects with "no answer
    * from the board" although the text was copied. */
   copy(text: string): Promise<void>;
   /** What the filter box's counter shows: the match you show as current (0-based, -1 for
@@ -236,7 +236,7 @@ export function connect(
   if (channel.outside)
     return Promise.reject(
       new Error(
-        "this page is not inside the ccboard board: open the pane through `ccboard panes dev <its folder>`",
+        "this page is not inside the CCVista board: open the pane through `ccvista panes dev <its folder>`",
       ),
     );
   return new Promise((resolve) => {
@@ -256,7 +256,7 @@ export function connect(
       }
     >();
     const send = (m: Record<string, unknown>) =>
-      channel.post({ ccboard: 1, ...m });
+      channel.post({ ccvista: 1, ...m });
     const ask = <T>(m: Record<string, unknown>): Promise<T> =>
       new Promise<T>((ok, fail) => {
         const req = nextReq++;
@@ -303,7 +303,7 @@ export function connect(
 
     channel.listen((raw) => {
       const m = raw as Record<string, unknown> | null;
-      if (!m || m.ccboard !== 1) return;
+      if (!m || m.ccvista !== 1) return;
       switch (m.type) {
         case "ping":
           send({ type: "pong" });

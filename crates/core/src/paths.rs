@@ -16,19 +16,19 @@ pub fn home_dir() -> Option<PathBuf> {
     directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf())
 }
 
-/// This app's data folder: `$CCBOARD_DIR`, or the platform's data directory
-/// (macOS: `~/Library/Application Support/ccboard`), or the temp folder without a home.
+/// This app's data folder: `$CCVISTA_DIR`, or the platform's data directory
+/// (macOS: `~/Library/Application Support/ccvista`), or the temp folder without a home.
 pub fn app_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("CCBOARD_DIR").filter(|d| !d.is_empty()) {
+    if let Some(dir) = std::env::var_os("CCVISTA_DIR").filter(|d| !d.is_empty()) {
         return PathBuf::from(dir);
     }
-    let dirs = directories::ProjectDirs::from("", "", "ccboard");
+    let dirs = directories::ProjectDirs::from("", "", "ccvista");
     app_dir_or_fallback(dirs.map(|d| d.data_dir().to_path_buf()))
 }
 
 /// The platform's data folder for the app, or, without one (no home folder), a folder
 /// named for the user in the system's temp folder: never Claude Code's folder, which
-/// ccboard does not write (review FOL-10).
+/// CCVista does not write (review FOL-10).
 fn app_dir_or_fallback(platform: Option<PathBuf>) -> PathBuf {
     platform.unwrap_or_else(|| {
         let dir = app_fallback();
@@ -37,7 +37,7 @@ fn app_dir_or_fallback(platform: Option<PathBuf>) -> PathBuf {
     })
 }
 
-/// The data folder without a home folder: `ccboard-<user>` in the system's temp folder.
+/// The data folder without a home folder: `ccvista-<user>` in the system's temp folder.
 fn app_fallback() -> PathBuf {
     let user = ["USER", "LOGNAME", "USERNAME"]
         .iter()
@@ -55,12 +55,12 @@ fn usable_fallback(dir: PathBuf, why: Option<String>) -> PathBuf {
     static SAID: std::sync::Once = std::sync::Once::new();
     SAID.call_once(|| {
         eprintln!(
-            "ccboard: {} {why}: it is not used as the data folder, and nothing is saved (set CCBOARD_DIR or HOME)",
+            "ccvista: {} {why}: it is not used as the data folder, and nothing is saved (set CCVISTA_DIR or HOME)",
             dir.display()
         );
     });
     // below a file: no folder can be made there
-    PathBuf::from("/dev/null/ccboard")
+    PathBuf::from("/dev/null/ccvista")
 }
 
 /// Why `dir`, the data folder's fallback in a temp folder other users can write in
@@ -96,7 +96,7 @@ fn this_user(dir: &Path) -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let probe = dir.join(format!(".ccboard-owner-{}-{n}", std::process::id()));
+    let probe = dir.join(format!(".ccvista-owner-{}-{n}", std::process::id()));
     let made = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -107,9 +107,9 @@ fn this_user(dir: &Path) -> Option<u32> {
     uid
 }
 
-/// The data folder's name in the temp folder: `ccboard-<user>`, so two users of a
+/// The data folder's name in the temp folder: `ccvista-<user>`, so two users of a
 /// machine whose temp folder is shared (Linux's /tmp) do not meet in one folder; plain
-/// `ccboard` when the environment names no user. The name does not stop another user
+/// `ccvista` when the environment names no user. The name does not stop another user
 /// from making that folder first: one that is a link or another user's is not used
 /// ([`not_this_users`]).
 fn fallback_name(user: Option<&str>) -> String {
@@ -122,9 +122,9 @@ fn fallback_name(user: Option<&str>) -> String {
         })
         .collect();
     if user.is_empty() {
-        "ccboard".into()
+        "ccvista".into()
     } else {
-        format!("ccboard-{user}")
+        format!("ccvista-{user}")
     }
 }
 
@@ -134,7 +134,7 @@ fn fallback_name(user: Option<&str>) -> String {
 /// that may be the first to write in the data folder calls this before it makes a file or
 /// a folder there (security review, 2026-12-23: the folder was made 0755).
 pub fn make_app_dir(app: &Path) -> std::io::Result<()> {
-    // the fallback in the temp folder, asked for by its own path (`CCBOARD_DIR`)
+    // the fallback in the temp folder, asked for by its own path (`CCVISTA_DIR`)
     if app == app_fallback()
         && let Some(why) = not_this_users(app, None)
     {
@@ -168,7 +168,7 @@ pub fn make_app_dir(app: &Path) -> std::io::Result<()> {
 /// The two folders the core reads and writes, so tests can point them anywhere.
 #[derive(Debug, Clone)]
 pub struct Dirs {
-    /// Claude Code's folder (read only, except `ccboard init`).
+    /// Claude Code's folder (read only, except `ccvista init`).
     pub claude: PathBuf,
     /// This app's folder.
     pub app: PathBuf,
@@ -217,17 +217,17 @@ pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
 }
 
 /// The debug log's single file before note 20 (one file per run since, under
-/// `debug-logs/`): still gathered by `ccboard debug send` when it is there.
+/// `debug-logs/`): still gathered by `ccvista debug send` when it is there.
 pub const DEBUG_LOG: &str = "debug.log";
 /// The flag file that turns the debug log on at the next start without the environment
 /// variable (the app's Help → Debug log, 9.13): its presence is the setting. A file, not
 /// a database row: the log starts before the database opens, and the command shares it.
 pub const DEBUG_FLAG: &str = "debug-log.on";
 
-/// Whether the debug log is wanted: `CCBOARD_DEBUG=1` in the environment, or the flag
+/// Whether the debug log is wanted: `CCVISTA_DEBUG=1` in the environment, or the flag
 /// file in the app folder.
 pub fn debug_wanted(app: &Path) -> bool {
-    std::env::var_os("CCBOARD_DEBUG").is_some_and(|v| v == "1") || app.join(DEBUG_FLAG).exists()
+    std::env::var_os("CCVISTA_DEBUG").is_some_and(|v| v == "1") || app.join(DEBUG_FLAG).exists()
 }
 
 /// This run's debug log file, once [`debug_log`] opened one.
@@ -362,8 +362,8 @@ mod tests {
     #[test]
     fn without_a_home_the_app_folder_is_never_in_claude_codes() {
         // review FOL-10: with no platform data folder the app wrote its database, archive
-        // and logs under Claude Code's folder ($CLAUDE_CONFIG_DIR/ccboard, or a relative
-        // .claude/ccboard)
+        // and logs under Claude Code's folder ($CLAUDE_CONFIG_DIR/ccvista, or a relative
+        // .claude/ccvista)
         let fallback = app_dir_or_fallback(None);
         assert!(
             !fallback.starts_with(claude_dir()),
@@ -371,29 +371,29 @@ mod tests {
             fallback.display()
         );
         assert!(fallback.is_absolute(), "{}", fallback.display());
-        let platform = PathBuf::from("/data/ccboard");
+        let platform = PathBuf::from("/data/ccvista");
         assert_eq!(app_dir_or_fallback(Some(platform.clone())), platform);
     }
 
     #[test]
     fn the_fallback_folder_is_named_for_its_user() {
-        // security review, 2026-12-23: `<temp>/ccboard` is one folder for every user of a
+        // security review, 2026-12-23: `<temp>/ccvista` is one folder for every user of a
         // machine whose temp folder is shared (Linux's /tmp)
-        assert_eq!(fallback_name(Some("ana")), "ccboard-ana");
+        assert_eq!(fallback_name(Some("ana")), "ccvista-ana");
         // a name is one path part, whatever the variable holds
-        assert_eq!(fallback_name(Some("../a b/c")), "ccboard-.._a_b_c");
-        assert_eq!(fallback_name(Some("")), "ccboard");
-        assert_eq!(fallback_name(None), "ccboard");
+        assert_eq!(fallback_name(Some("../a b/c")), "ccvista-.._a_b_c");
+        assert_eq!(fallback_name(Some("")), "ccvista");
+        assert_eq!(fallback_name(None), "ccvista");
     }
 
     #[cfg(unix)]
     #[test]
     fn a_fallback_folder_that_is_a_link_or_another_users_is_not_used() {
         // the second security review of 2026-12-23: in a temp folder all users write
-        // in, another user makes `ccboard-<name>` first, or makes it a link to a folder
-        // of theirs, and reads everything ccboard then writes there
+        // in, another user makes `ccvista-<name>` first, or makes it a link to a folder
+        // of theirs, and reads everything CCVista then writes there
         use std::os::unix::fs::MetadataExt;
-        let tmp = std::env::temp_dir().join(format!("ccboard-fallback-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("ccvista-fallback-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("theirs")).unwrap();
         std::fs::create_dir_all(tmp.join("mine")).unwrap();
@@ -442,15 +442,15 @@ mod tests {
         // (server.json, the panes, the hook's pointer files) 0644
         use std::os::unix::fs::PermissionsExt;
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        let dir = std::env::temp_dir().join(format!("ccboard-private-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-private-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         // made by the helper, with the folders above it
-        let app = dir.join("data/ccboard");
+        let app = dir.join("data/ccvista");
         make_app_dir(&app).unwrap();
         make_app_dir(&app).unwrap();
         // made by the first thing that opens the database
         let by_db = dir.join("by-db");
-        drop(crate::store::db::open(&by_db.join("ccboard.sqlite")).unwrap());
+        drop(crate::store::db::open(&by_db.join("ccvista.sqlite")).unwrap());
         // made by an install of a pane, and by the debug log's marks
         let by_runs = dir.join("by-runs");
         crate::diag::open_run(&by_runs, "made-up", "serve");
@@ -459,7 +459,7 @@ mod tests {
         std::fs::create_dir_all(&theirs).unwrap();
         std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).unwrap();
         make_app_dir(&theirs).unwrap();
-        drop(crate::store::db::open(&theirs.join("ccboard.sqlite")).unwrap());
+        drop(crate::store::db::open(&theirs.join("ccvista.sqlite")).unwrap());
         let got = [mode(&app), mode(&by_db), mode(&by_runs), mode(&theirs)];
         let above = mode(&dir.join("data"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -470,12 +470,12 @@ mod tests {
     #[test]
     fn the_flag_file_turns_the_debug_log_on() {
         // 9.13: the app's Help → Debug log writes the flag; the next start reads it
-        let dir = std::env::temp_dir().join(format!("ccboard-paths-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-paths-{}", std::process::id()));
         // removed first: named by the pid only, a folder a failed run left would be met
         // again by a later process with the same pid (tests' review, 21)
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let from_env = std::env::var_os("CCBOARD_DEBUG").is_some_and(|v| v == "1");
+        let from_env = std::env::var_os("CCVISTA_DEBUG").is_some_and(|v| v == "1");
         assert_eq!(
             super::debug_wanted(&dir),
             from_env,
@@ -489,7 +489,7 @@ mod tests {
     #[test]
     fn a_files_two_times_come_from_one_read() {
         // review FOL-17: the locator read a log's birth and its mtime with two stats
-        let dir = std::env::temp_dir().join(format!("ccboard-times-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-times-{}", std::process::id()));
         // removed first: named by the pid only, a folder a failed run left would be met
         // again by a later process with the same pid (tests' review, 21)
         let _ = std::fs::remove_dir_all(&dir);

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ccboard",
+  "productName": "CCVista",
   "version": "0.2.0",
-  "identifier": "com.felipeburry.ccboard",
+  "identifier": "com.felipeburry.ccvista",
   "build": {
     "beforeDevCommand": "pnpm build",
     "beforeBuildCommand": "pnpm build",

@@ -1,4 +1,4 @@
-# ccboard — the specification
+# CCVista — the specification
 
 A desktop monitor for Claude Code sessions, built with Rust and Tauri.
 Written 2026-11-26 by the lead as `PLAN.md`; split on 2026-12-07 into this file (how the
@@ -18,7 +18,7 @@ Paths written as `ref:` (for example `ref:src/ccview/parser.py`) name files of t
 project. It is no longer available (removed 2026-12-07): those paths are provenance only.
 What was needed from it is here: `docs/LOG_FORMAT.md`, `tests/fixtures/` and the code.
 
-The working name of the new product is `ccboard`. The owner may rename it later.
+The working name of the new product is `ccvista`. The owner may rename it later.
 
 ---
 
@@ -93,10 +93,10 @@ If a step seems to need one of these, stop and ask the owner.
 1. The user installs the app and opens it. A tray (menu bar) icon appears. A window
    opens with the board, empty, and one sentence: "No Claude Code session found in a
    project yet. Start Claude Code; Help → Install hook… shows a new session at once." (A
-   browser tab, which has no Help menu, says "Run `ccboard init` to install the hook, or
+   browser tab, which has no Help menu, says "Run `ccvista init` to install the hook, or
    start Claude Code.")
 2. Optionally, Help → Install hook… shows the change to `~/.claude/settings.json`, asks,
-   and adds it (from a terminal, `ccboard init` does the same, asking "Add it now? [y/N]").
+   and adds it (from a terminal, `ccvista init` does the same, asking "Add it now? [y/N]").
    Without the hook the board finds the newest session by itself, a second or two later.
 3. The user starts `claude` in a project folder. Within one second the strip shows the
    project and the state, and the panes start filling.
@@ -277,7 +277,7 @@ fixes the review of 2026-11-26 asked for):
 - **Settings** (`,`): theme (system, dark, light), density (comfortable, compact),
   follow-again seconds (20), notifications on/off per event, launch at login, recording
   on/off, archive retention (days, MB), keys, and the rest of section 12's table. No
-  Tailscale option: the tailnet is `ccboard serve --tailscale` (owner's note 36).
+  Tailscale option: the tailnet is `ccvista serve --tailscale` (owner's note 36).
 - **Sessions** (`s`): a table of archived sessions (date, project, title, turns, cost,
   size) with a search box. Opening one shows it on the board, read-only, replayed at
   a chosen speed. A "back to live" button returns to the live session. A session still
@@ -309,12 +309,12 @@ fixes the review of 2026-11-26 asked for):
 - **The day view** (phase 9): at the top of the sessions screen, a year of squares, one
   per day, coloured by working time (or cost, turns, test pass rate); a click filters the
   table to that day.
-- **The menu bar** (phase 9, desktop app): ccboard (About, Settings…, Quit), File
+- **The menu bar** (phase 9, desktop app): CCVista (About, Settings…, Quit), File
   (Export…, Sessions…, Search…, Save layout as…, New Window ⌘N, Close Window), Edit (the system's), View (Zoom pane, Pane menu…,
-  Catch up (every pane), Follow newest session, Home, Copy board as text, Layouts (Saved layouts…, the presets), Theme, Density), Window (the system's), Help (ccboard Help, Keys,
+  Catch up (every pane), Follow newest session, Home, Copy board as text, Layouts (Saved layouts…, the presets), Theme, Density), Window (the system's), Help (CCVista Help, Keys,
   Open the board in your browser (owner's note 36: the server's address with its token,
   without `app=1`), Open data folder, Open debug log, Save debug logs…, Install hook… — step 9.6, optional; Turn on / Turn off Claude Code's to-do tools… — issue 9, optional: one line in the `env` of `~/.claude/settings.json`, shown and asked first; Check for
-  updates…, which opens the releases page in the browser: ccboard itself asks nothing; Debug log
+  updates…, which opens the releases page in the browser: CCVista itself asks nothing; Debug log
   (from the next start)). Every item does what the key does.
 
 ### 3.7 Tray and notifications (desktop app only)
@@ -338,7 +338,7 @@ fixes the review of 2026-11-26 asked for):
   goes out only when it adds "a dangerous command" (the prompt was seen before its
   dangerous call's line), and none after one that said it. Without that time the rule
   is once per call. The webhook gets what the notifier gives.
-  Of the long-running ccboards on one data folder (the app, `ccboard serve`, `ccboard
+  Of the long-running CCVistas on one data folder (the app, `ccvista serve`, `ccvista
   panes dev`; issue 39), the first holds `<app dir>/owner.lock` for as long as it runs
   and is the owner. Only the owner records, applies the retention, deletes sessions,
   counts hand approvals and posts to the webhook; for a session, the per-session rule
@@ -347,10 +347,10 @@ fixes the review of 2026-11-26 asked for):
   counted only with recording on). Any other is a guest: it follows and shows sessions,
   shows its own notifications, and writes notes, bookmarks, settings and layouts. A
   guest tries for the lock every 2 s and becomes the owner when the owner ends.
-  `ccboard serve --no-record` never owns the folder; alone on it, it deletes and posts
+  `ccvista serve --no-record` never owns the folder; alone on it, it deletes and posts
   as before. A hub records only the sessions its own boards follow, so a session only a
   guest's board follows is not recorded (nor posted) while an owner runs. The
-  desktop app still shows its own system notifications; `ccboard serve` shows none (its
+  desktop app still shows its own system notifications; `ccvista serve` shows none (its
   shell is `NoopShell`, 7.7).
   Clicking a notification brings the board to the front (the window focused last; the
   session is the one the window shows, not the notification's: changes.md B12, 2026-12-11).
@@ -376,7 +376,7 @@ fixes the review of 2026-11-26 asked for):
 | Shell splitting | `shlex` | 1 | The risk watcher splits commands like the reference. |
 | Processes | `sysinfo` | 0.3x | The `ps` command, the system pane. |
 | CLI parsing | `clap` | 4 | |
-| Logging | `tracing`, `tracing-subscriber` | | To a file when `CCBOARD_DEBUG=1` or the flag file `<app dir>/debug-log.on` exists (Help → Debug log, `ccboard debug on`). |
+| Logging | `tracing`, `tracing-subscriber` | | To a file when `CCVISTA_DEBUG=1` or the flag file `<app dir>/debug-log.on` exists (Help → Debug log, `ccvista debug on`). |
 | JSON | `serde`, `serde_json` | | |
 | Errors | `thiserror` (library), `anyhow` (binaries) | | |
 | Paths | `directories` | | The app directory per OS. |
@@ -389,20 +389,20 @@ fixes the review of 2026-11-26 asked for):
 | Node, pnpm | Node 22, pnpm 9 | | |
 
 **Rule:** no other library without a line in the Decisions log (section 18) saying why.
-**Rule:** the `ccboard-core` crate must have **no network library** in its dependency
+**Rule:** the `ccvista-core` crate must have **no network library** in its dependency
 tree. CI checks this (step 0.2).
 
 ### 4.1 One way for the board to talk to the core
 There is exactly **one** transport: a WebSocket to a local HTTP server. This is true
 in the desktop app and in a browser tab. The desktop app starts the server inside its
 own process on `127.0.0.1` on a random free port and opens its window on that URL.
-`ccboard serve` starts the same server from the terminal and prints the URL. So the
+`ccvista serve` starts the same server from the terminal and prints the URL. So the
 board is the same page everywhere, and anything that works in the window works in
 Chrome, where it is easy to debug. There is no Tauri IPC in the board.
 
 Native actions the board needs (show a notification, open a URL in the system browser,
 save a file) go as frames to the server, which calls a `Shell` trait. The desktop app
-implements `Shell` with Tauri plugins; `ccboard serve` implements it with no-ops (and
+implements `Shell` with Tauri plugins; `ccvista serve` implements it with no-ops (and
 a browser download for saving).
 
 ---
@@ -410,12 +410,12 @@ a browser download for saving).
 ## 5. Repository layout
 
 ```
-ccboard/
+ccvista/
   Cargo.toml  Cargo.lock      Rust workspace
   rust-toolchain.toml         the Rust channel and components
   deny.toml                   cargo deny: the core's network ban; licenses; advisories
   crates/
-    core/                     ccboard-core (library). No network code.
+    core/                     ccvista-core (library). No network code.
       src/model.rs            events (Appendix A)
       src/adapter/            the Adapter trait and Skipped counters; claude/, the Claude Code adapter
       src/state/              derived state (one file per structure)
@@ -427,12 +427,12 @@ ccboard/
       src/protocol/           frames.rs, hub.rs, requests.rs, notify.rs, system.rs
       src/shell.rs            the Shell trait
       src/hook_setup.rs       the hook's entry in Claude Code's settings.json (init, the app)
-      src/footprint.rs        the one table of what ccboard reads, writes and sends (section 11)
+      src/footprint.rs        the one table of what ccvista reads, writes and sends (section 11)
       src/paths.rs, project.rs, panes.rs, taskout.rs
                               folders and paths; the project's files; user panes; task output
-    serve/                    ccboard-serve (library): axum server, token, Tailscale identity,
+    serve/                    ccvista-serve (library): axum server, token, Tailscale identity,
                               webhook; board/ is the placeholder page embedded without app/dist
-    cli/                      ccboard (binary): every command; hook.rs is the hook itself
+    cli/                      ccvista (binary): every command; hook.rs is the hook itself
   app/
     src-tauri/                the Tauri app: starts the server, tray, menu bar, window,
                               notifications, Shell impl
@@ -448,7 +448,7 @@ ccboard/
       userPanes/              installed panes in their sandboxed iframes
       lib/                    virtual list, keys, theme, find, fit, jump, follow, formatting
       test/                   helpers the tests share
-  sdk/pane-sdk/               @ccboard/pane-sdk: TypeScript types and helpers for user panes (phase 8)
+  sdk/pane-sdk/               @ccvista/pane-sdk: TypeScript types and helpers for user panes (phase 8)
   examples/panes/             example user panes, e.g. letter-count (phase 8)
   docs/
     SCHEMA.md                 the SQLite tables and columns, generated from the code (step 1.11)
@@ -465,7 +465,7 @@ ccboard/
     plans/                    live plans for open work: steps.md (open steps), next.md, …
     archive/                  finished records, frozen: phases.md (steps done), review.md,
                               PARITY.md, the reviews of 2026-12-02 and 2026-12-05
-  scripts/                    check-links.mjs (lint), tray-icons.py, tester/ (the tester kit)
+  scripts/                    check-links.mjs (lint), tray-icons.py, app-icons.sh, tester/ (the tester kit)
   tests/fixtures/             copied from ref:tests/fixtures (scrubbed), new ones added here
   .github/workflows/          ci.yml, bench.yml (pull requests to main), release.yml (tags)
   Makefile                    dev, test, lint, fmt, build, measure, bench, examples, tester
@@ -526,7 +526,7 @@ The Claude Code adapter follows `docs/LOG_FORMAT.md` exactly. Port it from
 - Lenient at runtime: an unknown line type, block type or shape adds to `Skipped`
   (kinds: `line:<type>`, `block:<type>`, `orphan-result`, `second-result`, `bad-json`,
   `adapter-error`), and parsing continues.
-- Strict in tests: `CCBOARD_REAL_LOGS=1 cargo test -p ccboard-core --test real_logs`
+- Strict in tests: `CCVISTA_REAL_LOGS=1 cargo test -p ccvista-core --test real_logs`
   parses every log under `~/.claude/projects` and fails if any `Skipped` count is
   non-zero. It prints counts only, **never log content**.
 - A turn starts at each real user prompt (not meta, not a tool result, not a slash
@@ -596,19 +596,19 @@ pipe (`FEEDERS`); past that nothing is flagged and the debug log says so. A secr
 finding never contains the secret.
 
 ### 7.5 Store
-One SQLite file, WAL mode. The database records its schema version. A ccboard that finds
+One SQLite file, WAL mode. The database records its schema version. A CCVista that finds
 a version above its own refuses the folder: every command says "this data folder was
-written by a newer ccboard (schema N; this one knows M): update ccboard, or point
-CCBOARD_DIR at another folder" and exits 1, `ccboard serve` does not start, the hook does
+written by a newer CCVista (schema N; this one knows M): update CCVista, or point
+CCVISTA_DIR at another folder" and exits 1, `ccvista serve` does not start, the hook does
 nothing, and the app runs without a store, records nothing, and says so on the strip.
 Each session's index row records the indexer version that wrote it; a row from an older
-indexer is rebuilt from its archive the next time the index is brought up to date. More than one process writes it: the app or `ccboard serve`
+indexer is rebuilt from its archive the next time the index is brought up to date. More than one process writes it: the app or `ccvista serve`
 while it runs (settings, layouts, notes and bookmarks; and, while recording is on, the
 index); the hook (to copy notes into a new session); the commands that search or list
 (`sessions`, `grep`, `stats`, `history`, `approvals`, `export`), which bring the index up
-to date first; `ccboard reindex`; `ccboard clean` when it removes archived sessions (their
-rows); `ccboard import-ccview`; `ccboard panes remove <id>` (that pane's settings) and
-`ccboard config import`. Tables:
+to date first; `ccvista reindex`; `ccvista clean` when it removes archived sessions (their
+rows); `ccvista import-ccview`; `ccvista panes remove <id>` (that pane's settings) and
+`ccvista config import`. Tables:
 `sessions`, `turns`, `prompts` (text), `answers` (text), `calls` (command, status,
 duration, output head and tail), `files`, `file_versions`, `tests`, `findings`,
 `notes`, `bookmarks`, `layouts`, `settings`, `approvals` (the commands approved by
@@ -620,7 +620,7 @@ that user scripts and user panes can answer questions with SQL (step 1.11, phase
 (sessions that touched a file), approvals (commands approved by hand and the allow
 rules to paste). Port behaviour from `ref:src/ccview/index.py`, `grep.py`, `stats.py`,
 `history.py`, `approvals.py`, `marks.py`, `sessions.py`, `recorder.py`, `clean.py`.
-The archive `.jsonl` is the source of truth: `ccboard reindex` rebuilds the database.
+The archive `.jsonl` is the source of truth: `ccvista reindex` rebuilds the database.
 
 ### 7.6 Exporters
 Markdown, HTML, JSON, review. Redaction on by default for anything that leaves the
@@ -641,11 +641,11 @@ pub trait Shell: Send + Sync {
     fn recording(&self, on: bool) {}         // recording switched from the board (3.6)
 }
 ```
-`NoopShell` for `ccboard serve` and tests. `TauriShell` in the app. The trait as built is
+`NoopShell` for `ccvista serve` and tests. `TauriShell` in the app. The trait as built is
 in crates/core/src/shell.rs (review DOC-14).
 
 ### 7.8 Hook
-`ccboard hook` reads JSON from stdin (`ref:NOTES.md` §9). On `SessionStart`: write
+`ccvista hook` reads JSON from stdin (`ref:NOTES.md` §9). On `SessionStart`: write
 `<app dir>/sessions/<session-id>.json` with `transcript_path`, `session_id`, `cwd`, `source`, `time`. On
 `Notification` and `Stop`: touch `<app dir>/wake`, and write a pointer marked `late`
 (the same fields without `source`) for a session that has none (it started before the
@@ -658,15 +658,15 @@ a first line `<!-- carried over from session <id8> -->`).
 Finish in under 50 ms. Opt-in `--carry-over`: on `SessionStart`, print the previous
 session's open to-dos to stdout (this is the only thing that is ever printed; Claude
 Code adds stdout to the model's context). Port from `ref:src/ccview/hook.py`.
-Registration for `~/.claude/settings.json` (`<ccboard>` is the binary's absolute path,
+Registration for `~/.claude/settings.json` (`<ccvista>` is the binary's absolute path,
 quoted when it has spaces or characters a shell reads: hooks may not have your PATH; with
 `--carry-over`, SessionStart's command ends in ` --carry-over`):
 ```json
 {"hooks": {
-  "SessionStart": [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
-  "Notification": [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
-  "Stop":         [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}],
-  "SessionEnd":   [{"hooks": [{"type": "command", "command": "<ccboard> hook", "timeout": 5}]}]
+  "SessionStart": [{"hooks": [{"type": "command", "command": "<ccvista> hook", "timeout": 5}]}],
+  "Notification": [{"hooks": [{"type": "command", "command": "<ccvista> hook", "timeout": 5}]}],
+  "Stop":         [{"hooks": [{"type": "command", "command": "<ccvista> hook", "timeout": 5}]}],
+  "SessionEnd":   [{"hooks": [{"type": "command", "command": "<ccvista> hook", "timeout": 5}]}]
 }}
 ```
 
@@ -811,7 +811,7 @@ to 12 px and paddings by 0.75.
 ## 10. The desktop app (Tauri)
 
 What `app/src-tauri` does, and nothing more:
-1. Start the server from `ccboard-serve` in a thread on `127.0.0.1:0`, with a random
+1. Start the server from `ccvista-serve` in a thread on `127.0.0.1:0`, with a random
    32-byte token. Keep the port and token.
 2. Open the main window on `http://127.0.0.1:<port>/?token=<token>`. The page moves
    the token to `sessionStorage` and strips it from the URL. More windows (owner's note
@@ -831,21 +831,25 @@ What `app/src-tauri` does, and nothing more:
 6. Web panes: a child webview positioned over the leaf (Tauri 2 multi-webview, feature
    `unstable`). If the spike in step 4.3 shows it is not usable, use a separate
    always-on-top window instead and write that in the Decisions log.
-7. No updater in v1 (DECISIONS): ccboard itself never asks the internet.
+7. No updater in v1 (DECISIONS): CCVista itself never asks the internet.
 
 ---
 
 ## 11. Files the app reads and writes
 
-One table lists everything ccboard reads, writes, deletes, listens on and sends:
+One table lists everything CCVista reads, writes, deletes, listens on and sends:
 `crates/core/src/footprint.rs`. `docs/SECURITY.md`'s tables are generated from it (a test
-fails when they are stale), and `ccboard audit` prints the same rows with the real paths
+fails when they are stale), and `ccvista audit` prints the same rows with the real paths
 and the port in use (review SYS-24 = DOC-4, FOL-13 = DOC-5: three lists had drifted). A
 step that reads or writes something new adds its row there, never only here.
 
-`<app dir>` is `directories::ProjectDirs::from("", "", "ccboard").data_dir()`
-(macOS: `~/Library/Application Support/ccboard`), `$CCBOARD_DIR` when set, or the
+`<app dir>` is `directories::ProjectDirs::from("", "", "ccvista").data_dir()`
+(macOS: `~/Library/Application Support/ccvista`), `$CCVISTA_DIR` when set, or the
 system's temp folder when there is no home folder (never Claude Code's; review FOL-10).
+The app was called ccboard until 2026-12-24: the first start (the app, or a command that
+uses the folder) renames ccboard's folder to this one when this one is empty and ccboard
+is not running. While it runs, or when the move fails, that start stops and says why, and
+the hook writes nothing (`crates/core/src/legacy.rs`).
 The core never reads `~/.claude/.credentials*`, any keychain, or any environment variable
 ending in `_API_KEY`, and never runs `claude`. Git commands are read-only: `status`,
 `log`, `diff`, `rev-parse`, `branch`, `show`, `ls-files`.
@@ -910,7 +914,7 @@ in one must change in the other (changes.md B16, 2026-12-11).
    make lint && make test
    ```
    Both must exit 0. When the adapter changed, also run
-   `CCBOARD_REAL_LOGS=1 cargo test -p ccboard-core --test real_logs`.
+   `CCVISTA_REAL_LOGS=1 cargo test -p ccvista-core --test real_logs`.
 2. **Update `TODO.md`** in the same commit: tick or remove the step's line. It is the only
    place with status; other documents carry none.
 3. **Do not redesign.** Sections 3 to 12 and the appendices are final. If a step does
@@ -976,9 +980,9 @@ On the owner's Mac (Apple silicon), averaged over 60 s unless stated:
 | Installer size, macOS | under 20 MB |
 | Search over 100 sessions | under 100 ms |
 
-`make measure` runs `ccboard measure [--seconds N] [--find]` (port of
+`make measure` runs `ccvista measure [--seconds N] [--find]` (port of
 `ref:tools/measure.py`): with `--find` it samples every process whose program name
-contains `ccboard` (Decisions 1.5) and each live Claude Code session's process, once per
+contains `ccvista` (Decisions 1.5) and each live Claude Code session's process, once per
 second, and prints average and peak CPU and RSS per process. For the webview helper processes also note Activity Monitor's numbers. Write
 results in `docs/MEASURE.md` with date, commit, machine, layout, and what Claude was
 doing.
@@ -996,7 +1000,7 @@ doing.
 | Rust compile times | Use `cargo check` in the editor; the board's dev server does not rebuild Rust. |
 | A network feature leaks a secret from a log | Core has no network code (CI). The server binds loopback or Tailscale with identity. Notifications and webhooks carry state only (a notification's title also the project folder's name, 3.7). Exports redact by default. |
 | Memory grows over the day | Bounded buffers everywhere: hub queues, mounted entries, the event ring buffer, state histories capped by turn count with history on demand. The eight-hour measurement in 4.5. |
-| SQLite corruption | WAL mode, `PRAGMA quick_check` at start, `ccboard reindex` from the archive. |
+| SQLite corruption | WAL mode, `PRAGMA quick_check` at start, `ccvista reindex` from the archive. |
 | A pane bug takes the board down | Every pane renders inside an error boundary. The pane shows "failed", the rest keeps running. |
 | The engineer drifts from the plan | Rules 3 and 4 in section 13. Review each phase against this file before starting the next. |
 | Several sessions at once | The strip stacks up to four rows, then becomes a list. Followers close 30 s after their last subscription. |
@@ -1006,8 +1010,8 @@ doing.
 
 ## 17. Decisions the owner makes (ask once; use the default meanwhile)
 
-1. The name. Default `ccboard`. Check crates.io, npm, GitHub, Homebrew, and the bundle
-   id `com.<owner>.ccboard`.
+1. The name. Default `ccvista`. Check crates.io, npm, GitHub, Homebrew, and the bundle
+   id `com.<owner>.ccvista`.
 2. The licence. Default MIT.
 3. Where the new repository lives. Default: a sibling folder of this one.
 4. The GitHub repository, for CI and releases.
@@ -1439,7 +1443,7 @@ The owner removed the iPad and Apple Watch work from the plan. What is left:
 - The files pane may read the project folder (list and preview, inside the folder only,
   512 KB, 20,000 files).
 - Colours: the nearest shades that reach 4.5:1 (Appendix C updated).
-- `ccboard query --params` stays as it is; a short id needs `LIKE ? || '%'`.
+- `ccvista query --params` stays as it is; a short id needs `LIKE ? || '%'`.
 - A session may be named by the start of its id wherever a command takes one.
 - Files pane: click = select the file's last change everywhere; double-click or `Y` =
   copy the full path; `y` = copy `@path`.

@@ -1,4 +1,4 @@
-//! ccboard-serve: the local HTTP and WebSocket server (PLAN 4.1, step 2.3).
+//! ccvista-serve: the local HTTP and WebSocket server (PLAN 4.1, step 2.3).
 //!
 //! It binds `127.0.0.1` only. `GET /` and the board's files are served `no-store`;
 //! `GET /api/health` needs no token; `/ws` needs the token in the first frame
@@ -16,9 +16,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::hub::{Hub, HubConfig};
-use ccboard_core::shell::Shell;
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::hub::{Hub, HubConfig};
+use ccvista_core::shell::Shell;
 
 /// How to run the server.
 pub struct ServeConfig {
@@ -41,14 +41,14 @@ pub struct ServeConfig {
     /// The desktop app's own page (the board asked for with `app=1`) is served with
     /// `Content-Security-Policy: frame-src 'self'`: a frame of it loads only this server's
     /// pages, so a user pane cannot take its frame to another site (issues.md 22). False
-    /// for `ccboard serve` and `panes dev`: a browser tab's web page pane frames other
+    /// for `ccvista serve` and `panes dev`: a browser tab's web page pane frames other
     /// sites.
     pub frames_own_only: bool,
     /// This machine's tailnet name, when the server is put behind `tailscale serve`
-    /// (`ccboard serve --tailscale`): a request may then name that host too. `None`: only
+    /// (`ccvista serve --tailscale`): a request may then name that host too. `None`: only
     /// this machine's own names are the server's (`127.0.0.1`, `localhost`, `[::1]`).
     pub tailnet_name: Option<String>,
-    /// More hosts a request may name (`ccboard serve --allow-host`): a proxy or a tunnel
+    /// More hosts a request may name (`ccvista serve --allow-host`): a proxy or a tunnel
     /// the user runs, a container's name for this machine. Each is a name (then at any
     /// port) or a name with its port.
     pub allow_hosts: Vec<String>,
@@ -92,7 +92,7 @@ impl Running {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
-        // only while it still names this server: another (the app and `ccboard serve`
+        // only while it still names this server: another (the app and `ccvista serve`
         // side by side) may have written it since (review SYS-20)
         let mine = std::fs::read(&self.info)
             .ok()
@@ -117,7 +117,7 @@ impl Drop for Running {
     }
 }
 
-/// Ctrl+C and SIGTERM (`ccboard ps --kill`), watched from the moment this is made: make
+/// Ctrl+C and SIGTERM (`ccvista ps --kill`), watched from the moment this is made: make
 /// it before the server starts, wait on it after, then drop what runs, so its destructors
 /// stop `tailscale serve` and remove server.json (review SYS-21). Watched only from the
 /// wait, a signal that came between the server's start and the wait ended the process
@@ -177,7 +177,7 @@ impl Stop {
 
 /// The signals that ask a program to stop, watched from the moment this is made: for the
 /// desktop app, which a kill from outside ended with no line in its log and no clean quit
-/// (issue 14). `ccboard serve` has [`Stop`]: it does not watch SIGHUP, which
+/// (issue 14). `ccvista serve` has [`Stop`]: it does not watch SIGHUP, which
 /// `nohup` relies on being ignored.
 #[cfg(unix)]
 pub struct StopSignals {
@@ -273,7 +273,7 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
         runtime.shutdown_timeout(std::time::Duration::from_millis(500));
     });
     let info = cfg.dirs.app.join("server.json");
-    let _ = ccboard_core::paths::make_app_dir(&cfg.dirs.app);
+    let _ = ccvista_core::paths::make_app_dir(&cfg.dirs.app);
     let _ = write_private(
         &info,
         serde_json::json!({"port": addr.port(), "pid": std::process::id()}).to_string(),
@@ -290,7 +290,7 @@ pub fn start(cfg: ServeConfig) -> anyhow::Result<Running> {
 }
 
 /// Write `server.json`, for its user only (0600 on Unix): also one an earlier server
-/// left with another mode, since the file is ccboard's own.
+/// left with another mode, since the file is CCVista's own.
 fn write_private(path: &std::path::Path, text: String) -> std::io::Result<()> {
     use std::io::Write;
     let mut open = std::fs::OpenOptions::new();
@@ -314,7 +314,7 @@ pub fn running_port(app_dir: &std::path::Path) -> Option<u16> {
     let info: serde_json::Value =
         serde_json::from_slice(&std::fs::read(app_dir.join("server.json")).ok()?).ok()?;
     let pid = info.get("pid")?.as_u64()? as u32;
-    ccboard_core::follow::status::pid_alive(pid)
+    ccvista_core::follow::status::pid_alive(pid)
         .then(|| info.get("port")?.as_u64().map(|p| p as u16))
         .flatten()
 }

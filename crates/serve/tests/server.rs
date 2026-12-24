@@ -7,9 +7,9 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ccboard_core::paths::Dirs;
-use ccboard_core::shell::NoopShell;
-use ccboard_serve::{Running, ServeConfig, running_port, start};
+use ccvista_core::paths::Dirs;
+use ccvista_core::shell::NoopShell;
+use ccvista_serve::{Running, ServeConfig, running_port, start};
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -61,12 +61,12 @@ fn server_with(allow: &[&str], hello: std::time::Duration, frames_own_only: bool
     server_named(allow, hello, frames_own_only, None, &[])
 }
 
-/// A server started as `ccboard serve --tailscale` on a machine with that tailnet name.
+/// A server started as `ccvista serve --tailscale` on a machine with that tailnet name.
 fn server_behind(allow: &[&str], tailnet_name: &str) -> Server {
     server_named(allow, HELLO, false, Some(tailnet_name), &[])
 }
 
-/// A server started as `ccboard serve --allow-host <name>`, once per name.
+/// A server started as `ccvista serve --allow-host <name>`, once per name.
 fn server_also_named(allow: &[&str], allow_hosts: &[&str]) -> Server {
     server_named(allow, HELLO, false, None, allow_hosts)
 }
@@ -81,7 +81,7 @@ fn server_named(
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let root = std::env::temp_dir().join(format!(
-        "ccboard-serve-{}-{}",
+        "ccvista-serve-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -162,7 +162,7 @@ fn health_needs_no_token_and_the_page_is_not_cached() {
     assert_eq!(status, 200);
     assert!(page.to_lowercase().contains("cache-control: no-store"));
     assert!(
-        page.contains("<title>ccboard</title>"),
+        page.contains("<title>CCVista</title>"),
         "the embedded placeholder page"
     );
     assert_eq!(get(s.port(), "/no/such/file.js", &[]).0, 404);
@@ -519,7 +519,7 @@ fn a_name_given_with_allow_host_is_this_server_too() {
 
 #[test]
 fn behind_tailscale_the_tailnet_name_is_this_server_too() {
-    // `ccboard serve --tailscale`: `tailscale serve` hands the request on with the
+    // `ccvista serve --tailscale`: `tailscale serve` hands the request on with the
     // name the visitor asked for
     let s = server_behind(&[], "Mac.made-up.ts.net");
     let port = s.port();
@@ -676,10 +676,10 @@ fn install_letters(s: &Server) {
         r#"{"id": "letters", "title": "Letters"}"#,
     )
     .unwrap();
-    ccboard_core::panes::install(
+    ccvista_core::panes::install(
         &s.root.join("app"),
         &folder,
-        &ccboard_core::panes::Accepted::default(),
+        &ccvista_core::panes::Accepted::default(),
     )
     .unwrap();
 }
@@ -716,7 +716,7 @@ fn the_apps_page_lets_its_frames_load_only_the_boards_own_pages() {
 }
 
 #[test]
-fn ccboard_serve_sends_its_page_with_no_policy() {
+fn ccvista_serve_sends_its_page_with_no_policy() {
     // a browser tab's web page pane is an iframe of another site
     let s = server(&[]);
     for path in ["/", "/?app=1", "/index.html", "/index.html?app=1"] {
@@ -740,7 +740,7 @@ fn a_user_panes_file_keeps_its_own_policy_on_the_apps_server() {
             assert_eq!(sent.len(), 1, "{path}: {text}");
             assert_eq!(
                 sent[0],
-                ccboard_core::panes::csp(&ccboard_core::panes::Accepted::default()),
+                ccvista_core::panes::csp(&ccvista_core::panes::Accepted::default()),
                 "{path}"
             );
             assert!(sent[0].starts_with("default-src 'none'"), "{path}: {text}");
@@ -760,10 +760,10 @@ fn user_pane_files_are_served_under_their_csp() {
         r#"{"id": "letters", "title": "Letters", "permissions": {"network": ["https://api.example.com"]}}"#,
     )
     .unwrap();
-    ccboard_core::panes::install(
+    ccvista_core::panes::install(
         &s.root.join("app"),
         &folder,
-        &ccboard_core::panes::Accepted::default(),
+        &ccvista_core::panes::Accepted::default(),
     )
     .unwrap();
     let (status, text) = get(s.port(), "/panes/letters/index.html", &[]);
@@ -782,7 +782,7 @@ fn user_pane_files_are_served_under_their_csp() {
     assert!(lower.contains("; sandbox allow-scripts\r\n"), "{text}");
     assert!(text.ends_with("<p>letters</p>"));
     for missing in [
-        "/panes/letters/ccboard-install.json",
+        "/panes/letters/ccvista-install.json",
         "/panes/letters/manifest.jsonx",
         "/panes/nobody/index.html",
         "/panes/letters/..%2F..%2Fserver.json",
@@ -794,7 +794,7 @@ fn user_pane_files_are_served_under_their_csp() {
 #[test]
 fn a_panes_install_record_is_not_served_under_another_spelling() {
     // security review, 2026-12-23: on a file system that ignores case (macOS, Windows)
-    // `CCBOARD-INSTALL.JSON` is the install record too, and was served (200). `ſ`
+    // `CCVISTA-INSTALL.JSON` is the install record too, and was served (200). `ſ`
     // (U+017F) folds to `s` on APFS; `%2E` is a dot.
     let s = server(&[]);
     let folder = s.root.join("pane-case");
@@ -807,18 +807,18 @@ fn a_panes_install_record_is_not_served_under_another_spelling() {
     )
     .unwrap();
     let app = s.root.join("app");
-    ccboard_core::panes::install(&app, &folder, &ccboard_core::panes::Accepted::default()).unwrap();
+    ccvista_core::panes::install(&app, &folder, &ccvista_core::panes::Accepted::default()).unwrap();
     // a hidden file in the installed folder (the install copies none)
     std::fs::write(app.join("panes/letters/.Secret"), "hidden").unwrap();
     assert_eq!(get(s.port(), "/panes/letters/index.html", &[]).0, 200);
     assert_eq!(get(s.port(), "/panes/letters/sub/Notes.txt", &[]).0, 200);
     for refused in [
-        "/panes/letters/ccboard-install.json",
-        "/panes/letters/CCBOARD-INSTALL.JSON",
-        "/panes/letters/Ccboard-Install.Json",
-        "/panes/letters/ccboard-in%C5%BFtall.json",
-        "/panes/letters/sub/../ccboard-INSTALL.json",
-        "/panes/letters/sub/%2E%2E/CCBOARD-install.json",
+        "/panes/letters/ccvista-install.json",
+        "/panes/letters/CCVISTA-INSTALL.JSON",
+        "/panes/letters/Ccvista-Install.Json",
+        "/panes/letters/ccvista-in%C5%BFtall.json",
+        "/panes/letters/sub/../ccvista-INSTALL.json",
+        "/panes/letters/sub/%2E%2E/CCVISTA-install.json",
         "/panes/letters/.Secret",
         "/panes/letters/.SECRET",
         "/panes/letters/%2ESecret",
@@ -856,10 +856,10 @@ fn a_user_panes_files_are_served_as_what_they_are() {
         r#"{"id": "kinds", "title": "Kinds", "entry": "index.htm"}"#,
     )
     .unwrap();
-    ccboard_core::panes::install(
+    ccvista_core::panes::install(
         &s.root.join("app"),
         &folder,
-        &ccboard_core::panes::Accepted::default(),
+        &ccvista_core::panes::Accepted::default(),
     )
     .unwrap();
     for (name, kind) in kinds {
@@ -880,7 +880,7 @@ fn the_data_folder_and_the_servers_file_are_their_users_only() {
     // server.json 0644
     use std::os::unix::fs::PermissionsExt;
     let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-    let root = std::env::temp_dir().join(format!("ccboard-serve-mode-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("ccvista-serve-mode-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("proj")).unwrap();
     let config = |app: &str| ServeConfig {
@@ -926,9 +926,9 @@ fn the_data_folder_and_the_servers_file_are_their_users_only() {
 #[test]
 fn a_server_that_stops_leaves_the_running_ones_file() {
     // review SYS-20: each server writes <app dir>/server.json and whichever stopped first
-    // removed it: with the app and `ccboard serve` both up, `ccboard audit` said no
+    // removed it: with the app and `ccvista serve` both up, `ccvista audit` said no
     // server ran while one listened
-    let root = std::env::temp_dir().join(format!("ccboard-serve-two-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("ccvista-serve-two-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let dirs = Dirs {
         claude: root.join("claude"),

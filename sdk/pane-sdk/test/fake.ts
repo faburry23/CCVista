@@ -13,7 +13,7 @@ export function fakeBoard() {
     },
   };
   const say = (m: Record<string, unknown>) =>
-    handlers.forEach((h) => h({ ccboard: 1, ...m }));
+    handlers.forEach((h) => h({ ccvista: 1, ...m }));
   const init = (extra: Record<string, unknown> = {}) =>
     say({
       type: "init",

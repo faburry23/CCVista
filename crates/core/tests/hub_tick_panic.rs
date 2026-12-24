@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use ccboard_core::follow::locator::encode_project;
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::frames::parse_server;
-use ccboard_core::protocol::hub::{Hub, HubConfig, TICK_FAILURES_MAX};
-use ccboard_core::shell::NoopShell;
+use ccvista_core::follow::locator::encode_project;
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::frames::parse_server;
+use ccvista_core::protocol::hub::{Hub, HubConfig, TICK_FAILURES_MAX};
+use ccvista_core::shell::NoopShell;
 use common::{TempDir, append, fixtures};
 use serde_json::{Value, json};
 

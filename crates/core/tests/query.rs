@@ -5,8 +5,8 @@ mod common;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use ccboard_core::store::query::{QueryError, open_readonly, query_readonly};
-use ccboard_core::store::{db, index};
+use ccvista_core::store::query::{QueryError, open_readonly, query_readonly};
+use ccvista_core::store::{db, index};
 use common::{TempDir, fixtures};
 
 const MIXED: &str = "11111111-2222-4333-8444-555555555555";
@@ -21,7 +21,7 @@ fn database() -> (TempDir, PathBuf) {
     )
     .unwrap();
     std::fs::copy(fixtures().join("tasks.jsonl"), archive.join("tasks.jsonl")).unwrap();
-    let path = tmp.join("ccboard.sqlite");
+    let path = tmp.join("ccvista.sqlite");
     let conn = db::open(&path).unwrap();
     index::ensure(&conn, &archive).unwrap();
     (tmp, path)
@@ -97,7 +97,7 @@ fn a_query_that_never_ends_is_stopped_after_five_seconds() {
     let took = start.elapsed();
     assert!(matches!(result, Err(QueryError::TooSlow)), "{result:?}");
     // not before the limit; how soon after it is the machine's business, not `make test`'s
-    assert!(took >= ccboard_core::store::query::TIME_LIMIT, "{took:?}");
+    assert!(took >= ccvista_core::store::query::TIME_LIMIT, "{took:?}");
     assert!(
         query_readonly(&mut conn, "SELECT 1", &[], None).is_ok(),
         "the connection still works"
@@ -117,13 +117,13 @@ fn the_schema_document_is_current_and_every_column_is_explained() {
         "columns without a comment in db::COMMENTS: {missing:?}"
     );
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/SCHEMA.md");
-    if std::env::var_os("CCBOARD_UPDATE_EXPECTED").is_some() {
+    if std::env::var_os("CCVISTA_UPDATE_EXPECTED").is_some() {
         std::fs::write(&path, &doc).unwrap();
     }
     let current = std::fs::read_to_string(&path).unwrap_or_default();
     assert_eq!(
         current, doc,
-        "docs/SCHEMA.md is stale: run CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test query"
+        "docs/SCHEMA.md is stale: run CCVISTA_UPDATE_EXPECTED=1 cargo test -p ccvista-core --test query"
     );
 }
 
@@ -158,7 +158,7 @@ fn zeros(rows: usize, bytes: usize) -> String {
 fn an_answer_has_a_size_limit_and_a_long_value_is_cut() {
     // issue 39 (the fourth sweep, 2): a row limit and a time limit but none on the size;
     // one statement could ask for gigabytes of text
-    use ccboard_core::store::query::{MAX_BYTES, MAX_VALUE_BYTES};
+    use ccvista_core::store::query::{MAX_BYTES, MAX_VALUE_BYTES};
     let (_tmp, path) = database();
     let mut conn = open_readonly(&path).unwrap();
     // one value of 2 MiB comes cut to 1 MiB
@@ -207,10 +207,10 @@ fn a_statement_that_builds_a_400_mb_value_is_refused() {
     // 1,000,000,000 bytes: this statement makes a 400 MB text inside SQLite and answers
     // with one number, well inside the 5 seconds. Four at once (the bridge's cap per
     // frame) are 1.6 GB; with 499999999 for 200000000, 4 GB.
-    use ccboard_core::store::query::{open_readonly, query_readonly};
+    use ccvista_core::store::query::{open_readonly, query_readonly};
     let tmp = common::TempDir::new();
-    let path = tmp.join("ccboard.db");
-    drop(ccboard_core::store::db::open(&path).unwrap());
+    let path = tmp.join("ccvista.db");
+    drop(ccvista_core::store::db::open(&path).unwrap());
     let mut conn = open_readonly(&path).unwrap();
     let got = query_readonly(
         &mut conn,
@@ -244,10 +244,10 @@ fn an_answer_inside_the_size_limit_is_not_a_frame_six_times_the_limit() {
     // d25f5c2: the 8 MiB were counted in the values' bytes; the frame is their JSON. A
     // control character is one byte in the value and six in JSON (`\u0001`): eight
     // values of 1 MiB passed the limit and made a frame of 48 MiB for the board to parse
-    use ccboard_core::store::query::{MAX_BYTES, open_readonly, query_readonly};
+    use ccvista_core::store::query::{MAX_BYTES, open_readonly, query_readonly};
     let tmp = common::TempDir::new();
-    let path = tmp.join("ccboard.db");
-    drop(ccboard_core::store::db::open(&path).unwrap());
+    let path = tmp.join("ccvista.db");
+    drop(ccvista_core::store::db::open(&path).unwrap());
     let mut conn = open_readonly(&path).unwrap();
     let values = |n: usize| {
         format!(
@@ -282,7 +282,7 @@ fn an_answer_inside_the_size_limit_is_not_a_frame_six_times_the_limit() {
 
 /// What a pane's statement is answered: its rows, or its error's words.
 fn pane(conn: &mut rusqlite::Connection, sql: &str) -> Result<Vec<Vec<serde_json::Value>>, String> {
-    ccboard_core::store::query::query_pane(conn, sql, &[], None)
+    ccvista_core::store::query::query_pane(conn, sql, &[], None)
         .map(|r| r.rows)
         .map_err(|e| e.to_string())
 }
@@ -290,8 +290,8 @@ fn pane(conn: &mut rusqlite::Connection, sql: &str) -> Result<Vec<Vec<serde_json
 const TOO_BIG: &str = "string or blob too big";
 
 #[test]
-fn a_panes_statement_builds_no_value_over_one_mebibyte_and_ccboard_query_keeps_its_own() {
-    use ccboard_core::store::query::PANE_MAX_BUILT_BYTES;
+fn a_panes_statement_builds_no_value_over_one_mebibyte_and_ccvista_query_keeps_its_own() {
+    use ccvista_core::store::query::PANE_MAX_BUILT_BYTES;
     use serde_json::json;
     let (_tmp, path) = database();
     let mut conn = open_readonly(&path).unwrap();
@@ -310,7 +310,7 @@ fn a_panes_statement_builds_no_value_over_one_mebibyte_and_ccboard_query_keeps_i
         pane(&mut conn, &format!("SELECT {row}")),
         Err(TOO_BIG.into())
     );
-    // the user's own `ccboard query`, on a connection of its own, is held to 16 MiB as before
+    // the user's own `ccvista query`, on a connection of its own, is held to 16 MiB as before
     let mut own = open_readonly(&path).unwrap();
     let rows = query_readonly(&mut own, &built(most + 2), &[], None).unwrap();
     assert_eq!(rows.rows, [[json!(most + 2)]]);
@@ -318,7 +318,7 @@ fn a_panes_statement_builds_no_value_over_one_mebibyte_and_ccboard_query_keeps_i
 
 #[test]
 fn a_panes_row_has_64_columns_at_most_so_64_mib_before_it_is_read() {
-    use ccboard_core::store::query::{PANE_MAX_BUILT_BYTES, PANE_MAX_COLUMNS};
+    use ccvista_core::store::query::{PANE_MAX_BUILT_BYTES, PANE_MAX_COLUMNS};
     let (_tmp, path) = database();
     let mut conn = open_readonly(&path).unwrap();
     let columns = |n: usize, of: &str| {
@@ -345,7 +345,7 @@ fn a_panes_row_has_64_columns_at_most_so_64_mib_before_it_is_read() {
 
 #[test]
 fn a_panes_like_and_glob_are_short_and_few() {
-    use ccboard_core::store::query::{PANE_MAX_PATTERN_BYTES, PANE_MAX_PATTERNS};
+    use ccvista_core::store::query::{PANE_MAX_PATTERN_BYTES, PANE_MAX_PATTERNS};
     use serde_json::json;
     let (_tmp, path) = database();
     let mut conn = open_readonly(&path).unwrap();
@@ -381,14 +381,14 @@ fn a_panes_like_and_glob_are_short_and_few() {
         pane(&mut conn, &many(PANE_MAX_PATTERNS)),
         Ok(vec![vec![json!(0)]])
     );
-    // `ccboard query` counts none
+    // `ccvista query` counts none
     let mut own = open_readonly(&path).unwrap();
     assert!(query_readonly(&mut own, &many(PANE_MAX_PATTERNS + 1), &[], None).is_ok());
 }
 
 #[test]
 fn a_panes_statement_is_8_kib_at_most_and_attaches_nothing() {
-    use ccboard_core::store::query::PANE_MAX_SQL_BYTES;
+    use ccvista_core::store::query::PANE_MAX_SQL_BYTES;
     let (tmp, path) = database();
     let mut conn = open_readonly(&path).unwrap();
     // with the `SELECT * FROM (` and `) LIMIT 50` around it: 26 bytes
@@ -406,7 +406,7 @@ fn a_panes_statement_is_8_kib_at_most_and_attaches_nothing() {
 
 #[test]
 fn a_pane_reads_every_table_and_a_stored_text_up_to_one_mebibyte() {
-    use ccboard_core::store::query::PANE_MAX_BUILT_BYTES;
+    use ccvista_core::store::query::PANE_MAX_BUILT_BYTES;
     use serde_json::json;
     let (_tmp, path) = database();
     let most = PANE_MAX_BUILT_BYTES as usize;
@@ -485,7 +485,7 @@ fn a_pane_reads_every_table_and_a_stored_text_up_to_one_mebibyte() {
         ),
         Ok(vec![vec![json!(1), json!(1)], vec![json!(2), json!(2)]])
     );
-    // `ccboard query` reads it, cut at 1 MiB, as before
+    // `ccvista query` reads it, cut at 1 MiB, as before
     let mut own = open_readonly(&path).unwrap();
     let cut = query_readonly(
         &mut own,
@@ -676,7 +676,7 @@ fn a_panes_statement_is_a_program_of_680_steps_at_most() {
     );
     // the next statement is its own
     assert_eq!(pane(&mut conn, &row(1)).map(|r| r.len()), Ok(2));
-    // `ccboard query` takes it
+    // `ccvista query` takes it
     let mut own = open_readonly(&path).unwrap();
     assert!(query_readonly(&mut own, &row(3), &[], None).is_ok());
 }

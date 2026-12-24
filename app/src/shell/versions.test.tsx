@@ -1,7 +1,7 @@
-// A page from another version of ccboard says so on the strip (the architecture review of
+// A page from another version of CCVista says so on the strip (the architecture review of
 // 2026-12-23, change 1): "outdated" is what the transport ends in when the server speaks
 // another protocol version. And a data folder the server could not open (a newer
-// ccboard's) is said there too, with the server's sentence, for as long as it is so.
+// CCVista's) is said there too, with the server's sentence, for as long as it is so.
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
@@ -21,7 +21,7 @@ test("outdated: the strip says the page is from another version and to reload", 
   act(() => useBoard.setState({ connection: "outdated" }));
   const strip = screen.getByTestId("strip").textContent;
   expect(strip).toContain(
-    "this page is from another version of ccboard: reload",
+    "this page is from another version of CCVista: reload",
   );
   expect(strip).not.toContain("disconnected");
 });
@@ -34,7 +34,7 @@ test("no database: the strip says the server's reason until a connection has one
   const strip = () => screen.getByTestId("strip").textContent;
   expect(strip()).not.toContain("no database");
   const why =
-    "this data folder was written by a newer ccboard (schema 3; this one knows 2): update ccboard, or point CCBOARD_DIR at another folder";
+    "this data folder was written by a newer CCVista (schema 3; this one knows 2): update CCVista, or point CCVISTA_DIR at another folder";
   act(() =>
     t.push({ type: "error", code: "no_store", message: why } as ServerFrame),
   );

@@ -1,6 +1,6 @@
-use ccboard_core::state::Slice;
-use ccboard_core::state::status::CallStatus;
-use ccboard_core::state::web::host;
+use ccvista_core::state::Slice;
+use ccvista_core::state::status::CallStatus;
+use ccvista_core::state::web::host;
 use serde_json::json;
 
 use super::{events_of, state_of_events};

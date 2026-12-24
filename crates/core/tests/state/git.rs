@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use ccboard_core::state::Slice;
+use ccvista_core::state::Slice;
 use serde_json::json;
 
 use super::{common::TempDir, events_of};
@@ -39,7 +39,7 @@ fn branch_dirty_files_and_commits() {
         json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "e1", "name": "Edit", "input": {"file_path": a, "old_string": "one", "new_string": "two"}}]}}),
         json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "e1", "content": "ok"}]}, "toolUseResult": {"filePath": a}}),
     ]);
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.apply_all(&events);
     let deltas = state.git.refresh(root);
     assert_eq!(deltas.len(), 1);
@@ -61,7 +61,7 @@ fn branch_dirty_files_and_commits() {
 #[test]
 fn not_a_repository() {
     let tmp = TempDir::new();
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.git.refresh(&tmp.0);
     assert!(!state.git.ok);
     assert_eq!(state.git.error, "not a git repository");
@@ -87,7 +87,7 @@ fn refresh_never_rewrites_the_index() {
         .set_modified(old)
         .unwrap();
     std::fs::write(root.join("a.txt"), "one\n").unwrap();
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.git.refresh(root);
     let after = std::fs::metadata(&index).unwrap().modified().unwrap();
     assert_eq!(after, old, "the index was written");
@@ -108,7 +108,7 @@ fn repo(root: &Path, files: &[(&str, &str)]) {
     run(root, &["commit", "-q", "-m", "first"]);
 }
 
-fn rows(state: &ccboard_core::state::State) -> Vec<(String, String)> {
+fn rows(state: &ccvista_core::state::State) -> Vec<(String, String)> {
     state
         .git
         .dirty
@@ -129,7 +129,7 @@ fn a_staged_rename_is_one_row_even_of_a_non_ascii_file() {
     repo(&root, &[("日本.txt", "a\n"), ("src/old.rs", "b\n")]);
     run(&root, &["mv", "日本.txt", "b.txt"]);
     run(&root, &["mv", "src/old.rs", "new.rs"]);
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.git.refresh(&root);
     assert!(state.git.ok);
     assert_eq!(
@@ -150,7 +150,7 @@ fn paths_with_spaces_and_every_kind_of_entry() {
     std::fs::write(root.join("sub/c d.txt"), "staged\n").unwrap();
     run(&root, &["add", "sub/c d.txt"]);
     std::fs::write(root.join("new file.txt"), "n\n").unwrap();
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.git.refresh(&root);
     assert_eq!(
         rows(&state),
@@ -176,7 +176,7 @@ fn ahead_and_behind_the_upstream() {
             run(&root, &["commit", "-q", "--allow-empty", "-m", m]);
         }
     }
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.git.refresh(&root);
     assert_eq!(state.git.branch, "main");
     assert_eq!((state.git.ahead, state.git.behind), (1, 2));
@@ -187,7 +187,7 @@ fn ahead_and_behind_the_upstream() {
 #[test]
 fn a_refresh_runs_no_program_the_repository_names() {
     // review STA-14: `core.fsmonitor` (and hooks) name programs git runs; a session in a
-    // freshly cloned repository must not have ccboard run them every 2 s
+    // freshly cloned repository must not have CCVista run them every 2 s
     use std::os::unix::fs::PermissionsExt;
     let tmp = TempDir::new();
     let root = tmp.0.join("repo");
@@ -205,7 +205,7 @@ fn a_refresh_runs_no_program_the_repository_names() {
         &["config", "core.fsmonitor", script.to_str().unwrap()],
     );
     std::fs::write(root.join("a.txt"), "changed\n").unwrap();
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.git.refresh(&root);
     assert!(state.git.ok);
     assert!(!marker.exists(), "git ran the repository's fsmonitor");
@@ -227,12 +227,12 @@ fn planted(tmp: &Path, name: &str, then: &str) -> (String, std::path::PathBuf) {
     (script.to_string_lossy().into_owned(), marker)
 }
 
-/// What ccboard reads of a repository: the refresh (status, log) and the files' list.
+/// What CCVista reads of a repository: the refresh (status, log) and the files' list.
 #[cfg(unix)]
-fn read_all(root: &Path) -> ccboard_core::state::State {
-    let mut state = ccboard_core::state::State::default();
+fn read_all(root: &Path) -> ccvista_core::state::State {
+    let mut state = ccvista_core::state::State::default();
     state.git.refresh(root);
-    ccboard_core::project::files(root);
+    ccvista_core::project::files(root);
     state
 }
 
@@ -406,7 +406,7 @@ fn a_refresh_fetches_no_missing_object_and_still_lists_the_commits() {
 #[cfg(unix)]
 #[test]
 fn a_refresh_runs_no_diff_program_text_converter_or_pager_the_repository_names() {
-    // a guard, not a finding: none of these three ran before the fix either (ccboard runs
+    // a guard, not a finding: none of these three ran before the fix either (CCVista runs
     // no `git diff` or `git show`, `--shortstat` uses neither, and no pager runs without
     // a terminal). It fails the day a read is added that runs one.
     let tmp = TempDir::new();
@@ -446,7 +446,7 @@ fn a_thousand_dirty_files_at_most() {
         json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "w1", "name": "Write", "input": {"file_path": last, "content": "n\n"}}]}}),
         json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "w1", "content": "ok"}]}, "toolUseResult": {"filePath": last}}),
     ]);
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.apply_all(&events);
     state.git.refresh(&root);
     assert_eq!(state.git.dirty.len(), 1_000);
@@ -478,7 +478,7 @@ fn commits_since_the_session_started_and_unicode_paths() {
     }
     std::fs::write(root.join("café.md"), "b\n").unwrap();
     std::fs::write(root.join("日本 語.txt"), "n\n").unwrap();
-    let mut state = ccboard_core::state::State::default();
+    let mut state = ccvista_core::state::State::default();
     state.git.since = Some("2026-03-01T00:00:00.000Z".into());
     state.git.refresh(&root);
     let subjects: Vec<&str> = state

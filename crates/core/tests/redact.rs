@@ -4,8 +4,8 @@
 
 mod common;
 
-use ccboard_core::export::redact::{Identity, Report, find, redact_fields, redact_secrets};
-use ccboard_core::export::{Options, Transcript, render_redacted};
+use ccvista_core::export::redact::{Identity, Report, find, redact_fields, redact_secrets};
+use ccvista_core::export::{Options, Transcript, render_redacted};
 use serde_json::json;
 
 /// The cases (a command, its output, the value planted in one of them) whose value is
@@ -33,7 +33,7 @@ fn kept(cases: &[(&str, &str, &str)]) -> Vec<String> {
     let t = Transcript::load(&path).unwrap();
     let mut kept = Vec::new();
     for format in ["md", "html", "json", "review"] {
-        let plain = ccboard_core::export::render(&t, format, &Options::default()).unwrap();
+        let plain = ccvista_core::export::render(&t, format, &Options::default()).unwrap();
         let mut report = Report::default();
         let out = render_redacted(
             &t,
@@ -714,7 +714,7 @@ fn a_windows_home_is_taken_out_however_its_path_is_spelled() {
     // spells it (`C:\Users\ana`) and the user only after `/Users/`; the core itself
     // sends `C:/Users/ana`, JSON holds `C:\\Users\\ana`, and a name under five letters
     // is not looked for as a word
-    use ccboard_core::export::redact::redact;
+    use ccvista_core::export::redact::redact;
     let out = |home: &str, text: &str| {
         let who = Identity {
             home: home.into(),
@@ -933,12 +933,12 @@ fn a_private_key_is_found_between_its_nearest_markers() {
 /// How long `find` (the secrets watcher runs it on every prompt, command and output)
 /// and `redact_secrets` take on texts with very many hits, printed. The second reviews
 /// of 2026-12-23: 39 s for 1 MiB of key markers, 7 to 43 s a MiB to redact many hits.
-/// `cargo test --release -p ccboard-core --test redact -- --ignored --nocapture timing`
-/// (`CCBOARD_TIMING_BYTES` for another size than 1 MiB).
+/// `cargo test --release -p ccvista-core --test redact -- --ignored --nocapture timing`
+/// (`CCVISTA_TIMING_BYTES` for another size than 1 MiB).
 #[test]
 #[ignore = "a measurement: run it in a release build"]
 fn timing_of_texts_with_very_many_hits() {
-    let bytes: usize = std::env::var("CCBOARD_TIMING_BYTES")
+    let bytes: usize = std::env::var("CCVISTA_TIMING_BYTES")
         .ok()
         .and_then(|b| b.parse().ok())
         .unwrap_or(1 << 20);

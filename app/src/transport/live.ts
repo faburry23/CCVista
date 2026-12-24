@@ -60,7 +60,7 @@ export function inApp(loc: Location = window.location): boolean {
   return new URL(loc.href).searchParams.get("app") === "1";
 }
 
-/** `ccboard pane dev` opens the board with `pane=<id>`: that pane alone, and the saved
+/** `ccvista pane dev` opens the board with `pane=<id>`: that pane alone, and the saved
  * layout left as it was (step 8.2). */
 export function devPane(loc: Location = window.location): string | null {
   return new URL(loc.href).searchParams.get("pane");

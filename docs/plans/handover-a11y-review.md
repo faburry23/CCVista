@@ -1,6 +1,6 @@
 > An accessibility read-through of the board (2026-12-23). Nothing was seen or heard: no app, no browser, no screen reader; each claim is tagged ran / computed / read / recalled. A record with two walk-throughs, never a status.
 
-# ccboard: accessibility review of the board (WCAG 2.2 AA)
+# CCVista: accessibility review of the board (WCAG 2.2 AA)
 
 2026-12-23. Base `61590c1` (`dev`). Five commits on top, HEAD **detached** at `a998b0b`
 in the worktree `.claude/worktrees/agent-ad37e7c8674d92590`; the branch `a11y-fixes` points at
@@ -163,7 +163,7 @@ Switch · Stay" = buttons, early in Tab order, no key of their own.
 | N-13 | `shell/Strip.tsx:811` | 2.5.3 | voice control | minor | [read] visible "📌 back to demo in 45 s", name "back to the pinned tab" (kept short on purpose so the count is not read each second) | name "back to demo" |
 | N-14 | plot `panes/plot/index.tsx:234` | 1.1.1, 2.1.1 | screen reader, keyboard | **serious** for that pane | [read] a uPlot canvas, no text alternative; a turn's value shows on hover only. The tile has the latest value as text | `role="img" aria-label` with series, last value, min, max on `.plot-chart`; a values table is the real fix |
 | N-15 | search hits `shell/Search.tsx:189` | 4.1.2 | screen reader | minor | [recalled, not checked against the ARIA spec] `aria-selected` on a row means something only inside a `grid` or `treegrid`; in a plain table it is ignored. Rows are Tab stops (fine) | `aria-current`, after checking |
-| N-16 | `lang`, title | 3.1.1, 2.4.2 | — | **ok** / minor | [read] `<html lang="en">`; `<title>ccboard</title>` never changes (session and state would help a tab switcher) | — |
+| N-16 | `lang`, title | 3.1.1, 2.4.2 | — | **ok** / minor | [read] `<html lang="en">`; `<title>ccvista</title>` never changes (session and state would help a tab switcher) | — |
 
 Good as found [read]: every icon-only button already had an `aria-label` (replay ⏮ ⏸ ⏭ ⏩,
 page bar ← ⟳ ✕ ⤢ ↗, find ↑ ↓, strip × ⧉ 📌 +, text size − +); iframes have a `title`; the
@@ -324,13 +324,13 @@ Desktop app, a session running, default layout. "Right" is what the code says sh
 - **K9 (3 min) Frames (B4).** Add a "Web page" pane, `Tab` to its address, type
   `example.com`, `Enter`. Now press `Tab` until the ring disappears into the page. Press
   `Ctrl+p`: does the pane menu open? Press `Esc`, `Alt+←`. **Can you get back to the board
-  without the mouse**, and how many presses? Repeat in a browser tab (`ccboard serve`), and
+  without the mouse**, and how many presses? Repeat in a browser tab (`ccvista serve`), and
   with a user pane if one is installed. If the answer in the app is "no", B4 is a level-A
   failure.
 - **K10 (1 min) History and approvals (K-2, K-3).** Files pane: `↓` to a touched file;
   History pane beside it: `Enter` opens the first earlier change. Try to open the second.
 
-## 5. VoiceOver walk-through (20 minutes; `Cmd+F5`, Safari on `ccboard serve`, then the app)
+## 5. VoiceOver walk-through (20 minutes; `Cmd+F5`, Safari on `ccvista serve`, then the app)
 
 VO = `Ctrl+Option`. Do it in Safari first: WKWebView in the app should behave the same,
 but confirm V1 and V2 there too.
@@ -341,7 +341,7 @@ but confirm V1 and V2 there too.
 - **V2 (3 min) State (L-2).** Let Claude ask for a permission while the board is in
   front. Right: "warning sign, NEEDS APPROVAL" (or similar) once. Then approve: "WORKING".
   Wrong: the elapsed time being read every second (it must not be), or nothing.
-  Disconnect the server (quit `ccboard serve`): expected silent (L-3).
+  Disconnect the server (quit `ccvista serve`): expected silent (L-3).
 - **V3 (2 min) Landmarks.** `VO+U`, arrow to Landmarks. Right: one region per pane, named
   "Commands", "Turns", …; pick one, `VO+→` reads its title, counters, then entries as text.
   `Alt+→`: nothing is spoken (B1); open the rotor again: which region is "current"?

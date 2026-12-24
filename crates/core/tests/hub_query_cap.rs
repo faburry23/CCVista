@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::hub::{Hub, HubConfig, MAX_PANE_QUERIES, MAX_QUERIES_PER_PANE};
-use ccboard_core::shell::NoopShell;
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::hub::{Hub, HubConfig, MAX_PANE_QUERIES, MAX_QUERIES_PER_PANE};
+use ccvista_core::shell::NoopShell;
 use common::{TempDir, wait_until};
 use serde_json::{Value, json};
 
@@ -48,7 +48,7 @@ fn hub_with(tmp: &TempDir, panes: &[&str]) -> Arc<Hub> {
         app: tmp.join("app"),
     };
     std::fs::create_dir_all(dirs.claude.join("sessions")).unwrap();
-    drop(ccboard_core::store::db::open(&ccboard_core::store::db_path(&dirs.app)).unwrap());
+    drop(ccvista_core::store::db::open(&ccvista_core::store::db_path(&dirs.app)).unwrap());
     for id in panes {
         let folder = tmp.join(id);
         std::fs::create_dir_all(&folder).unwrap();
@@ -58,11 +58,11 @@ fn hub_with(tmp: &TempDir, panes: &[&str]) -> Arc<Hub> {
             json!({"id": id, "title": id, "permissions": {"query": true}}).to_string(),
         )
         .unwrap();
-        let accepted = ccboard_core::panes::Accepted {
+        let accepted = ccvista_core::panes::Accepted {
             query: true,
             network: vec![],
         };
-        ccboard_core::panes::install(&dirs.app, &folder, &accepted).unwrap();
+        ccvista_core::panes::install(&dirs.app, &folder, &accepted).unwrap();
     }
     Hub::new(HubConfig {
         dirs,

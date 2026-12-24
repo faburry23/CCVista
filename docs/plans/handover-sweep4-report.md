@@ -12,22 +12,22 @@ of them already names part of a finding, the finding says so.
 
 **Overall:** no way was found for the pane `query` to write, attach a database or read
 another file, and the CLI's deletes stay inside the app folder. 16 findings: two medium
-(two ccboard processes on one data folder; a pane's query with no size limit), one
+(two CCVista processes on one data folder; a pane's query with no size limit), one
 medium-low (a leaked subscription), one that is the owner's call (imported old sessions and
 the retention), the rest low.
 
 ## Findings, most serious first
 
-### 1. The app and `ccboard serve` side by side: webhook posts and approvals twice, and "Recording off" in one leaves the other recording (medium)
+### 1. The app and `ccvista serve` side by side: webhook posts and approvals twice, and "Recording off" in one leaves the other recording (medium)
 - Each process has its own hub (`crates/serve/src/lib.rs:223`; the app starts one the same
-  way, `app/src-tauri/src/lib.rs:50` `ccboard_serve::start(ServeConfig { ... })`), and "one
+  way, `app/src-tauri/src/lib.rs:50` `ccvista_serve::start(ServeConfig { ... })`), and "one
   entry per session counts approvals and notifies" is per hub only:
   `crates/core/src/protocol/hub.rs:1842` `let approved = Self::approved(entry, &batch.events).filter(|_| first);`
   and `:1868-1873` `if let (Some((project, command)), true, Some(db)) = (approved, self.cfg.record, self.db.as_ref()) { ... record_approval(db, ...) }`.
   `first_on_session` (`:2220-2238`) looks at this hub's entries; the archive's lock is not asked.
-- Input: the desktop app open on a session, and a browser tab on `ccboard serve` (for
+- Input: the desktop app open on a session, and a browser tab on `ccvista serve` (for
   example `--tailscale`, for a phone) on the same session. Result: every hand approval is
-  two rows in `approvals` (`ccboard approvals` and the approvals pane count double); every
+  two rows in `approvals` (`ccvista approvals` and the approvals pane count double); every
   notice goes to the webhook twice (`hub.rs:2344-2367` `self.cfg.shell.alert(...)`; both
   shells are `WebhookShell`, `serve/src/lib.rs:229`, `webhook.rs:95-104`). `check_budget`
   (`hub.rs:2384-2425`) needs no client at all: with both processes running and a budget
@@ -54,7 +54,7 @@ the retention), the rest low.
 - Input: `SELECT hex(zeroblob(100000000)) FROM (WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c LIMIT 1000) SELECT x FROM c)`:
   200 MB of text per row, up to 1,000 rows; the 5 s stop (`:96`, a check every 10,000 VM
   steps) lets tens of such rows through. The app (the hub lives in it) is killed for
-  memory or swaps the machine. `ccboard query` has the same hole, against the user's own
+  memory or swaps the machine. `ccvista query` has the same hole, against the user's own
   shell only.
 - Looked for and not found in the same file: a write (the connection is read-only and the
   statement must be `readonly()`), `ATTACH` or `PRAGMA` (SQLite's check calls them
@@ -82,7 +82,7 @@ the retention), the rest low.
 - Smallest fix: an effect on the tree in `Board.tsx`: for every name in `subTargets` that
   no leaf carries, do what `backToMain`'s second half does.
 
-### 4. `ccboard import-ccview` brings in old sessions and the retention removes them at the next sweep (the owner's call)
+### 4. `ccvista import-ccview` brings in old sessions and the retention removes them at the next sweep (the owner's call)
 - `crates/core/src/store/archive.rs:553-565`: a session's age is its meta's `last_update`
   (the log's last line), else the log file's mtime; `:649`
   `.filter(|a| now - a.updated > KEEP_HOURS * 3600.0)` and `:654`
@@ -100,7 +100,7 @@ the retention), the rest low.
   than `archive_days`, says so before its question, and writes a `.keep` marker for them
   (`set_kept`).
 
-### 5. `ccboard serve --tailscale` never looks at `tailscale serve` again (low-medium)
+### 5. `ccvista serve --tailscale` never looks at `tailscale serve` again (low-medium)
 - `crates/cli/src/serve.rs:59-60`:
   `let proxy = Proxy::start(&cli, running.addr.port())?;`
   `println!("https://{name}/?token={}", running.token);`
@@ -108,9 +108,9 @@ the retention), the rest low.
   (`let child = Command::new(&cmd[0]).args(&cmd[1..]).spawn()?;`); the child is waited for
   in `Drop` alone.
 - Input: `tailscale serve` ends at once (HTTPS not enabled for the tailnet, port 443
-  already served by another `tailscale serve` or a second `ccboard serve --tailscale`,
+  already served by another `tailscale serve` or a second `ccvista serve --tailscale`,
   logged out between `status` and `serve`), or dies later. Result: the tailnet address
-  with the token is printed all the same, `ccboard serve` runs on and exits 0 at the end,
+  with the token is printed all the same, `ccvista serve` runs on and exits 0 at the end,
   and nothing says the address does not work. When 443 is served by something else, the
   printed address carries this server's token in its query string to that other service.
 - How sure: certain that nothing watches the child; what `tailscale serve` does in each
@@ -130,7 +130,7 @@ the retention), the rest low.
   chunked for this (`archive.rs:181-209`, review STO-6); this path was not.
 - Race: the archive's size differs from `sessions.size` between the recorder's append
   (`archive.rs:296-300`) and its flush (`:238`), and for as long as a failed flush keeps
-  its rows. A `ccboard grep` then deletes the session's rows outside a transaction and
+  its rows. A `ccvista grep` then deletes the session's rows outside a transaction and
   inserts all of them again while the recorder inserts its chunk too: `fts_*` and
   `findings` have no key, so that chunk's rows are there twice (search hits and findings
   doubled) until the next takeover re-indexes; the board's search finds nothing in that
@@ -201,19 +201,19 @@ the retention), the rest low.
 - Smallest fix: read the log backwards in blocks until a to-do line is found (or only its
   last N MiB); strip a leading "carried over" line before adding the new one.
 
-### 11. `ccboard ps --kill`: the hard kill goes to a pid, not to the process that was listed; the count and the exit code say little (low)
+### 11. `ccvista ps --kill`: the hard kill goes to a pid, not to the process that was listed; the count and the exit code say little (low)
 - `crates/cli/src/ps.rs:134-138`:
   `for pid in &left { if let Some(p) = system.process(Pid::from_u32(*pid)) { p.kill(); } }`,
   after up to 5 s. The first pass was checked by name; this one is by number alone, so a
-  ccboard process that ended in those seconds and whose pid another program got is killed
+  CCVista process that ended in those seconds and whose pid another program got is killed
   with SIGKILL. Pids are rarely reused that fast: a guess that it happens.
 - `:139` `println!("stopped {} of {total} process(es)", total - left.len());`: the ones
   just killed hard are counted as not stopped. The exit code is 0 in every case (`:140`),
-  also when a pid given was "not a ccboard process".
+  also when a pid given was "not a CCVista process".
 - How sure: certain by reading.
 - Smallest fix: keep each listed process's `start_time` and kill hard only when it is the
   same; count the hard-killed too; exit 1 when something asked for still runs or was not
-  ccboard's.
+  CCVista's.
 
 ### 12. A leaf's own replay that the server refuses stays an empty pane with no word (low)
 - `app/src/lib/replay.ts:43-44`: a leaf's replay is sent without a `req`
@@ -230,7 +230,7 @@ the retention), the rest low.
 - Declining the question: `config import` exits 1 (`crates/cli/src/config.rs:63-64`
   `println!("Nothing changed."); return Ok(1);`), `init` 0 (`init.rs:61-62`),
   `import-ccview` 0 (`import.rs:61-62`) but 1 when there is nothing to import (`:51-52`).
-  `ps` without `--kill` exits 1 for "no ccboard processes", with `--kill` 0 for the same
+  `ps` without `--kill` exits 1 for "no CCVista processes", with `--kill` 0 for the same
   (`ps.rs:109-111`). `clean` exits 0 whether or not anything was removed, where `sessions`,
   `grep`, `stats`, `history`, `approvals` exit 1 for "nothing".
 - How sure: certain by reading. SPEC was not read for a rule, so which ones are wrong is
@@ -278,7 +278,7 @@ the retention), the rest low.
   list and skips an event that already has ours (`hook_setup.rs:126-264`; `has_ours`,
   `commands` and `parse` were not read). `hook` writes only under the app folder.
   `status` reads 64 KB. `debug`, `audit`, `config export`, `panes` write only what they
-  name. `query` opens read-only. A second `ccboard serve` on the same port fails at
+  name. `query` opens read-only. A second `ccvista serve` on the same port fails at
   `bind` and leaves `server.json` alone; on another port the newer one's `server.json`
   wins and each removes only its own (`serve/src/lib.rs:83-89`).
 - **Store:** every statement binds its input; table and column names in `format!` come

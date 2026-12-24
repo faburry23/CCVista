@@ -1,7 +1,7 @@
 //! One owner per data folder (architecture review 2026-12-23, change 4).
 //!
-//! Several processes use one data folder: the desktop app, `ccboard serve`,
-//! `ccboard panes dev`, the hook, the commands. The long-running ones each have a hub,
+//! Several processes use one data folder: the desktop app, `ccvista serve`,
+//! `ccvista panes dev`, the hook, the commands. The long-running ones each have a hub,
 //! and each recorded, swept the retention and deleted as if alone. The one that holds
 //! `<app dir>/owner.lock` is the **owner** and does those; any other is a **guest**.
 //!

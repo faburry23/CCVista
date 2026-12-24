@@ -8,7 +8,7 @@ The Rust test suite is green at `dev`, and the merged result is still wrong in w
 
 - **Trees.** Review tree: this worktree, `git checkout --detach dev` = aece309. Base tree: `/private/tmp/claude-501/s/591078920325/scratchpad/review2-base` at def721c. Mutation tree: `/private/tmp/claude-501/s/591078920325/scratchpad/review2-mut` at aece309 (the only place source was changed; reset after each mutation). No source file of the review tree was changed; nothing was committed.
 - **Size.** `git log def721c..HEAD` is 110 commits, 58 of them touch `crates/` (not "about 130").
-- **Whole suite at `dev`.** `cargo test --workspace --exclude ccboard-app --no-fail-fast`: exit 0, 38 test binaries, no failure (log: `/private/tmp/claude-501/s/591078920325/scratchpad/r2-head-full.log`). So nothing below is caught by the existing tests.
+- **Whole suite at `dev`.** `cargo test --workspace --exclude ccvista-app --no-fail-fast`: exit 0, 38 test binaries, no failure (log: `/private/tmp/claude-501/s/591078920325/scratchpad/r2-head-full.log`). So nothing below is caught by the existing tests.
 - **My tests.** Nine new files, saved as `/private/tmp/claude-501/s/591078920325/scratchpad/review2-core.tests.patch` (apply with `git apply`). Files named `review2_regress_*` use only what `def721c` has and were run in both trees.
 - **Timings.** Release build, both trees, same file, one thread. The machine was also compiling during some runs: read the numbers as orders of magnitude.
 - **By reading only** is marked as such in each finding.
@@ -100,7 +100,7 @@ The Rust test suite is green at `dev`, and the merged result is still wrong in w
 - **Commit:** 7bdc04a.
 - **What:** a request is served only when its `Host` is `127.0.0.1`, `localhost` or `[::1]` with the server's own port, or the tailnet name when the server was started with `--tailscale`. There is no setting for one more name.
 - **Evidence (run, passes at def721c, fails at dev):** `serve/tests/review2_host.rs`: `/api/health` answers 403 for `localhost:9000` (after `ssh -L 9000:127.0.0.1:<port>`), for `mac.made-up.ts.net` with an allowed Tailscale login (a `tailscale serve` started by hand, or any reverse proxy), and for `host.docker.internal:<port>`.
-- **Smallest fix:** a repeatable `ccboard serve --host <name[:port]>` (or a setting) added to the names accepted; and the 403's text says which flag to use.
+- **Smallest fix:** a repeatable `ccvista serve --host <name[:port]>` (or a setting) added to the names accepted; and the 403's text says which flag to use.
 
 ### 9. Risk watcher: three things that were right at def721c are wrong now (regressions)
 
@@ -166,7 +166,7 @@ Older and unchanged, for the record: `redact_secrets` on 1.1 MB of `-----BEGIN P
 
 Method: in the mutation tree, one line of a fix taken back, the tests that should notice run (`/private/tmp/claude-501/s/591078920325/scratchpad/r2-scripts/mutate.py`, log `/private/tmp/claude-501/s/591078920325/scratchpad/r2-mut.log`). 41 mutations: 24 caught, 16 not caught, 1 did not build (and was run again in two other forms, both caught).
 
-**Not caught, and nothing else stands in for the line: 9.** All in the git builder of a3ea517 (`state/git.rs:82-109`), run against `-p ccboard-core --lib --test state`:
+**Not caught, and nothing else stands in for the line: 9.** All in the git builder of a3ea517 (`state/git.rs:82-109`), run against `-p ccvista-core --lib --test state`:
 
 | Line removed | A test failed? |
 |---|---|
@@ -182,7 +182,7 @@ Method: in the mutation tree, one line of a fix taken back, the tests that shoul
 
 So `every_command_is_built_with_the_overrides_and_its_own_flags` does not hold the table: it reads the entries from `NO_PROGRAMS` itself. It does catch a removed `GIT_NO_LAZY_FETCH`, `GIT_TERMINAL_PROMPT` and filter keys, which it names one by one. Whether a read-only git command reaches any of the nine programs I did not show; the point is that anyone can delete these lines and the suite stays green. Smallest fix: the test lists the expected `-c` values literally.
 
-- One more with no test at all: `same_file` in the pane install-record check, the identity half of 5797074 (`panes.rs:396`). Replaced by `false`: `-p ccboard-core --lib --test panes` and `-p ccboard-serve --test server` (where the commit's test is) both stay green. On this Mac the name check in lower case catches the commit's own case; a hard link to the record, or a spelling the file system folds beyond lower case, is served only by `same_file`, and nothing tests it.
+- One more with no test at all: `same_file` in the pane install-record check, the identity half of 5797074 (`panes.rs:396`). Replaced by `false`: `-p ccvista-core --lib --test panes` and `-p ccvista-serve --test server` (where the commit's test is) both stay green. On this Mac the name check in lower case catches the commit's own case; a hard link to the record, or a spelling the file system folds beyond lower case, is served only by `same_file`, and nothing tests it.
 
 **Not caught, but a second guard does the same work (no hole today; the second guard is by reading, I did not remove both): 6.**
 - `log.showSignature=false`, `diff.external=`, `env_remove("GIT_EXTERNAL_DIFF")`: the per-command `--no-show-signature` and `--no-ext-diff` still stand.
@@ -190,7 +190,7 @@ So `every_command_is_built_with_the_overrides_and_its_own_flags` does not hold t
 - `open.mode(0o600)` in `write_private` (ef2f2a0): the `set_permissions` two lines below sets it again.
 - `record == full` in the install-record check (5797074): `same_file` beside it catches the same case.
 
-**Caught (24):** the delete that unlocks at once and the delete that ignores a held lock (77dba26, `-p ccboard-core --test store`), the worker's flag in `records()` (9f3111c), the reprice threshold (2dbe31a), the turn end that never moves back (cd5a810), the SQLite length limit and the pane-query cap (26a7ece), the `Host` gate (7bdc04a), `max_redirects(0)` (6e18997), `safe_id` in the recorder, the session pointer, the live file and the import (c09c596, c68f590), the data folder's 0700 (ef2f2a0), the unpriced turn (37af099), the refusal to connect while ticks fail (baca1db), kept sessions outside the size total (9039a8c, caught only by `-p ccboard --test cli`, not by the core's own tests), and in git: `core.fsmonitor=false`, `GIT_NO_LAZY_FETCH`, `GIT_TERMINAL_PROMPT`, the three filter keys, the worktree scope.
+**Caught (24):** the delete that unlocks at once and the delete that ignores a held lock (77dba26, `-p ccvista-core --test store`), the worker's flag in `records()` (9f3111c), the reprice threshold (2dbe31a), the turn end that never moves back (cd5a810), the SQLite length limit and the pane-query cap (26a7ece), the `Host` gate (7bdc04a), `max_redirects(0)` (6e18997), `safe_id` in the recorder, the session pointer, the live file and the import (c09c596, c68f590), the data folder's 0700 (ef2f2a0), the unpriced turn (37af099), the refusal to connect while ticks fail (baca1db), kept sessions outside the size total (9039a8c, caught only by `-p ccvista --test cli`, not by the core's own tests), and in git: `core.fsmonitor=false`, `GIT_NO_LAZY_FETCH`, `GIT_TERMINAL_PROMPT`, the three filter keys, the worktree scope.
 
 **Not mutated:** the risk rules, the redaction rules, the test-run recogniser (findings 1-4 and 9-10 show their gaps directly), `Spans::add`, the CLI's checks.
 
@@ -201,7 +201,7 @@ So `every_command_is_built_with_the_overrides_and_its_own_flags` does not hold t
 - **a3ea517, the table:** `every_command_is_built_with_the_overrides_and_its_own_flags` loops over `NO_PROGRAMS` itself, so it cannot fail when an entry is removed (see finding 13 for which entries have a test of their own).
 - **c09c596:** `safe_id` lets through an id that ends in a blank or a dot. On Windows `archive\abc ` is `archive\abc`: a delete of the session `abc ` would remove the folder of `abc`. Not run (no Windows here).
 - **5118e0b:** every `Edit` or `Write` after the passing run unbacks the claim, also one to `TODO.md` or `CHANGELOG.md`. This repository's own rule (tick TODO.md after the tests) then gives "claims tests pass · files changed after the last tests run" at each step.
-- **26a7ece:** `SQLITE_LIMIT_LENGTH` of 16 MiB also applies to a stored value read back; a row with a text over 16 MiB would fail the pane's query and `ccboard query` instead of being cut at 1 MiB. I did not build such a row.
+- **26a7ece:** `SQLITE_LIMIT_LENGTH` of 16 MiB also applies to a stored value read back; a row with a text over 16 MiB would fail the pane's query and `ccvista query` instead of being cut at 1 MiB. I did not build such a row.
 
 ---
 

@@ -3,7 +3,7 @@
 28 of my 29 made-up-log tests fail. The ones that matter most: the tests pane can show a crashed or unfinished run as passed, tool time can exceed the turn's length, and a turn's cost can read $0.00 after a model switch.
 
 - **Setup:** `git reset --hard def721c` was blocked by the auto-mode check. The worktree was already at `def721c` and clean, so nothing was lost by skipping it.
-- **Tests:** all in `crates/core/tests/hostile.rs` (uncommitted, 906 lines; not pasted here, it stays in the worktree). Run with `cargo test -p ccboard-core --test hostile`.
+- **Tests:** all in `crates/core/tests/hostile.rs` (uncommitted, 906 lines; not pasted here, it stays in the worktree). Run with `cargo test -p ccvista-core --test hostile`.
 - **Traced to:** the slice values (`State::snapshot` and deltas). The hub's `coalesce` and `greeting` pass those through unchanged; that part is by reading.
 - **Not run:** a 50 MB line, a symlinked project folder, 100,000 calls in one turn, 24 hours of running, and any hub test.
 

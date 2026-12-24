@@ -5,8 +5,8 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use ccboard_core::follow::locator::{Locator, Source, Target, encode_project, recent_projects};
-use ccboard_core::paths::Dirs;
+use ccvista_core::follow::locator::{Locator, Source, Target, encode_project, recent_projects};
+use ccvista_core::paths::Dirs;
 use common::{TempDir, set_mtime};
 use serde_json::json;
 
@@ -92,7 +92,7 @@ impl Setup {
         Locator::with_clock(self.dirs.clone(), target, Box::new(move || now)).with_birth(Box::new(
             move |p| {
                 let known = births.0.lock().unwrap().get(p).copied();
-                known.unwrap_or_else(|| ccboard_core::paths::mtime(p))
+                known.unwrap_or_else(|| ccvista_core::paths::mtime(p))
             },
         ))
     }
@@ -340,7 +340,7 @@ fn explicit_session_id() {
     let p = s.log(&s.folder("A"), "abc123", None);
     let found = s.locator(Target::Explicit("abc123".into())).poll().unwrap();
     assert_eq!((found.path, found.source), (p.clone(), Source::Explicit));
-    // the short id `ccboard sessions` shows is enough when one log starts with it
+    // the short id `ccvista sessions` shows is enough when one log starts with it
     let short = s.locator(Target::Explicit("abc1".into())).poll().unwrap();
     assert_eq!(short.path, p);
     s.log(&s.folder("B"), "abc999", None);

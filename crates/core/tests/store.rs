@@ -7,10 +7,10 @@ mod common;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use ccboard_core::adapter::claude::time::parse_ms;
-use ccboard_core::store::archive::{Recorder, clean_archive, clean_archive_except};
-use ccboard_core::store::search::{SearchOptions, history, search, sessions, stats};
-use ccboard_core::store::{db, index, layouts, notes, settings};
+use ccvista_core::adapter::claude::time::parse_ms;
+use ccvista_core::store::archive::{Recorder, clean_archive, clean_archive_except};
+use ccvista_core::store::search::{SearchOptions, history, search, sessions, stats};
+use ccvista_core::store::{db, index, layouts, notes, settings};
 use common::{TempDir, budget, fixtures, set_mtime};
 use rusqlite::Connection;
 use serde_json::json;
@@ -28,7 +28,7 @@ fn store() -> Store {
     let tmp = TempDir::new();
     let archive = tmp.join("archive");
     std::fs::create_dir_all(&archive).unwrap();
-    let conn = db::open(&tmp.join("ccboard.sqlite")).unwrap();
+    let conn = db::open(&tmp.join("ccvista.sqlite")).unwrap();
     Store {
         _tmp: tmp,
         archive,
@@ -223,7 +223,7 @@ fn an_empty_query_with_a_kind_lists_the_newest() {
 fn the_day_view_groups_by_the_local_day_it_is_given() {
     // phase 9.3c: a session that starts at 23:30 UTC is on the 24th in UTC and on the
     // 25th two hours east; the offset is a parameter, never the machine's zone
-    use ccboard_core::store::search::days;
+    use ccvista_core::store::search::days;
     use chrono::FixedOffset;
     let s = store();
     let late = std::fs::read_to_string(fixtures().join("mixed.jsonl"))
@@ -242,7 +242,7 @@ fn the_day_view_groups_by_the_local_day_it_is_given() {
         FixedOffset::east_opt(2 * 3600).unwrap(),
     )
     .unwrap();
-    let on = |rows: &[ccboard_core::store::search::DayRow], day: &str| {
+    let on = |rows: &[ccvista_core::store::search::DayRow], day: &str| {
         rows.iter().find(|r| r.day == day).map(|r| r.sessions)
     };
     let mixed_utc = on(&utc, "2026-11-24").unwrap();
@@ -253,7 +253,7 @@ fn the_day_view_groups_by_the_local_day_it_is_given() {
     );
     assert_eq!(on(&east, "2026-11-24").unwrap_or(0), mixed_utc - 1);
     // the turns, cost and time travel with the session
-    let total = |rows: &[ccboard_core::store::search::DayRow]| {
+    let total = |rows: &[ccvista_core::store::search::DayRow]| {
         rows.iter()
             .map(|r| (r.sessions, r.turns))
             .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
@@ -347,7 +347,7 @@ fn the_archive_and_the_database_are_made_for_their_user_only() {
         std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap()
     };
     let s = store();
-    let database = s._tmp.join("ccboard.sqlite");
+    let database = s._tmp.join("ccvista.sqlite");
     let dir = s._tmp.join("project-logs");
     std::fs::create_dir_all(dir.join("sess/tool-results")).unwrap();
     let output = dir.join("sess/tool-results/b1.txt");
@@ -359,12 +359,12 @@ fn the_archive_and_the_database_are_made_for_their_user_only() {
     set(&log, 0o644);
     let mut r = Recorder::new(&log, "sess", &s.archive);
     assert!(r.poll(Some(&s.conn)) > 0);
-    let wal = s._tmp.join("ccboard.sqlite-wal");
+    let wal = s._tmp.join("ccvista.sqlite-wal");
     assert!(wal.exists(), "the database's write-ahead log is there");
     let made = [
         database.clone(),
         wal,
-        s._tmp.join("ccboard.sqlite-shm"),
+        s._tmp.join("ccvista.sqlite-shm"),
         s.archive.join("sess.jsonl"),
         s.archive.join("sess.meta.json"),
         s.archive.join("sess/tool-results/b1.txt"),
@@ -541,7 +541,7 @@ fn sessions_list_filters() {
 #[test]
 fn sessions_of_a_local_day_are_counted_at_its_offset() {
     // review PRO-8 = STO-2: the day is filtered in SQL, with the bounds `local_day` uses
-    use ccboard_core::store::search::local_day;
+    use ccvista_core::store::search::local_day;
     let s = store();
     let two_east = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
     for (id, started) in [
@@ -661,7 +661,7 @@ fn the_windows_open_at_quit_are_read_back() {
         settings::windows_open(&dir.join("")).is_empty(),
         "no database yet"
     );
-    let conn = db::open(&ccboard_core::store::db_path(&dir.join(""))).unwrap();
+    let conn = db::open(&ccvista_core::store::db_path(&dir.join(""))).unwrap();
     settings::put(
         &conn,
         &[("windows.open".to_string(), json!(["w2", "w4"]))].into(),
@@ -795,7 +795,7 @@ fn retention_removes_only_what_it_should() {
 
 #[test]
 fn a_limit_of_zero_is_no_limit_for_every_caller() {
-    // changes.md A2 (2026-12-11): `ccboard clean --archive-days 0` passed Some(0.0) through
+    // changes.md A2 (2026-12-11): `ccvista clean --archive-days 0` passed Some(0.0) through
     // and removed every old session, while the hub mapped 0 to None; the rule is the
     // function's now, so SECURITY's "0 for no limit" holds for both
     let s = store();
@@ -820,8 +820,8 @@ fn a_limit_of_zero_is_no_limit_for_every_caller() {
 #[test]
 fn a_kept_session_and_a_kept_project_survive_the_retention() {
     // owner's note 16: keep stops the retention, for one session or a whole folder
-    use ccboard_core::store::archive::{mark_kept, set_kept};
-    use ccboard_core::store::search::SessionRow;
+    use ccvista_core::store::archive::{mark_kept, set_kept};
+    use ccvista_core::store::search::SessionRow;
     let s = store();
     let old = LATER - 40.0 * 86400.0;
     for (fixture, id) in [
@@ -874,7 +874,7 @@ fn a_kept_session_and_a_kept_project_survive_the_retention() {
 #[test]
 fn deleting_an_archived_session_removes_its_files_and_rows_and_its_notes_when_asked() {
     // owner's note 16: the user deletes a session from the sessions screen
-    use ccboard_core::store::archive::{Refused, delete_session, set_kept};
+    use ccvista_core::store::archive::{Refused, delete_session, set_kept};
     let s = store();
     s.add("mixed.jsonl", MIXED);
     s.add("tasks.jsonl", TASKS);
@@ -946,7 +946,7 @@ fn deleting_an_archived_session_removes_its_files_and_rows_and_its_notes_when_as
 #[test]
 fn the_vacuum_runs_beside_a_connection_in_a_read_and_frees_the_pages() {
     // owner's note 16: after a delete, on its own connection, the hub's left open
-    use ccboard_core::store::archive::delete_session;
+    use ccvista_core::store::archive::delete_session;
     let s = store();
     s.add("mixed.jsonl", MIXED);
     index::ensure(&s.conn, &s.archive).unwrap();
@@ -965,7 +965,7 @@ fn the_vacuum_runs_beside_a_connection_in_a_read_and_frees_the_pages() {
     );
     s.conn.execute_batch("BEGIN").unwrap();
     assert_eq!(s.count("SELECT count(*) FROM sessions"), 0);
-    db::vacuum(&s._tmp.join("ccboard.sqlite")).unwrap();
+    db::vacuum(&s._tmp.join("ccvista.sqlite")).unwrap();
     s.conn.execute_batch("COMMIT").unwrap();
     assert_eq!(s.count("PRAGMA freelist_count"), 0);
 }
@@ -1090,7 +1090,7 @@ fn a_regex_search_gives_the_newest_hits_across_kinds_up_to_the_limit() {
 fn a_line_longer_than_a_chunk_is_archived() {
     // review STO-7: with no newline in the CHUNK bytes after the archive's end, copy
     // returned 0 for good: the archive and the index froze at a long line (pasted images)
-    use ccboard_core::store::archive::CHUNK;
+    use ccvista_core::store::archive::CHUNK;
     let s = store();
     let log = s._tmp.join("long.jsonl");
     let big = "x".repeat(CHUNK + 1024);
@@ -1142,7 +1142,7 @@ fn a_change_is_found_by_its_normalized_path() {
             "{\"type\": \"user\", \"timestamp\": \"2026-11-24T10:00:01.000Z\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"w1\", \"content\": \"File created\"}]}}\n",
         ),
     );
-    let diffs = ccboard_core::store::change::change(&log, "w1", "/p/a.py").unwrap();
+    let diffs = ccvista_core::store::change::change(&log, "w1", "/p/a.py").unwrap();
     assert_eq!(diffs.len(), 1, "{diffs:?}");
 }
 
@@ -1150,7 +1150,7 @@ fn a_change_is_found_by_its_normalized_path() {
 fn the_day_view_takes_the_sessions_that_started_in_its_window() {
     // review STO-13: the window was on last_update, so a session that started before it
     // and went on inside it showed on its old start day, outside the window
-    use ccboard_core::store::search::days;
+    use ccvista_core::store::search::days;
     let s = store();
     let line = |ts: &str, text: &str| {
         format!(
@@ -1179,7 +1179,7 @@ fn a_lock_a_recorder_holds_is_never_removed() {
     // review STO-14: `clean` probed a lock, then unlinked it; a recorder taking it in
     // between lost it, and a third could create a fresh one and record too (two writers
     // on one archive). The removal itself must refuse a held lock.
-    use ccboard_core::store::archive::remove_free_lock;
+    use ccvista_core::store::archive::remove_free_lock;
     let s = store();
     let log = s._tmp.join("held.jsonl");
     std::fs::copy(fixtures().join("mixed.jsonl"), &log).unwrap();
@@ -1198,7 +1198,7 @@ fn a_lock_a_recorder_holds_is_never_removed() {
 fn a_project_filter_is_a_folder_not_a_like_pattern() {
     // review STO-15: `_` and `%` in a folder name were LIKE wildcards, and LIKE ignores
     // ASCII case: /work/my_app also took /work/myXapp and /Work/My_app
-    use ccboard_core::store::search::history;
+    use ccvista_core::store::search::history;
     let s = store();
     for (id, cwd) in [
         ("mine", "/work/my_app"),
@@ -1397,7 +1397,7 @@ fn an_atomic_write_keeps_a_link_and_the_files_mode_and_leaves_no_temp_file() {
     // review SYS-3: settings.json kept as a link into a dotfiles folder, mode 0600: the
     // rename replaced the link with a plain file of the umask's mode (0644), and a failed
     // rename left the temp file next to it
-    use ccboard_core::store::archive::write_atomic;
+    use ccvista_core::store::archive::write_atomic;
     use std::os::unix::fs::PermissionsExt;
     let tmp = TempDir::new();
     let dotfiles = tmp.join("dotfiles");
@@ -1438,7 +1438,7 @@ fn an_atomic_write_never_follows_a_link_put_at_its_temp_name() {
     // review SYS-30: the temp file was created with `File::create`, which follows a link
     // at its (predictable) name, writing into the link's target; the rename then put the
     // link itself in place of settings.json
-    use ccboard_core::store::archive::write_atomic;
+    use ccvista_core::store::archive::write_atomic;
     let tmp = TempDir::new();
     let dir = tmp.join("claude");
     std::fs::create_dir_all(&dir).unwrap();
@@ -1468,7 +1468,7 @@ fn an_atomic_write_never_follows_a_link_put_at_its_temp_name() {
 #[test]
 fn the_spend_of_a_local_day_and_week() {
     // phase 9.10a: turns' costs summed by their start, at the day view's offset
-    use ccboard_core::store::search::{local_day_start, local_week_start, spend};
+    use ccvista_core::store::search::{local_day_start, local_week_start, spend};
     let s = store();
     let secs = |ts: &str| parse_ms(ts).unwrap() as f64 / 1000.0;
     // at +02:00: Sunday 23:30, Monday 00:10, Tuesday 12:00 (twice: one without a cost)
@@ -1523,7 +1523,7 @@ fn a_flush_that_fails_keeps_its_rows_for_the_next_one() {
     let conn = db::open_in_memory().unwrap();
     let bytes = std::fs::read(fixtures().join("mixed.jsonl")).unwrap();
     let (adapter, events) = common::parse_bytes(&bytes);
-    use ccboard_core::adapter::Adapter as _;
+    use ccvista_core::adapter::Adapter as _;
     let mut indexer = index::Indexer::new("s1");
     indexer.feed(&events, adapter.meta(), bytes.len() as u64);
     let waiting = indexer.pending_rows();
@@ -1616,7 +1616,7 @@ fn deleting_a_name_that_is_not_a_sessions_id_removes_nothing() {
     assert!(had.len() >= 2, "{had:?}");
     for name in [".", "", "..", "a/b", "./"] {
         assert!(
-            ccboard_core::store::archive::delete_session(&s.archive, &s.conn, name, true).is_err(),
+            ccvista_core::store::archive::delete_session(&s.archive, &s.conn, name, true).is_err(),
             "{name:?}"
         );
         assert_eq!(before(&s.archive), had, "{name:?}");
@@ -1629,7 +1629,7 @@ fn every_call_of_a_long_session_is_indexed() {
     // newest MAX_ENTRIES: the older ones of a long archive never reached the table
     let s = store();
     let path = s.archive.join("long.jsonl");
-    let calls = ccboard_core::state::MAX_ENTRIES + 1;
+    let calls = ccvista_core::state::MAX_ENTRIES + 1;
     common::write_big_log(&path, calls, 2);
     assert!(index::index_file(&s.conn, &path, "long").unwrap());
     assert_eq!(
@@ -1717,9 +1717,9 @@ fn a_takeover_of_an_archive_that_ends_in_half_a_line_loses_no_line() {
 fn an_import_refuses_a_setting_for_a_rule_that_does_not_exist() {
     // issue 38: `settings_put` refuses `rules.<name>.…` for no built-in rule; a file
     // imported wrote it
-    use ccboard_core::store::config;
+    use ccvista_core::store::config;
     let s = store();
-    let file = json!({"ccboard": 1, "settings": {
+    let file = json!({"ccvista": 1, "settings": {
         "theme": "dark", "rules.no-such-rule.level": "danger"}});
     let refused = config::plan(&s.conn, &file).unwrap_err();
     assert!(refused.contains("rules.no-such-rule.level"), "{refused}");
@@ -1729,7 +1729,7 @@ fn an_import_refuses_a_setting_for_a_rule_that_does_not_exist() {
         "nothing of the file is written"
     );
     // a built-in rule's settings and the rules' switch are taken
-    let file = json!({"ccboard": 1, "settings": {
+    let file = json!({"ccvista": 1, "settings": {
         "rules.enabled": false, "rules.sudo.level": "off", "rules.chmod-777.notify": false}});
     assert_eq!(config::import(&s.conn, &file).unwrap().settings.len(), 3);
 }
@@ -1817,7 +1817,7 @@ fn an_archive_is_indexed_a_chunk_at_a_time() {
     let big = s.archive.join("big.jsonl");
     let groups = 2_000;
     let (size, _) = common::write_big_log(&big, groups, 2_000);
-    let chunk = ccboard_core::store::archive::CHUNK as u64;
+    let chunk = ccvista_core::store::archive::CHUNK as u64;
     assert!(size > chunk && size < 2 * chunk, "{size}");
     assert!(index::index_file(&s.conn, &big, "big").unwrap());
     let two = writes.load(Relaxed);
@@ -1852,7 +1852,7 @@ fn the_retention_never_empties_the_archive_for_a_file_named_dot_dot_jsonl() {
     // A file `..jsonl` in the archive folder (its stem is `.`) was listed as a session;
     // once it was old, the retention removed "its folder", `archive/.`: every session,
     // the kept ones and the one recorded a minute ago too
-    use ccboard_core::store::archive::set_kept;
+    use ccvista_core::store::archive::set_kept;
     let tmp = TempDir::new();
     let archive = tmp.join("archive");
     std::fs::create_dir_all(archive.join("recent/tool-results")).unwrap();
@@ -1914,7 +1914,7 @@ fn deleting_a_session_holds_its_lock_until_its_files_are_gone() {
     // rows and the files: a recorder that took the lock in between (the session resumed
     // at that moment; here as the rows' removal is committed) lost its archive and its
     // lock file under it, and went on as the owner of a session that was gone
-    use ccboard_core::store::archive::delete_session;
+    use ccvista_core::store::archive::delete_session;
     use std::sync::{Arc, Mutex};
     let mut s = store();
     let log = s._tmp.join("old.jsonl");
@@ -2028,7 +2028,7 @@ fn a_session_whose_files_cannot_be_removed_is_not_reported_deleted_and_keeps_its
     // read-through of 2026-12-23, W31: the rows went first, every file error was
     // dropped and the delete said done. On Windows a log another program holds cannot be
     // removed; here the same is made with a folder nothing can be removed from
-    use ccboard_core::store::archive::{Refused, clean_archive, delete_session};
+    use ccvista_core::store::archive::{Refused, clean_archive, delete_session};
     use std::os::unix::fs::PermissionsExt;
     let s = store();
     let log = s.add("mixed.jsonl", MIXED);
@@ -2089,7 +2089,7 @@ fn a_refused_delete_stops_at_the_first_file_that_stays() {
     // the log is tried first: when it stays, the meta and the keep marker are not taken
     // from a session that is still listed. A log that cannot be removed while the rest
     // could is made here with a folder at its name (`remove_file` refuses a folder)
-    use ccboard_core::store::archive::{Refused, delete_session, set_kept};
+    use ccvista_core::store::archive::{Refused, delete_session, set_kept};
     let s = store();
     let held = s.archive.join("held.jsonl");
     std::fs::create_dir_all(&held).unwrap();

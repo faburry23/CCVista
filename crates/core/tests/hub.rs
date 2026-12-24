@@ -8,12 +8,12 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ccboard_core::follow::LiveState;
-use ccboard_core::follow::locator::encode_project;
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::frames::{ServerFrame, parse_server};
-use ccboard_core::protocol::hub::{CLEAN_FIRST, Hub, HubConfig, QUEUE_MAX};
-use ccboard_core::shell::{NoopShell, Shell};
+use ccvista_core::follow::LiveState;
+use ccvista_core::follow::locator::encode_project;
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::frames::{ServerFrame, parse_server};
+use ccvista_core::protocol::hub::{CLEAN_FIRST, Hub, HubConfig, QUEUE_MAX};
+use ccvista_core::shell::{NoopShell, Shell};
 use common::{TempDir, append, fixtures, in_json, set_mtime, wait_until};
 use serde_json::{Value, json};
 
@@ -196,7 +196,7 @@ fn a_session_followed_before_its_log_exists_is_read_once_the_log_comes() {
 #[test]
 fn a_board_log_line_keeps_short_plain_facts_only() {
     // owner's note 20: the board says why it followed or asked; nothing of a session
-    use ccboard_core::protocol::hub::{BOARD_TEXT_MAX, board_line};
+    use ccvista_core::protocol::hub::{BOARD_TEXT_MAX, board_line};
     let data = json!({
         "added": ["s2", "s3"],
         "locked": true,
@@ -322,7 +322,7 @@ fn a_project_without_a_session_gets_none_then_the_session_when_it_appears() {
     assert_eq!(types(&frames), ["welcome", "live", "none"]);
     assert_eq!(
         frames[2]["project"],
-        json!(ccboard_core::paths::canonical(&s.project).unwrap())
+        json!(ccvista_core::paths::canonical(&s.project).unwrap())
     );
     s.log("tasks.jsonl", "late");
     let frames = tick_until(
@@ -466,7 +466,7 @@ fn history_answer(hub: &Hub, rx: &Receiver<String>) -> Vec<Value> {
 fn history_of_a_turn_no_longer_kept_reads_it_from_the_log() {
     // review.md B.7: turn 1 is older than the follower keeps; it is read again from
     // where it starts, with the same turn and seq as a reading from line 1
-    use ccboard_core::follow::follower::HISTORY_MAX;
+    use ccvista_core::follow::follower::HISTORY_MAX;
     let s = setup();
     let path = s.logs().join("long.jsonl");
     let prompt =
@@ -1379,7 +1379,7 @@ fn sessions_are_kept_and_deleted_but_never_one_followed() {
     std::fs::copy(fixtures().join("tasks.jsonl"), archive.join("old1.jsonl")).unwrap();
     std::fs::copy(fixtures().join("claims.jsonl"), archive.join("old2.jsonl")).unwrap();
     {
-        use ccboard_core::store::{db, db_path, index};
+        use ccvista_core::store::{db, db_path, index};
         let conn = db::open(&db_path(&s.dirs.app)).unwrap();
         index::ensure(&conn, &archive).unwrap();
     }
@@ -1565,9 +1565,9 @@ fn a_change_from_an_archived_session_is_rebuilt_for_the_history_pane() {
 #[derive(Default)]
 struct Notes(
     Mutex<Vec<(String, String, String)>>,
-    Mutex<Vec<(String, ccboard_core::shell::PageOp)>>,
-    Mutex<Vec<ccboard_core::shell::Alert>>,
-    Mutex<Vec<ccboard_core::shell::TrayInfo>>,
+    Mutex<Vec<(String, ccvista_core::shell::PageOp)>>,
+    Mutex<Vec<ccvista_core::shell::Alert>>,
+    Mutex<Vec<ccvista_core::shell::TrayInfo>>,
     Mutex<Vec<String>>,
     Mutex<Vec<bool>>,
     Mutex<Vec<Option<String>>>,
@@ -1587,16 +1587,16 @@ impl Shell for Notes {
     fn open_url(&self, url: &str) {
         self.4.lock().unwrap().push(url.into());
     }
-    fn set_tray(&self, info: &ccboard_core::shell::TrayInfo) {
+    fn set_tray(&self, info: &ccvista_core::shell::TrayInfo) {
         self.3.lock().unwrap().push(info.clone());
     }
     fn save_file(&self, _name: &str, _content: &[u8]) -> std::io::Result<Option<PathBuf>> {
         Ok(None)
     }
-    fn page(&self, id: &str, op: ccboard_core::shell::PageOp) {
+    fn page(&self, id: &str, op: ccvista_core::shell::PageOp) {
         self.1.lock().unwrap().push((id.into(), op));
     }
-    fn alert(&self, alert: &ccboard_core::shell::Alert) {
+    fn alert(&self, alert: &ccvista_core::shell::Alert) {
         self.2.lock().unwrap().push(alert.clone());
     }
     fn launch_at_login(&self, on: bool) {
@@ -1615,10 +1615,10 @@ fn a_day_over_its_budget_notifies_once() {
     // phase 9.10b: the index's spend for today against budget.day_usd. The turns are
     // written a second either side of now and the hub sums the whole local day, so the
     // test holds across midnight too (one of the two is in the day the hub checks)
-    use ccboard_core::store::{db, db_path, search::iso, settings};
+    use ccvista_core::store::{db, db_path, search::iso, settings};
     let s = setup();
     let conn = db::open(&db_path(&s.dirs.app)).unwrap();
-    let now = ccboard_core::paths::now_secs();
+    let now = ccvista_core::paths::now_secs();
     for (turn, at) in [(1, now - 1.0), (2, now + 1.0)] {
         conn.execute(
             "INSERT INTO turns(session_id, turn, started, cost) VALUES ('b1', ?1, ?2, 1.0)",
@@ -1801,7 +1801,7 @@ fn a_1m_session_at_176k_gets_no_context_warning() {
 
 #[test]
 fn open_path_opens_only_the_rules_file() {
-    // owner's note 7: Edit rules… opens rules.toml; nothing outside ccboard's folder, and
+    // owner's note 7: Edit rules… opens rules.toml; nothing outside CCVista's folder, and
     // nothing else inside it (issue 25)
     let s = setup();
     let notes = Arc::new(Notes::default());
@@ -1917,7 +1917,7 @@ fn the_launch_at_login_setting_reaches_the_shell() {
 
 #[test]
 fn page_actions_reach_the_shell_and_bad_ones_are_refused() {
-    use ccboard_core::shell::PageOp;
+    use ccvista_core::shell::PageOp;
     let s = setup();
     let notes = Arc::new(Notes::default());
     let hub = Hub::new(HubConfig {
@@ -2024,7 +2024,7 @@ fn a_fast_dangerous_command_without_a_prompt_notifies() {
     assert_eq!(
         got,
         [(
-            "ccboard found something · demo".to_string(),
+            "CCVista found something · demo".to_string(),
             "A dangerous command (errors pane)".to_string(),
             "s1".to_string()
         )]
@@ -2439,11 +2439,11 @@ fn user_panes_are_listed_and_query_needs_the_accepted_permission() {
             json!({"id": id, "title": id, "permissions": {"query": true}}).to_string(),
         )
         .unwrap();
-        let accepted = ccboard_core::panes::Accepted {
+        let accepted = ccvista_core::panes::Accepted {
             query,
             network: vec![],
         };
-        ccboard_core::panes::install(&s.dirs.app, &folder, &accepted).unwrap();
+        ccvista_core::panes::install(&s.dirs.app, &folder, &accepted).unwrap();
     };
     install("asks", false);
     install("trusted", true);
@@ -2598,7 +2598,7 @@ fn only_the_newest_live_session_moves_the_tray() {
 fn the_tray_gets_a_glance_without_content() {
     // phase 9.2c: state, since, the project folder's name, the turn, and what Claude
     // waits for (a question's option count); never a command or a question's text
-    use ccboard_core::shell::{TrayInfo, Waiting};
+    use ccvista_core::shell::{TrayInfo, Waiting};
     let s = setup();
     let log = s.logs().join("s1.jsonl");
     let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "pick one"}});
@@ -2746,14 +2746,14 @@ fn follow_recording(hub: &Hub, records: bool) -> (u64, Receiver<String>) {
 
 #[test]
 fn of_two_processes_on_one_data_folder_the_one_that_records_counts_and_posts() {
-    // issue 39 (sweep 4, finding 1): the desktop app and `ccboard serve` side by side,
+    // issue 39 (sweep 4, finding 1): the desktop app and `ccvista serve` side by side,
     // each with a hub of its own on the same data folder (here two hubs in one process;
     // the archive's lock is per open file, so the second does not get it). Every hand
     // approval was two rows and every notice went to the webhook twice. The system
-    // notification is each process's shell's: the app shows its own, `ccboard serve`
+    // notification is each process's shell's: the app shows its own, `ccvista serve`
     // shows none (its shell's `notify` does nothing). A third with Recording off posts nothing
     // either while another records the session
-    use ccboard_core::store::{db, db_path, settings};
+    use ccvista_core::store::{db, db_path, settings};
     let s = setup();
     let log = s.logs().join("s1.jsonl");
     let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});
@@ -2831,7 +2831,7 @@ fn of_two_processes_on_one_data_folder_the_one_that_records_posts_the_budget_ale
     // issue 39 (sweep 4, finding 1): the budget alert is no session's. The process that
     // holds a session's lock posts it to the webhook; one that holds none posts it only
     // when no lock is held at all. Each still shows its own notification
-    use ccboard_core::store::{db, db_path, search::iso, settings};
+    use ccvista_core::store::{db, db_path, search::iso, settings};
     let s = setup();
     s.log("mixed.jsonl", "s1");
     let conn = db::open(&db_path(&s.dirs.app)).unwrap();
@@ -2854,7 +2854,7 @@ fn of_two_processes_on_one_data_folder_the_one_that_records_posts_the_budget_ale
     let _a = follow_recording(&app, true);
     let _b = follow_recording(&serve, false);
     // spent a second either side of now, as in `a_day_over_its_budget_notifies_once`
-    let now = ccboard_core::paths::now_secs();
+    let now = ccvista_core::paths::now_secs();
     for (turn, started) in [(1, now - 1.0), (2, now + 1.0)] {
         conn.execute(
             "INSERT INTO turns(session_id, turn, started, cost) VALUES ('b1', ?1, ?2, 1.0)",
@@ -2862,7 +2862,7 @@ fn of_two_processes_on_one_data_folder_the_one_that_records_posts_the_budget_ale
         )
         .unwrap();
     }
-    let later = at + ccboard_core::protocol::hub::BUDGET_EVERY;
+    let later = at + ccvista_core::protocol::hub::BUDGET_EVERY;
     app.tick_at(later);
     serve.tick_at(later);
     let budget = |notes: &Notes| {
@@ -2989,7 +2989,7 @@ fn the_archive_is_swept_with_the_retention_settings() {
     let s = setup();
     let archive = s.dirs.app.join("archive");
     std::fs::create_dir_all(&archive).unwrap();
-    let now = ccboard_core::paths::now_secs();
+    let now = ccvista_core::paths::now_secs();
     let old = archive.join("old-session.jsonl");
     let recent = archive.join("recent-session.jsonl");
     for (path, age_days) in [(&old, 100.0), (&recent, 3.0)] {
@@ -2998,8 +2998,8 @@ fn the_archive_is_swept_with_the_retention_settings() {
     }
     let hub = s.hub(true);
     {
-        let db = ccboard_core::store::db::open(&ccboard_core::store::db_path(&s.dirs.app)).unwrap();
-        ccboard_core::store::notes::notes_set(&db, "old-session", "keep me").unwrap();
+        let db = ccvista_core::store::db::open(&ccvista_core::store::db_path(&s.dirs.app)).unwrap();
+        ccvista_core::store::notes::notes_set(&db, "old-session", "keep me").unwrap();
     }
     let (id, rx) = hub.connect();
     drain(&rx);
@@ -3013,9 +3013,9 @@ fn the_archive_is_swept_with_the_retention_settings() {
     hub.tick_at(t0 + CLEAN_FIRST + Duration::from_secs(1));
     assert!(!old.exists(), "older than archive_days: removed");
     assert!(recent.exists(), "inside the limit: kept");
-    let db = ccboard_core::store::db::open(&ccboard_core::store::db_path(&s.dirs.app)).unwrap();
+    let db = ccvista_core::store::db::open(&ccvista_core::store::db_path(&s.dirs.app)).unwrap();
     assert_eq!(
-        ccboard_core::store::notes::notes_get(&db, "old-session").unwrap(),
+        ccvista_core::store::notes::notes_get(&db, "old-session").unwrap(),
         "keep me",
         "notes stay"
     );
@@ -3076,7 +3076,7 @@ fn the_retention_leaves_a_session_that_is_being_replayed() {
 fn the_first_page_is_the_newest_events_and_says_how_many_came_before() {
     // 9.7b: a subscription gets the newest FIRST_PAGE events, not the whole ring; the last
     // snapshot chunk says how many older ones were left out; history still answers
-    use ccboard_core::protocol::hub::FIRST_PAGE;
+    use ccvista_core::protocol::hub::FIRST_PAGE;
     let prompt =
         |text: String| json!({"type": "user", "message": {"role": "user", "content": text}});
     let write = |s: &Setup, n: usize| {
@@ -3161,9 +3161,9 @@ fn the_settings_screens_recording_acts_at_once() {
     assert!(!hub.recording(), "another setting leaves it as it is");
     put(json!({"recording": null}));
     assert!(hub.recording());
-    // and the saved value is what the app and `ccboard serve` start with
+    // and the saved value is what the app and `ccvista serve` start with
     put(json!({"recording": false}));
-    assert!(!ccboard_core::store::settings::recording(&s.dirs.app));
+    assert!(!ccvista_core::store::settings::recording(&s.dirs.app));
 }
 
 #[test]
@@ -3438,7 +3438,7 @@ fn a_followed_session_whose_log_has_no_saved_cost_carries_no_cost() {
 fn a_history_answer_larger_than_one_chunk_says_more_until_the_last() {
     // review 2026-12-02: the board gathered only the first chunk of a turn's history; now
     // every chunk but the last carries `more: true`
-    use ccboard_core::protocol::hub::CHUNK_BYTES;
+    use ccvista_core::protocol::hub::CHUNK_BYTES;
     let s = setup();
     let path = s.logs().join("big.jsonl");
     let prompt = json!({"type": "user", "message": {"role": "user", "content": "go"}});
@@ -3740,7 +3740,7 @@ fn notices_held_for_quiet_hours_are_summed_up_after_the_entry_left_their_session
     // issue 27: an entry that switched to a newer session during quiet hours left the
     // old session's notifier holding its notices, and nothing asked it again: its
     // "While you were away" never came. The minute of the day is set, never read
-    use ccboard_core::store::{db, db_path, settings};
+    use ccvista_core::store::{db, db_path, settings};
     let s = setup();
     s.log("mixed.jsonl", "s1");
     let conn = db::open(&db_path(&s.dirs.app)).unwrap();
@@ -3827,7 +3827,7 @@ fn the_settings_are_read_once_a_minute_while_a_left_session_holds_notices() {
     // notices, every tick read every setting from the database, all night. They are read
     // once a minute of the tick's own time; seen here by a setting changed behind the
     // hub's back. The minute of the day is set, never read
-    use ccboard_core::store::{db, db_path, settings};
+    use ccvista_core::store::{db, db_path, settings};
     let s = setup();
     s.log("mixed.jsonl", "s1");
     let conn = db::open(&db_path(&s.dirs.app)).unwrap();
@@ -4030,11 +4030,11 @@ fn a_heavy_pane_query_never_holds_the_other_clients() {
         json!({"id": "heavy", "title": "heavy", "permissions": {"query": true}}).to_string(),
     )
     .unwrap();
-    let accepted = ccboard_core::panes::Accepted {
+    let accepted = ccvista_core::panes::Accepted {
         query: true,
         network: vec![],
     };
-    ccboard_core::panes::install(&s.dirs.app, &folder, &accepted).unwrap();
+    ccvista_core::panes::install(&s.dirs.app, &folder, &accepted).unwrap();
     let (a, rxa) = hub.connect();
     subscribe(&hub, a, "main");
     drain(&rxa);
@@ -4094,11 +4094,11 @@ fn a_heavy_pane_query_never_holds_its_own_windows_other_frames() {
         json!({"id": "heavy", "title": "heavy", "permissions": {"query": true}}).to_string(),
     )
     .unwrap();
-    let accepted = ccboard_core::panes::Accepted {
+    let accepted = ccvista_core::panes::Accepted {
         query: true,
         network: vec![],
     };
-    ccboard_core::panes::install(&s.dirs.app, &folder, &accepted).unwrap();
+    ccvista_core::panes::install(&s.dirs.app, &folder, &accepted).unwrap();
     let (id, rx) = hub.connect();
     drain(&rx);
     // a count with no end: it always runs into the pane query's 5 s limit
@@ -4267,7 +4267,7 @@ fn turning_recording_off_tells_the_boards_and_the_archive_stops_growing() {
 #[test]
 fn the_first_page_starts_on_a_turns_first_event() {
     // review PRO-4: the page began inside a turn, and nothing brought the turn's start back
-    use ccboard_core::protocol::hub::FIRST_PAGE;
+    use ccvista_core::protocol::hub::FIRST_PAGE;
     let s = setup();
     let mut data = String::new();
     for g in 0..(FIRST_PAGE / 3 + 200) {
@@ -4357,7 +4357,7 @@ fn a_day_older_than_the_newest_500_sessions_still_lists_its_sessions() {
     let (id, rx) = hub.connect();
     drain(&rx);
     {
-        use ccboard_core::store::{db, db_path};
+        use ccvista_core::store::{db, db_path};
         let conn = db::open(&db_path(&s.dirs.app)).unwrap();
         let add = |id: &str, started: &str| {
             conn.execute(
@@ -4468,7 +4468,7 @@ fn two_targets_on_one_session_share_selections_and_notify_once() {
 fn a_subscription_from_a_client_already_gone_leaves_nothing_open() {
     // review PRO-11: the entry was made before the client was looked up, with nobody to
     // release it, so it was followed (and recorded) for good
-    use ccboard_core::protocol::hub::IDLE_CLOSE;
+    use ccvista_core::protocol::hub::IDLE_CLOSE;
     let s = setup();
     s.log("mixed.jsonl", "s1");
     std::fs::create_dir_all(s.dirs.app.join("archive")).unwrap();
@@ -4519,7 +4519,7 @@ fn without_a_database_unknown_and_repeated_hello_frames_are_still_ignored() {
 
 #[test]
 fn recording_forced_off_stays_off_whatever_the_settings_say() {
-    // review PRO-17 = SYS-18: `ccboard serve --no-record` set only the starting value; a
+    // review PRO-17 = SYS-18: `ccvista serve --no-record` set only the starting value; a
     // board's Recording toggle turned it on
     let s = setup();
     s.log("mixed.jsonl", "s1");
@@ -4550,7 +4550,7 @@ struct Poster;
 impl Shell for Poster {
     fn notify(&self, _title: &str, _body: &str, _session: &str, _turn: u32, _sound: bool) {}
     fn open_url(&self, _url: &str) {}
-    fn set_tray(&self, _info: &ccboard_core::shell::TrayInfo) {}
+    fn set_tray(&self, _info: &ccvista_core::shell::TrayInfo) {}
     fn save_file(&self, _name: &str, _content: &[u8]) -> std::io::Result<Option<PathBuf>> {
         Ok(None)
     }
@@ -4887,7 +4887,7 @@ fn a_request_id_comes_back_on_the_answer_and_on_the_error() {
 #[test]
 fn the_rules_request_lists_the_built_in_and_the_users_rules() {
     // owner's note 7: Settings → Advanced shows every rule
-    use ccboard_core::watch::risk::{RAW_RULES, RULES};
+    use ccvista_core::watch::risk::{RAW_RULES, RULES};
     let s = setup();
     std::fs::write(
         s.dirs.app.join("rules.toml"),
@@ -5005,7 +5005,7 @@ fn a_prompt_while_this_hubs_recorder_takes_the_archive_over_is_posted() {
     // Here: one hub, alone on its data folder; Recording is turned on (the tray), and
     // the worker's re-read of the archive waits on a named pipe the test holds open,
     // for as long as the test says: nothing here depends on how long anything takes.
-    use ccboard_core::store::{db, db_path, settings};
+    use ccvista_core::store::{db, db_path, settings};
     let s = setup();
     let log = s.logs().join("s1.jsonl");
     let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});
@@ -5098,7 +5098,7 @@ fn a_process_trying_for_a_lock_another_holds_posts_nothing() {
     // the other side of the test above: a hub whose recorder is out on a worker trying
     // for a lock another process holds (every two seconds) does not record the session,
     // and posts nothing beside the one that does
-    use ccboard_core::store::{db, db_path, settings};
+    use ccvista_core::store::{db, db_path, settings};
     let s = setup();
     let log = s.logs().join("s1.jsonl");
     let prompt = json!({"type": "user", "cwd": "/Users/dev/demo", "message": {"role": "user", "content": "test it"}});

@@ -1,15 +1,15 @@
 //! Exports, compared with expected files under `tests/expected/` and with the
 //! reference's own output for the same fixtures (`tests/expected/reference/`).
 //!
-//! `CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test export` rewrites the
+//! `CCVISTA_UPDATE_EXPECTED=1 cargo test -p ccvista-core --test export` rewrites the
 //! expected files from the current code.
 
 mod common;
 
 use std::path::PathBuf;
 
-use ccboard_core::export::redact::{Identity, Report, redact};
-use ccboard_core::export::{FORMATS, Options, Transcript, render, render_redacted};
+use ccvista_core::export::redact::{Identity, Report, redact};
+use ccvista_core::export::{FORMATS, Options, Transcript, render, render_redacted};
 use common::fixtures;
 
 const FIXTURES: [&str; 5] = ["mixed", "tasks", "todowrite", "claims", "usermod"];
@@ -37,7 +37,7 @@ fn stable(text: &str) -> String {
 
 #[test]
 fn outputs_match_the_expected_files() {
-    let update = std::env::var_os("CCBOARD_UPDATE_EXPECTED").is_some();
+    let update = std::env::var_os("CCVISTA_UPDATE_EXPECTED").is_some();
     for name in FIXTURES {
         let t = transcript(name);
         for format in ["md", "html", "json", "review"] {
@@ -57,7 +57,7 @@ fn outputs_match_the_expected_files() {
 /// What differs from the reference's output on purpose (docs/EXPORT.md): the product
 /// name, and the reference's syntax colouring in HTML.
 fn like_reference(text: &str) -> String {
-    stable(text).replace("from ccview", "from ccboard")
+    stable(text).replace("from ccview", "from CCVista")
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn markdown_has_prompts_answers_commands_and_diffs() {
 fn html_answers_keep_no_script_links() {
     // review 2026-12-02: raw HTML is shown as text, but a Markdown link to `javascript:`
     // survived into the export as a working link
-    use ccboard_core::export::html::markdown;
+    use ccvista_core::export::html::markdown;
     let out = markdown(
         "[run](javascript:alert(1)) and [docs](https://example.com/a?b=1) and [top](#top) \
          and [mail](mailto:a@b.c) and [odd](JavaScript:void(0))",
@@ -126,7 +126,7 @@ fn html_answers_keep_no_script_links() {
 fn html_exports_load_no_image() {
     // changes.md A3 (2026-12-11): an image in an answer or a note was written as <img src>,
     // fetched from the network when the file opened; the export is self-contained
-    use ccboard_core::export::html::markdown;
+    use ccvista_core::export::html::markdown;
     let out =
         markdown("see ![a pixel](https://host.example/p.png) and ![](data:image/png;base64,AAAA)");
     assert!(!out.contains("<img"), "{out}");
@@ -163,7 +163,7 @@ fn only_streams_and_thinking() {
 
 #[test]
 fn cut_and_fence() {
-    use ccboard_core::export::markdown::{cut, fence};
+    use ccvista_core::export::markdown::{cut, fence};
     let text: String = (0..100)
         .map(|i| format!("line {i}"))
         .collect::<Vec<_>>()
@@ -198,7 +198,7 @@ fn json_carries_diffs_not_tool_data() {
     let doc: serde_json::Value =
         serde_json::from_str(&render(&transcript("mixed"), "json", &Options::default()).unwrap())
             .unwrap();
-    assert_eq!(doc["format"], "ccboard-events/1");
+    assert_eq!(doc["format"], "ccvista-events/1");
     let edit = doc["events"]
         .as_array()
         .unwrap()
@@ -285,7 +285,7 @@ fn an_ssh_remote_is_no_email_address() {
 #[test]
 fn one_turn_only() {
     // phase 9.3d: every format keeps only the turn asked for; the file is named for it
-    use ccboard_core::export::export_name;
+    use ccvista_core::export::export_name;
     let t = transcript("mixed");
     let prompt = |n: u32| {
         t.turns
@@ -325,7 +325,7 @@ fn one_turn_only() {
     );
 }
 
-/// An export as the board, the HTTP API and `ccboard export --redact` make it.
+/// An export as the board, the HTTP API and `ccvista export --redact` make it.
 fn exported(t: &Transcript, format: &str, who: &Identity) -> String {
     let mut report = Report::default();
     let out = render_redacted(t, format, &Options::default(), who, &mut report).unwrap();
@@ -493,7 +493,7 @@ fn a_value_under_a_secret_s_name_is_replaced_whole() {
     // issue 39 (the review of 2026-12-22, 3): the rule's value stops at a blank, a quote,
     // `&` or a backslash, so `"password": "correct horse battery"` kept two words and a
     // value with one of those among its first four characters stayed whole
-    use ccboard_core::export::redact::redact_fields;
+    use ccvista_core::export::redact::redact_fields;
     let mut input = serde_json::json!({
         "password": "correct horse battery",
         "db_password": "p&ss w0rd",
@@ -526,7 +526,7 @@ fn a_value_under_a_secret_s_name_is_replaced_whole() {
     assert!(report.hits.iter().all(|h| h.0 == "secret-field"));
     // a whole document's fields go the same way
     let mut doc = serde_json::json!({"input": {"password": "correct horse battery"}});
-    ccboard_core::export::redact::redact_document(&mut doc, &Identity::default(), &mut report);
+    ccvista_core::export::redact::redact_document(&mut doc, &Identity::default(), &mut report);
     assert_eq!(doc["input"]["password"], "[REDACTED:secret-field]");
     // nothing to replace: said so
     let mut plain = serde_json::json!({"note": "text", "token": "abc"});
@@ -603,7 +603,7 @@ fn zero_lines_kept_is_one_and_never_a_panic() {
         assert!(out.is_ok(), "{format} panicked with lines 0");
     }
     assert_eq!(
-        ccboard_core::export::markdown::cut("a\nb\nc", Some(0)),
+        ccvista_core::export::markdown::cut("a\nb\nc", Some(0)),
         "a\n… 2 lines omitted …"
     );
 }

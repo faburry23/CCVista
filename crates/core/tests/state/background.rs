@@ -1,4 +1,4 @@
-use ccboard_core::state::Slice;
+use ccvista_core::state::Slice;
 use serde_json::{Value, json};
 
 use super::{events_of, state_of, state_of_events};
@@ -40,9 +40,9 @@ fn a_notification_for_an_unknown_task_changes_nothing() {
 fn a_restarted_task_keeps_its_place() {
     // review STA-13: Rust moved it to the end, the board keeps a known key where it was,
     // so the tasks pane's order changed on a reconnect
-    use ccboard_core::model::{BackgroundStart, Event, EventBody};
-    use ccboard_core::state::Slice;
-    use ccboard_core::state::background::Background;
+    use ccvista_core::model::{BackgroundStart, Event, EventBody};
+    use ccvista_core::state::Slice;
+    use ccvista_core::state::background::Background;
     let start = |seq: u64, id: &str| Event {
         turn: 1,
         seq,

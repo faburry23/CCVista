@@ -1,15 +1,15 @@
-//! `ccboard status`: Claude's state in one line, for a status bar or a script. No full
+//! `ccvista status`: Claude's state in one line, for a status bar or a script. No full
 //! parse: Claude Code's live status file plus the last 64 KB of the log.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-use ccboard_core::adapter::Adapter;
-use ccboard_core::adapter::claude::ClaudeAdapter;
-use ccboard_core::follow::status::{LogFacts, StatusReader};
-use ccboard_core::follow::{LiveState, LiveStatus, Locator, Target};
-use ccboard_core::model::EventBody;
-use ccboard_core::paths::{Dirs, now_secs};
+use ccvista_core::adapter::Adapter;
+use ccvista_core::adapter::claude::ClaudeAdapter;
+use ccvista_core::follow::status::{LogFacts, StatusReader};
+use ccvista_core::follow::{LiveState, LiveStatus, Locator, Target};
+use ccvista_core::model::EventBody;
+use ccvista_core::paths::{Dirs, now_secs};
 use serde_json::json;
 
 use crate::Which;

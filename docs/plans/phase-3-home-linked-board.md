@@ -59,7 +59,7 @@ what follows; do not restate it again.
 > tabs is always visible from now on (today it shows only while another session runs). Home
 > is not a session: with it selected the board area shows cards instead of the panes. The
 > cards: every running session (project, state in its colour with how long, the turn and
-> the cost when ccboard follows that session, a session waiting for you highlighted); below
+> the cost when CCVista follows that session, a session waiting for you highlighted); below
 > them the sessions that ended today (Open, Replay, Copy resume command); below that a
 > search box that lists older sessions (Replay only). **+** at the right end of the tab row
 > goes to Home. A running session still gets its tab by itself; **× on a running tab hides
@@ -68,7 +68,7 @@ what follows; do not restate it again.
 > after leaving it starts the replay over at full speed, because the server restarts a
 > replay on each request and the board holds one session at a time. **Copy resume command**
 > on an ENDED tab and on Home's ended cards puts `cd "<folder>" && claude --resume <id>` in
-> the clipboard; ccboard never runs it. The key for Home is `h` (View → Home in the menu).
+> the clipboard; CCVista never runs it. The key for Home is `h` (View → Home in the menu).
 > Home cannot be pinned. Stop when Home is first visible, for the owner's test.
 
 ### 3.2 The `live` frame carries the turn, the cost and the title of a followed session
@@ -271,7 +271,7 @@ what follows; do not restate it again.
 - **Done when:** green.
 - **Docs:** help 10-start: "**Copy resume command** on an ended session's tab (⧉) or card
   puts `cd "<folder>" && claude --resume <id>` in your clipboard; paste it in any Terminal
-  (`--resume` finds a session only from its own folder). ccboard never runs it." SECURITY.md
+  (`--resume` finds a session only from its own folder). CCVista never runs it." SECURITY.md
   "What it never does" is unchanged (nothing is run); CHANGELOG: "Copy resume command on an
   ended session: the `cd … && claude --resume <id>` line, ready to paste."
 - **Commit:** `Notes: 35e Copy resume command`.
@@ -308,7 +308,7 @@ up brings every pane back together. The strip says "⏸ paused · f to catch up"
   shared turn and its own "filter active, Esc" marker (the one per-pane marker kept).
 - Scrolling the driving pane to its bottom **catches up the board**.
 - SDK: `props.atLatest` is the board's; `props.selection` may carry `soft: true`. Additive:
-  `@ccboard/pane-sdk` 0.2.1.
+  `@ccvista/pane-sdk` 0.2.1.
 
 ### 3.10 SPEC 3.3's rewrite, confirmed by the owner on 2026-12-10 (nothing to ask)
 

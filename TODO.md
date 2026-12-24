@@ -46,12 +46,10 @@ them); what the owner still has to check is under "Owner checks".
 
 **First, what the session of 2026-12-23 left** (the hand-over,
 [handover-2026-12-23.md](docs/plans/handover-2026-12-23.md), says how to do each; in this order).
-- [ ] **Watch pull request 44** (`dev` to `main`, open since 2026-12-23): Linux and
-  Windows CI passed on it; `bench` failed for a real reason (a replay twice as slow as on
-  `main`; fixed, see the hand-over's top) and runs only on pull requests: **run `make
-  bench` by hand after a change to `state/`, `watch/`, `follow/`, `adapter/` or
-  `export/redact.rs`**, `make test` skips it. Results are on the pull request, not here. Fix what fails with one commit and one push; do not rerun in a loop;
-  **never merge: the owner does.** Do not open a second pull request.
+- [x] **Pull request 44** (`dev` to `main`): every check passed, `bench` and macOS
+  included, and the owner merged it on 2026-12-23. `bench` runs only on pull requests and
+  `make test` skips it: **run `make bench` by hand after a change to `state/`, `watch/`,
+  `follow/`, `adapter/` or `export/redact.rs`**.
 - [x] **The full check on `dev`:** `make lint && make test` exit 0 three times on
   2026-12-23, the last after the pane query batch: 1576 passed, 0 failed, 9 ignored.
   After it came documentation commits and one Windows-only lint fix in `paths.rs`.
@@ -60,8 +58,8 @@ them); what the owner still has to check is under "Owner checks".
   Its three decisions are the owner's (the hand-over, section 7).
 - [x] **The documents the batches owe:** written for every batch (two passes and the
   query batch's own).
-- [ ] **The wiki** (`~/Desktop/Development/Rust/ccboard-wiki/`, outside the repository):
-  pushed on 2026-12-23. After the merge its CHANGELOG link in `What-Changed.md` changes from `dev` to `main`.
+- [x] **The wiki** (`~/Desktop/Development/Rust/ccboard-wiki/`, outside the repository):
+  pushed on 2026-12-23; its CHANGELOG link points at `main` since 2026-12-24.
 - [x] **Push `dev` and open the pull request** to `main`: done 2026-12-23, pull request 44.
 - [x] **One owner per data folder** (the architecture review's change 4): on `dev`, six
   commits "Owner: …". Its trade-off is the owner's to confirm (the hand-over, section 7).
@@ -148,7 +146,7 @@ everything after is built once, on the versions that ship; one commit each).
   owner's check (phase-5-features.md, end of 5.1). 2026-12-15: `rm-recursive` at caution
   shows ⚠; left: the rest of 5.1's check.
 - [ ] **Note 11** Ctrl+O in diffs: this turn's or the session's changes to the file in VS
-  Code as a `.diff` file written in ccboard's folder (the owner decided 2026-12-10). Built
+  Code as a `.diff` file written in CCVista's folder (the owner decided 2026-12-10). Built
   2026-12-11 (5.2a to 5.2d); left: the owner's check (phase-5-features.md, end of 5.2).
   2026-12-15: issue 12 (2 and 3 fail on changes made through Bash).
 - [ ] **Note 15** replay controls: go to the end, go to a turn, step, change the speed.
@@ -178,8 +176,8 @@ everything after is built once, on the versions that ship; one commit each).
   2026-12-21 (6.3 was not expanded; its parts 1, 2 and 3 were built 2026-12-22 from the
   plan's "Decided" list and the owner's answers, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
   nothing to change in `release.yml` (6.1a); 0.2.0 is in and on `main` (6.1b; pull request 41,
-  CI green on the three systems, merged by the owner 2026-12-22); the tag `v0.2.0-rc.1` exists and its release is a draft (seen with `git tag` and `gh release list`, 2026-12-23), built before the fixes of that day; left: the owner's tag
-  `v0.2.0-rc.2` on `main` after the next merge, and its `.dmg` on a fresh account (6.1c).
+  CI green on the three systems, merged by the owner 2026-12-22); the tag `v0.2.0-rc.1` exists and its release is a draft (seen with `git tag` and `gh release list`, 2026-12-23), built before the fixes of that day; `v0.2.0-rc.2` was tagged, built and published by the
+  owner (seen published 2026-12-24), who installed it and said it works; left: the `.dmg` on a fresh account (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
 - [ ] **Note 26** better notifications (6.3): text, colours, sounds; the duplicate "Claude needs
@@ -206,6 +204,10 @@ everything after is built once, on the versions that ship; one commit each).
 
 ## Waiting on the owner (built; only the owner can finish these)
 
+- [ ] **The rename to CCVista** (from ccboard, 2026-12-24; docs/DECISIONS.md, "name"):
+  the GitHub repository is renamed (`faburry23/CCVista`, 2026-12-24); left: copy the data folder, quit ccboard, open CCVista and see the sessions, notes
+  and settings there; Help → Update hook…; Launch at login; delete the old app; see
+  whether notifications show the new icon. Then: the wiki, and the tag `v0.2.0-rc.3`.
 - [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
   owner's triage). One commit per item, the item deleted from
   [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B1 to B6, B8 to B14 (B9, B10, B11 and B13 in part), B16 to B18 (B18 in part). Left: B7, B15, and the open halves.
@@ -257,7 +259,7 @@ Steps of the old PLAN section 14; each one's full text is in
 **The fixes of 2026-12-23, as one walk** (none was seen in a window: the tests read the
 style sheets or run in jsdom; in this order, in the build made after the merge).
 - [ ] **Opening the build** the pre-release `.dmg` on your Mac: say what `xattr -dr
-  com.apple.quarantine /Applications/ccboard.app` did: the app opens after it, or the
+  com.apple.quarantine /Applications/CCVista.app` did: the app opens after it, or the
   message macOS still gives.
 - [ ] **Selected rows** in both themes, select a row in commands, errors and diffs: the
   coloured text on it (an error's red, a diff's green and red, a dim note) is readable.
@@ -290,10 +292,10 @@ style sheets or run in jsdom; in this order, in the build made after the merge).
   zoomed, Escape); the gaps, a divider's hit area, a nested divider's drag and the
   smallest pane look right; Tab order after a split; quit and reopen; an old named
   layout loads; a second window.
-- [ ] **Notes with no connection** (in a browser tab on `ccboard serve`: stop the
+- [ ] **Notes with no connection** (in a browser tab on `ccvista serve`: stop the
   server, type in the notes editor, start it again) the head says "not saved yet:
   disconnected", then "saved", and the text is there after a reload.
-- [ ] **The Host check over Tailscale** `ccboard serve --tailscale`, then the board
+- [ ] **The Host check over Tailscale** `ccvista serve --tailscale`, then the board
   from another device of the tailnet by its tailnet name: it loads. Never run behind
   a real `tailscale serve`; if the page is refused, say what the browser shows.
 - [ ] **The data folder's permissions** an existing folder keeps the mode it had
@@ -302,9 +304,8 @@ style sheets or run in jsdom; in this order, in the build made after the merge).
 - [ ] **Private vulnerability reporting** the README sends a security report to the
   repository's Security tab → Report a vulnerability: turn it on in the repository's
   settings (Code security), or that page offers nothing.
-- [ ] **Publish rc.2, not rc.1** the draft `v0.2.0-rc.1` was built from `main` before
-  these fixes: do not publish it. After the pull request is merged, tag
-  `v0.2.0-rc.2` on `main` and publish that one.
+- [x] **Publish rc.2, not rc.1:** `v0.2.0-rc.2` is published (seen 2026-12-24). The old
+  draft `v0.2.0-rc.1` can be deleted; do not publish it.
 - [ ] **The release workflow at that tag** (its first run since it was changed): the
   version job passes for the tag; the Rust channel step works on Windows; Tauri
   accepts `-- --locked`; the checksums job finds the draft and adds
@@ -312,12 +313,12 @@ style sheets or run in jsdom; in this order, in the build made after the merge).
 
 **The batches merged after that walk was written** (2026-12-23; none was seen in a
 window, heard in a screen reader or run on Windows or Linux).
-- [ ] **Two ccboards on one data folder** start the app, then `ccboard serve` in a
-  terminal: it prints the note that another ccboard owns the data folder. In the
+- [ ] **Two CCVistas on one data folder** start the app, then `ccvista serve` in a
+  terminal: it prints the note that another CCVista owns the data folder. In the
   serve board, Settings shows the line under Recording, and Delete… in Sessions says
-  "not deleted: another ccboard owns this data folder: delete it there". One webhook
-  post per approval. Quit the app: `serve` takes over within seconds. `ccboard serve
-  --no-record` first, then the app: the app records. `ccboard clean --archive-days 30`
+  "not deleted: another CCVista owns this data folder: delete it there". One webhook
+  post per approval. Quit the app: `serve` takes over within seconds. `ccvista serve
+  --no-record` first, then the app: the app records. `ccvista clean --archive-days 30`
   beside the app prints its note. Then say yes or no to the trade-off (the hand-over,
   section 7): a session open only in the second one's board is not recorded.
 - [ ] **Long outputs capped** a command with an output over 1,000 lines: Enter opens its
@@ -338,13 +339,13 @@ window, heard in a screen reader or run on Windows or Linux).
   The new ones: `,` then Tab stays inside Settings, Escape returns the focus; Sessions
   ⋯ Delete…: the focus is on Cancel, Escape closes the question only; Alt+arrow says the
   pane ("Turns pane"); `y` says "copied" once; a notice while Settings is open (it may
-  be silent); quit `ccboard serve`: "disconnected" is said once, and "connected again"
+  be silent); quit `ccvista serve`: "disconnected" is said once, and "connected again"
   once.
 - [ ] **A webhook address that is not http** type `ftp://x` in Settings → Webhook URL:
   the line under the field says "not saved: a webhook address starts with http:// or
   https://".
 - [ ] **The board through a forwarded port** `ssh -L 9000:127.0.0.1:<port>` (or any
-  port forward) and the board at `127.0.0.1:9000`: it loads. `ccboard serve
+  port forward) and the board at `127.0.0.1:9000`: it loads. `ccvista serve
   --allow-host NAME` behind a proxy of yours, if you have one.
 - [ ] **Windows and Linux** the walk-throughs are in
   [handover-platform-readthrough.md](docs/plans/handover-platform-readthrough.md); the
@@ -353,9 +354,9 @@ window, heard in a screen reader or run on Windows or Linux).
   Shift+F follows the newest session; a character typed with AltGr (`[` on a Spanish
   or German layout) is that character, not a board key.
 
-- [ ] **Issue 39, a pane's manifest** with the app open, `ccboard panes dev` on an
+- [ ] **Issue 39, a pane's manifest** with the app open, `ccvista panes dev` on an
   example (`examples/panes/clock`), change its manifest's `title`, save: the pane shows
-  the new title without reloading the page. And `ccboard panes install` of a folder
+  the new title without reloading the page. And `ccvista panes install` of a folder
   whose manifest's id is `cost` is refused ("id "cost" is a built-in pane's id: choose
   another").
 - [ ] **6.3, notification titles** with the board's window not in front: a notification
@@ -365,7 +366,7 @@ window, heard in a screen reader or run on Windows or Linux).
   notification plays the Mac's notification sound (none was ever heard before: say
   whether one is now); on "none" it comes silently.
 - [ ] **6.3, a dangerous command's approval** with the board's window not in front,
-  let Claude ask to run a command ccboard marks as dangerous: say how many
+  let Claude ask to run a command CCVista marks as dangerous: say how many
   notifications came and what each said. Expected: one, "Needs approval · a dangerous
   command (commands pane)"; or two, a plain "Needs approval (questions pane)" and then
   the dangerous one. Never a plain one after the dangerous one.
@@ -466,21 +467,21 @@ window, heard in a screen reader or run on Windows or Linux).
   that lost the focus (click another pane) closes on Esc; in a game, Alt+arrow to another
   pane: the keys are the board's again.
 - [ ] **4.3 and B.15a–c** the Web page pane (steps.md 4.3): a YouTube watch address in the
-  pane with `CCBOARD_DEBUG=1`: what the page shows (a player that does not start, "video
+  pane with `CCVISTA_DEBUG=1`: what the page shows (a player that does not start, "video
   player configuration error", "browser not supported", a blank page); zoom and un-zoom
   with ⤢ / ⤡, ✕ closes the page, a new address can be typed while zoomed; play a video,
   zoom three times and drag a divider: nothing freezes; hiding the pane frees its memory
   (Activity Monitor, note the numbers).
 
 - [ ] **B.17** (safety): with Claude Code in auto mode, have it run
-  `rm -rf ~/ccboard-check-does-not-exist` (no prompt): the "ccboard found something"
+  `rm -rf ~/ccvista-check-does-not-exist` (no prompt): the "CCVista found something"
   notification shows, not only the errors pane's ☠. Tried 2026-12-15: Claude Code asked
   for permission first; the notification came after the approval, which the owner takes
   as right; left: the no-prompt case, if Claude Code ever runs it without asking.
 - [ ] **9.1** menu bar and help: every item does something visible (Settings…, Export…,
   Sessions…, Zoom pane, Pane menu…, Catch up (every pane), each layout, theme and density (2026-12-15:
   the owner went through them; issue 11, Copy board as text); About shows
-  the version; Close Window hides to the tray); `?` and Help → ccboard Help open the help,
+  the version; Close Window hides to the tray); `?` and Help → CCVista Help open the help,
   Help → Keys opens it at the keys table; Help → Open data folder; Help → Open debug log.
 - [ ] **9.2** attention: "Remind me after Claude waited" at 1 minute with the window hidden
   gives one "Claude is waiting for you", not again until the next wait (seen working by
@@ -496,16 +497,16 @@ window, heard in a screen reader or run on Windows or Linux).
 - [ ] **9.4** seeing the work: the agents pane shows an Agent call of yours; Settings → Open
   in editor → VS Code, then Ctrl+o on a change in diffs opens VS Code at that line; v in
   diffs shows a real diff side by side; Ctrl+y and paste in a chat: it reads well.
-- [ ] **9.5** health: on a log line ccboard does not know, the errors pane's "log format"
+- [ ] **9.5** health: on a log line CCVista does not know, the errors pane's "log format"
   entry → shapes shows keys and types to paste into docs/LOG_FORMAT.md; after the next
-  Claude Code update, `CCBOARD_REAL_LOGS=1 cargo test -p ccboard-core --test real_logs --
-  --nocapture`; `ccboard config export ~/Desktop/c.json`, then
-  `CCBOARD_DIR=/tmp/fresh ccboard config import ~/Desktop/c.json` brings your settings and
+  Claude Code update, `CCVISTA_REAL_LOGS=1 cargo test -p ccvista-core --test real_logs --
+  --nocapture`; `ccvista config export ~/Desktop/c.json`, then
+  `CCVISTA_DIR=/tmp/fresh ccvista config import ~/Desktop/c.json` brings your settings and
   layouts.
 - [ ] **9.6** the hook from the app: the Done-when ([archive/phases.md](docs/archive/phases.md), 9.6) from `/Applications` (Install hook…,
   Update hook…, Remove hook…; a translocated copy is refused).
 - [ ] **9.7** the lighter first page: open the longest archived session; Activity Monitor's
-  peak for `ccboard-app` under 250 MB above idle. (Seen 2026-12-05 from the build folder:
+  peak for `ccvista-app` under 250 MB above idle. (Seen 2026-12-05 from the build folder:
   the longest, 16.3 MB, put the app at 84 MB, 97 MB back on the live session.)
 - [ ] **9.8** panes that fit: cost smallest and zoomed, system zoomed, no pane spills on the
   iPad screen.
@@ -529,7 +530,7 @@ window, heard in a screen reader or run on Windows or Linux).
 - [ ] Delete the local branch `backup-before-email-rewrite` once happy with the pushed history
   (it holds the pre-rewrite commits with the personal address; never push it).
 - [x] **FLW-1 to FLW-3** (following): checked by the owner 2026-12-07 with the hook from
-  `cargo install` and `ccboard init` (it offered `SessionEnd`): the late pointer, the
+  `cargo install` and `ccvista init` (it offered `SessionEnd`): the late pointer, the
   `.ended` mark, a restart opens on the running session. Left: paste one real `SessionEnd`
   input into LOG_FORMAT §9 (optional).
 
@@ -563,13 +564,13 @@ window, heard in a screen reader or run on Windows or Linux).
   the desktop app the board's page is served with `frame-src 'self'`, not run in a
   webview; open by choice in a browser tab), two
   subscriptions share one replay (23, fixed in code), `task_output` reads any path (24, fixed in code), `open_path`
-  opens any file in ccboard's folder (25, fixed in code), Claude's state wrong (26, fixed in code but the reused pid: the owner's call), notifications
+  opens any file in CCVista's folder (25, fixed in code), Claude's state wrong (26, fixed in code but the reused pid: the owner's call), notifications
   repeated or lost (27, both fixed in code), secrets an export keeps (28, fixed in code), the debug log keeps command words
   (29, fixed in code), `init` writes a stale copy (30, fixed in code, the app's Install hook… too), the index can lose rows (31; fixed in code: a failed write, the calls past 5,000, the half line), the server waits on
   the hub's lock (32, fixed in code; a client that stops reading and a panic inside a tick are left), a leaf named `constructor` blanks the board (33, fixed in code), board keys (34; all four fixed in code, left: the owner's check),
   things lost or crossed on the board (35; fixed in code: the notes' last second, two leaves' query replies, a pane drawn after a click pausing the board, a layout or setting saved while disconnected; the rest reported), tests
   bound to the clock (36, fixed; the 50 ms of the 20 MB carry-over runs nowhere now: the owner's call; of the tests' own review fifteen of 21 are fixed, six left), Windows only
-  (37; an id with a colon and `ccboard ps` fixed in code, the rest needs a Windows machine), smaller ones (38; fixed in code: to-dos by number, the idle
+  (37; an id with a colon and `ccvista ps` fixed in code, the rest needs a Windows machine), smaller ones (38; fixed in code: to-dos by number, the idle
   reminder, a decimal status time, a pane's settings in bytes, a late history answer, an
   output path with a space, a preview of a named pipe, ⏮ greeting twice, a call's time
   across a queued prompt, the tests pane going back to a turn's run, a replay's time
@@ -578,7 +579,7 @@ window, heard in a screen reader or run on Windows or Linux).
 
 - [ ] **39. The second sweep of 2026-12-22** (four reviewers): fixed in code: a user
   pane's `select` could send any frame, the session id `.` emptied the archive, the files
-  pane could preview Claude Code's and ccboard's own folders, `serve` and `panes dev`
+  pane could preview Claude Code's and CCVista's own folders, `serve` and `panes dev`
   killed while starting left `server.json`, Export saving an earlier answer, a notes
   pane on another session's leaf, the page pane's address from a layout, a redacted JSON
   export that does not parse, `secret-assignment` cutting a value, a heredoc body with
@@ -601,7 +602,7 @@ window, heard in a screen reader or run on Windows or Linux).
   without a result, the held settings, a selection's length), the menu bar's keys behind
   a screen or Home, the files pane's `y`, `Y`, `g` and Ctrl+o, the Ended today card;
   plan 6.3's titles and sound. Decided by the owner 2026-12-22 and built the same
-  evening, each line in issues.md: of the app and `ccboard serve` on one data folder,
+  evening, each line in issues.md: of the app and `ccvista serve` on one data folder,
   the one that records counts approvals and posts to the webhook; `import-ccview` marks
   the sessions older than the retention's days to keep; one approval notice per open
   prompt (6.3 part 1); hidden files directly in the home folder are not previewed
@@ -687,7 +688,7 @@ From the test of the `dev` build, 2026-12-07 (same file, notes 18 and 19):
 From the test of the app after #23, 2026-12-08 (same file, notes 20 to 25; noted, not
 worked on yet):
 20. The debug log: done 2026-12-09 (one file per run, kept 7 days / 50 MB in Settings;
-    `ccboard debug on|off|send`; crashes; the header; following lines; a heartbeat once a
+    `ccvista debug on|off|send`; crashes; the header; following lines; a heartbeat once a
     minute). Left: the notice decision lines.
 22. Fixed 2026-12-08/09 (the first list kept; a locked window asks; rows oldest first);
     checked by the owner 2026-12-15 (`claude` in another folder and a prompt: the tab

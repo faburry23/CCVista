@@ -1,4 +1,4 @@
-//! The `ccboard` command, run as a program on fixtures in temporary folders.
+//! The `ccvista` command, run as a program on fixtures in temporary folders.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -7,10 +7,10 @@ use assert_cmd::Command;
 use serde_json::{Value, json};
 
 /// A speed budget for the opt-in bench (`make bench`): the owner's Mac's figure, times
-/// `CCBOARD_BENCH_SLACK` when set. CI sets 1.5: GitHub's shared macOS runners vary by a
+/// `CCVISTA_BENCH_SLACK` when set. CI sets 1.5: GitHub's shared macOS runners vary by a
 /// third from run to run, and the budgets leave about 15 % (bench.yml).
 fn budget(on_the_mac: f64) -> f64 {
-    let slack = std::env::var("CCBOARD_BENCH_SLACK")
+    let slack = std::env::var("CCVISTA_BENCH_SLACK")
         .ok()
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|s| *s >= 1.0)
@@ -22,7 +22,7 @@ fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures")
 }
 
-/// Claude Code's and ccboard's folders under a fresh temporary folder.
+/// Claude Code's and CCVista's folders under a fresh temporary folder.
 struct Env {
     root: PathBuf,
 }
@@ -32,12 +32,12 @@ impl Env {
         use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!("ccboard-cli-{}-{n}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("ccvista-cli-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for d in ["claude/projects", "claude/sessions", "app/archive", "work"] {
             std::fs::create_dir_all(root.join(d)).unwrap();
         }
-        let root = ccboard_core::paths::canonical(&root).unwrap();
+        let root = ccvista_core::paths::canonical(&root).unwrap();
         Self { root }
     }
 
@@ -54,11 +54,11 @@ impl Env {
     }
 
     fn cmd(&self) -> Command {
-        let mut cmd = Command::cargo_bin("ccboard").unwrap();
+        let mut cmd = Command::cargo_bin("ccvista").unwrap();
         cmd.env("CLAUDE_CONFIG_DIR", self.claude())
-            .env("CCBOARD_DIR", self.app())
+            .env("CCVISTA_DIR", self.app())
             .env("HOME", &self.root)
-            .env_remove("CCBOARD_DEBUG") // a developer's own setting must not change a test
+            .env_remove("CCVISTA_DEBUG") // a developer's own setting must not change a test
             .current_dir(self.work());
         cmd
     }
@@ -149,8 +149,8 @@ fn a_spelled_out_yes_is_yes_wherever_a_command_asks() {
     assert!(out.contains("Added to") && code == 0, "{out}");
     assert!(settings.exists());
 
-    let file = env.work().join("ccboard-settings.json");
-    let config = json!({"ccboard": 1, "settings": {"theme": "dark"}, "layouts": {}});
+    let file = env.work().join("ccvista-settings.json");
+    let config = json!({"ccvista": 1, "settings": {"theme": "dark"}, "layouts": {}});
     std::fs::write(&file, config.to_string()).unwrap();
     let (out, code) = stdout(
         env.cmd()
@@ -201,7 +201,7 @@ fn debug_on_off_and_send_work_without_the_app() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(sent.len(), 1, "{sent:?}");
-    assert!(sent[0].starts_with("ccboard-debug-"), "{sent:?}");
+    assert!(sent[0].starts_with("ccvista-debug-"), "{sent:?}");
     assert!(out.contains(&sent[0]), "{out}");
     let (_, code) = stdout(env.cmd().args(["debug", "off"]));
     assert_eq!(code, 0);
@@ -219,7 +219,7 @@ fn debug_send_zips_no_macos_dot_underscore_files() {
     let log = env.app().join("debug-logs/commands.log");
     assert!(log.is_file());
     let tagged = std::process::Command::new("xattr")
-        .args(["-w", "com.ccboard.test", "x"])
+        .args(["-w", "com.ccvista.test", "x"])
         .arg(&log)
         .status()
         .unwrap();
@@ -244,13 +244,13 @@ fn debug_send_zips_no_macos_dot_underscore_files() {
 
 #[test]
 fn the_debug_log_names_the_subcommand_and_never_its_arguments() {
-    // issue 29: `ccboard grep <words>` put the words in the debug log, and so in the zip
+    // issue 29: `ccvista grep <words>` put the words in the debug log, and so in the zip
     // of `debug send`; SECURITY.md promises ids, paths, counts and errors
     let env = Env::new();
     let log = env.app().join("debug-logs/commands.log");
     let _ = stdout(
         env.cmd()
-            .env("CCBOARD_DEBUG", "1")
+            .env("CCVISTA_DEBUG", "1")
             .args(["grep", "SECRETWORD"]),
     );
     let text = std::fs::read_to_string(&log).unwrap();
@@ -260,14 +260,14 @@ fn the_debug_log_names_the_subcommand_and_never_its_arguments() {
 
 #[test]
 fn the_debug_log_is_written_only_when_asked() {
-    // review.md B.1: PLAN 11's debug log, only with CCBOARD_DEBUG=1; a short command
+    // review.md B.1: PLAN 11's debug log, only with CCVISTA_DEBUG=1; a short command
     // writes `debug-logs/commands.log` (owner's note 20: the app and serve, one file a run)
     let env = Env::new();
     let log = env.app().join("debug-logs/commands.log");
     let (_, code) = stdout(env.cmd().arg("status"));
     assert_eq!(code, 5);
     assert!(!log.exists(), "nothing without the variable");
-    let (_, code) = stdout(env.cmd().env("CCBOARD_DEBUG", "1").arg("status"));
+    let (_, code) = stdout(env.cmd().env("CCVISTA_DEBUG", "1").arg("status"));
     assert_eq!(code, 5);
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("debug log started"), "{text}");
@@ -278,16 +278,16 @@ fn the_debug_log_is_written_only_when_asked() {
         "{text}"
     );
     assert!(text.contains("cores=") && text.contains("arch="), "{text}");
-    let runs = env.app().join(ccboard_core::diag::RUNS);
+    let runs = env.app().join(ccvista_core::diag::RUNS);
     assert_eq!(std::fs::read_dir(&runs).unwrap().count(), 0, "a clean end");
     // appended, never replaced
-    stdout(env.cmd().env("CCBOARD_DEBUG", "1").arg("status"));
+    stdout(env.cmd().env("CCVISTA_DEBUG", "1").arg("status"));
     let again = std::fs::read_to_string(&log).unwrap();
     assert_eq!(again.matches("debug log started").count(), 2);
     assert!(!again.contains("ended without quitting"), "{again}");
     // the hook stays silent and opens nothing
     let mut hook = env.cmd();
-    hook.env("CCBOARD_DEBUG", "1")
+    hook.env("CCVISTA_DEBUG", "1")
         .arg("hook")
         .write_stdin(r#"{"hook_event_name": "Stop"}"#);
     let out = hook.output().unwrap();
@@ -409,7 +409,7 @@ fn status_says_an_error_with_a_code_of_its_own() {
     // review SYS-19: every error exited 1, which `status` documents as YOUR TURN: a
     // status bar said "your turn" when the folder it ran in was gone
     let env = Env::new();
-    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let bin = assert_cmd::cargo::cargo_bin("ccvista");
     let gone = env.work().join("gone");
     std::fs::create_dir_all(&gone).unwrap();
     let script = format!(
@@ -421,7 +421,7 @@ fn status_says_an_error_with_a_code_of_its_own() {
     let out = std::process::Command::new("sh")
         .args(["-c", &script])
         .env("CLAUDE_CONFIG_DIR", env.claude())
-        .env("CCBOARD_DIR", env.app())
+        .env("CCVISTA_DIR", env.app())
         .env("HOME", &env.root)
         .output()
         .unwrap();
@@ -433,7 +433,7 @@ fn status_says_an_error_with_a_code_of_its_own() {
     );
 }
 
-/// A `ccboard` started by a test, killed and waited for when dropped: a failed assertion
+/// A `ccvista` started by a test, killed and waited for when dropped: a failed assertion
 /// left it running, a server on a port with nobody to stop it (tests' review, 18).
 #[cfg(unix)]
 struct Reaped(std::process::Child);
@@ -450,16 +450,16 @@ impl Drop for Reaped {
 #[cfg(unix)]
 #[test]
 fn serve_stops_cleanly_on_sigterm() {
-    // review SYS-21: SIGTERM (`ccboard ps --kill`) ended `ccboard serve` without running
+    // review SYS-21: SIGTERM (`ccvista ps --kill`) ended `ccvista serve` without running
     // any destructor: a `tailscale serve` child stayed, routing the tailnet to a dead
     // port, and server.json stayed. Tailscale cannot run here; server.json, removed only
     // by a clean stop, shows whether the stop was clean.
     let env = Env::new();
-    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let bin = assert_cmd::cargo::cargo_bin("ccvista");
     let serve = std::process::Command::new(bin)
         .arg("serve")
         .env("CLAUDE_CONFIG_DIR", env.claude())
-        .env("CCBOARD_DIR", env.app())
+        .env("CCVISTA_DIR", env.app())
         .env("HOME", &env.root)
         .current_dir(env.work())
         .stdout(std::process::Stdio::null())
@@ -498,24 +498,24 @@ fn serve_stops_cleanly_on_sigterm() {
 
 #[cfg(unix)]
 #[test]
-fn serve_says_when_another_ccboard_owns_the_data_folder() {
+fn serve_says_when_another_ccvista_owns_the_data_folder() {
     // one owner per data folder (architecture review 2026-12-23, change 4): a second
-    // long-running ccboard records nothing, and says so where it was started. This test
+    // long-running CCVista records nothing, and says so where it was started. This test
     // process holds the folder's lock, as the app would
     use std::io::Read;
     let env = Env::new();
-    let ccboard_core::store::owner::Take::Held(_owner) =
-        ccboard_core::store::owner::take(&env.app())
+    let ccvista_core::store::owner::Take::Held(_owner) =
+        ccvista_core::store::owner::take(&env.app())
     else {
         panic!("the folder's lock was not free");
     };
-    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let bin = assert_cmd::cargo::cargo_bin("ccvista");
     let serve = std::process::Command::new(bin)
         .arg("serve")
         .env("CLAUDE_CONFIG_DIR", env.claude())
-        .env("CCBOARD_DIR", env.app())
+        .env("CCVISTA_DIR", env.app())
         .env("HOME", &env.root)
-        .env_remove("CCBOARD_DEBUG")
+        .env_remove("CCVISTA_DEBUG")
         .current_dir(env.work())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
@@ -543,7 +543,7 @@ fn serve_says_when_another_ccboard_owns_the_data_folder() {
     let mut stderr = serve.0.stderr.take().unwrap();
     stderr.read_to_string(&mut said).unwrap();
     assert!(
-        said.contains("another ccboard owns this data folder"),
+        said.contains("another CCVista owns this data folder"),
         "{said}"
     );
 }
@@ -569,7 +569,7 @@ fn fake_tailscale(env: &Env, serve: &str) -> String {
 fn serve_stops_when_tailscale_serve_ends_at_once() {
     // sweep 4, finding 5: `tailscale serve` that ended at once (HTTPS not enabled, port
     // 443 served by something else) was never looked at: the tailnet address with the
-    // token was printed all the same and `ccboard serve` ran on
+    // token was printed all the same and `ccvista serve` ran on
     let env = Env::new();
     let path = fake_tailscale(&env, "echo 'serve is not enabled' >&2\nexit 3");
     let out = env
@@ -601,11 +601,11 @@ fn serve_prints_the_tailnet_address_while_tailscale_serve_runs() {
     use std::io::BufRead;
     let env = Env::new();
     let path = fake_tailscale(&env, "trap 'exit 0' TERM\nwhile :; do sleep 0.05; done");
-    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let bin = assert_cmd::cargo::cargo_bin("ccvista");
     let serve = std::process::Command::new(bin)
         .args(["serve", "--tailscale"])
         .env("CLAUDE_CONFIG_DIR", env.claude())
-        .env("CCBOARD_DIR", env.app())
+        .env("CCVISTA_DIR", env.app())
         .env("HOME", &env.root)
         .env("PATH", path)
         .current_dir(env.work())
@@ -651,16 +651,16 @@ fn serve_prints_the_tailnet_address_while_tailscale_serve_runs() {
 #[cfg(unix)]
 #[test]
 fn panes_dev_stops_cleanly_on_sigterm() {
-    // review SYS-32: `ccboard panes dev` looped forever with no signal handling, so Ctrl+C
+    // review SYS-32: `ccvista panes dev` looped forever with no signal handling, so Ctrl+C
     // or SIGTERM ended it without dropping its server, and server.json stayed
     let env = Env::new();
-    let bin = assert_cmd::cargo::cargo_bin("ccboard");
+    let bin = assert_cmd::cargo::cargo_bin("ccvista");
     let clock = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/panes/clock");
     let dev = std::process::Command::new(bin)
         .args(["panes", "dev", "--no-open"])
         .arg(&clock)
         .env("CLAUDE_CONFIG_DIR", env.claude())
-        .env("CCBOARD_DIR", env.app())
+        .env("CCVISTA_DIR", env.app())
         .env("HOME", &env.root)
         .current_dir(env.work())
         .stdout(std::process::Stdio::null())
@@ -896,7 +896,7 @@ fn a_stop_writes_a_late_pointer_once_and_never_rewrites_it() {
     hook(&env, &event(&env, "early", "Stop"));
     hook(&env, &event(&env, "early", "Notification"));
     assert_eq!(
-        ccboard_core::paths::mtime(&pointer),
+        ccvista_core::paths::mtime(&pointer),
         1_000.0,
         "the pointer was rewritten"
     );
@@ -908,7 +908,7 @@ fn a_stop_writes_a_late_pointer_once_and_never_rewrites_it() {
     let started = env.app().join("sessions/hooked.json");
     set_mtime(&started, 2_000.0);
     hook(&env, &event(&env, "hooked", "Stop"));
-    assert_eq!(ccboard_core::paths::mtime(&started), 2_000.0);
+    assert_eq!(ccvista_core::paths::mtime(&started), 2_000.0);
     let v: Value = serde_json::from_slice(&std::fs::read(&started).unwrap()).unwrap();
     assert_eq!(v["late"], Value::Null);
     // a subagent's Stop writes nothing
@@ -947,7 +947,7 @@ fn session_end_writes_its_mark_and_leaves_the_pointer() {
     assert!(pids.contains(&u64::from(std::process::id())), "{text}");
     assert!(env.app().join("wake").exists());
     assert_eq!(std::fs::read(&pointer).unwrap(), before);
-    assert_eq!(ccboard_core::paths::mtime(&pointer), 1_000.0);
+    assert_eq!(ccvista_core::paths::mtime(&pointer), 1_000.0);
     // without a pointer, SessionEnd writes none
     hook(&env, &event(&env, "nopointer", "SessionEnd"));
     assert!(env.app().join("sessions/nopointer.ended").exists());
@@ -1001,7 +1001,7 @@ fn carry_over_prints_the_previous_sessions_open_todos_only_when_asked() {
             .write_stdin(payload(&env, "next", "clear")),
     );
     let head =
-        "Open to-dos carried over by ccboard from the previous session in this folder (previous";
+        "Open to-dos carried over by CCVista from the previous session in this folder (previous";
     assert!(out.starts_with(head), "{out}");
     assert!(out.contains("- [in_progress] Ship it"));
     let (out, _) = stdout(
@@ -1027,8 +1027,8 @@ fn without_carry_over_the_hook_copies_the_notes_and_reads_no_log() {
         .status();
     assert!(made.unwrap().success());
     {
-        let conn = ccboard_core::store::db::open(&env.app().join("ccboard.sqlite")).unwrap();
-        ccboard_core::store::notes::notes_set(&conn, "previous", "keep these").unwrap();
+        let conn = ccvista_core::store::db::open(&env.app().join("ccvista.sqlite")).unwrap();
+        ccvista_core::store::notes::notes_set(&conn, "previous", "keep these").unwrap();
     }
     let out = env
         .cmd()
@@ -1038,8 +1038,8 @@ fn without_carry_over_the_hook_copies_the_notes_and_reads_no_log() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(0), "the hook read the previous log");
-    let conn = ccboard_core::store::db::open(&env.app().join("ccboard.sqlite")).unwrap();
-    let notes = ccboard_core::store::notes::notes_get(&conn, "next").unwrap();
+    let conn = ccvista_core::store::db::open(&env.app().join("ccvista.sqlite")).unwrap();
+    let notes = ccvista_core::store::notes::notes_get(&conn, "next").unwrap();
     assert!(notes.contains("keep these"), "{notes:?}");
 }
 
@@ -1049,18 +1049,18 @@ fn carried_notes_start_with_one_carried_over_line() {
     // line under the new one: after n sessions the notes began with n of them
     let env = Env::new();
     env.log("mixed.jsonl", "previous");
-    let db = env.app().join("ccboard.sqlite");
+    let db = env.app().join("ccvista.sqlite");
     {
-        let conn = ccboard_core::store::db::open(&db).unwrap();
+        let conn = ccvista_core::store::db::open(&db).unwrap();
         let carried = "<!-- carried over from session aaaaaaaa -->\n\nkeep these\n";
-        ccboard_core::store::notes::notes_set(&conn, "previous", carried).unwrap();
+        ccvista_core::store::notes::notes_set(&conn, "previous", carried).unwrap();
     }
     hook(
         &env,
         &serde_json::from_str(&payload(&env, "next", "clear")).unwrap(),
     );
-    let conn = ccboard_core::store::db::open(&db).unwrap();
-    let notes = ccboard_core::store::notes::notes_get(&conn, "next").unwrap();
+    let conn = ccvista_core::store::db::open(&db).unwrap();
+    let notes = ccvista_core::store::notes::notes_get(&conn, "next").unwrap();
     assert_eq!(
         notes,
         "<!-- carried over from session previous -->\n\nkeep these\n"
@@ -1124,7 +1124,7 @@ fn init_asks_then_adds_the_hooks_once() {
         2,
         "the user's own hook stays"
     );
-    for event in ccboard_core::hook_setup::EVENTS {
+    for event in ccvista_core::hook_setup::EVENTS {
         assert!(v["hooks"][event].to_string().contains(" hook"), "{event}");
     }
     let (out, _) = stdout(env.cmd().arg("init").write_stdin("y\n"));
@@ -1144,14 +1144,14 @@ fn init_yes_adds_the_hooks_without_asking() {
     assert!(!out.contains("[y/N]"), "no question: {out}");
     let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
     assert_eq!(v["model"], "opus", "other settings stay");
-    let hook = ccboard_core::hook_setup::registered(&v).unwrap();
+    let hook = ccvista_core::hook_setup::registered(&v).unwrap();
     assert!(hook.missing.is_empty() && !hook.carry_over, "{hook:?}");
     let (out, code) = stdout(env.cmd().args(["init", "--yes"]).write_stdin(""));
     assert!(out.contains("already registered") && code == 0, "{out}");
     let (out, _) = stdout(env.cmd().args(["init", "--yes", "--carry-over"]));
     assert!(out.contains("The hook is updated in"), "{out}");
     let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
-    assert!(ccboard_core::hook_setup::registered(&v).unwrap().carry_over);
+    assert!(ccvista_core::hook_setup::registered(&v).unwrap().carry_over);
 }
 
 #[test]
@@ -1204,7 +1204,7 @@ fn init_offers_session_end_to_an_install_without_it() {
     let (out, code) = stdout(env.cmd().arg("init").write_stdin("y\n"));
     assert!(out.contains("updated") && code == 0, "{out}");
     let v: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
-    let hook = ccboard_core::hook_setup::registered(&v).unwrap();
+    let hook = ccvista_core::hook_setup::registered(&v).unwrap();
     assert!(hook.missing.is_empty(), "{:?}", hook.missing);
 }
 
@@ -1214,14 +1214,14 @@ fn init_updates_a_stale_path_and_adds_carry_over() {
     // moved binary, or a plain init followed by `--carry-over`, stayed as it was
     let env = Env::new();
     let settings = env.claude().join("settings.json");
-    let old = ccboard_core::hook_setup::snippet("/old/place/ccboard hook", false);
+    let old = ccvista_core::hook_setup::snippet("/old/place/ccvista hook", false);
     let mut mine = json!({"model": "opus"});
     mine["hooks"] = old["hooks"].clone();
     std::fs::write(&settings, mine.to_string()).unwrap();
     let read = || -> Value { serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap() };
     let (out, code) = stdout(env.cmd().arg("init").write_stdin("y\n"));
     assert_eq!(code, 0, "{out}");
-    let hook = ccboard_core::hook_setup::registered(&read()).unwrap();
+    let hook = ccvista_core::hook_setup::registered(&read()).unwrap();
     assert!(
         !hook.command.starts_with("/old/place"),
         "still the old path: {out}"
@@ -1229,7 +1229,7 @@ fn init_updates_a_stale_path_and_adds_carry_over() {
     assert!(out.contains("updated"), "{out}");
     assert_eq!(read()["model"], "opus");
     let (out, _) = stdout(env.cmd().args(["init", "--carry-over"]).write_stdin("y\n"));
-    let hook = ccboard_core::hook_setup::registered(&read()).unwrap();
+    let hook = ccvista_core::hook_setup::registered(&read()).unwrap();
     assert!(hook.carry_over, "carry-over added: {out}");
     let (out, _) = stdout(env.cmd().args(["init", "--carry-over"]).write_stdin("y\n"));
     assert!(out.contains("already registered"), "{out}");
@@ -1265,11 +1265,11 @@ fn init_keeps_what_was_saved_while_its_question_was_open() {
     let env = Env::new();
     let settings = env.claude().join("settings.json");
     std::fs::write(&settings, json!({"model": "opus"}).to_string()).unwrap();
-    let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("ccboard"))
+    let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("ccvista"))
         .env("CLAUDE_CONFIG_DIR", env.claude())
-        .env("CCBOARD_DIR", env.app())
+        .env("CCVISTA_DIR", env.app())
         .env("HOME", &env.root)
-        .env_remove("CCBOARD_DEBUG")
+        .env_remove("CCVISTA_DEBUG")
         .current_dir(env.work())
         .arg("init")
         .stdin(Stdio::piped())
@@ -1311,7 +1311,7 @@ fn init_keeps_what_was_saved_while_its_question_was_open() {
         (Some("sonnet"), Some("dark")),
         "{v}"
     );
-    assert!(ccboard_core::hook_setup::registered(&v).is_some(), "{v}");
+    assert!(ccvista_core::hook_setup::registered(&v).is_some(), "{v}");
 }
 
 #[test]
@@ -1349,19 +1349,19 @@ fn an_unknown_value_is_an_error_that_names_the_known_ones() {
     for (args, message) in [
         (
             vec!["stats", "--all", "--days", "100000", "--format", "xyz"],
-            "ccboard: unknown format \"xyz\" (table, json)",
+            "ccvista: unknown format \"xyz\" (table, json)",
         ),
         (
             vec!["grep", "greeting", "--in", "prompts", "--in", "xyz"],
-            "ccboard: unknown kind \"xyz\" (commands, files, prompts, answers, notes)",
+            "ccvista: unknown kind \"xyz\" (commands, files, prompts, answers, notes)",
         ),
         (
             vec!["export", "11111111", "--only", "xyz", "-o", "-"],
-            "ccboard: unknown stream \"xyz\" (commands, diffs, conversation)",
+            "ccvista: unknown stream \"xyz\" (commands, diffs, conversation)",
         ),
         (
             vec!["export", "11111111", "--format", "xyz", "-o", "-"],
-            "ccboard: unknown format \"xyz\" (md, html, json, review)",
+            "ccvista: unknown format \"xyz\" (md, html, json, review)",
         ),
     ] {
         let out = env.cmd().args(&args).output().unwrap();
@@ -1510,10 +1510,10 @@ fn clean_removes_stale_locks_and_old_sessions_only_when_asked() {
 }
 
 #[test]
-fn clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder() {
+fn clean_by_hand_leaves_a_running_session_and_says_when_a_ccvista_owns_the_folder() {
     // one owner per data folder (architecture review 2026-12-23, change 4): the
     // retention by hand follows the owner's rule for a session (never one that runs),
-    // and says when a ccboard is running on the folder: what that one replays is not
+    // and says when a CCVista is running on the folder: what that one replays is not
     // known here
     let env = Env::new();
     for id in ["old", "running"] {
@@ -1535,10 +1535,10 @@ fn clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folde
     assert!(said.contains("would remove 1 archived sessions"), "{said}");
     assert!(!said.contains("running"), "a running session: {said}");
     assert!(!noted.contains("is running on this data folder"), "{noted}");
-    // the app, or `ccboard serve`: here this test process holds the folder's lock, as
+    // the app, or `ccvista serve`: here this test process holds the folder's lock, as
     // another process, which is what the command is
-    let ccboard_core::store::owner::Take::Held(owner) =
-        ccboard_core::store::owner::take(&env.app())
+    let ccvista_core::store::owner::Take::Held(owner) =
+        ccvista_core::store::owner::take(&env.app())
     else {
         panic!("the folder's lock was not free");
     };
@@ -1553,7 +1553,7 @@ fn clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folde
         String::from_utf8_lossy(&out.stderr).into_owned(),
     );
     assert!(
-        noted.contains("a ccboard (the app or `ccboard serve`) is running on this data folder"),
+        noted.contains("a CCVista (the app or `ccvista serve`) is running on this data folder"),
         "{noted}"
     );
     assert!(said.contains("removed 1 archived sessions"), "{said}");
@@ -1577,7 +1577,7 @@ fn audit_lists_the_real_paths() {
     assert!(
         code == 0
             && out.contains(&slash(
-                env.app().join("ccboard.sqlite").display().to_string()
+                env.app().join("ccvista.sqlite").display().to_string()
             ))
     );
     assert!(
@@ -1606,7 +1606,7 @@ fn audit_lists_the_real_paths() {
             .filter(|l| !l.starts_with(' ') && !l.is_empty())
             .count()
             - 2,
-        ccboard_core::footprint::ROWS.len(),
+        ccvista_core::footprint::ROWS.len(),
         "a line per row, then the two closing lines"
     );
 }
@@ -1617,14 +1617,14 @@ fn ps_runs() {
     let (out, code) = stdout(env.cmd().arg("ps"));
     let listed = code == 0 && out.starts_with("PID");
     assert!(
-        code == 1 && out.contains("no ccboard processes") || listed,
+        code == 1 && out.contains("no CCVista processes") || listed,
         "{out}"
     );
 }
 
 #[cfg(unix)]
 #[test]
-fn ps_kill_stops_only_ccboard_processes() {
+fn ps_kill_stops_only_ccvista_processes() {
     // review SYS-7: an explicit pid was signalled whatever it was, then hard-killed; a
     // typo or Claude Code's own pid would be stopped
     let env = Env::new();
@@ -1637,8 +1637,8 @@ fn ps_kill_stops_only_ccboard_processes() {
     let alive = other.try_wait().unwrap().is_none();
     let _ = other.kill();
     let _ = other.wait();
-    assert!(alive, "a process that is not ccboard was stopped: {out}");
-    assert!(out.contains("not a ccboard process"), "{out}");
+    assert!(alive, "a process that is not CCVista was stopped: {out}");
+    assert!(out.contains("not a CCVista process"), "{out}");
 }
 
 #[test]
@@ -1702,7 +1702,7 @@ fn import_ccview_marks_the_sessions_older_than_the_retention_to_keep() {
     // issue 39 (the fourth sweep, 4; the owner's choice of 2026-12-22): an imported
     // session whose last line was older than the retention's days was removed at the
     // next sweep, and nothing said so
-    use ccboard_core::store::archive::{clean_archive, set_kept};
+    use ccvista_core::store::archive::{clean_archive, set_kept};
     let env = Env::new();
     let old = env.claude().join("ccview/archive");
     // old by its meta; years ahead by its meta (not old under any clock); old by its
@@ -1721,7 +1721,7 @@ fn import_ccview_marks_the_sessions_older_than_the_retention_to_keep() {
     );
     assert!(out.contains("Nothing changed."), "{out}");
     assert!(
-        !ccboard_core::store::db_path(&env.app()).exists(),
+        !ccvista_core::store::db_path(&env.app()).exists(),
         "a refused import makes no database"
     );
     let (out, code) = stdout(env.cmd().args(["import-ccview", "--yes"]));
@@ -1748,7 +1748,7 @@ fn import_ccview_marks_the_sessions_older_than_the_retention_to_keep() {
 
 #[test]
 fn import_ccview_counts_by_the_retention_setting_and_only_what_it_brings_in() {
-    use ccboard_core::store::{db, db_path, settings};
+    use ccvista_core::store::{db, db_path, settings};
     let days = |env: &Env, days: i64| {
         let conn = db::open(&db_path(&env.app())).unwrap();
         settings::put(&conn, &[("archive_days".to_string(), json!(days))].into()).unwrap();
@@ -1765,7 +1765,7 @@ fn import_ccview_counts_by_the_retention_setting_and_only_what_it_brings_in() {
     assert!(out.contains("Imported 1 sessions") && code == 0, "{out}");
     assert!(!out.contains("older than"), "{out}");
     assert!(!env.app().join(format!("archive/{MIXED}.keep")).exists());
-    // the stored days; a session ccboard's archive already has is not brought in, so it
+    // the stored days; a session CCVista's archive already has is not brought in, so it
     // is neither counted nor marked
     let env = Env::new();
     days(&env, 30);
@@ -1910,13 +1910,13 @@ fn the_boards_frame_fixtures_are_current() {
         assert_eq!(frames[0]["type"], "welcome");
         assert_eq!(frames[1]["type"], "session");
         let path = fixtures().join(format!("frames/{name}.json"));
-        if std::env::var_os("CCBOARD_UPDATE_EXPECTED").is_some() {
+        if std::env::var_os("CCVISTA_UPDATE_EXPECTED").is_some() {
             std::fs::write(&path, &out).unwrap();
         }
         let want = std::fs::read_to_string(&path).unwrap_or_default();
         assert_eq!(
             out, want,
-            "tests/fixtures/frames/{name}.json is stale: CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard --test cli"
+            "tests/fixtures/frames/{name}.json is stale: CCVISTA_UPDATE_EXPECTED=1 cargo test -p ccvista --test cli"
         );
     }
 }
@@ -1925,7 +1925,7 @@ fn the_boards_frame_fixtures_are_current() {
 
 #[test]
 fn config_export_then_import_into_a_fresh_data_folder() {
-    use ccboard_core::store::{db, db_path, layouts, settings};
+    use ccvista_core::store::{db, db_path, layouts, settings};
     let from = Env::new();
     {
         let conn = db::open(&db_path(&from.app())).unwrap();
@@ -1933,11 +1933,11 @@ fn config_export_then_import_into_a_fresh_data_folder() {
             ("theme".to_string(), json!("dark")),
             ("notify.idle_minutes".to_string(), json!(10)),
             (
-                ccboard_core::follow::ON_NEW_SESSION.to_string(),
+                ccvista_core::follow::ON_NEW_SESSION.to_string(),
                 json!("stay"),
             ),
             (
-                ccboard_core::follow::ON_SESSION_END.to_string(),
+                ccvista_core::follow::ON_SESSION_END.to_string(),
                 json!("switch"),
             ),
             ("pane:letter-count".to_string(), json!({"x": 1})),
@@ -1948,14 +1948,14 @@ fn config_export_then_import_into_a_fresh_data_folder() {
         layouts::put(&conn, "work", &json!({"view": "commands"})).unwrap();
         layouts::put(&conn, "last", &json!({"view": "diffs"})).unwrap();
     }
-    let file = from.work().join("ccboard-settings.json");
+    let file = from.work().join("ccvista-settings.json");
     let (out, code) = stdout(
         from.cmd()
             .args(["config", "export", file.to_str().unwrap()]),
     );
     assert_eq!(code, 0, "{out}");
     let written: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(written["ccboard"], 1);
+    assert_eq!(written["ccvista"], 1);
     assert_eq!(written["settings"]["theme"], "dark");
     // the two following settings travel (FLW-5a)
     assert_eq!(written["settings"]["follow.on_new_session"], "stay");
@@ -2017,7 +2017,7 @@ fn panes_remove_deletes_the_panes_settings_and_yes_says_what_it_accepts() {
     // issue 39 (the SDK review, A7): `remove` deleted the folder only, so a pane
     // installed later under the same id found the old one's settings; and `--yes`
     // accepted what the manifest asks for without naming it
-    use ccboard_core::store::{db, db_path, settings};
+    use ccvista_core::store::{db, db_path, settings};
     let env = Env::new();
     let folder = pane_source(
         &env,
@@ -2066,7 +2066,7 @@ fn panes_remove_deletes_the_panes_settings_and_yes_says_what_it_accepts() {
 
 #[test]
 fn panes_remove_makes_no_database_where_there_is_none() {
-    use ccboard_core::store::db_path;
+    use ccvista_core::store::db_path;
     let env = Env::new();
     let plain = pane_source(&env, json!({"id": "plain", "title": "Plain"}));
     let (_, code) = stdout(env.cmd().args(["panes", "install"]).arg(&plain));
@@ -2105,11 +2105,11 @@ fn panes_dev_says_what_it_allowed_without_asking() {
     let said = |manifest: Value| {
         let env = Env::new();
         let folder = pane_source(&env, manifest);
-        let dev = std::process::Command::new(assert_cmd::cargo::cargo_bin("ccboard"))
+        let dev = std::process::Command::new(assert_cmd::cargo::cargo_bin("ccvista"))
             .args(["panes", "dev", "--no-open"])
             .arg(&folder)
             .env("CLAUDE_CONFIG_DIR", env.claude())
-            .env("CCBOARD_DIR", env.app())
+            .env("CCVISTA_DIR", env.app())
             .env("HOME", &env.root)
             .current_dir(env.work())
             .stdout(std::process::Stdio::piped())
@@ -2160,7 +2160,7 @@ fn panes_dev_says_what_it_allowed_without_asking() {
 #[test]
 fn import_ccview_skips_a_log_whose_name_is_not_a_sessions_id() {
     // a file `..jsonl` in the old archive (its stem is `.`) was taken for the session `.`,
-    // whose folder is the old archive itself: all of it was copied into ccboard's archive
+    // whose folder is the old archive itself: all of it was copied into CCVista's archive
     let env = Env::new();
     let old = env.claude().join("ccview/archive");
     ccview_session(&old, MIXED, Some("2999-01-01T00:00:00.000Z"));
@@ -2184,7 +2184,7 @@ fn an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_ses
     // archive is under `archive_max_mb`: with kept sessions larger than the limit it
     // never got under it, and the sweep removed every session of the user's own older
     // than 24 hours, here one recorded two days ago. The import said nothing of the limit.
-    use ccboard_core::store::archive::{clean_archive, session_size};
+    use ccvista_core::store::archive::{clean_archive, session_size};
     let env = Env::new();
     let archive = env.app().join("archive");
     // the user's own recording: its last line two days before `now`
@@ -2198,7 +2198,7 @@ fn an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_ses
     ccview_session(&old, MIXED, Some("2020-01-01T00:00:00.000Z"));
     // a stored limit of 1 KB: under what the import weighs
     {
-        use ccboard_core::store::{db, db_path, settings};
+        use ccvista_core::store::{db, db_path, settings};
         let conn = db::open(&db_path(&env.app())).unwrap();
         settings::put(
             &conn,

@@ -1004,7 +1004,7 @@ test("End makes the focused pane follow again", () => {
   render(<Shell />);
   const leaf = document.querySelector('.leaf[data-path="ff"]')!;
   const got: string[] = [];
-  leaf.addEventListener("ccboard-key", (e) =>
+  leaf.addEventListener("ccvista-key", (e) =>
     got.push(String((e as CustomEvent).detail)),
   );
   act(() => useUi.setState({ focused: "l1" }));

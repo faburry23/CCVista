@@ -1,12 +1,12 @@
-//! `ccboard init`: show the hook registration for Claude Code's `settings.json`, ask,
-//! and add it on "y" (or without asking, with `--yes`). This is the only time ccboard
+//! `ccvista init`: show the hook registration for Claude Code's `settings.json`, ask,
+//! and add it on "y" (or without asking, with `--yes`). This is the only time CCVista
 //! writes under Claude Code's folder.
 
 use std::io::{BufRead, Write};
 
-use ccboard_core::hook_setup;
-use ccboard_core::paths::claude_dir;
-use ccboard_core::store::archive::write_atomic_synced;
+use ccvista_core::hook_setup;
+use ccvista_core::paths::claude_dir;
+use ccvista_core::store::archive::write_atomic_synced;
 use serde_json::{Value, json};
 
 #[derive(clap::Args)]
@@ -26,7 +26,7 @@ pub struct Args {
 fn hook_command() -> String {
     let exe = std::env::current_exe()
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "ccboard".into());
+        .unwrap_or_else(|_| "ccvista".into());
     hook_setup::command_for(&exe)
 }
 

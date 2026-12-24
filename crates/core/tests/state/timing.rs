@@ -1,4 +1,4 @@
-use ccboard_core::state::Slice;
+use ccvista_core::state::Slice;
 
 use super::state_of;
 
@@ -21,7 +21,7 @@ fn where_the_time_went() {
 fn a_call_running_when_a_queued_prompt_starts_the_next_turn_keeps_its_time() {
     // issue 38: the prompt forgot the running calls, so the command's result found none
     // and its 20 seconds were the model's
-    use ccboard_core::model::{AssistantText, Event, EventBody, ToolCall, ToolResult, UserPrompt};
+    use ccvista_core::model::{AssistantText, Event, EventBody, ToolCall, ToolResult, UserPrompt};
     let at = |turn: u32, seq: u64, second: u32, body: EventBody| Event {
         turn,
         seq,
@@ -87,7 +87,7 @@ fn a_call_whose_result_never_comes_adds_no_tool_time() {
     // issue 39 (the review of 2026-12-22, 8): at the next prompt a call with no result
     // was given the time up to its turn's end: 48 s of "bash" beside the 8 s of the call
     // that did end, more than the turn's 50 s, and the model had none
-    use ccboard_core::model::{AssistantText, Event, EventBody, ToolCall, ToolResult, UserPrompt};
+    use ccvista_core::model::{AssistantText, Event, EventBody, ToolCall, ToolResult, UserPrompt};
     let at = |turn: u32, seq: u64, second: u32, body: EventBody| Event {
         turn,
         seq,

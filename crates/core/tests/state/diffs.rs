@@ -1,5 +1,5 @@
-use ccboard_core::state::Slice;
-use ccboard_core::state::diff::DiffKind;
+use ccvista_core::state::Slice;
+use ccvista_core::state::diff::DiffKind;
 use serde_json::json;
 
 use super::{events_of, state_of, state_of_events};
@@ -9,9 +9,9 @@ fn edit_uses_claude_codes_patch_once_result_arrives() {
     let (state, deltas, _) = state_of("mixed.jsonl");
     let first = deltas.iter().find(|d| {
         d.slice == "diffs"
-            && matches!(&d.op, ccboard_core::state::Op::Upsert { key, .. } if key == "toolu_edit1")
+            && matches!(&d.op, ccvista_core::state::Op::Upsert { key, .. } if key == "toolu_edit1")
     });
-    let ccboard_core::state::Op::Upsert { value, .. } = &first.unwrap().op else {
+    let ccvista_core::state::Op::Upsert { value, .. } = &first.unwrap().op else {
         unreachable!()
     };
     assert_eq!(value["running"], true);

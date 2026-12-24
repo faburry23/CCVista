@@ -450,7 +450,7 @@ export function Shell({
   const theme = useUi((s) => s.theme);
   const density = useUi((s) => s.density);
   // the installed user panes (step 8.1): asked for on each connection, and again at each
-  // `pane_reload` (`ccboard panes dev` saw a file change, which may be manifest.json:
+  // `pane_reload` (`ccvista panes dev` saw a file change, which may be manifest.json:
   // issue 39), registered when the list changed
   const userPanes = useBoard((s) => s.userPanes);
   const online = useBoard((s) => s.connection === "open");

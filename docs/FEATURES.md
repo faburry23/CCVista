@@ -32,7 +32,7 @@ board frame, PAN panes, user panes and SDK.
 - F-05 Finding the session: locator, pointer files, Claude's live status
 - F-06 Tailing a live log: file watching, polling, the wake file, a replaced file
 - F-07 The follower: catch-up, batches, history on demand, memory bounds
-- F-08 The hook: `ccboard hook`, `ccboard init`, Install hook… from the app
+- F-08 The hook: `ccvista hook`, `ccvista init`, Install hook… from the app
 
 ### B. Watching and telling the user (core, serve, app)
 - F-09 Risk rules: the built-in table, `rules.toml`, Settings → Advanced
@@ -52,7 +52,7 @@ board frame, PAN panes, user panes and SDK.
 - F-21 The SQLite index and `reindex`
 - F-22 Search, stats, file history and approvals queries; the search screen
 - F-23 Notes and bookmarks
-- F-24 Settings and layouts in the store; `ccboard config`
+- F-24 Settings and layouts in the store; `ccvista config`
 - F-25 Export: Markdown, HTML, JSON, review; redaction; the export screen
 - F-26 Open in editor and a file's diff (Ctrl+O)
 - F-27 Replay of an archived session and its controls
@@ -202,7 +202,7 @@ history from a remembered offset (review.md B.7).
 - `crates/core/src/adapter/claude/time.rs::tests::known_instants`, `::tests::junk_is_none`,
   `::tests::durations_are_never_negative`.
 - `crates/core/tests/real_logs.rs::every_local_log_parses_without_unknown_shapes` (opt-in,
-  `CCBOARD_REAL_LOGS=1`; counts only), `::the_shapes_phase_5_asks_about` (opt-in survey),
+  `CCVISTA_REAL_LOGS=1`; counts only), `::the_shapes_phase_5_asks_about` (opt-in survey),
   `::the_survey_prints_names_and_shapes_only`, `::the_shape_check_refuses_values` (always run).
 - `crates/core/tests/real_logs.rs::the_shapes_the_third_sweep_asks_about` (opt-in, numbers only; issue 39) — text lines by `stop_reason` and the last text before the next prompt, `apiBlockIndex` present or not, a text block beside a `tool_result`, user lines by `origin`. The counts of 2026-12-22 are in LOG_FORMAT.md, what they settle in issues.md 39.
 - (2026-12-23) `crates/core/tests/adapter.rs::a_lone_high_surrogate_escape_costs_one_character_not_the_line`, `::a_lone_low_surrogate_escape_costs_one_character_not_the_line`, `::a_valid_surrogate_pair_is_left_when_a_lone_one_is_replaced`, `::an_escaped_backslash_before_ud83d_is_text_not_an_escape`, `::a_line_bad_for_another_reason_is_still_counted_once`.
@@ -529,7 +529,7 @@ another encoded name by its logs' `cwd` (locator.rs:448), the sweep constants
 - `crates/core/src/follow/status.rs:293` `pid_alive` — one `sysinfo` refresh of that pid.
 - `crates/core/src/follow/status.rs:305` `struct LiveSession`, `:337` `has_log`, `:355` `live_sessions` — the strip's list: every live file with a live pid and no newer ended mark naming it, one per id (the file `rank` puts first, as the status reader: issue 39), sorted by `started` desc; `has_log` from `projects/<encoded cwd>/<id>.jsonl` or the pointer's transcript.
 - `crates/core/src/follow/mod.rs:11-13` re-exports; `:17` `ON_NEW_SESSION`, `:20` `ON_SESSION_END` — the two `follow.*` setting keys the board reads (FLW-5); the core only names them.
-- `crates/core/src/paths.rs:7` `claude_dir`, `:17` `app_dir`, `:28` `app_dir_or_fallback`, `:34` `struct Dirs`, `:43` `Dirs::from_env` — `$CLAUDE_CONFIG_DIR` or `~/.claude`; `$CCBOARD_DIR`, the platform data dir, or temp (never Claude's folder, FOL-10).
+- `crates/core/src/paths.rs:7` `claude_dir`, `:17` `app_dir`, `:28` `app_dir_or_fallback`, `:34` `struct Dirs`, `:43` `Dirs::from_env` — `$CLAUDE_CONFIG_DIR` or `~/.claude`; `$CCVISTA_DIR`, the platform data dir, or temp (never Claude's folder, FOL-10).
 - `crates/core/src/paths.rs:56` `slash`, `:71` `canonical` — `/`-joined text and `canonicalize` without `\\?\` (Windows); the locator compares folders through these.
 - `crates/core/src/paths.rs:174` `now_secs`, `:181` `secs`, `:188` `mtime`, `:195` `times` — wall clock and file times in f64 seconds; `times` is one stat for (birth, mtime) (FOL-17).
 #### Tests (FOL)
@@ -583,7 +583,7 @@ another encoded name by its logs' `cwd` (locator.rs:448), the sweep constants
 - `crates/core/src/paths.rs::tests::a_files_two_times_come_from_one_read` — FOL-17: `times` equals `mtime`, birth > 0, missing → (0,0). Its temp folder, named by the pid only, is removed before it is made (issue 36; not seen failing: a left folder needs a pid met twice).
 - `crates/core/src/paths.rs::tests::a_path_is_kept_with_slashes` — `slash` cases (Windows vs elsewhere).
 - `crates/core/src/paths.rs::tests::a_canonical_folder_has_no_verbatim_prefix` — `canonical`.
-- `crates/cli/tests/cli.rs::status_reads_the_live_file_and_the_end_of_the_log` — `ccboard status` through the live file (WORKING, NEEDS APPROVAL and exit codes).
+- `crates/cli/tests/cli.rs::status_reads_the_live_file_and_the_end_of_the_log` — `ccvista status` through the live file (WORKING, NEEDS APPROVAL and exit codes).
 - `crates/cli/tests/cli.rs::status_any_names_the_running_session_not_an_ended_hooked_one` — FLW-3 through `status --any`; `--session hooked` is not_running, not inferred, code 4.
 - `crates/cli/tests/cli.rs::status_is_inferred_without_a_live_file` — `inferred: true`, code 1.
 - (2026-12-23) `crates/core/tests/locator.rs::an_id_that_names_no_file_of_its_folder_is_not_a_sessions` — a live file's or a pointer's `session_id` that `safe_id` refuses is not taken (`locator.rs:59`, `:366`).
@@ -595,7 +595,7 @@ another encoded name by its logs' `cwd` (locator.rs:448), the sweep constants
 - `follow.on_new_session` / `follow.on_session_end` keys (`crates/core/src/follow/mod.rs:17-20`) — stored by F-24, read by the board's follow policy (F-42).
 - `encode_project` — used by the hook's `previous_session` (F-08), `has_log`, and the CLI's tests.
 - `paths::slash`/`canonical` — path text normalisation shared with F-04 (`state::turns::normalize`), F-66 (`project.rs`), F-71 (git), the hub's project key.
-- `pid_alive` via `sysinfo` — same crate as F-31 (system sample) and `ccboard ps`.
+- `pid_alive` via `sysinfo` — same crate as F-31 (system sample) and `ccvista ps`.
 #### Not covered
 - SPEC 7.2's exact order "pointer → live process → newest .jsonl" is not what the code does for a project: `poll_project` takes the **most recently active** candidate across all three sources (locator.rs:236), with the source only labelling it. No test asserts source precedence; `live_session_file` and `pointer_for_resumed_session_switches` pass because of times, not order. The SPEC sentence is stale, not the code (FOL-1/FLW-3 moved it); FEATURES should point at DECISIONS.
 - Pointer `cwd` compared as text (locator.rs:330, :399) against a **canonicalised** project (locator.rs:160): on macOS a project under `/tmp/x` canonicalises to `/private/tmp/x` while Claude Code's `cwd` says `/tmp/x` → the pointer and the live file are not matched; only the encoded log folder (`project_dir` falls back to `learn_cwds`, which compares the same text) saves it. Not tested; a symlinked project folder likely loses `Source::Pointer`/`Live` candidates.
@@ -657,7 +657,7 @@ gone). Beyond SPEC: `CHUNK` 4 MB per poll (tailer.rs:10), `end_offset` for `tail
 - `crates/core/tests/follower.rs::the_follower_infers_from_its_log` — `touch_wake` makes a status read happen with a stopped clock; `since` is the log's mtime.
 - `crates/core/tests/follower.rs::status_is_read_once_a_second_unless_woken` — `STATUS_EVERY` with a stepped clock; the wake file forces a read.
 - `crates/core/tests/watchers.rs::an_open_prompt_on_a_risky_call_is_announced_once` — a wake touch (set mtime, FOL-19) makes the next poll re-read status without a second finding.
-- `crates/cli/tests/cli.rs::notification_and_stop_touch_the_wake_file` — `ccboard hook` Stop creates `<app dir>/wake`, no pointer.
+- `crates/cli/tests/cli.rs::notification_and_stop_touch_the_wake_file` — `ccvista hook` Stop creates `<app dir>/wake`, no pointer.
 #### Shares
 - `<app dir>/wake` — written by F-08 (`crates/cli/src/hook.rs:63` `wake()`, `write_atomic`), read by `Wake::fired`; the hub's `watch_into` also watches `dirs.app` (hub.rs:697-703) so the touch wakes the run loop (F-28).
 - `Tailer.offset` → `Follower::read_bytes` (follower.rs:614) → the debug log heartbeat (F-36, note 20).
@@ -759,7 +759,7 @@ SPEC 8 step 4 and E.3; PROTOCOL.md `subscribe.history: "all"|"tail"|number`, `sn
 - `hub.rs:40/43` `CHUNK_BYTES`, `FIRST_PAGE`; `hub.rs:648` `fn chunks`.
 - `hub.rs:2291` `fn greeting` — `session`; `wanted` = 0 for `"tail"`, N for a count, `FIRST_PAGE` else; `skip` moved back to the oldest page turn's first event when `whole_turn`; `tail_seq` = the newest kept seq; `before = skip + f.dropped()`; the page in chunks under `CHUNK_BYTES`, each emitted before the next is cloned; every `SLICES` snapshot.
 - `hub.rs:1364-1381` `greet` — each frame serialized as made, then `send_text`.
-- `hub.rs:419-438` `receive` `History` — `history_plan` (the turn is not kept but can be reread) → the `ccboard-history` thread runs `plan.run()`, sends `(id, sub, turn, events)` on `history_tx` and wakes; `hub.rs:1446-1448` `tick` drains it to `send_history`.
+- `hub.rs:419-438` `receive` `History` — `history_plan` (the turn is not kept but can be reread) → the `ccvista-history` thread runs `plan.run()`, sends `(id, sub, turn, events)` on `history_tx` and wakes; `hub.rs:1446-1448` `tick` drains it to `send_history`.
 - `hub.rs:1386` `history_plan` — None when the turn is kept (answered under the lock) or was never seen.
 - `hub.rs:1394` `Inner::history` — `events_of_turn(turn)` or empty → `send_history`.
 - `hub.rs:1405` `send_history` — `chunks(events)` → `Events{history: true, more: i+1<n, turn: Some(turn)}` each.
@@ -795,7 +795,18 @@ SPEC 8 step 4 and E.3; PROTOCOL.md `subscribe.history: "all"|"tail"|number`, `sn
 #### Notes (interconnection)
 `Follower` is the one object the hub holds per session (`Entry.follower`): select, notify, delete-refusal, tray and Home all identify "a session" by it. `restart()` on a replaced log rebuilds the watchers and loses the settings overrides (changes.md A5): the follower owns watcher state that F-09 to F-12 and F-24 set from outside. `poll()` runs under the hub lock by design (9.7); `MAX_READ_PER_POLL` is the bound.
 
-### F-08 The hook: `ccboard hook`, `ccboard init`, Install hook… from the app
+### The old name: ccboard's data, hook and settings file (2026-12-24)
+
+Promise: SPEC 11, DECISIONS 2026-12-24 "name". Code: `crates/core/src/legacy.rs` (`adopt`,
+`waiting`), called first in `crates/cli/src/main.rs`, `crates/cli/src/hook.rs` and
+`app/src-tauri/src/lib.rs` (`refuse_start` shows the reason and quits); the old hook in
+`hook_setup.rs` (`parse`, `Hook::old_name`); the old settings file in `store/config.rs`
+and `Screens.tsx`. Tests: `legacy.rs`'s own, `crates/cli/tests/legacy.rs` (the real
+command in a made-up home folder), `hook_setup.rs`
+`the_hook_of_the_old_name_is_replaced_not_doubled`. Not reached by a test: the app's
+dialog and notices, Windows' folders.
+
+### F-08 The hook: `ccvista hook`, `ccvista init`, Install hook… from the app
 
 <!-- FOL -->
 #### Promise
@@ -804,7 +815,7 @@ SPEC 7.8 (stdin JSON; SessionStart writes `<app dir>/sessions/<id>.json` with
 under 50 ms; opt-in `--carry-over`; the `settings.json` registration). DECISIONS 1.10 (`init`
 registers the absolute path, keeps every existing setting and hook; the hook copies notes in
 the database), B.8 (carry-over scans the whole log with two regexes), 9.6a (a hook is "ours"
-only when the program is `ccboard`), FLW-1 (SessionEnd → `.ended`; `late` pointers never
+only when the program is `ccvista`), FLW-1 (SessionEnd → `.ended`; `late` pointers never
 rewritten; `registered()` names missing events), note 29 (`.ended` carries `pids`), review
 SYS-16 (no pointer outside the folder), SYS-17 (no log read without `--carry-over`), SYS-10
 (`init` replaces a stale path), SYS-4/FOL-5 (unreadable settings leave the file alone), FOL-8
@@ -822,13 +833,13 @@ Beyond SPEC: `EVENTS` has four events (hook_setup.rs:10); the pointer also carri
 - `crates/cli/src/hook.rs:119` `record_late` — a `late: true` pointer (no `source`) only when none exists.
 - `crates/cli/src/hook.rs:139` `mark_ended`, `:155` `ANCESTORS` (4) — `{time, pids: ancestors(4)}` into `<id>.ended`; the pointer untouched.
 - `crates/cli/src/hook.rs:165` `previous_session` — the newest other `.jsonl` of `projects/<encoded cwd>/`, or its archived copy when that is at least as long.
-- `crates/cli/src/hook.rs:185` `carry_over` — only for `source` `startup`/`clear` and not a subagent: `copy_notes`, then with `--carry-over` the open to-dos as the fixed "Open to-dos carried over by ccboard…" text. The previous log is read from its end in blocks (`last_todos`: `TODO_BLOCK` 1 MiB first, then doubling, `TODO_TAIL` 64 MiB at most; issue 39, sweep 4 finding 10: the whole log was read at every start): the reading stops at a whole list (`TodoWrite`'s or a carried one); a task-tools list is read back to the log's start or to the cap. `copy_notes` takes the notes' own first "carried over" line away before it adds the new one (`without_carried_line`). `session_id` checks the id with `ccboard_core::paths::safe_id`, the hub's check (issue 39): no colon, no dot first.
+- `crates/cli/src/hook.rs:185` `carry_over` — only for `source` `startup`/`clear` and not a subagent: `copy_notes`, then with `--carry-over` the open to-dos as the fixed "Open to-dos carried over by CCVista…" text. The previous log is read from its end in blocks (`last_todos`: `TODO_BLOCK` 1 MiB first, then doubling, `TODO_TAIL` 64 MiB at most; issue 39, sweep 4 finding 10: the whole log was read at every start): the reading stops at a whole list (`TodoWrite`'s or a carried one); a task-tools list is read back to the log's start or to the cap. `copy_notes` takes the notes' own first "carried over" line away before it adds the new one (`without_carried_line`). `session_id` checks the id with `ccvista_core::paths::safe_id`, the hub's check (issue 39): no colon, no dot first.
 - `crates/cli/src/hook.rs:230` `copy_notes` — `db::open_waiting(200 ms)`; copies the previous session's notes to the new id when the new one has none.
 - `crates/core/src/hook_setup.rs:10` `EVENTS` — SessionStart, Notification, Stop, SessionEnd.
 - `crates/core/src/hook_setup.rs:14` `struct Hook` — `command` (program path), `carry_over`, `missing` events.
 - `crates/core/src/hook_setup.rs:26` `SHELL_CHARS`, `:32` `command_for` — single quotes on Unix for a path with shell characters (`'` as `'\''`), double quotes for a space (always the double form on Windows).
 - `crates/core/src/hook_setup.rs:44` `snippet` — the four-event JSON, `--carry-over` on SessionStart when asked, `timeout: 5`.
-- `crates/core/src/hook_setup.rs:62` `parse` — ours iff the command ends in ` hook`/` hook --carry-over` and the (unquoted) program's file name is `ccboard`/`ccboard.exe`.
+- `crates/core/src/hook_setup.rs:62` `parse` — ours iff the command ends in ` hook`/` hook --carry-over` and the (unquoted) program's file name is `ccvista`/`ccvista.exe`.
 - `crates/core/src/hook_setup.rs:91` `commands`, `:101` `has_ours` — the commands inside one entry; whether one is ours.
 - `crates/core/src/hook_setup.rs:108` `merge` — adds our entry to every event that has none of ours; a non-object file/`hooks`/event list is replaced by an empty one; returns `changed`.
 - `crates/core/src/hook_setup.rs:154` `registered` — the first of ours in `EVENTS` order, `carry_over` if any entry has it, `missing` = events with none of ours.
@@ -837,7 +848,7 @@ Beyond SPEC: `EVENTS` has four events (hook_setup.rs:10); the pointer also carri
 - `crates/cli/src/init.rs:95` `read_settings` — missing file → `{}`; any other read error or invalid JSON → an error and nothing written (SYS-4).
 #### Tests (FOL)
 - `crates/core/tests/hook_setup.rs::the_command_quotes_a_path_with_a_space` — plain path unquoted; a space → double quotes.
-- `crates/core/tests/hook_setup.rs::parse_knows_ours_and_only_ours` — ours with/without carry-over; `my-guard hook`, `ccboard follow`, `say done` are not.
+- `crates/core/tests/hook_setup.rs::parse_knows_ours_and_only_ours` — ours with/without carry-over; `my-guard hook`, `ccvista follow`, `say done` are not.
 - `crates/core/tests/hook_setup.rs::merge_adds_every_event_and_keeps_the_users_own` — all four events added, the user's Stop and PreToolUse kept, idempotent.
 - `crates/core/tests/hook_setup.rs::registered_reads_back_the_path_and_the_carry_over` — None for someone else's; path with a space and carry-over read back.
 - `crates/core/tests/hook_setup.rs::remove_takes_ours_out_and_leaves_the_users_hooks` — exactly the user's settings back; `hooks` removed when only ours; a mixed entry keeps the user's command.
@@ -860,7 +871,7 @@ Beyond SPEC: `EVENTS` has four events (hook_setup.rs:10); the pointer also carri
 - `crates/cli/src/hook.rs::tests` (issue 39; sweep 4, finding 10) — `a_whole_list_is_found_from_the_end_of_the_log`: 4 MiB of other lines, a `TodoWrite` list, 100 KB more: the same answer as the whole log gives, with less than a quarter of the bytes read (all 4,321,593 were read before); `no_more_than_the_cap_is_read`: with a cap of 256 KiB no more is read, a task-tools list made further back is not carried, the log's last time still is. Both seen failing before, on the read moved behind a reader. `the_task_tools_list_is_read_back_to_its_first_line` and `a_log_shorter_than_a_block_and_an_empty_one` passed before and after.
 - `crates/cli/tests/cli.rs::carried_notes_start_with_one_carried_over_line` (issue 39) — notes carried from a session that had carried them begin with one "carried over" line (two before).
 - `crates/cli/tests/cli.rs::the_hook_refuses_an_id_with_a_colon_or_a_leading_dot` (issue 39; sweep 4, finding 16) — `.x`, `C:x`, `a:b` as session ids write no `<id>.json` and no `<id>.ended` (all six were written before; `paths::safe_id`, shared with the hub).
-- `crates/cli/tests/cli.rs::the_debug_log_is_written_only_when_asked` — includes: `ccboard hook` with `CCBOARD_DEBUG=1` writes no debug line (B.1).
+- `crates/cli/tests/cli.rs::the_debug_log_is_written_only_when_asked` — includes: `ccvista hook` with `CCVISTA_DEBUG=1` writes no debug line (B.1).
 - `crates/cli/tests/cli.rs::init_asks_then_adds_the_hooks_once` — `n` changes nothing; `y` adds all four and keeps the user's Stop hook; a second run says already registered.
 - `crates/cli/tests/cli.rs::init_offers_session_end_to_an_install_without_it` — the "registered, but without SessionEnd" prompt; `updated`.
 - `crates/cli/tests/cli.rs::init_updates_a_stale_path_and_adds_carry_over` — SYS-10: a stale `/old/place` path replaced; `--carry-over` added; then already registered.
@@ -869,7 +880,7 @@ Beyond SPEC: `EVENTS` has four events (hook_setup.rs:10); the pointer also carri
 - `<app dir>/sessions/<id>.json`, `<id>.ended`, `<app dir>/wake` — the files F-05/F-06 read (locator.rs:283, status.rs:21, wake.rs:18); footprint rows (F-37).
 - `write_atomic`/`write_atomic_synced` from `store::archive` (F-19) — the hook's and `init`'s writes.
 - `db::open_waiting`, `notes::notes_get/notes_set` (F-23) — the notes carry-over; `archive_dir` (F-19) for the archived previous log.
-- `adapter::claude::last_todos_in_log` (F-01/F-62) — the to-do carry-over text, whose header "Open to-dos carried over by ccboard" the adapter recognises (DECISIONS 1.4).
+- `adapter::claude::last_todos_in_log` (F-01/F-62) — the to-do carry-over text, whose header "Open to-dos carried over by CCVista" the adapter recognises (DECISIONS 1.4).
 - `hook_setup::{snippet, merge, remove, registered, parse, command_for}` — the desktop app's Help → Install/Update/Remove hook… (F-33, `app/src-tauri`), which writes `settings.json` itself; `registered().missing` drives "Update hook…" (FLW-1).
 - `follow::status::ancestors` (F-05) — the pids in the mark.
 - `encode_project` (F-05) — `previous_session`'s folder.
@@ -879,7 +890,7 @@ Beyond SPEC: `EVENTS` has four events (hook_setup.rs:10); the pointer also carri
 - The hook's exit-0 promise when stdout is closed (`println!` panics on a broken pipe): `carry_over` prints only with the flag; a closed stdout under Claude Code is not a real case. Untested.
 - `carry_over` with `previous_session` pointing at an **archived** copy longer than the live one (hook.rs:175): tested only in the live-file branch.
 - `copy_notes` when the database is locked for over 200 ms: returns silently (hook.rs:236). Not tested.
-- `init` when `current_exe()` fails: falls back to the bare `ccboard` (init.rs:25) — hooks may not have PATH (DECISIONS 1.10 says that is why the absolute path is used). Untested; the fallback contradicts the stated reason but is the only option.
+- `init` when `current_exe()` fails: falls back to the bare `ccvista` (init.rs:25) — hooks may not have PATH (DECISIONS 1.10 says that is why the absolute path is used). Untested; the fallback contradicts the stated reason but is the only option.
 - `init --print` is not tested.
 - `command_for` on Windows with a path containing `"`: unquotable (hook_setup.rs:35-36); not reachable on real paths.
 #### Findings for changes.md
@@ -890,11 +901,11 @@ _SYS: The hook: Install hook… from the app (app half)_
 
 #### Promise
 SPEC 3.6 Help "Install hook… — step 9.6, optional", DECISIONS 2026-12-02 · 9.6a (ours =
-`… hook` or `… hook --carry-over` with program file name `ccboard`; `command_for` quotes),
-9.6b (the sidecar `Contents/MacOS/ccboard` next to `ccboard-app`), 2026-12-05 · follow FLW-1
+`… hook` or `… hook --carry-over` with program file name `ccvista`; `command_for` quotes),
+9.6b (the sidecar `Contents/MacOS/ccvista` next to `ccvista-app`), 2026-12-05 · follow FLW-1
 (`registered()` names missing events; an old install is offered Update hook…), owner's note 9
 (the outside-Applications warning), reviews SYS-2 (no bundled command → refuse), SYS-6 (App
-Translocation → refuse), SYS-8 (`apply` tested), SYS-9 (a bare `ccboard` is not "moved"),
+Translocation → refuse), SYS-8 (`apply` tested), SYS-9 (a bare `ccvista` is not "moved"),
 SECURITY "What it writes" row for `~/.claude/settings.json` (only after yes; atomic; other
 hooks stay). Code promises the docs do not say: one start-up notification when the hook
 points to a gone program or lacks an event; two questions (what runs; carry to-dos over?).
@@ -906,7 +917,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - `app/src-tauri/src/hook_menu.rs:57` `moved` — an absolute registered program that does not exist.
 - `app/src-tauri/src/hook_menu.rs:62` `settings_path` / `:68` `read` / `:72` `read_at` / `:85` `write_at` — `<claude dir>/settings.json`; a missing file is `{}`; unreadable or not JSON is an error (nothing written); `write_atomic_synced`.
 - `app/src-tauri/src/hook_menu.rs:95` `program` — `menu::hook_program(current_exe)`.
-- `app/src-tauri/src/hook_menu.rs:105` `refusal` — `/AppTranslocation/` in the exe path, or no bundled `ccboard` → a notification, nothing written.
+- `app/src-tauri/src/hook_menu.rs:105` `refusal` — `/AppTranslocation/` in the exe path, or no bundled `ccvista` → a notification, nothing written.
 - `app/src-tauri/src/hook_menu.rs:121` `outside_applications` — not under `/Applications` or `~/Applications` → the warning text (asks, does not refuse).
 - `app/src-tauri/src/hook_menu.rs:130` `current` / `:139` `item` / `:145` `refresh` — the label from the file now; the item kept as managed state.
 - `app/src-tauri/src/hook_menu.rs:167` `Change` / `:174` `apply` — read, `hook_setup::remove`, then `merge(snippet)` or nothing, write; the notification text.
@@ -916,7 +927,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - `app/src-tauri/src/hook_menu.rs:295` `notice` / `:307` `check_moved` — at start on a thread: an info line for the debug log, and at most one notification (moved first, else missing events).
 - `app/src-tauri/src/menu.rs:396` `hook_program` / `:407` `hook_command` — shared with F-33.
 - (2026-12-23) `crates/cli/src/init.rs`: `init --yes` adds the hook without asking; without it nothing changes; `--yes` with `--print` is a usage error (`conflicts_with`).
-- (2026-12-23) `app/src-tauri/src/hook_menu.rs` `in_appimage`: Install hook… from an AppImage is refused, as from a translocated app, with "An AppImage has no ccboard command that stays after it quits: install the .deb package to use the hook" (the AppImage file starts the app, not the `ccboard` command; `APPDIR` tells).
+- (2026-12-23) `app/src-tauri/src/hook_menu.rs` `in_appimage`: Install hook… from an AppImage is refused, as from a translocated app, with "An AppImage has no CCVista command that stays after it quits: install the .deb package to use the hook" (the AppImage file starts the app, not the `ccvista` command; `APPDIR` tells).
 
 #### Tests (SYS)
 - `app/src-tauri/src/hook_menu.rs::tests::the_label_follows_what_is_registered` — none → Install, another path → Update, ours → Remove.
@@ -928,16 +939,16 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - `app/src-tauri/src/hook_menu.rs::tests::install_writes_a_missing_file_and_remove_takes_only_ours_out` — install creates `.claude/settings.json`; remove leaves none of ours.
 - `app/src-tauri/src/hook_menu.rs::tests::update_replaces_our_old_path_and_keeps_the_users_hooks` — `model` stays, the user's hook stays, our old path goes, ours is the new path.
 - `app/src-tauri/src/hook_menu.rs::tests::a_file_that_is_not_json_is_left_as_it_is` — `{ not json` → error containing "is not valid JSON", the file unchanged.
-- `app/src-tauri/src/hook_menu.rs::tests::moved_when_the_program_is_gone` — an existing path is not moved, a gone path is, a bare `ccboard` is not.
+- `app/src-tauri/src/hook_menu.rs::tests::moved_when_the_program_is_gone` — an existing path is not moved, a gone path is, a bare `ccvista` is not.
 - `app/src-tauri/src/menu.rs::tests::the_hook_runs_the_command_next_to_the_app` — see F-33.
 - **No automated test**: `act` (the dialogs and their order), `ask_install`, `finish`, `check_moved`, `item`, `refresh`, `read`/`settings_path` against the real `~/.claude` (rightly: tests never touch it).
 - (2026-12-23) `crates/cli/tests/cli.rs::init_yes_adds_the_hooks_without_asking`, `::init_yes_refuses_what_init_refuses_and_print_never_writes`.
 - (2026-12-23) `app/src-tauri/src/hook_menu.rs::install_is_refused_from_an_appimage_whose_folder_goes_when_it_quits`.
 
 #### Shares
-- `ccboard_core::hook_setup::{snippet, merge, remove, registered, parse, command_for, Hook, EVENTS}` with F-08's CLI half (`crates/cli/src/init.rs`) and the core.
+- `ccvista_core::hook_setup::{snippet, merge, remove, registered, parse, command_for, Hook, EVENTS}` with F-08's CLI half (`crates/cli/src/init.rs`) and the core.
 - `store::archive::write_atomic_synced` with F-19 (STO) and `init.rs:80`.
-- The sidecar `Contents/MacOS/ccboard` with F-38 (Makefile `SIDECAR`, `tauri.sidecar.json`, `release.yml:52-60`).
+- The sidecar `Contents/MacOS/ccvista` with F-38 (Makefile `SIDECAR`, `tauri.sidecar.json`, `release.yml:52-60`).
 - `menu:hook` id with F-33 (`APP_SIDE`).
 - The debug log header line "the hook at start" with F-36.
 
@@ -946,7 +957,7 @@ points to a gone program or lacks an event; two questions (what runs; carry to-d
 - `refresh` → `item.0.set_text` runs on the spawned thread (`:198`), while `tray.rs:199-202` and `shell.rs:112-116` route `set_checked` to the main thread "as the menu wants". Whether Tauri's menu items may be mutated off the main thread is **verify first**; the inconsistency is visible.
 - Sequence: Install clicked twice quickly → two `current()` reads → two dialog chains → two `apply`s → the second finds ours registered, removes and re-adds it: idempotent. Fine.
 - Sequence: `~/.claude/settings.json` is a symlink → `write_atomic_synced` (core) keeps the link per SECURITY; not tested here (STO).
-- Sequence: the hook was installed by `ccboard init` from a `cargo install` path → `state` sees another program → "Update hook…" and the start-up notification says "needs an update" only when events are missing (`notice` checks `moved` and `missing`, not Elsewhere). Right: two valid installs coexist in intent; the label says Update anyway.
+- Sequence: the hook was installed by `ccvista init` from a `cargo install` path → `state` sees another program → "Update hook…" and the start-up notification says "needs an update" only when events are missing (`notice` checks `moved` and `missing`, not Elsewhere). Right: two valid installs coexist in intent; the label says Update anyway.
 - `check_moved` notifies at every start while the condition holds (no "do not tell me again"). Acceptable; by the module comment.
 - (2026-12-23) The AppImage refusal was never run from an AppImage (the test gives the paths by hand). The hook command's quoting on Windows is unchanged: no form is certain in bash, PowerShell and cmd until the shell Claude Code runs hooks through is known.
 
@@ -1015,7 +1026,7 @@ Beyond SPEC: `RiskWatch.risky` bounded at 1,000 (risk.rs:700); `inner` recursion
 - `Watchers::default()` in `store/index.rs:263` and `store/archive.rs:98,185` (F-19/F-21): built-ins only, **no** overrides, no `rules.toml`, no switches (DECISIONS 6.1 says so for the file; the settings overrides are also absent there).
 - `errors.rules` (the state's one-line rules problem) — F-64's errors pane shows it like the drift entry.
 #### Not covered
-- **`rules.<name>.level` for a non-built-in name**: `from_settings` (risk.rs:530-537) accepts any name; `offer` (risk.rs:589-591) looks up `overrides.levels` for user rules too (risk.rs:619-622), so `rules.terraform-destroy.level = "off"` turns a **user** rule off. SPEC 12 says another name "is refused" — that refusal must live in PRO's `settings_put` (not read here; hand-off). `ccboard config import` (F-24) may bypass it. Untested either way.
+- **`rules.<name>.level` for a non-built-in name**: `from_settings` (risk.rs:530-537) accepts any name; `offer` (risk.rs:589-591) looks up `overrides.levels` for user rules too (risk.rs:619-622), so `rules.terraform-destroy.level = "off"` turns a **user** rule off. SPEC 12 says another name "is refused" — that refusal must live in PRO's `settings_put` (not read here; hand-off). `ccvista config import` (F-24) may bypass it. Untested either way.
 - **A user rule named like a built-in** (`name = "sudo"`, `notify = false`): the built-in wins the finding at equal level, but `quiet` (risk.rs:673-674) matches the user rule by **name**, so the built-in's finding becomes quiet. Untested; an odd but legal file.
 - **Rule names with a dot**: `rules.a.b.level` → `strip_prefix("rules.")`, `strip_suffix(".level")` → name `a.b` (risk.rs:530); harmless since no built-in has a dot; a user rule `a.b` would be addressable. Untested.
 - `rules.<name>.level = "info"` or any other string: ignored (`continue`, risk.rs:535) — the rule keeps its level, no error surfaces. Untested; the board only offers the three values.
@@ -1220,7 +1231,7 @@ SPEC 3.7 and E.2.2 (four kinds; text is the state and the pane name, never conte
 - `notify.rs::tests::a_title_names_the_project_folder_when_known` (step 6.3) — every kind's notice `named("demo")`: the title is "<title> · demo", the kind, body, turn and finding as they were; `named("")` leaves it as it was. Failed first against a `named` that changed nothing.
 - `notify.rs::tests::the_sound_is_on_unless_the_setting_says_none` (step 6.3) — unset, `"default"`, `"Glass"`, `false`, `0`, null: on; `"none"`: off. Failed first against a `sound()` that always said true.
 - `tests/hub.rs::a_notification_sounds_unless_the_sound_setting_is_none` (step 6.3) — the shell is told `sound` true, then false after `notify.sound: "none"`, then true again (`[true, false, true]`). Failed first with the hub passing a fixed true.
-- `tests/hub.rs::a_fast_dangerous_command_without_a_prompt_notifies` — through the hub: one `ccboard found something · demo` for session `s1`, once (mixed.jsonl's cwd is `/Users/dev/demo`; this test, the next two lines' and the titles they expect changed with step 6.3). The unknown folder is held by the tests whose logs say no cwd: `a_context_nearly_full_notifies_once`, `a_1m_session_at_176k_gets_no_context_warning`, the budget test and the released summary, unchanged.
+- `tests/hub.rs::a_fast_dangerous_command_without_a_prompt_notifies` — through the hub: one `ccvista found something · demo` for session `s1`, once (mixed.jsonl's cwd is `/Users/dev/demo`; this test, the next two lines' and the titles they expect changed with step 6.3). The unknown folder is held by the tests whose logs say no cwd: `a_context_nearly_full_notifies_once`, `a_1m_session_at_176k_gets_no_context_warning`, the budget test and the released summary, unchanged.
 - `tests/hub.rs::a_prompt_seen_before_its_dangerous_call_is_announced_before_the_approval` — status says prompt before the call's line lands; the approval still says "dangerous"; one danger in all.
 - `tests/hub.rs::a_prompt_seen_before_its_calls_line_is_one_notice_unless_the_call_is_dangerous` (step 6.3) — the status file gives the prompt with its `statusUpdatedAt` before the call's line: one plain notice, none when the line comes (two plain ones before the change); a new prompt whose late line is `rm -rf ~/secret-project`: the plain notice, then the dangerous one, nothing at its result; every title "Claude needs your approval · demo"; the webhook got three `approval` posts, one per notice shown.
 - `tests/hub.rs::another_calls_line_while_a_prompt_is_open_brings_no_second_notice` (step 6.3) — the dangerous prompt is open and a `Read` call's line is logged: still the one dangerous notice and one webhook post (a plain notice followed before the change); after the first call's result, a prompt with a new `statusUpdatedAt` gets its own plain notice.
@@ -1256,7 +1267,7 @@ window (note 10); no turn or session is passed to the OS notification.
 #### Code (SYS)
 - `app/src-tauri/src/shell.rs:35` `board_in_front` — any `is_board` window visible, focused and not minimised.
 - `app/src-tauri/src/shell.rs:47` `AppShell::notify` — on the main thread: return if `board_in_front`, else show a notification with the hub's title and body; a warn on failure. `_session`, `_turn` unused. With `sound` true the builder gets `SYSTEM_SOUND` (`sound_name`): `NSUserNotificationDefaultSoundName` on macOS, `Default` on Windows, no name elsewhere; with false, no name (step 6.3; read in the sources of tauri-plugin-notification 2.8.1, notify-rust 4.19 and mac-notification-sys 0.6.15, by which notifications were silent on macOS before). Not heard on a real notification.
-- `app/src-tauri/src/menu.rs:412` `notify` and `app/src-tauri/src/hook_menu.rs:153` `notify` — the app's own notices (titled "ccboard"), not the hub's.
+- `app/src-tauri/src/menu.rs:412` `notify` and `app/src-tauri/src/hook_menu.rs:153` `notify` — the app's own notices (titled "ccvista"), not the hub's.
 - `app/src-tauri/src/lib.rs:121` `RunEvent::Reopen` → `tray::show` — the macOS path by which a notification click (which activates the app) brings a window forward.
 
 #### Tests (SYS)
@@ -1352,7 +1363,7 @@ Step 6.2 (every notice, as `{event, session, turn, state, kind}`, whatever the `
 - Two processes, still open (issue 39): the budget alert goes twice when each process holds a different session's lock or neither holds any; Recording turned off in one process leaves the other recording (reading `recording` from the database on each tick is not built); by reading, nothing is posted or counted while a recorder that takes a session over is on its worker (`recorder_job`: the entry has no recorder, and the lock reads as held). None under a test. Two real processes were not run: the tests are hubs in one process, where the lock is per open file.
 - `state` for `Finding`/`Compaction`/`Idle`/`Task`/`Away` is the live state at delivery (or `"working"` when unknown), which may differ from the state when the event happened; not documented.
 - Many `webhook_test` frames in a row spawn one thread each (hub.rs:843), no bound.
-- (2026-12-23) `crates/core/tests/hub.rs::a_process_trying_for_a_lock_another_holds_posts_nothing` no longer exercises what its name says: since one owner per data folder a hub beside another holder is a guest and posts nothing for that reason (the one-owner batch's note). One post per approval with the app and `ccboard serve` side by side is the owner's check.
+- (2026-12-23) `crates/core/tests/hub.rs::a_process_trying_for_a_lock_another_holds_posts_nothing` no longer exercises what its name says: since one owner per data folder a hub beside another holder is a guest and posts nothing for that reason (the one-owner batch's note). One post per approval with the app and `ccvista serve` side by side is the owner's check.
 #### Findings for changes.md
 - `hub.rs:843` unnamed unbounded thread (nice to have), see F-28.
 - `hub.rs:2130` `shell.alert` is called under the hub lock; serve's implementation is a `try_send` to a bounded queue (webhook.rs:86-96) so it does not block, but the contract is not stated on the `Shell` trait (docs, nice to have).
@@ -1364,11 +1375,11 @@ _SYS: The webhook: every event to a URL, Send a test (serve half)_
 SECURITY "What it sends" (`{"event","session","turn","state","kind"}` for approval, question,
 finished, finding, idle, task; the test post is `{"event":"test","session":"","turn":0,
 "state":"test","kind":null}`; posts come from the server, never the core), DECISIONS
-2026-11-30 · 6.2 (ureq 3 with rustls in `ccboard-serve` only), 2026-12-09 · owner's note 31
+2026-11-30 · 6.2 (ureq 3 with rustls in `ccvista-serve` only), 2026-12-09 · owner's note 31
 (the test is a frame pair; 5 s at most; a refusal is an answer; errors show scheme and host
 only), review SYS-31 (no secret in the log), SYS-1/SYS-8 (every Shell method forwarded).
 Code promises the docs do not say: at most 64 posts waiting, a full queue drops the post;
-`User-Agent: ccboard`; a plain `http://` address is accepted.
+`User-Agent: ccvista`; a plain `http://` address is accepted.
 
 #### Code (SYS)
 - `crates/serve/src/webhook.rs:16` `payload` — `serde_json::to_string(alert)`.
@@ -1623,7 +1634,7 @@ SPEC 12 `recording` (acts at once, the tray follows: 3.6), PROTOCOL.md `recorder
 - `hub.rs:1293` `find` — `record: record && entry.pace.is_none()`.
 - `hub.rs:1339` `install` — `built.recorder.filter(|_| self.cfg.record)`: recording turned off during the Build drops it.
 - `hub.rs:1659-1661` `tick_entry` — `recorder.poll(db)` when the recorder owns the lock (copies new bytes, meta, tool results, task outputs every 5 s; indexes).
-- `hub.rs:1719` `Inner::recorder_takeover` — a recorder that `may_take_over` is moved to the `ccboard-record` thread (`take_over` with its own connection), back through `recorder_job` on a later tick; dropped if the entry moved to another log or recording went off meanwhile.
+- `hub.rs:1719` `Inner::recorder_takeover` — a recorder that `may_take_over` is moved to the `ccvista-record` thread (`take_over` with its own connection), back through `recorder_job` on a later tick; dropped if the entry moved to another log or recording went off meanwhile.
 - `hub.rs:2227-2250` `send_extras` — `recorder` frame when `owner` changed; no recorder → `(false, None)`.
 - `hub.rs:2399-2405` `extras` — the `recorder` frame in a greeting (only when a recorder exists).
 - `hub.rs:1899` `switched` — `entry.owner` set to what was told.
@@ -1631,7 +1642,7 @@ SPEC 12 `recording` (acts at once, the tray follows: 3.6), PROTOCOL.md `recorder
 - `hub.rs:543` `Hub::put_settings` — the tray's change saved and broadcast as `settings` (what it does, the caller did).
 - `hub.rs:1602` `Inner::clean` and `hub.rs:566` `clean_now` — see F-20.
 - (2026-12-23) `crates/core/src/protocol/hub.rs` `records`: a recorder out on a worker (a take-over) counts once that worker holds the archive lock (a flag the recorder sets as the lock is taken, `Recorder::holds`), not while it only tries.
-- (2026-12-23) One owner per data folder: `crates/core/src/protocol/hub.rs` takes `owner.lock` at its start unless it never records (`forced_off`); `try_own` (each tick, every `archive::RETRY_LOCK` 2 s) makes a guest the owner once the owner is gone, and it then records what it follows; `owner_elsewhere`, `own_for_now`; the `recorder` frame's `stopped` in a guest with Recording on is "another ccboard owns this data folder: this one only shows the session and records nothing of it". A session found while the hub was a guest is recorded once the hub owns the folder. When the lock file cannot be opened the hub acts as the folder's only ccboard.
+- (2026-12-23) One owner per data folder: `crates/core/src/protocol/hub.rs` takes `owner.lock` at its start unless it never records (`forced_off`); `try_own` (each tick, every `archive::RETRY_LOCK` 2 s) makes a guest the owner once the owner is gone, and it then records what it follows; `owner_elsewhere`, `own_for_now`; the `recorder` frame's `stopped` in a guest with Recording on is "another CCVista owns this data folder: this one only shows the session and records nothing of it". A session found while the hub was a guest is recorded once the hub owns the folder. When the lock file cannot be opened the hub acts as the folder's only CCVista.
 #### Tests (PRO)
 - `tests/hub.rs::recording_can_be_switched_while_running` — off → no archive; `set_recording(true)` → the archive appears (takeover on a worker); off again.
 - `tests/hub.rs::turning_recording_off_tells_the_boards_and_the_archive_stops_growing` — `recorder on:true` in the greeting of both boards; off → `on:false` frame; the archive's size stays after a new line.
@@ -1650,7 +1661,7 @@ SPEC 12 `recording` (acts at once, the tray follows: 3.6), PROTOCOL.md `recorder
 - The `recorder` frame when `stopped` becomes `Some` (another process took the archive): `send_extras` compares only `owner`, so if `owner` flips to false at the same time the frame carries `stopped`; if `stopped` is set without an owner change, no frame. Untested; PROTOCOL.md's `stopped?` suggests it is always reported.
 - `put_settings` from the tray does not run the `unknown_rule`/`too_big` validation or the `WatchConfig` reconfiguration (hub.rs:543-562 vs requests.rs:137-177): the tray only sends `recording`/`launch_at_login`, so no harm today; untested.
 - (2026-12-23) By reading, still open: the build worker holds a lock while no recorder is in the entry (`speaks_for`); the instant between the worker's lock and its flag.
-- (2026-12-23) One owner: a hub records only the sessions its own boards follow, so a session only a guest's board follows is not recorded while an owner runs (the trade-off, the owner's to confirm). A guest still overwrites `server.json`. An older ccboard does not know `owner.lock` and records beside an owner. Nothing of it ran on Windows. Two real processes (the app and `ccboard serve`) side by side were not run: the tests hold two hubs in one process, and `crates/cli/tests/cli.rs` one `serve` beside a held lock.
+- (2026-12-23) One owner: a hub records only the sessions its own boards follow, so a session only a guest's board follows is not recorded while an owner runs (the trade-off, the owner's to confirm). A guest still overwrites `server.json`. An older CCVista does not know `owner.lock` and records beside an owner. Nothing of it ran on Windows. Two real processes (the app and `ccvista serve`) side by side were not run: the tests hold two hubs in one process, and `crates/cli/tests/cli.rs` one `serve` beside a held lock.
 #### Findings for changes.md
 - `hub.rs:1660` `Recorder::poll` (file copy + meta write + index inserts) runs under the hub lock on every tick for every recorded entry; bounded by what the follower read this poll (`MAX_READ_PER_POLL` 64 MB worst case). Should fix eventually (worker like git), listed under Lock-held work.
 - `hub.rs:764` `set_record(true)` makes `Recorder::new` under the lock (cheap: no I/O until `take_over`), fine.
@@ -1667,7 +1678,7 @@ The code promises more than the docs: the archive is only appended while it is a
 256 MiB (`archive.rs:10-12, 30-34`); the meta file is written atomically through a temp file; the
 lock is retried every 2 s (`RETRY_LOCK`). None of these constants are in SPEC or SECURITY.
 #### Code (STO)
-- `crates/core/src/store/mod.rs:19` `db_path` — `<app>/ccboard.sqlite`.
+- `crates/core/src/store/mod.rs:19` `db_path` — `<app>/ccvista.sqlite`.
 - `crates/core/src/store/mod.rs:24` `archive_dir` — `<app>/archive`.
 - `crates/core/src/store/archive.rs:31-40` `CHUNK` (8 MiB per poll), `MAX_LINE` (256 MiB), `CHECK_BYTES` (4096), `RETRY_LOCK` (2 s), `KEEP_HOURS` (24).
 - `crates/core/src/store/archive.rs:43` `archived_logs` — every `*.jsonl` in the archive folder, sorted by path.
@@ -1678,7 +1689,7 @@ lock is retried every 2 s (`RETRY_LOCK`). None of these constants are in SPEC or
 - `crates/core/src/store/archive.rs:116` `poll` — if not stopped and the lock is held/taken: `copy`, every 5 s `copy_tool_results` and `copy_task_outputs`, `write_meta` when bytes were appended; returns the bytes appended.
 - `crates/core/src/store/archive.rs:137` `may_take_over` — not owner, not stopped, retry time reached.
 - `crates/core/src/store/archive.rs:143` `take_over` — `take_lock` (slow: re-reads the archive; the hub runs it on a worker).
-- `crates/core/src/store/archive.rs:147` `take_lock` — creates the dir, opens `<id>.lock` (create, no truncate; `open_lock`), `try_lock` (`lock_opened`); on failure says "another follower records" once (`busy_said`); on success `resume`. After the lock, `is_at` checks that the open file is still the file at the path (device and inode on Unix; volume serial number and file index on Windows, not compiled here; elsewhere taken as the same): a file `ccboard clean` or the retention unlinked since it was opened keeps nobody out, so the lock is let go and tried again later (issue 39; sweep 4, finding 9).
+- `crates/core/src/store/archive.rs:147` `take_lock` — creates the dir, opens `<id>.lock` (create, no truncate; `open_lock`), `try_lock` (`lock_opened`); on failure says "another follower records" once (`busy_said`); on success `resume`. After the lock, `is_at` checks that the open file is still the file at the path (device and inode on Unix; volume serial number and file index on Windows, not compiled here; elsewhere taken as the same): a file `ccvista clean` or the retention unlinked since it was opened keeps nobody out, so the lock is let go and tried again later (issue 39; sweep 4, finding 9).
 - `crates/core/src/store/archive.rs:183` `resume` — fresh adapter/watchers/indexer, `db::remove_session` first, then re-reads the archive in whole-line chunks of `CHUNK` through `note`.
 - `crates/core/src/store/archive.rs:212` `note` — feeds lines to the adapter and watchers, collects `.output` task files (STO-D1), and only with a connection feeds and flushes the indexer (STO-10).
 - `crates/core/src/store/archive.rs:243` `copy` — stat both; log shorter → `stopped`; equal → 0; `still_a_prefix` else `stopped`; read up to `CHUNK` from `have`, cut at the last newline; a chunk with no newline reads on to `MAX_LINE` (STO-7) or stops; appends, then `note`.
@@ -1712,7 +1723,7 @@ lock is retried every 2 s (`RETRY_LOCK`). None of these constants are in SPEC or
 - (2026-12-23) `crates/core/tests/store.rs::a_log_rewritten_with_other_content_stops_the_recorder_and_the_archive_stays` (the still-a-prefix check, a mutation the tests let live before).
 - (2026-12-23) `crates/core/tests/owner.rs::the_lock_is_held_by_one_holder_and_free_again_when_it_is_dropped`, `::the_lock_file_is_for_its_user_only`; `crates/core/src/protocol/hub.rs::tests::an_id_that_could_leave_the_archive_folder_is_refused` gained the ids that end in a blank or a dot.
 #### Shares
-- `<id>.lock` file + `File::try_lock` with F-20 (`held`, `remove_free_lock`, `delete_session` refuse a held lock) and F-28 (the hub polls `r.poll(db)` under its lock, `hub.rs:1659-1660`; takes over on the `ccboard-record` worker with its own connection, `hub.rs:1750-1756`).
+- `<id>.lock` file + `File::try_lock` with F-20 (`held`, `remove_free_lock`, `delete_session` refuse a held lock) and F-28 (the hub polls `r.poll(db)` under its lock, `hub.rs:1659-1660`; takes over on the `ccvista-record` worker with its own connection, `hub.rs:1750-1756`).
 - `<id>.meta.json` with F-20 (`updated`, `project_of` read `last_update` and `project`), F-27 (replay's turn count from `turns`, DECISIONS note 15), F-39 (`import-ccview` reads a previous version's, and judges a session's age by `archived()`'s `updated` before it marks it with `set_kept`: issue 39).
 - `Indexer` (F-21) is fed by `note` with the recorder's own `Watchers` (F-09/F-10/F-11 findings go into `findings`).
 - `write_atomic` is used by F-08 (`settings.json`, `write_atomic_synced`), F-09 (`rules.toml` template, `requests.rs:292`), F-26 (the `.diff` file, `requests.rs:660`).
@@ -1746,14 +1757,14 @@ SPEC 12 `archive_days` 90 / `archive_max_mb` 2000 (0 = no limit), review B.4 (sw
 - `hub.rs:221-230` `CLEAN_EVERY`, `CLEAN_FIRST`, `ARCHIVE_DAYS`, `ARCHIVE_MAX_MB`.
 - `hub.rs:1493-1500` `tick` — schedule the first sweep at `now + CLEAN_FIRST`, then every `CLEAN_EVERY`.
 - `hub.rs:1602` `Inner::clean` — only with a DB and `record` on; limits from settings (≤ 0 → none); `keep_projects`; `clean_archive_except(dir, db, days, max_mb, &keep, &running_ids(), false, now)`; logs what went. The sessions this hub follows or replays, and the live list, are never removed, by age or by size: a replay has no recorder to hold its session (issue 39; sweep 4, finding 7). `now` is a parameter (`Hub::clean_at`, for tests; `clean_now` passes the clock).
-- `hub.rs:566` `Hub::clean_now` — the same on demand (`ccboard clean`? the CLI's own; here the tests).
+- `hub.rs:566` `Hub::clean_now` — the same on demand (`ccvista clean`? the CLI's own; here the tests).
 - `hub.rs:1765` `Inner::running_ids` — every followed session id (live or replayed) ∪ the last `live` list.
 - `requests.rs:190-226` `SessionsDelete` — per id: `bad_frame` (unsafe id), `session_running` (in `running_ids`), else `delete_session(dir, db, id, notes)` → `Refused::Held` → `session_running`, `Refused::Index(e)` → `delete_failed`; an `error` frame per refusal sent at once; `vacuum_later` if anything went; then `sessions_reply(query, day)`.
 - `requests.rs:227-240` `SessionsKeep` — `set_kept(dir, id, keep)` per safe id (errors only logged), then the reply.
 - `requests.rs:241-260` `SessionsKeepProject` — rewrite `archive.keep_projects` in settings, then the reply.
 - `requests.rs:333` `sessions_reply` — `sessions(db, query, day with local offset, 500)`, `mark_kept(rows, dir, keep)`, `total` = `archive_bytes(dir)` + DB file + WAL sizes.
-- `requests.rs:802` `fn vacuum_later` — `db::vacuum(path)` on the `ccboard-vacuum` thread.
-- (2026-12-23) `crates/core/src/protocol/requests.rs` `SessionsDelete`: a guest's delete is refused once with `error` `not_owner` ("another ccboard owns this data folder: delete it there", with the request's `req`) and nothing is deleted; a session whose files cannot be removed answers `delete_failed` naming the file that stayed, and stays listed. Only the owner sweeps the retention.
+- `requests.rs:802` `fn vacuum_later` — `db::vacuum(path)` on the `ccvista-vacuum` thread.
+- (2026-12-23) `crates/core/src/protocol/requests.rs` `SessionsDelete`: a guest's delete is refused once with `error` `not_owner` ("another CCVista owns this data folder: delete it there", with the request's `req`) and nothing is deleted; a session whose files cannot be removed answers `delete_failed` naming the file that stayed, and stays listed. Only the owner sweeps the retention.
 #### Tests (PRO)
 - `tests/hub.rs::the_archive_is_swept_with_the_retention_settings` — nothing at the first tick; at `CLEAN_FIRST + 1` the 100-day-old log goes, the 3-day-old stays, notes stay; `archive_days: 0` → none removed; recording off → `clean_now` 0; on → 1.
 - `tests/hub.rs::the_retention_leaves_a_session_that_is_being_replayed` (issue 39) — two old archived sessions, one replayed: `clean_at` removes one (two before: the replayed one went too).
@@ -1807,7 +1818,7 @@ The code promises more: `KEEP_HOURS` 24 is a constant (`archive.rs:40`); a dry r
 - `crates/core/src/store/settings.rs:257` `keep_projects` — `archive.keep_projects` as a list of strings, else empty.
 - `crates/core/src/store/notes.rs:137` `drop_session` — `notes`, `fts_notes`, `bookmarks` of one session.
 - (2026-12-23) `crates/core/src/store/archive.rs`: sessions the user keeps (the keep marker or `archive.keep_projects`) do not count toward `archive_max_mb`; a `.jsonl` whose name `paths::safe_id` refuses is no session for `archived()`; `delete_session` takes the session's lock first and holds it until its files are gone, the lock file last. `crates/cli/src/import.rs`: `import-ccview` skips and counts a log whose name is no session's id, and says before its question when what it brings in is larger than the limit.
-- (2026-12-23) `crates/core/src/store/archive.rs` `delete_session`: the index rows go in a transaction that commits only once the files are gone; `remove_files` stops at the first file that stays (`Refused::Left`), so the session keeps its rows, meta and keep marker and can be deleted again; the retention does not report such a session removed. `crates/cli/src/queries.rs` `clean --archive-days`/`--archive-max-mb`: beside a ccboard that owns the folder it prints a note on stderr and proceeds, leaving sessions that run or are being recorded.
+- (2026-12-23) `crates/core/src/store/archive.rs` `delete_session`: the index rows go in a transaction that commits only once the files are gone; `remove_files` stops at the first file that stays (`Refused::Left`), so the session keeps its rows, meta and keep marker and can be deleted again; the retention does not report such a session removed. `crates/cli/src/queries.rs` `clean --archive-days`/`--archive-max-mb`: beside a CCVista that owns the folder it prints a note on stderr and proceeds, leaving sessions that run or are being recorded.
 #### Tests (STO)
 - `crates/core/tests/store.rs::retention_removes_only_what_it_should` — dry run lists but removes nothing; `days=30` removes the 40-day-old session, its rows and its `.diff`, keeps the recent one, keeps notes (searchable, also after `reindex`); `max_mb=Some(0.0)` with everything within 24 h removes nothing.
 - `crates/core/tests/store.rs::a_kept_session_and_a_kept_project_survive_the_retention` — `.keep` and `keep_projects` (project from meta.json) survive; unkept goes; `mark_kept` flags `kept`/`project_kept`.
@@ -1821,15 +1832,15 @@ The code promises more: `KEEP_HOURS` 24 is a constant (`archive.rs:40`); a dry r
 - `crates/core/tests/store.rs::a_limit_of_zero_is_no_limit_for_every_caller` — `clean_archive` with `days` or `max_mb` of 0 (or less), alone or together, removes nothing from two 40-day-old sessions; 30 days still removes both (changes.md A2).
 - (2026-12-23) `crates/core/tests/store.rs::the_retention_never_empties_the_archive_for_a_file_named_dot_dot_jsonl`, `::deleting_a_session_holds_its_lock_until_its_files_are_gone`.
 - (2026-12-23) `crates/cli/tests/cli.rs::an_import_marked_to_keep_does_not_make_the_retention_remove_the_users_own_sessions`, `::import_ccview_skips_a_log_whose_name_is_not_a_sessions_id`.
-- (2026-12-23) `crates/core/tests/store.rs::a_session_whose_files_cannot_be_removed_is_not_reported_deleted_and_keeps_its_rows`, `::a_refused_delete_stops_at_the_first_file_that_stays`; `crates/cli/tests/cli.rs::clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder`.
+- (2026-12-23) `crates/core/tests/store.rs::a_session_whose_files_cannot_be_removed_is_not_reported_deleted_and_keeps_its_rows`, `::a_refused_delete_stops_at_the_first_file_that_stays`; `crates/cli/tests/cli.rs::clean_by_hand_leaves_a_running_session_and_says_when_a_ccvista_owns_the_folder`.
 #### Shares
 - Settings keys `archive_days`, `archive_max_mb`, `archive.keep_projects` with F-24 (store) and F-51 (the settings screen, `app/src/shell/Screens.tsx:78-79, 799-803`); the hub reads them in `clean()` (`hub.rs:1606-1618`), 0 or unset → None.
 - `<id>.keep` and `project_kept` with F-52 (sessions screen: `SessionsKeep`, `SessionsKeepProject`, `SessionsDelete` frames, `requests.rs:190-259`; `sessions_reply` marks rows and sends `archive_bytes` + `db_bytes`, `requests.rs:333-349`).
 - `safe_id` (no dot first, no separator, no colon; issue 39 added the dot: `.` named the archive folder itself and a delete emptied it) is the hub's check of an id before `delete_session`/`set_kept`; `archive::delete_session` has the same floor of its own (`Refused::NotAnId`), and the HTTP export route the same rule. Tests: `hub.rs` unit `an_id_that_could_leave_the_archive_folder_is_refused`, `tests/store.rs::deleting_a_name_that_is_not_a_sessions_id_removes_nothing`, `serve/tests/server.rs` (the export's 400s).
-- `vacuum_later` (`requests.rs:801-813`) runs `db::vacuum` on the `ccboard-vacuum` thread after any delete.
+- `vacuum_later` (`requests.rs:801-813`) runs `db::vacuum` on the `ccvista-vacuum` thread after any delete.
 - `ack:<pane>:<session>` settings keys with F-64 and F-69 (errors/tasks panes' cleared entries).
 - `diffs_dir` / `remove_diffs` with F-26.
-- `ccboard clean` (F-39, `queries.rs:421-470`) removes free locks of sessions not live, then calls `clean_archive` with the flags as given.
+- `ccvista clean` (F-39, `queries.rs:421-470`) removes free locks of sessions not live, then calls `clean_archive` with the flags as given.
 - Hub test `crates/core/tests/hub.rs::the_archive_is_swept_with_the_retention_settings` and `::sessions_are_kept_and_deleted_but_never_one_followed` (PRO) cover the frame paths.
 #### Not covered
 - `days` and `max_mb` both set: `gone` from `days` first, then `total` minus those, then the oldest removable not already in `gone` (`archive.rs:655-666`). Right; untested together.
@@ -1843,7 +1854,7 @@ The code promises more: `KEEP_HOURS` 24 is a constant (`archive.rs:40`); a dry r
 - (2026-12-23) `deleting_a_session_holds_its_lock_until_its_files_are_gone` is not gated to Unix and was not run on Windows.
 - (2026-12-23) A file another program holds open (what Windows allows) was not produced on Windows: the tests make a file that cannot be removed on macOS. `clean` beside an owner proceeds (a refusal unless `--force` is the owner's decision); a session the owner is replaying may be removed under it.
 #### Findings for changes.md
-- **`ccboard clean --archive-days 0` / `--archive-max-mb 0` is no limit** — fixed (changes.md A2, 2026-12-11): a limit of 0 or less is no limit in `clean_archive` itself, so SECURITY.md's "0 for no limit" holds for the command line and the hub alike. Test: `crates/core/tests/store.rs::a_limit_of_zero_is_no_limit_for_every_caller`.
+- **`ccvista clean --archive-days 0` / `--archive-max-mb 0` is no limit** — fixed (changes.md A2, 2026-12-11): a limit of 0 or less is no limit in `clean_archive` itself, so SECURITY.md's "0 for no limit" holds for the command line and the hub alike. Test: `crates/core/tests/store.rs::a_limit_of_zero_is_no_limit_for_every_caller`.
 - **`clean_archive`'s database removal is not one transaction** (`archive.rs:669-674`: 13 `DELETE`s + `drop_acks` autocommit each, per session), unlike `delete_session` (`archive.rs:710-718`). A crash between leaves partial rows that `ensure` repairs only if the files are gone too. Nice to have.
 - **Unreadable log = infinitely old.** `updated` → `paths::mtime` → 0 (`archive.rs:561-564`, `paths.rs:188-190`), so a log whose metadata cannot be read is the first candidate for removal, and a corrupt meta.json loses the `keep_projects` protection (`archive.rs:547-551, 637-641`). Nice to have (skip a session whose age is unknown).
 - **Lock unlinked without holding it** in `delete_session` (above; `clean_archive`'s is fixed, issue 39). Nice to have (reuse `remove_free_lock`). **Fixed 2026-12-23:** `delete_session` takes the lock itself and holds it until the files are gone.
@@ -1893,8 +1904,8 @@ The code promises more: `busy_timeout` 5 s (200 ms for the hook), `synchronous=N
 - `crates/core/src/store/query.rs:81` `query_readonly(conn, sql, params, limit)` — trim `;`, `prepare(inner).readonly()` else `NotReadOnly`, wrap `SELECT * FROM (<sql>) LIMIT n` (n ≤ 1000, default 50), progress handler at every loop (every 10 000 steps until 2026-12-23) stopping after 5 s, `TooSlow` when interrupted past the limit. A size limit too (issue 39; sweep 4, finding 2): the rows' bytes are counted while they are collected (a text its length, anything else 8), past `MAX_BYTES` 8 MiB the query fails with `QueryError::TooLarge` ("the answer is larger than 8 MB: ask for fewer rows or shorter values"), and one text is cut at `MAX_VALUE_BYTES` 1 MiB before it is copied, never inside a character (`cut`).
 - `crates/core/src/store/query.rs:112` `run` — prepare, `readonly()` again, bind params as text, rows to JSON (`json`, 68: blobs as `<n bytes>`).
 - (2026-12-23) `crates/core/src/store/query.rs`: `MAX_BUILT_BYTES` 16 MiB is SQLite's `SQLITE_LIMIT_LENGTH` during a pane's query (rusqlite's `limits` feature), put back after; the answer's `MAX_BYTES` 8 MiB is counted as the JSON that is sent (escapes included).
-- (2026-12-23, second security review 5) `crates/core/src/store/query.rs`: the progress handler is asked at every loop (`progress_handler(1, …)`); `row_within` counts the answer value by value and stops copying at the first past `MAX_BYTES`; `query_pane` is `query_readonly` for a user pane (`protocol/requests.rs` `pane_answer`), with `PANE_MAX_BUILT_BYTES` 1 MiB (also the longest stored value a pane reads), `PANE_MAX_PATTERN_BYTES` 100, `PANE_MAX_COLUMNS` 64, `PANE_MAX_SQL_BYTES` 8 KiB, `PANE_MAX_STEPS` 1000 (`SQLITE_LIMIT_VDBE_OP`; 680 steps in fact; `QueryError::TooComplex`), depth 100, compound 100, arguments 64, attached 0, and an authorizer that counts `like`/`glob` (`PANE_MAX_PATTERNS` 10, `QueryError::TooManyPatterns`). `ccboard query` keeps `query_readonly`. Tests: `tests/query.rs` "a_query_of_few_long_steps…", the six "a_pane…", the unit test `a_row_past_the_size_limit_is_not_copied_to_its_end`. `crates/core/src/protocol/hub.rs` `QuerySlot` counts running queries by pane id (`MAX_QUERIES_PER_PANE` 4 inside `MAX_PANE_QUERIES` 8; `tests/hub_query_cap.rs`, both tests; the contract's `max_queries_per_pane`). `pane_functions` (rusqlite's `functions` feature) replaces `instr`, `replace`, `trim`, `ltrim`, `rtrim` on a pane's connection with linear-time ones (`tests/query.rs` "a_panes_instr_replace_and_trim_answer_as_sqlites_own": over 2,000 expressions compared with SQLite's own; "…say_what_they_do_not_take"; "a_panes_long_instr_replace_and_trim_end_inside_the_time_limit"). Not reached: one function call and the calls of one row are not interrupted (the limits bound them); what SQLite's sorter or a materialised subquery holds was not measured.
-- (2026-12-23) `crates/core/src/store/db.rs`: opening a database whose schema is newer than `SCHEMA_VERSION` fails with `TooNew` and the sentence "this data folder was written by a newer ccboard (schema N; this one knows M): …", read-only opens (`store/query.rs`) too. `crates/core/src/store/index.rs` `INDEXER` (1): each session's row says which indexer wrote it; `ensure` rebuilds a row an older indexer wrote and leaves a newer one's alone.
+- (2026-12-23, second security review 5) `crates/core/src/store/query.rs`: the progress handler is asked at every loop (`progress_handler(1, …)`); `row_within` counts the answer value by value and stops copying at the first past `MAX_BYTES`; `query_pane` is `query_readonly` for a user pane (`protocol/requests.rs` `pane_answer`), with `PANE_MAX_BUILT_BYTES` 1 MiB (also the longest stored value a pane reads), `PANE_MAX_PATTERN_BYTES` 100, `PANE_MAX_COLUMNS` 64, `PANE_MAX_SQL_BYTES` 8 KiB, `PANE_MAX_STEPS` 1000 (`SQLITE_LIMIT_VDBE_OP`; 680 steps in fact; `QueryError::TooComplex`), depth 100, compound 100, arguments 64, attached 0, and an authorizer that counts `like`/`glob` (`PANE_MAX_PATTERNS` 10, `QueryError::TooManyPatterns`). `ccvista query` keeps `query_readonly`. Tests: `tests/query.rs` "a_query_of_few_long_steps…", the six "a_pane…", the unit test `a_row_past_the_size_limit_is_not_copied_to_its_end`. `crates/core/src/protocol/hub.rs` `QuerySlot` counts running queries by pane id (`MAX_QUERIES_PER_PANE` 4 inside `MAX_PANE_QUERIES` 8; `tests/hub_query_cap.rs`, both tests; the contract's `max_queries_per_pane`). `pane_functions` (rusqlite's `functions` feature) replaces `instr`, `replace`, `trim`, `ltrim`, `rtrim` on a pane's connection with linear-time ones (`tests/query.rs` "a_panes_instr_replace_and_trim_answer_as_sqlites_own": over 2,000 expressions compared with SQLite's own; "…say_what_they_do_not_take"; "a_panes_long_instr_replace_and_trim_end_inside_the_time_limit"). Not reached: one function call and the calls of one row are not interrupted (the limits bound them); what SQLite's sorter or a materialised subquery holds was not measured.
+- (2026-12-23) `crates/core/src/store/db.rs`: opening a database whose schema is newer than `SCHEMA_VERSION` fails with `TooNew` and the sentence "this data folder was written by a newer CCVista (schema N; this one knows M): …", read-only opens (`store/query.rs`) too. `crates/core/src/store/index.rs` `INDEXER` (1): each session's row says which indexer wrote it; `ensure` rebuilds a row an older indexer wrote and leaves a newer one's alone.
 #### Tests (STO)
 - `crates/core/tests/store.rs::schema_has_a_version_and_survives_a_reopen` — version == `SCHEMA_VERSION`, `quick_check` ok, no migration runs twice.
 - `crates/core/src/store/db.rs::tests::a_step_another_process_ran_after_this_one_read_the_version_is_skipped` — a stale read of version 0 followed by another process's migration: no error, version = 1 (STO-12).
@@ -1916,8 +1927,8 @@ The code promises more: `busy_timeout` 5 s (200 ms for the hook), `synchronous=N
 - `Indexer` is fed by F-19's recorder (`archive.rs:237-238`) and by `index_file`.
 - `State` (F-04) is the indexer's source of rows: a slice change (new field, new key scheme) changes the index; `turns`, `calls`, `files`, `tests` keyed lists.
 - `remove_session` with F-20; `db::open` is called by the hub, the CLI's `store()` (`queries.rs:23-25`, which runs `ensure` before `sessions`/`grep`/`stats`/`history`/`export`), the hook (`hook.rs:236`, 200 ms busy), the app (`settings::recording`), `diag::retention` (`diag.rs:145`) and `vacuum`.
-- `query_readonly` with F-39 (`ccboard query`) and F-56 (a user pane's `permissions.query`; `docs/archive/phases.md:296`).
-- `docs/SCHEMA.md` is generated (test in `query.rs`); `CCBOARD_UPDATE_EXPECTED=1` rewrites it.
+- `query_readonly` with F-39 (`ccvista query`) and F-56 (a user pane's `permissions.query`; `docs/archive/phases.md:296`).
+- `docs/SCHEMA.md` is generated (test in `query.rs`); `CCVISTA_UPDATE_EXPECTED=1` rewrites it.
 - CLI tests `crates/cli/tests/cli.rs::sessions_grep_stats_history_reindex`, `::query_is_read_only_and_answers_the_letter_count` (SYS).
 #### Not covered
 - A migration from an older schema: there is only version 1, so `migrate_from` with `MIGRATIONS.len() > 1` has never run; the loop's re-read-inside-the-transaction is tested only for the race on a fresh file. A future migration 1→2 that fails mid-way rolls back (one transaction) — right by construction, untested.
@@ -1959,7 +1970,7 @@ PROTOCOL.md `search{query, kind?, limit}` (an empty query with a kind lists the 
 - `tests/hub.rs::without_a_database_unknown_and_repeated_hello_frames_are_still_ignored` — `settings_get` without a DB → `no_store`.
 - `tests/hub_slow_export.rs::a_blocked_export_does_not_delay_another_sessions_frames` — the `off_lock` path (export side).
 #### Shares
-- `store::search::{search, sessions, days, stats, SearchOptions}` with F-21/F-22's store half; `store::query::open_readonly` with F-39 (`ccboard query`) and F-56 (`pane_answer`); `local_offset` with F-16 (`Spend`) and F-20 (`sessions` day).
+- `store::search::{search, sessions, days, stats, SearchOptions}` with F-21/F-22's store half; `store::query::open_readonly` with F-39 (`ccvista query`) and F-56 (`pane_answer`); `local_offset` with F-16 (`Spend`) and F-20 (`sessions` day).
 #### Not covered
 - `search` with an unknown `kind` finds nothing (requests.rs:565 comment): untested here.
 - `days`, `stats` have no hub test (store tests may cover the functions).
@@ -2018,7 +2029,7 @@ PRO-8 = STO-2 (`sessions` with `day`). Approvals live in `store/settings.rs`, no
 - `normalize` (`state/turns.rs`, F-02/F-66) on `history`'s path and the indexed `fts_paths`.
 - `local_offset()` (`requests.rs:727-731`, PRO) is the only place the machine's zone is read; `sessions`, `days`, `spend` take it as a parameter.
 - Frames `search`, `sessions {query, day}`, `stats`, `days`, `history`, `approvals {days}`, `spend` (F-29); the search screen F-52/F-49; the approvals pane F-79 (`requests.rs:301-319`); the hub's `search` runs off the lock (`requests.rs:325`).
-- `record_approval` is called by the hub (`hub.rs:1702-1711`) only while recording and never for a replay (9.3b); `suggest` by `ccboard approvals` (`queries.rs:241`).
+- `record_approval` is called by the hub (`hub.rs:1702-1711`) only while recording and never for a replay (9.3b); `suggest` by `ccvista approvals` (`queries.rs:241`).
 - `settings::prefix` uses `watch::shell::tokenize` (F-09's tokenizer).
 #### Not covered
 - `stats()` groups by `started[..10]` (`search.rs:443-447`): for a timestamp with an offset (`2026-11-24T23:30:00+02:00`) that is the zone's date, not the UTC day DECISIONS 1.8 promises; the fixtures all end in `Z`. Edge; the code is consistent with itself.
@@ -2205,10 +2216,10 @@ turn N" / "bookmarks are still loading" / "no bookmarks yet: b marks the selecte
 #### Findings for changes.md
 - None beyond the shared observation that `Shell.tsx`'s module-level helpers (`moveTurn`, `labelOf`, `toggleMark`, `nextMark`, `lastTurn`, `:37–119`) are selection/bookmark logic living in the window component's file; they could move to `lib/marks.ts` with their own tests (today they are tested only through `App.test.tsx` with the whole Shell). Severity: nice to have.
 
-### F-24 Settings and layouts in the store; `ccboard config`
+### F-24 Settings and layouts in the store; `ccvista config`
 
 <!-- PRO -->
-_PRO: Settings and layouts in the store; `ccboard config` (hub half)_
+_PRO: Settings and layouts in the store; `ccvista config` (hub half)_
 
 #### Promise
 PROTOCOL.md `settings_get`/`settings_put{values?}` (`unknown_rule` for a `rules.<name>.…` key naming no built-in rule, note 7), `layouts_list`/`layout_get`/`layout_put{name, tree?}`/`layout_delete`; SPEC 12 defaults; DECISIONS 3.6 (recording acts at once), review BRD-2 (launch at login reaches the shell), note 7 (watcher settings reach followed logs). The hub promises but no document says: a `pane:<id>` setting is refused over 64 KB (`too_big`, requests.rs:36, 147-156); the tray's `put_settings` skips the validations.
@@ -2234,7 +2245,7 @@ PROTOCOL.md `settings_get`/`settings_put{values?}` (`unknown_rule` for a `rules.
 - `tests/frames.rs::a_layout_put_without_a_tree_is_read`.
 - `tests/hub.rs::a_settings_change_reaches_every_other_client` — client a's `settings_put {theme: light}`: a gets `settings`, client b exactly one `settings` frame with `theme: light` (changes.md B12).
 #### Shares
-- `store::{settings, layouts}` with F-24's store half and F-39 (`ccboard config` writes the same table); `WatchConfig` with F-09/F-10/F-11; `Shell::recording`/`launch_at_login` with F-32/app; keys read by F-13..F-17, F-19, F-20 (`archive_*`, `archive.keep_projects`), F-56 (`pane:<id>`); the `settings` frame with F-51/F-45 (layouts).
+- `store::{settings, layouts}` with F-24's store half and F-39 (`ccvista config` writes the same table); `WatchConfig` with F-09/F-10/F-11; `Shell::recording`/`launch_at_login` with F-32/app; keys read by F-13..F-17, F-19, F-20 (`archive_*`, `archive.keep_projects`), F-56 (`pane:<id>`); the `settings` frame with F-51/F-45 (layouts).
 #### Not covered
 - `settings_put` while a Build is in flight: `install` re-reads the watch config (hub.rs:1335-1337) — by design, untested.
 - A `settings_put` with `values` mixing a bad rule key and good keys is refused whole (nothing saved); not documented.
@@ -2249,8 +2260,8 @@ PROTOCOL.md `settings_get`/`settings_put{values?}` (`unknown_rule` for a `rules.
 #### Promise
 SPEC 12 (the table of keys and defaults; "only changed keys are stored"; `ack:` and `pane:`
 not in the settings file); SPEC 9.3 (layout tree format; `last` saved on every change,
-`last:<label>` per window, note 10); SCHEMA.md `settings`/`layouts`; 9.5b (`ccboard config
-export|import`, `{"ccboard": 1, "settings", "layouts"}`, merge key by key / name by name, ask
+`last:<label>` per window, note 10); SCHEMA.md `settings`/`layouts`; 9.5b (`ccvista config
+export|import`, `{"ccvista": 1, "settings", "layouts"}`, merge key by key / name by name, ask
 first); DECISIONS note 7 (`notify.finding` stands for `notify.danger` and `notify.secret` while
 unset), note 10 (`windows.open`), 3.6 (`recording` read at start by the app and `serve`).
 The code promises more than SPEC 12 lists: `debug.keep_days`/`debug.keep_mb` (F-36, in SECURITY
@@ -2266,8 +2277,8 @@ and the help), and the file export also drops `games.*.best`.
 - `crates/core/src/store/settings.rs:257` `keep_projects` — see F-20.
 - `crates/core/src/store/layouts.rs:10` `list` (by name), `17` `get` (JSON parsed, None when unparsable), `27` `put` (`INSERT OR REPLACE` with `now_secs()`), `36` `delete`.
 - `crates/core/src/store/config.rs:16` `VERSION` = 1; `19` `kept(key)` — not `pane:`, not `ack:`, not `games.*.best`.
-- `crates/core/src/store/config.rs:26` `export(conn)` — `{"ccboard": 1, "settings": {kept keys}, "layouts": {name: tree}}`.
-- `crates/core/src/store/config.rs:43-55` `struct Plan` / `is_empty`; `58` `plan(conn, file)` — refuse without `"ccboard": 1`; settings whose value differs (kept keys only), layouts that differ (replaced or added).
+- `crates/core/src/store/config.rs:26` `export(conn)` — `{"ccvista": 1, "settings": {kept keys}, "layouts": {name: tree}}`.
+- `crates/core/src/store/config.rs:43-55` `struct Plan` / `is_empty`; `58` `plan(conn, file)` — refuse without `"ccvista": 1`; settings whose value differs (kept keys only), layouts that differ (replaced or added).
 - `crates/core/src/store/config.rs:85` `import(conn, file)` — `put` the planned settings, `layouts::put` the planned trees.
 #### Tests (STO)
 - `crates/core/tests/store.rs::layouts_and_settings` — put/list/get/delete a layout; put two settings and read them back; `null` removes one.
@@ -2282,11 +2293,11 @@ and the help), and the file export also drops `games.*.best`.
 - Frames `settings_get` / `settings_put` (`requests.rs` `SettingsGet`, `SettingsPut` at `:139`): after `put`, `recording_change` toggles the recorder and `launch_at_login_change` the LaunchAgent (F-32/F-38 shell), the watch config is re-read for watcher keys.
 - Frames `layouts_list`, `layout_get`, `layout_put`, `layout_delete` (`requests.rs:117-131`) → F-45.
 - Keys that exist in code: `theme`, `density`, `follow_again_seconds`, `follow.on_new_session`, `follow.on_session_end`, `follow.return`, `follow.return_seconds`, `follow.pin[:<label>]`, `follow.last[:<label>]`, `windows.open`, `notify.*` (approval, question, finished, danger, secret, finding (legacy), idle_minutes, task, budget, compaction, compaction_share, quiet_from, quiet_to), `rules.enabled`, `rules.<name>.level|notify`, `secrets.enabled`, `claims.enabled`, `loops.enabled`, `launch_at_login`, `recording`, `archive_days`, `archive_max_mb`, `archive.keep_projects`, `keys`, `webhook_url`, `tailscale`, `budget.day_usd`, `budget.week_usd`, `outliers`, `editor_url`, `font_sans`, `font_mono`, `ui_scale`, `games.<game>.best`, `ack:<pane>:<session>`, `pane:<id>`, `debug.keep_days`, `debug.keep_mb`.
-- `ccboard config` (F-39, `crates/cli/src/config.rs:28-75`) is the only caller of `config::*`; the settings screen's Export…/Import… (F-51) go through the shell.
+- `ccvista config` (F-39, `crates/cli/src/config.rs:28-75`) is the only caller of `config::*`; the settings screen's Export…/Import… (F-51) go through the shell.
 - `import-ccview` (F-39) writes `keys` and layouts through `settings::put`/`layouts::put`.
 - CLI test `crates/cli/tests/cli.rs::config_export_then_import_into_a_fresh_data_folder` (SYS).
 #### Not covered
-- `config::plan` on `"ccboard": 2` → `Err("not a ccboard settings file…")`; on `"settings"` that is not an object → ignored; on a layout tree that is not a tree (any JSON) → imported as is (`layouts::put` stores anything; the board must cope). Untested in core.
+- `config::plan` on `"ccvista": 2` → `Err("not a ccvista settings file…")`; on `"settings"` that is not an object → ignored; on a layout tree that is not a tree (any JSON) → imported as is (`layouts::put` stores anything; the board must cope). Untested in core.
 - `config::import` of `launch_at_login: true` writes the setting without installing the LaunchAgent (only the `settings_put` frame path calls `launch_at_login_change`); `follow.pin` travels to another machine, `windows.open` does not (changes.md B13: `store/config.rs::tests::a_machines_own_settings_stay_out_of_the_file`). The import's side is untested; a documentation gap at most.
 - A settings `value` that is not JSON (an old hand-edit): `get_all` wraps it as a string (`settings.rs:22`); `put` always writes JSON. Untested.
 - `layouts::get` on an unparsable `tree` → None (the layout vanishes silently). Untested.
@@ -2298,7 +2309,7 @@ and the help), and the file export also drops `games.*.best`.
 - SPEC 12 does not list `debug.keep_days`/`debug.keep_mb` though the settings screen and SECURITY do (`Screens.tsx:80-81, 807-811`, `footprint.rs:240`). Doc drift; nice to have.
 
 #### Notes (interconnection)
-The settings table is read by eleven features and written by four surfaces: the board's `settings_put` (answered to the sender only), the tray's `put_settings` (broadcast), `ccboard config import` (it refuses a setting for a rule that does not exist, issue 38; nothing else is validated: layout shape, a pane's 64 KB), and the app at start (`launch_at_login`, `windows.open`). Every default exists twice: the core's and `DEFAULTS` in `Screens.tsx` (changes.md B16). The settings keys that exist are listed under F-24's STO entry; SPEC 12 lacks two.
+The settings table is read by eleven features and written by four surfaces: the board's `settings_put` (answered to the sender only), the tray's `put_settings` (broadcast), `ccvista config import` (it refuses a setting for a rule that does not exist, issue 38; nothing else is validated: layout shape, a pane's 64 KB), and the app at start (`launch_at_login`, `windows.open`). Every default exists twice: the core's and `DEFAULTS` in `Screens.tsx` (changes.md B16). The settings keys that exist are listed under F-24's STO entry; SPEC 12 lacks two.
 
 ### F-25 Export: Markdown, HTML, JSON, review; redaction; the export screen
 
@@ -2329,10 +2340,10 @@ PROTOCOL.md `export{session, format, redact, full, turn?}` → `export{session, 
 <!-- STO -->
 #### Promise
 SPEC 7.6 (four formats; redaction on by default for anything that leaves the machine; the review
-format); EXPORT.md (the options table, `--lines` ≥ 1, default name `ccboard-<UTC>-<id8>.<fmt>`,
+format); EXPORT.md (the options table, `--lines` ≥ 1, default name `ccvista-<UTC>-<id8>.<fmt>`,
 `.review.md`, one turn `<id8>-turn-<N>.<fmt>`, where redaction is on, "first the log's strings,
 then the rendered text" (STO-4), the reference comparison and its documented differences, the
-JSON format `ccboard-events/1`); DECISIONS 1.9 (UTC, pulldown-cmark, no syntax colours),
+JSON format `ccvista-events/1`); DECISIONS 1.9 (UTC, pulldown-cmark, no syntax colours),
 2026-12-02 (links keep only http/https/mailto/relative/anchor), STO-18 (originals redacted,
 `+`/`-` diff lines), note 8 (`secret-assignment` upper-case names), STO-16 (`home` passed in).
 The code promises more: `[REDACTED:<rule>]`/`[REDACTED:token?]` markers, the report's shape
@@ -2344,7 +2355,7 @@ chars, short user names only in paths and before `@`.
 - `crates/core/src/export/mod.rs:76` `render_redacted(t, format, o, who, report)` — `secrets_out` (every event's strings, notes, mark labels), for `review` the originals from the raw log redacted too (STO-18), render, then `redact::redact` on the text (STO-4).
 - `crates/core/src/export/mod.rs:102` `secrets_out` — events through `serde_json` round trip + `redact_value`; `Transcript::build` again.
 - `crates/core/src/export/mod.rs:129` `best_copy(archive, original)` — the longer existing copy, the archive on a tie.
-- `crates/core/src/export/mod.rs:140` `export_name(id, format, turn)` — `<id8>-turn-<n>.<ext>` else `default_name`; `154` `default_name` — `ccboard-YYYYMMDD-HHMM-<id8>.<ext>` (`review.md` for review).
+- `crates/core/src/export/mod.rs:140` `export_name(id, format, turn)` — `<id8>-turn-<n>.<ext>` else `default_name`; `154` `default_name` — `ccvista-YYYYMMDD-HHMM-<id8>.<ext>` (`review.md` for review).
 - `crates/core/src/export/mod.rs:174` `shown_notice` — not `compact_summary`, not `turn_duration`.
 - `crates/core/src/export/mod.rs:179` `utc(ts, with_date)` — `YYYY-MM-DD HH:MM` or `HH:MM`, `?` when unreadable; `192` `now_utc`; `198` `now_iso`; `203` `fmt_duration` (`850ms`, `1.5s`, `2m05s`).
 - `crates/core/src/export/transcript.rs:14-66` `Step`, `Item`, `Turn`, `Transcript {path, meta, turns, steps, todos, events, notes, marks, originals}`.
@@ -2392,11 +2403,11 @@ chars, short user names only in paths and before `@`.
 - `state::diff::{diffs_for, is_file_change, more_files, FileDiff, DiffKind}` (F-60/F-66) render every diff; `state::versions::{versions, changes_of, first_originals_from_log}` (F-66/F-26) give the review its net diff; `state::testruns::{detect, parse_output}` (F-68) the commands' counts; `state::status::result_status` (F-58) the statuses; `adapter::claude::summary::tool_summary` (F-01) the one-line tool summaries.
 - `Transcript::load` re-reads the log with a fresh `ClaudeAdapter` (F-01): the export does not use the follower's events.
 - `notes.rs::Mark` and `notes_get`/`marks` fill `Transcript.notes`/`marks` in the hub's export (`requests.rs:701-702`) and the CLI's (`queries.rs:366-367`) — not in the HTTP API's (`routes.rs:222-247`).
-- Entry points: the `export {session, format, redact?, full?, turn?}` frame answered off the hub lock (`requests.rs:680-724`, `safe_id` first), `GET /api/export/<id>?format=&full=&turn=&redact=` (`routes.rs:191-247`, redaction on unless `redact=0|false`), `ccboard export` (`queries.rs:356-407`, `--redact` writes `<out>.redact.txt` from `Report::summary`). All three pass `home: $HOME`.
+- Entry points: the `export {session, format, redact?, full?, turn?}` frame answered off the hub lock (`requests.rs:680-724`, `safe_id` first), `GET /api/export/<id>?format=&full=&turn=&redact=` (`routes.rs:191-247`, redaction on unless `redact=0|false`), `ccvista export` (`queries.rs:356-407`, `--redact` writes `<out>.redact.txt` from `Report::summary`). All three pass `home: $HOME`.
 - `Identity::of_this_machine` (`redact.rs:379`) is called by all three entry points; it spawns `hostname`.
 - `iso`/`parse_ms` (F-22/ADP) for every time; `paths::now_secs` for the export stamp.
 - `export_name`/`default_name` with F-39 and the board's save dialog (F-51/F-55 shell).
-- `tests/expected/*.{md,html,json,review}` and `tests/expected/reference/*` are the oracle; `CCBOARD_UPDATE_EXPECTED=1` rewrites the former.
+- `tests/expected/*.{md,html,json,review}` and `tests/expected/reference/*` are the oracle; `CCVISTA_UPDATE_EXPECTED=1` rewrites the former.
 - CLI tests `crates/cli/tests/cli.rs::export_to_stdout_and_to_a_redacted_file`, `::export_finds_the_folders_session` (SYS); hub test `crates/core/tests/hub.rs::export_refuses_a_session_id_that_leaves_the_archive` (PRO).
 #### Not covered
 - `--only` on html, json and review: tested on md only (`only_streams_and_thinking`); `json::keep`'s "diffs" branch for a call without a result (`json.rs:44-48`) and the "commands" branch are unasserted.
@@ -2613,7 +2624,7 @@ SPEC 3.4 `open_editor` row (`docs/SPEC.md:235`): the file, this turn's diff or t
 - `lib/editor.ts:31` `encodePath` — percent-encodes each `/`-separated part.
 - `lib/editor.ts:37` `editorUrl(template, path, line, project)` — null for an empty template or a scheme not in the list; strips the leading slash after `://file/`; `line` floored to ≥ 1.
 - `lib/editor.ts:60` `firstChanged(hunk)` — the first `+`/`-` line of a hunk in the new file.
-- `lib/editor.ts:74` `openInEditor(api, path, line, sub)` — reads `settings.editor_url` and `getSub(sub).session.cwd`; in the app sends `shell open_url`, else `window.open`; notices for "no editor set" and "not one ccboard opens".
+- `lib/editor.ts:74` `openInEditor(api, path, line, sub)` — reads `settings.editor_url` and `getSub(sub).session.cwd`; in the app sends `shell open_url`, else `window.open`; notices for "no editor set" and "not one CCVista opens".
 - `lib/OpenMenu.tsx:31` `ChoiceMenu` — numbered choices, arrows/Enter/digits, Escape or blur closes, stops key propagation so the board never sees the menu's keys.
 - `lib/OpenMenu.tsx:104` `OpenMenu` — Ctrl+O's menu; with no `editor_url` shows the "no editor set" note instead of choices.
 - `lib/OpenMenu.tsx:127` `useFileDiff()` — sends `file_diff {sub, path, scope, turn?, req}` (`lib/req.ts` `nextReq`); acts on the reply in `SubState.fileDiff` only when its `req` is this instance's ask (`asked` ref); an entry of `useBoard.errors` with that `req` ends the ask and its message is the notice (changes.md B5).
@@ -2887,7 +2898,7 @@ not have is silently ignored (no `error`).
 - `hub.rs:321` `Hub::lock` — poison-tolerant lock.
 - `hub.rs:327` `Hub::connect` — looks at the live sessions on the spot if the hub never has (note 30), registers the client, queues `welcome` then `live`.
 - `hub.rs:359` `Hub::disconnect` → `hub.rs:815` `Inner::drop_client` — removes the client and `release`s each of its entry keys.
-- `hub.rs:364` `Hub::receive` — parses (`parse_client`), refuses frames from a client already dropped (PRO-11), updates `last_seen`, then routes the slow frames off the lock: `query` (383), `project_files` (401), `history` for a turn not kept (419, worker thread `ccboard-history`), `search`/`export` (442, `off_lock`), `file_diff` (456), a `subscribe`/`replay` needing a new follower (472: `prepare` → `Build::run` off the lock → `install`), then `handle` under the lock.
+- `hub.rs:364` `Hub::receive` — parses (`parse_client`), refuses frames from a client already dropped (PRO-11), updates `last_seen`, then routes the slow frames off the lock: `query` (383), `project_files` (401), `history` for a turn not kept (419, worker thread `ccvista-history`), `search`/`export` (442, `off_lock`), `file_diff` (456), a `subscribe`/`replay` needing a new follower (472: `prepare` → `Build::run` off the lock → `install`), then `handle` under the lock.
 - `hub.rs:483/488` `Hub::tick`/`tick_at` — one tick, now or at a given instant (tests).
 - `hub.rs:494` `Hub::run` — the loop: tick on wake or every second until `stop`.
 - `hub.rs:514-602` `set_recording`, `set_dev_pane`, `dev_pane`, `pane_changed`, `put_settings`, `clean_now`, `recording`, `wake`, `followers`, `git_pending`, `clients`, `beat` — the host-facing surface (tray, pane dev, tests).
@@ -2907,7 +2918,7 @@ not have is silently ignored (no `error`).
 - `hub.rs:1228` `new_entry` — an `Entry` at rest (`git_due: true`, everything else none/false).
 - `hub.rs:1260` `locate` — the under-lock fallback (`find` + `Build::run` + `install`), true on a switch.
 - `hub.rs:1271` `find` — `locator.poll()`; a new path marks `building` and returns a `Build`.
-- `hub.rs:1299` `spawn_build` — a tick's new session read on the `ccboard-follow` thread; `built_tx` + wake. A thread that cannot be spawned clears the entry's `building`, so the next `find` tries again (issue 38; by reading, under no test: a spawn cannot be made to fail without a hook).
+- `hub.rs:1299` `spawn_build` — a tick's new session read on the `ccvista-follow` thread; `built_tx` + wake. A thread that cannot be spawned clears the entry's `building`, so the next `find` tries again (issue 38; by reading, under no test: a spawn cannot be made to fail without a hook).
 - `hub.rs:1313` `install` — put a `Built` on its entry unless gone or already on that path; re-applies the watch config and the current `record`; resets `last_status`, `skipped_sent`, `owner`.
 - `hub.rs:1351` `greet` — `none` when no follower; else `greeting` (session, snapshot chunks, every slice) + `extras` (skipped, recorder) + the cached status, each frame serialized as made (9.7).
 - `hub.rs:1444` `Inner::tick` — drain `history_rx`, send the panes' query answers that workers put in `query_rx` (issue 39), drop silent clients (with `error silent` first, PRO-15), remove idle entries, install `built_rx`, `tick_entry` each, then `system_sample`, `live_sessions`, `heartbeat`, `check_budget`, the hourly `clean`.
@@ -2999,7 +3010,7 @@ SPEC 8 "Rules" and Appendix B; PROTOCOL.md is the one list; `the_protocol_docume
 - `frames.rs:878` `struct MarkWire` — `{turn, line?, label}`.
 - `frames.rs:894` `CLIENT_TYPES` (47), `frames.rs:945` `SERVER_TYPES` (38) — the names the tests and PROTOCOL.md are checked against.
 - `hub.rs:364-372` `Hub::receive` — a frame `parse_client` refuses is logged by its `type` only (a frame may carry notes) and dropped.
-- (2026-12-23) `crates/core/src/protocol/frames.rs`, `crates/serve/src/routes.rs`: `hello.v` and `welcome.v` are the protocol version (1), read on both sides; the server closes a hello of another version, or of none, with 4426, after the token check. `app/src/transport/ws.ts`: a welcome of another version, or a 4426, makes the board "outdated": no frame applied, no reconnect; the strip says the page is from another version of ccboard and to reload (`Strip.tsx`). `app/src/store/unknown.ts`, `apply.ts`, `slices.ts`: a delta op, a slice or a frame type the board does not know is ignored with one warning, never written. With no database the strip says the server's reason for as long as it has none (`connect.ts`, `store.ts`).
+- (2026-12-23) `crates/core/src/protocol/frames.rs`, `crates/serve/src/routes.rs`: `hello.v` and `welcome.v` are the protocol version (1), read on both sides; the server closes a hello of another version, or of none, with 4426, after the token check. `app/src/transport/ws.ts`: a welcome of another version, or a 4426, makes the board "outdated": no frame applied, no reconnect; the strip says the page is from another version of CCVista and to reload (`Strip.tsx`). `app/src/store/unknown.ts`, `apply.ts`, `slices.ts`: a delta op, a slice or a frame type the board does not know is ignored with one warning, never written. With no database the strip says the server's reason for as long as it has none (`connect.ts`, `store.ts`).
 - (2026-12-23) Error codes added on 2026-12-23: `not_owner`, `delete_failed`, `write_failed`, `read_failed` (`protocol/requests.rs`); `frames.rs`: the `req` of `notes_set`, `marks_set`, `layout_put`, `layout_delete`, `settings_put` and of their answers.
 #### Tests (PRO)
 - `tests/frames.rs::client_frames_round_trip` — one case per `CLIENT_TYPES` entry, serialize → `parse_client` → equal.
@@ -3016,7 +3027,7 @@ SPEC 8 "Rules" and Appendix B; PROTOCOL.md is the one list; `the_protocol_docume
 - (2026-12-23) `crates/serve/tests/versions.rs` (new): `a_hello_of_another_protocol_version_is_closed_with_4426_and_told_to_reload`, `a_hello_of_this_protocol_version_is_welcomed_with_it`, `a_wrong_token_is_refused_before_the_version_is_looked_at`.
 - (2026-12-23) `app/src/transport/versions.test.ts` (new) › "hello says the board's protocol version", › "a welcome of another protocol version: outdated, no frame applied, no reconnect", › "a welcome of the board's protocol version goes through", › "a server that refuses the board's protocol version (4426): outdated, no reconnect"; `app/src/shell/versions.test.tsx` (new) › "outdated: the strip says the page is from another version and to reload", › "no database: the strip says the server's reason until a connection has one".
 - (2026-12-23) `app/src/store/unknown.test.ts` (new) › "an unknown delta op changes nothing and warns once", › "an upsert or a remove without a key changes nothing", › "the known ops still apply", › "a state frame whose only delta is unknown leaves the slice and its changed time", › "an unknown slice is not written and warns once", › "an unknown frame type is not written and warns once", › "the board knows every frame type the server sends".
-- (2026-12-23) **The contract tests.** The names and numbers that Rust, the board, the SDK and `docs/USER_PANES.md` each write down are tied by `app/src/contract.test.ts` (29 tests). It reads the Rust sources as text and `tests/fixtures/contract.json`, which `crates/core/tests/contract.rs` (`::contract_json_holds_what_the_code_says`, `::the_lists_are_whole`; regenerate with `CCBOARD_UPDATE_EXPECTED=1`) keeps equal to the code. It covers the protocol version, frame types, slices and their containers and keys, delta ops, error and close codes, states, call statuses, finding kinds and levels, the tests slice's run, settings keys and defaults, export formats, search kinds, editor schemes, the desktop menu's hashes, and the pane bridge's messages, fields and limits; four facts are pinned as relations (the board pings at least twice within the server's silence limit; it keeps at least the server's first page of events; the SDK's `ASK_MS` equals the board's query wait; that wait is no shorter than the server's query time limit). After a change to `hub.rs` constants, error codes, the tests slice or USER_PANES numbers, run both.
+- (2026-12-23) **The contract tests.** The names and numbers that Rust, the board, the SDK and `docs/USER_PANES.md` each write down are tied by `app/src/contract.test.ts` (29 tests). It reads the Rust sources as text and `tests/fixtures/contract.json`, which `crates/core/tests/contract.rs` (`::contract_json_holds_what_the_code_says`, `::the_lists_are_whole`; regenerate with `CCVISTA_UPDATE_EXPECTED=1`) keeps equal to the code. It covers the protocol version, frame types, slices and their containers and keys, delta ops, error and close codes, states, call statuses, finding kinds and levels, the tests slice's run, settings keys and defaults, export formats, search kinds, editor schemes, the desktop menu's hashes, and the pane bridge's messages, fields and limits; four facts are pinned as relations (the board pings at least twice within the server's silence limit; it keeps at least the server's first page of events; the SDK's `ASK_MS` equals the board's query wait; that wait is no shorter than the server's query time limit). After a change to `hub.rs` constants, error codes, the tests slice or USER_PANES numbers, run both.
 #### Shares
 - `Event`/`SessionMeta` (`crate::model`) with F-01/F-02 (events on the wire are Appendix A with `kind`).
 - `Op` (`crate::state::Op`) with F-04 (`WireDelta` flattens it; `Remove.dropped`).
@@ -3056,7 +3067,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/src/lib.rs:62` `Running::url` — `http://<addr>/?token=<token>`.
 - `crates/serve/src/lib.rs:71` `Running::shutdown` — oneshot stop to axum, stop to the hub thread, joins the server thread, removes `server.json` only when its pid and port are this server's (SYS-20).
 - `crates/serve/src/lib.rs:93` `Running::wait` — joins the server thread (unused by the CLI, which uses `Stop`).
-- `crates/serve/src/lib.rs:108` `Stop` (`watch`, `wait`) — Ctrl+C and SIGTERM watched from `watch`, which `ccboard serve` and `panes dev` call before `start`; `wait` blocks until one came (also one that came before the wait); Ctrl+C alone, from the wait, elsewhere. Test: `tests/stop_signals.rs` (`a_signal_before_the_wait_is_kept`, inside the one test of that binary).
+- `crates/serve/src/lib.rs:108` `Stop` (`watch`, `wait`) — Ctrl+C and SIGTERM watched from `watch`, which `ccvista serve` and `panes dev` call before `start`; `wait` blocks until one came (also one that came before the wait); Ctrl+C alone, from the wait, elsewhere. Test: `tests/stop_signals.rs` (`a_signal_before_the_wait_is_kept`, inside the one test of that binary).
 - `crates/serve/src/lib.rs:130` `new_token` — 32 bytes from `getrandom::fill` as 64 hex chars; `expect`s a random source.
 - `crates/serve/src/lib.rs:137` `start` — builds the hub with `WebhookShell(cfg.shell)`, spawns `hub.run`, a 2-worker tokio runtime, binds `127.0.0.1:<port>`, serves `routes::router` with graceful shutdown then `shutdown_timeout(500 ms)` (issues.md 1), writes `<app>/server.json` `{port, pid}`.
 - `crates/serve/src/lib.rs:193` `running_port` — reads `server.json`, checks the pid is alive (`follow::status::pid_alive`), returns the port.
@@ -3064,11 +3075,11 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/src/access.rs:10` `same` — constant-time string compare for tokens.
 - `crates/serve/src/access.rs:17` `origin_ok` — no `Origin` passes; else its netloc must equal `x-forwarded-host`, else `host`, case-insensitively.
 - `crates/serve/src/access.rs:35` `refuse` — `x-forwarded-for` without a login → 403 text; a login not in a non-empty `allow` → 403 text; otherwise through.
-- `crates/serve/src/routes.rs:27` `Board` — `#[derive(RustEmbed)] #[folder = "$CCBOARD_BOARD_DIR"]`.
+- `crates/serve/src/routes.rs:27` `Board` — `#[derive(RustEmbed)] #[folder = "$CCVISTA_BOARD_DIR"]`.
 - `crates/serve/src/routes.rs:33` `AppState` / `:44` `new` / `:56` `with_hello_timeout` — hub, token, allow, dirs, the `seen` logins set, the hello wait.
 - `crates/serve/src/routes.rs:63` `router` — `/`, `/api/health`, `/api/export/{id}`, `/ws`, `/panes/{id}/{*path}`, fallback `file`; all behind `gate`.
 - `crates/serve/src/routes.rs:76` `gate` — `refuse` → 403; notes each new login once on stderr with the `--allow` hint when `allow` is empty.
-- `crates/serve/src/routes.rs:102` `no_store` / `:109` `embedded` / `:117` `mime` / `:132` `index` / `:136` `file` — the embedded board with a MIME table by extension, `Cache-Control: no-store`, 404 otherwise. The table also serves a user pane's files; since issue 39 (sweep 3, finding 8) it knows `.htm`, `.jpg`/`.jpeg`, `.gif`, `.webp`, `.wasm`, `.txt` and `.map` (they were `application/octet-stream`, which with `nosniff` a frame does not draw and `instantiateStreaming` refuses). Issue 22: `board_file` sends the board's page under `Content-Security-Policy: frame-src 'self'` (`FRAMES_OWN_ONLY`) when the server was started with `ServeConfig.frames_own_only` (the desktop app; `ccboard serve` and `panes dev` pass false), the path is `index.html` and the query holds `app=1` (`app_page`): a frame of the app's page loads only this server's pages. The same server's page without `app=1` (the app's Help menu opens it in a browser tab, where the page pane frames other sites) gets no policy; `/panes/<id>/…` keeps its own.
+- `crates/serve/src/routes.rs:102` `no_store` / `:109` `embedded` / `:117` `mime` / `:132` `index` / `:136` `file` — the embedded board with a MIME table by extension, `Cache-Control: no-store`, 404 otherwise. The table also serves a user pane's files; since issue 39 (sweep 3, finding 8) it knows `.htm`, `.jpg`/`.jpeg`, `.gif`, `.webp`, `.wasm`, `.txt` and `.map` (they were `application/octet-stream`, which with `nosniff` a frame does not draw and `instantiateStreaming` refuses). Issue 22: `board_file` sends the board's page under `Content-Security-Policy: frame-src 'self'` (`FRAMES_OWN_ONLY`) when the server was started with `ServeConfig.frames_own_only` (the desktop app; `ccvista serve` and `panes dev` pass false), the path is `index.html` and the query holds `app=1` (`app_page`): a frame of the app's page loads only this server's pages. The same server's page without `app=1` (the app's Help menu opens it in a browser tab, where the page pane frames other sites) gets no policy; `/panes/<id>/…` keeps its own.
 - `crates/serve/src/routes.rs:143` `pane_file` — a user pane's file (the dev pane first), under its CSP, `nosniff`, `Access-Control-Allow-Origin: *` (PAN owns the CSP; listed here because the route is the server's). Its whole answer (`pane_file_now`: the hub's dev pane, the file read) runs on a blocking thread (issue 32).
 - `crates/serve/src/routes.rs:185` `health` — `{"ok":true,"version"}` with no token.
 - `crates/serve/src/routes.rs:190` `export` — `Authorization: Bearer <token>` compared with `same`; refuses ids with `/`, `\`, `..` (400); renders on `spawn_blocking` (SYS-5).
@@ -3080,14 +3091,14 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/src/tailscale.rs:36` `dns_name` — `tailscale status --json` → `Self.DNSName` without the trailing dot.
 - `crates/serve/src/tailscale.rs` `START_WAIT` (2 s), `Proxy::ended_within(wait)` — polls `try_wait` every 20 ms: the exit status when `tailscale serve` ends within the wait (the child is then forgotten, so the drop signals nothing), None while it still runs (issue 39; sweep 4, finding 5).
 - `crates/serve/src/tailscale.rs:55` `Proxy::start` / `:62` `Drop` / `:73` `stop` — spawns the child; on drop SIGTERM via `kill -TERM`, polls 20 ms up to 5 s, then kills (SYS-33); Windows kills at once.
-- `crates/serve/build.rs:6` `main` — picks `app/dist` when `index.html` is there, else `board/`, canonicalises, emits `CCBOARD_BOARD_DIR`.
-- `crates/cli/src/serve.rs:32` `run` — the `ccboard serve` wiring: cwd as project, `Dirs::from_env`, `warn_rules`, recording from the saved setting unless `--no-record`, prints the URL (token included), `--tailscale` starts the proxy, waits `START_WAIT` for one that ends at once (then stops with "tailscale serve ended at once (<status>): the board is not on your tailnet" and exit code 1, before the address is printed; issue 39) and prints `https://<dns>/?token=…`, watches for a stop before the start (`ccboard_serve::Stop::watch`, `:53`) and waits on it (`Stop::wait`, `:67`), drops proxy then server.
+- `crates/serve/build.rs:6` `main` — picks `app/dist` when `index.html` is there, else `board/`, canonicalises, emits `CCVISTA_BOARD_DIR`.
+- `crates/cli/src/serve.rs:32` `run` — the `ccvista serve` wiring: cwd as project, `Dirs::from_env`, `warn_rules`, recording from the saved setting unless `--no-record`, prints the URL (token included), `--tailscale` starts the proxy, waits `START_WAIT` for one that ends at once (then stops with "tailscale serve ended at once (<status>): the board is not on your tailnet" and exit code 1, before the address is printed; issue 39) and prints `https://<dns>/?token=…`, watches for a stop before the start (`ccvista_serve::Stop::watch`, `:53`) and waits on it (`Stop::wait`, `:67`), drops proxy then server.
 - `crates/cli/src/serve.rs:72` `warn_rules` — a bad `rules.toml` is said on stderr.
-- (2026-12-23) `crates/serve/src/access.rs` `host_ok`, `routes.rs` `with_hosts`: `Host` is checked on every route: the three local names (with the server's port when this was written; at any port since the same day's later fix, below) and, behind `tailscale serve`, the tailnet name read before the start (`ServeConfig::tailnet_name`, set by `crates/cli/src/serve.rs`); forwarded headers are not trusted for this. `crates/core/src/paths.rs` `make_app_dir`: the data folder is made for its user only (0700 on Unix), one already there keeps its mode; without a home folder it is `ccboard-<user>` in the temp folder. `crates/serve/src/lib.rs`: `server.json` is written 0600. `crates/core/src/panes.rs`: a pane's install record is not served under another spelling of its name.
-- (2026-12-23) `crates/serve/src/access.rs` `Names { tailnet, allowed }`, `Names::has`, `at_any_port`, `host_ok`, `origin_ok`: `127.0.0.1`, `localhost` and `[::1]` are this server at any port (a forwarded port changes the port in `Host`); `ccboard serve --allow-host NAME` adds a name at any port, `NAME:PORT` at that one (`crates/cli/src/serve.rs`, `ServeConfig::allow_hosts`, `routes.rs` `with_hosts`); the refusal says "this is not the board's address (to serve it under another host's name: ccboard serve --allow-host NAME)". `origin_ok` believes `X-Forwarded-Host` only when it is the tailnet name or an allowed host. `crates/core/src/paths.rs` `not_this_users`, `this_user`, `usable_fallback`: the temp-folder data folder that is a link or another user's is not used: the data folder sinks to `/dev/null/ccboard`, nothing is saved, and stderr says so once; the user id is read from an empty probe file `.ccboard-owner-<pid>-<n>` made and removed in the temp folder (Unix).
+- (2026-12-23) `crates/serve/src/access.rs` `host_ok`, `routes.rs` `with_hosts`: `Host` is checked on every route: the three local names (with the server's port when this was written; at any port since the same day's later fix, below) and, behind `tailscale serve`, the tailnet name read before the start (`ServeConfig::tailnet_name`, set by `crates/cli/src/serve.rs`); forwarded headers are not trusted for this. `crates/core/src/paths.rs` `make_app_dir`: the data folder is made for its user only (0700 on Unix), one already there keeps its mode; without a home folder it is `ccvista-<user>` in the temp folder. `crates/serve/src/lib.rs`: `server.json` is written 0600. `crates/core/src/panes.rs`: a pane's install record is not served under another spelling of its name.
+- (2026-12-23) `crates/serve/src/access.rs` `Names { tailnet, allowed }`, `Names::has`, `at_any_port`, `host_ok`, `origin_ok`: `127.0.0.1`, `localhost` and `[::1]` are this server at any port (a forwarded port changes the port in `Host`); `ccvista serve --allow-host NAME` adds a name at any port, `NAME:PORT` at that one (`crates/cli/src/serve.rs`, `ServeConfig::allow_hosts`, `routes.rs` `with_hosts`); the refusal says "this is not the board's address (to serve it under another host's name: ccvista serve --allow-host NAME)". `origin_ok` believes `X-Forwarded-Host` only when it is the tailnet name or an allowed host. `crates/core/src/paths.rs` `not_this_users`, `this_user`, `usable_fallback`: the temp-folder data folder that is a link or another user's is not used: the data folder sinks to `/dev/null/ccvista`, nothing is saved, and stderr says so once; the user id is read from an empty probe file `.ccvista-owner-<pid>-<n>` made and removed in the temp folder (Unix).
 
 #### Tests (SYS)
-- `crates/serve/tests/server.rs::health_needs_no_token_and_the_page_is_not_cached` — 200 on `/api/health` with `"ok":true`; `/` 200 with `cache-control: no-store` and the placeholder `<title>ccboard</title>`; an unknown file 404.
+- `crates/serve/tests/server.rs::health_needs_no_token_and_the_page_is_not_cached` — 200 on `/api/health` with `"ok":true`; `/` 200 with `cache-control: no-store` and the placeholder `<title>ccvista</title>`; an unknown file 404.
 - `crates/serve/tests/server.rs::the_server_says_where_it_listens_while_it_runs` — `running_port` names the port while running, `None` after the stop.
 - `crates/serve/tests/server.rs::a_bad_token_is_closed_with_4403` — a wrong token in `hello` gets a Close frame with code 4403.
 - `crates/serve/tests/server.rs::a_socket_that_never_says_hello_is_closed_with_4408` — no frame within the hello wait → Close 4408. This test alone starts its server with a 1 s wait (`SHORT_HELLO`, `server_waiting`); every other test of the file has the server's own 10 s, where 1 s gave 4408 to a machine that stalled for a second before its `hello` (issue 36; this test seen failing with a server that waits 30 s).
@@ -3097,9 +3108,9 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/tests/server.rs::only_allowed_logins_pass` — with `--allow me@`, `me@` 200, `you@` 403, a request with no proxy headers 200.
 - `crates/serve/tests/server.rs::export_needs_the_token` — 401 without a bearer, 200 with it (body has the fixture's text), 400 for `..%2Fx`, 404 for an unknown id.
 - `crates/serve/tests/server.rs::stopping_returns_while_a_board_is_still_connected` — `Running::stop` returns within 5 s with an open WebSocket (issues.md 1).
-- `crates/serve/tests/server.rs::user_pane_files_are_served_under_their_csp` — CSP, `nosniff`, body; 404 for `ccboard-install.json`, a wrong extension, an unknown pane and `..%2F..%2Fserver.json`.
+- `crates/serve/tests/server.rs::user_pane_files_are_served_under_their_csp` — CSP, `nosniff`, body; 404 for `ccvista-install.json`, a wrong extension, an unknown pane and `..%2F..%2Fserver.json`.
 - `crates/serve/tests/server.rs::a_user_panes_files_are_served_as_what_they_are` (issue 39) — a pane whose entry is `index.htm`, with `.jpg`, `.jpeg`, `.gif`, `.webp`, `.wasm`, `.txt` and `.js.map` files: each comes with its own content type; `.js` and an unknown `.bin` as before. Failed before (`index.htm` came as `application/octet-stream`).
-- `crates/serve/tests/server.rs::the_apps_page_lets_its_frames_load_only_the_boards_own_pages` (issue 22) — a server started as the app's: `/?app=1`, with other parameters around it, and `/index.html?app=1` carry exactly one policy, `frame-src 'self'`; `/`, `/?app=0`, `/?xapp=1`, `/?app=10`, `/index.html` and `/api/health?app=1` carry none. Failed before the header was sent. `::ccboard_serve_sends_its_page_with_no_policy` and `::a_user_panes_file_keeps_its_own_policy_on_the_apps_server` (a pane's file has its one policy, the pane's, on both servers, with or without `app=1`) are guards: they passed before and after. Not run in a webview: that the app's webview applies the policy to a frame's own navigation is the browser's behaviour.
+- `crates/serve/tests/server.rs::the_apps_page_lets_its_frames_load_only_the_boards_own_pages` (issue 22) — a server started as the app's: `/?app=1`, with other parameters around it, and `/index.html?app=1` carry exactly one policy, `frame-src 'self'`; `/`, `/?app=0`, `/?xapp=1`, `/?app=10`, `/index.html` and `/api/health?app=1` carry none. Failed before the header was sent. `::ccvista_serve_sends_its_page_with_no_policy` and `::a_user_panes_file_keeps_its_own_policy_on_the_apps_server` (a pane's file has its one policy, the pane's, on both servers, with or without `app=1`) are guards: they passed before and after. Not run in a webview: that the app's webview applies the policy to a frame's own navigation is the browser's behaviour.
 - `crates/serve/tests/server.rs::a_server_that_stops_leaves_the_running_ones_file` — two servers on one app dir: the first's drop leaves `server.json` naming the second; the second's drop removes it.
 - `crates/serve/tests/slow_hub.rs::a_hub_held_by_a_hung_git_leaves_the_server_answering` — three sockets subscribed and pinging while a fake `git` hangs the hub; `/api/health` still answers within 7 s (SYS-5; it was 3 s, and 7 not 10 because the hung git is killed after 10 s; issue 36, not seen failing).
 - `crates/serve/tests/held_hub.rs::a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files` — the hub really held (`Hub::hold_for_test`): one socket closes, three more say hello, three pane files are asked; health answers ten times (10 s each, it was 3 s: issue 36, not seen failing), and the three are welcomed once the hub is free (issue 32).
@@ -3110,7 +3121,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `crates/serve/src/tailscale.rs::tests::a_child_is_asked_to_stop_before_it_is_killed` — a child trapping TERM exits 0; one ignoring it is killed with signal 9 after the grace.
 - `crates/serve/src/tailscale.rs::tests::a_proxy_that_ends_at_once_is_seen_and_one_that_runs_is_not` *(unix; issue 39)* — a shell that exits 3 is seen with its status and leaves nothing to signal; one that runs gives None after 100 ms and is stopped at the drop. New with the function.
 - `crates/cli/tests/cli.rs::serve_stops_when_tailscale_serve_ends_at_once` *(unix; issue 39)* — a made-up `tailscale` first on PATH whose `serve` exits 3: the tailnet address is not printed, exit code 1, stderr says "tailscale serve ended", no `server.json` is left (the address was printed before). `::serve_prints_the_tailnet_address_while_tailscale_serve_runs` — the local address, then `https://box.example.ts.net/?token=…`, a clean stop on SIGTERM; passed before and after. The real `tailscale` never runs in a test.
-- `crates/cli/tests/cli.rs::serve_stops_cleanly_on_sigterm` — `ccboard serve` writes `server.json`, exits 0 on SIGTERM and removes it. The child is held by a guard (`Reaped`) whose `Drop` kills it and waits for it: an assertion that failed before the last lines left `ccboard serve` running (issue 36; seen both ways).
+- `crates/cli/tests/cli.rs::serve_stops_cleanly_on_sigterm` — `ccvista serve` writes `server.json`, exits 0 on SIGTERM and removes it. The child is held by a guard (`Reaped`) whose `Drop` kills it and waits for it: an assertion that failed before the last lines left `ccvista serve` running (issue 36; seen both ways).
 - (2026-12-23) `crates/serve/tests/server.rs::a_request_for_another_host_is_refused_on_every_route`, `::the_three_local_names_are_this_server`, `::behind_tailscale_the_tailnet_name_is_this_server_too`, `::a_panes_install_record_is_not_served_under_another_spelling`, `::the_data_folder_and_the_servers_file_are_their_users_only`; `crates/serve/src/access.rs::tests::host_rules`.
 - (2026-12-23) `crates/core/src/paths.rs::tests::the_fallback_folder_is_named_for_its_user`, `::tests::the_data_folder_is_made_for_its_user_only_and_one_already_there_is_left`.
 - (2026-12-23) `crates/serve/tests/server.rs::a_local_name_is_this_server_at_any_port`, `::a_name_given_with_allow_host_is_this_server_too`, `::a_forwarded_host_makes_no_foreign_origin_the_boards`; `crates/cli/src/serve.rs::tests::allow_host_takes_a_host_s_name_and_nothing_else`; `crates/core/src/paths.rs::tests::a_fallback_folder_that_is_a_link_or_another_users_is_not_used`, `::tests::app_fallback`.
@@ -3119,9 +3130,9 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `Shell` trait (core) with F-13, F-15, F-25, F-26, F-32, F-34, F-80: `start` wraps `cfg.shell` in `WebhookShell` (`lib.rs:145`), so every host method passes through `webhook.rs`.
 - `server.json` `{port, pid}` with F-37 (`audit.rs:9` `running_port`) and F-39 (`serve`, `panes dev` write it through `start`).
 - URL query `token` with F-40 (the board moves it to `sessionStorage`); `follow=any`, `app=1`, `window`, `session` are added by the app (F-34, F-35) and `pane=<id>` by `panes dev` (F-39/F-56).
-- `CCBOARD_BOARD_DIR` build env with F-38 (`Makefile:14` builds `app/dist` first; `release.yml:49`).
+- `CCVISTA_BOARD_DIR` build env with F-38 (`Makefile:14` builds `app/dist` first; `release.yml:49`).
 - `Hub::connect/receive/wake/disconnect`, `dev_pane`, `set_dev_pane`, `pane_changed`, `set_recording`, `put_settings` with F-28 (PRO).
-- `ccboard_core::panes::{get,file,file_in,dev,csp}` with F-56 (PAN).
+- `ccvista_core::panes::{get,file,file_in,dev,csp}` with F-56 (PAN).
 - `export::{Transcript, render, render_redacted}`, `Identity::of_this_machine` with F-25 (STO).
 - `follow::status::pid_alive` with F-05.
 - `tailscale.rs` is used only by `cli/src/serve.rs` (F-39); the app never starts the proxy.
@@ -3133,7 +3144,7 @@ board file are `no-store`; a first Tailscale login is announced once on stderr w
 - `--tailscale` end to end (`cli()`, `dns_name`, `Proxy::start`) has no test: it needs a tailnet. The only Tailscale tests are the header gate and the argv.
 - The first-login stderr line (`routes.rs:85-97`) is not asserted.
 - `export` with `turn=`, `redact=0`, `full=1`, `format=html|json|review` over HTTP: only `format=md` is exercised; the other branches rely on STO's renderer tests.
-- The embedded *built* board: `health_needs_no_token_and_the_page_is_not_cached` asserts the placeholder title; when `app/dist` exists the test still passes only because the built `index.html` also has `<title>ccboard</title>` (verify first that it does on the next board change).
+- The embedded *built* board: `health_needs_no_token_and_the_page_is_not_cached` asserts the placeholder title; when `app/dist` exists the test still passes only because the built `index.html` also has `<title>ccvista</title>` (verify first that it does on the next board change).
 - Sequence: a hostile web page on the same machine opens `ws://127.0.0.1:<port>/ws` → the browser sends its `Origin` → `origin_ok` compares it with `Host` → 403 before upgrade. Right. The same page fetching `GET /api/export/<id>` has no token → 401; `GET /` and the JS files are served (public on loopback by design). A local *process* can forge `Origin`, `X-Forwarded-Host` and `Tailscale-User-Login` but already has local access; the token is what protects `/ws` and the export.
 - Sequence: a LAN host sends `Tailscale-User-Login: me@…` → it cannot reach the socket at all (`lib.rs:155` binds `127.0.0.1`); only `tailscale serve` on this machine proxies in. Right.
 - Sequence: a proxied request whose Host is the tailnet name → `origin_ok` reads `x-forwarded-host` first → matches the browser's Origin. Right. A `Host` that is not loopback without proxy headers (a local `curl -H Host:`) → `/ws` with no Origin passes; with a mismatched Origin 403. Right. **2026-12-23:** `Host` itself is now checked on every route (`access.rs` `host_ok`): a request that names another host is refused before any of this.
@@ -3184,7 +3195,7 @@ the tray; clicking the icon reopens the window), SPEC 10 item 3 (`Shell::set_tra
 2026-11-28 · 4.1 (the Sessions item sets `#sessions`; recording through `Hub::set_recording`
 saved as `recording`; icons drawn by `scripts/tray-icons.py`), phase 9.2c (two glance lines),
 review SYS-5 (never the hub's lock on the main thread), BRD-2 (launch at login kept as a
-setting). Code promises the docs do not say: the tooltip is `ccboard · <state>` plus the glance;
+setting). Code promises the docs do not say: the tooltip is `ccvista · <state>` plus the glance;
 left click shows the window, the menu opens on right click only.
 
 #### Code (SYS)
@@ -3194,7 +3205,7 @@ left click shows the window, the menu opens on right click only.
 - `app/src-tauri/src/tray.rs:75` `Glance`, `:79` `RecordingItem`, `:83` `LoginItem` — managed state so the menu's items can be changed later.
 - `app/src-tauri/src/tray.rs:86` `set_launch_at_login` — the autostart plugin's enable/disable, returns `is_enabled`.
 - `app/src-tauri/src/tray.rs:98` `save_launch_at_login` — on a named thread, `hub.put_settings(launch_at_login = true | null)`.
-- `app/src-tauri/src/tray.rs:113` `tooltip` — `ccboard · <state>`.
+- `app/src-tauri/src/tray.rs:113` `tooltip` — `ccvista · <state>`.
 - `app/src-tauri/src/tray.rs:125` `show` — the window focused last (`windows::focused`): show, unminimize, focus, and `location.hash = <json string>` when an action is given.
 - `app/src-tauri/src/tray.rs:141` `toggle_recording` — on a named thread: `!hub.recording()` → `set_recording` → `put_settings(recording)` → `done(on)`.
 - `app/src-tauri/src/tray.rs:157` `create` — items open, sessions, recording (checked from `hub.recording()`), login (checked from the system, saved to the setting at start), quit, two disabled glance lines; `show_menu_on_left_click(false)`; the handlers: `open` → `show`, `sessions` → `show(#sessions)`, `recording` → `toggle_recording` then `set_checked` on the main thread, `login` → `set_launch_at_login` + `set_checked` + `save_launch_at_login`, `quit` → `app.exit(0)`; left click up → `show`.
@@ -3205,7 +3216,7 @@ left click shows the window, the menu opens on right click only.
 #### Tests (SYS)
 - `app/src-tauri/src/tray.rs::tests::the_recording_item_never_waits_for_a_busy_hub` — with the hub held by a hung fake `git`, `toggle_recording` returns within 3 s and, once free, recording is on and the callback got `true` (unix only).
 - `app/src-tauri/src/tray.rs::tests::the_glance_says_the_state_and_where_only` — the two lines for working, a 3-option question (2h05m), and an approval with no project or turn.
-- `app/src-tauri/src/lib.rs::tests::every_state_has_a_tray_icon` — each of the five icons decodes 44 px wide and each tooltip starts `ccboard · `.
+- `app/src-tauri/src/lib.rs::tests::every_state_has_a_tray_icon` — each of the five icons decodes 44 px wide and each tooltip starts `ccvista · `.
 - `crates/serve/tests/webhook.rs::every_shell_method_reaches_the_host` — `set_tray` and `recording` pass through the wrapper the hub holds.
 - **No automated test**: `create` (the menu, its handlers), `show` (window show/eval), `set_launch_at_login`, `save_launch_at_login`, `AppShell::set_tray`/`recording`/`launch_at_login`, the left-click event, the single-instance and Reopen paths. These need a running Tauri app.
 
@@ -3232,9 +3243,9 @@ left click shows the window, the menu opens on right click only.
 <!-- SYS -->
 
 #### Promise
-SPEC 3.6 "The menu bar" (ccboard: About, Settings…, Quit; File: Export…, Sessions…, New Window
+SPEC 3.6 "The menu bar" (ccvista: About, Settings…, Quit; File: Export…, Sessions…, New Window
 ⌘N, Close Window; Edit system; View: Zoom pane, Pane menu…, Layouts, Catch up, Follow newest,
-Theme, Density; Window system; Help: ccboard Help, Keys, Open the board in your browser,
+Theme, Density; Window system; Help: CCVista Help, Keys, Open the board in your browser,
 Open data folder, Open debug log, Save debug logs…, Install hook…, Check for updates…),
 DECISIONS 2026-12-02 · 9.13 (the debug flag file), 2026-12-09 (Check for updates… opens the
 releases page, no updater), 2026-12-10 · note 39 (Save debug logs…), 2026-12-11 · note 36,
@@ -3242,49 +3253,49 @@ review SYS-11 (the tick after a failed write). Code promises the docs do not say
 Search… and Save layout as…; View has Home and Copy board as text; Layouts has Saved layouts…
 then the six presets; Help has a check item "Debug log (from the next start)" (docs/help names
 it); the menu is built once (saved layouts are not listed by name); the releases URL is
-`https://github.com/faburry23/ccboard/releases`.
+`https://github.com/faburry23/ccvista/releases`.
 
 #### Code (SYS)
 - `app/src-tauri/src/menu.rs:22-35` ids — `menu:data-folder`, `menu:debug-log`, `menu:debug-flag`, `menu:save-logs`, `menu:updates`, `menu:new-window`, `menu:open-browser`; `:31` `RELEASES`; `:39` `APP_SIDE` (test only: the nine app-side ids: those seven, `menu:hook` (`hook_menu::ID`) and `menu:todo-tools` (`todo_menu::ID`, issue 9)).
 - `app/src-tauri/src/menu.rs:53` `LAYOUTS` — `one two four eight twelve default`.
 - `app/src-tauri/src/menu.rs:56` `items` — every hash item as `(submenu, label, hash)`: `#screen/*`, `#menu/save_layout`, `#key/*`, `#menu/load_layout`, `#layout/<preset>`, `#theme/*`, `#density/*`, `#screen/help`, `#screen/help/keys`.
 - `app/src-tauri/src/menu.rs:103` `item` / `:111` `refs` — `MenuItem::with_id(app, hash, label)`.
-- `app/src-tauri/src/menu.rs:116` `create` — About (version from `ccboard_core::VERSION`), Settings…, Quit; File (+ New Window `CmdOrCtrl+N`, Close Window predefined); Edit (undo…select all); View (+ Layouts, Theme, Density submenus); Window (minimize, maximize, fullscreen); Help (+ browser, data, log, flag check item ticked from the flag file, save, hook item from `hook_menu::item`, Check for updates…); `app.set_menu`; `on_menu_event` → `act`.
+- `app/src-tauri/src/menu.rs:116` `create` — About (version from `ccvista_core::VERSION`), Settings…, Quit; File (+ New Window `CmdOrCtrl+N`, Close Window predefined); Edit (undo…select all); View (+ Layouts, Theme, Density submenus); Window (minimize, maximize, fullscreen); Help (+ browser, data, log, flag check item ticked from the flag file, save, hook item from `hook_menu::item`, Check for updates…); `app.set_menu`; `on_menu_event` → `act`.
 - `app/src-tauri/src/menu.rs:236` `act` — `NEW_WINDOW` → `windows::open(app, None)`; `OPEN_BROWSER` → `BrowserUrl` through the opener (warn + notify on error); `DATA_FOLDER` → `open(app dir)`; `DEBUG_LOG` → this run's file, else the logs folder, else a notification; `DEBUG_FLAG` → write/remove `debug-log.on`, `tick_after`, then `ask_restart` or notify; `SAVE_LOGS` → `save_logs`; `menu:hook` → `hook_menu::act`; `UPDATES` → opener on `RELEASES`; any id starting `#` → `tray::show(app, Some(hash))`.
 - `app/src-tauri/src/menu.rs:305` `save_logs` — a save dialog (parent: the focused window) suggesting `<bundle>.zip` on macOS; the callback spawns a thread running `save_logs_to` and notifies the result.
-- `app/src-tauri/src/menu.rs:339` `save_logs_to` — off macOS `diag::gather(app, to)`; on macOS gathers into `<tmp>/ccboard-save-<pid>-<name>/<name>`, `diag::zip` to `to`, removes the stage.
+- `app/src-tauri/src/menu.rs:339` `save_logs_to` — off macOS `diag::gather(app, to)`; on macOS gathers into `<tmp>/ccvista-save-<pid>-<name>/<name>`, `diag::zip` to `to`, removes the stage.
 - `app/src-tauri/src/menu.rs:359` `ask_restart` — "Restart now" → `app.request_restart()`; "Later" → a notification.
 - `app/src-tauri/src/menu.rs:390` `tick_after` — the tick to show after a click given whether the write succeeded.
-- `app/src-tauri/src/menu.rs:396` `hook_program` / `:407` `hook_command` — `<exe's folder>/ccboard[.exe]` and `hook_setup::command_for` of it (shared with F-08).
-- `app/src-tauri/src/menu.rs:412` `notify` / `:424` `open` — a notification titled ccboard; `opener.open_path`.
+- `app/src-tauri/src/menu.rs:396` `hook_program` / `:407` `hook_command` — `<exe's folder>/ccvista[.exe]` and `hook_setup::command_for` of it (shared with F-08).
+- `app/src-tauri/src/menu.rs:412` `notify` / `:424` `open` — a notification titled CCVista; `opener.open_path`.
 
 #### Tests (SYS)
 - `app/src-tauri/src/menu.rs::tests::a_failed_debug_log_switch_shows_the_tick_as_it_was` — the four `tick_after` cases.
 - `app/src-tauri/src/menu.rs::tests::every_menu_item_sends_a_hash_the_board_accepts` — every hash in `items()` is in `app/src/shell/menu-actions.json` and every listed hash (but `#sessions`) is sent by some item; at least 18 items.
-- `app/src-tauri/src/menu.rs::tests::saving_the_debug_logs_leaves_a_folder_of_the_same_name_alone` — `save_logs_to` zips (macOS, listing has `ccboard-debug-x/debug-logs/run.log`, no `._`) or copies (elsewhere), leaving the user's `out/logs/keep.txt` alone.
+- `app/src-tauri/src/menu.rs::tests::saving_the_debug_logs_leaves_a_folder_of_the_same_name_alone` — `save_logs_to` zips (macOS, listing has `ccvista-debug-x/debug-logs/run.log`, no `._`) or copies (elsewhere), leaving the user's `out/logs/keep.txt` alone.
 - `app/src-tauri/src/menu.rs::tests::the_app_side_items_send_no_hash` — the nine `APP_SIDE` ids start with no `#` and are not in `items()`; `menu:hook` and `menu:open-browser` are asserted to be among them (`menu:todo-tools` is the ninth).
-- `app/src-tauri/src/menu.rs::tests::the_hook_runs_the_command_next_to_the_app` — `hook_program` joins `ccboard[.exe]` to the exe's folder; a spaced path is quoted; `hook_command()` parses back with `hook_setup::parse`.
+- `app/src-tauri/src/menu.rs::tests::the_hook_runs_the_command_next_to_the_app` — `hook_program` joins `ccvista[.exe]` to the exe's folder; a spaced path is quoted; `hook_command()` parses back with `hook_setup::parse`.
 - **No automated test**: `create` (the menu tree, keyboard accelerator, About metadata), `act` (every branch), `save_logs` (the dialog), `ask_restart`, `notify`, `open`, `on_menu_event` wiring. The board side's acceptance of the hashes is `app/src/shell/hash.test.ts` (BRD, F-50).
 
 #### Shares
 - `app/src/shell/menu-actions.json` with F-50 (the hash grammar `#screen/…`, `#key/<key id>`, `#menu/…`, `#layout/…`, `#theme/…`, `#density/…`) and F-52 (`#sessions`).
 - `tray::show` (F-32) delivers every hash through `location.hash` on the focused window (F-34).
-- `BrowserUrl` managed state (F-35), `windows::open` (F-34), `hook_menu::{item, act, ID}` (F-08), `ccboard_core::paths::{app_dir, DEBUG_FLAG, current_debug_log}` and `diag::{LOGS, bundle_name, gather, zip}` (F-36; `crates/cli/src/debug.rs` uses the same `diag` functions).
+- `BrowserUrl` managed state (F-35), `windows::open` (F-34), `hook_menu::{item, act, ID}` (F-08), `ccvista_core::paths::{app_dir, DEBUG_FLAG, current_debug_log}` and `diag::{LOGS, bundle_name, gather, zip}` (F-36; `crates/cli/src/debug.rs` uses the same `diag` functions).
 - `tauri-plugin-opener` (open_url/open_path) with F-26/F-35; `tauri-plugin-dialog` with F-25; `tauri-plugin-notification` with F-13.
 
 #### Not covered
 - SPEC 3.6 "Every item does what the key does": true for hash items by construction (the board maps `#key/<id>` to its key registry; BRD tests). Items with no key (Settings…, Export…, Sessions… screens) send `#screen/…`. Untested in the app: that a hash arriving on a window whose board is mid-reconnect is honoured (BRD).
-- Sequence: `ccboard debug on` in a terminal while the app runs → `menu.rs:198-200` read the flag once at `create` → the Help check item stays unticked until the next start; clicking it then *removes* the flag (`:266` `on = !flag.exists()` → false) while the menu flips to ticked, then `tick_after(false, true)` → `Some(false)` corrects it to unticked. Right in the end, but the user's first click turns the log off. Nice to have: re-read the flag on menu open (no Tauri hook for that) or state it in help.
+- Sequence: `ccvista debug on` in a terminal while the app runs → `menu.rs:198-200` read the flag once at `create` → the Help check item stays unticked until the next start; clicking it then *removes* the flag (`:266` `on = !flag.exists()` → false) while the menu flips to ticked, then `tick_after(false, true)` → `Some(false)` corrects it to unticked. Right in the end, but the user's first click turns the log off. Nice to have: re-read the flag on menu open (no Tauri hook for that) or state it in help.
 - Sequence: Save debug logs… cancelled → the callback gets `None` → returns silently. Right.
 - Sequence: Save debug logs… on macOS to a path on a volume where `ditto` cannot write → `diag::zip` false → "ditto could not write the zip" notification; the stage is removed. Right; the test covers only the success path.
 - `DEBUG_LOG` opens the current run's log *file* with the system's default app for `.log` (Console on macOS). Fine; untested.
 - `ask_restart`'s `request_restart` while the server stop takes long → `RunEvent::Exit` path with its 2 s wait (F-34). Untested.
 - `UPDATES` and `OPEN_BROWSER` on a machine with no browser → warn (and notify for the browser item only). Inconsistent; nice to have.
-- Linux/Windows: the same menu is drawn inside the window (module comment); `CmdOrCtrl+N` becomes Ctrl+N; "Quit ccboard" lives under a "ccboard" submenu there too. Untested by hand (TODO 169-171).
+- Linux/Windows: the same menu is drawn inside the window (module comment); `CmdOrCtrl+N` becomes Ctrl+N; "Quit CCVista" lives under a "ccvista" submenu there too. Untested by hand (TODO 169-171).
 
 #### Findings for changes.md
 - **Nice to have.** `menu.rs:293-297` `UPDATES` failure only logs, while `OPEN_BROWSER` (`:241-247`) logs and notifies. Make both notify.
-- **Nice to have.** The flag check item's state is read once at start (`menu.rs:198`); `ccboard debug on/off` from the terminal desynchronises it until restart. Either re-read before acting (treat the click as "set to the opposite of the file now", which it already does) and refresh the tick from the file at each `act`, or document.
+- **Nice to have.** The flag check item's state is read once at start (`menu.rs:198`); `ccvista debug on/off` from the terminal desynchronises it until restart. Either re-read before acting (treat the click as "set to the opposite of the file now", which it already does) and refresh the tick from the file at each `act`, or document.
 - **Nice to have.** SPEC 3.6 does not list "Debug log (from the next start)", "Search…", "Save layout as…", "Home", "Copy board as text" or "Saved layouts…" though the menu has them and docs/help does; update SPEC 3.6 (a doc-only change).
 
 <!-- BRD-2 -->
@@ -3361,7 +3372,7 @@ waits at most 2 s for the server to stop.
 - `app/src-tauri/src/windows.rs:31` `window_url` / `:44` `is_session_id` — `&window=<label>` for every window but `main`, `&session=<id>` only for a well-formed id.
 - `app/src-tauri/src/windows.rs:50` `Close` / `:58` `close_action` — `Hide` when no other board window is visible, else `Close`.
 - `app/src-tauri/src/windows.rs:67` `is_board` — `main` or `w<digits>`.
-- `app/src-tauri/src/windows.rs:75` `build` — `WebviewWindowBuilder::new(label, External(url))`, title ccboard, 1280×800, min 480×320.
+- `app/src-tauri/src/windows.rs:75` `build` — `WebviewWindowBuilder::new(label, External(url))`, title CCVista, 1280×800, min 480×320.
 - `app/src-tauri/src/windows.rs` `open` — with no session, `to_show` first (a hidden board window, `main` then the lowest `wN`: `show`, `unminimize`, `set_focus`, as `tray::show`; issue 16); else `next_label` over `app.webview_windows()` keys, `build`, `set_focus`; warn on failure. Test: `windows::tests::new_window_shows_a_hidden_window_before_it_makes_one` (the pure `to_show` only; `open` itself needs a running app: the owner's check).
 - `app/src-tauri/src/windows.rs:108` `focused` — the `Focused` label if that window exists, else `main`, else any board window.
 - `app/src-tauri/src/windows.rs:123` `was_focused` — records a board window's label on `WindowEvent::Focused(true)`.
@@ -3387,7 +3398,7 @@ waits at most 2 s for the server to stop.
 #### Shares
 - Window labels `main`, `wN` with F-80 (`page-<window>/<id>` webviews; `shell.rs:208` `split_page_id` and core `requests.rs:423` both validate `main|w<digits>`), F-32/F-33 (`focused`), F-13 (`board_in_front` checks `is_board`).
 - URL params `window`, `session`, `follow=any`, `app=1`, `token` with F-40/F-42 (`lib/window.ts` `windowLabel()` and `scoped(key)` per the plan; `inApp()` at `app/src/transport/live.ts:59`).
-- Setting `windows.open` with F-24 (saved through `Hub::put_settings`; **it travels in `ccboard config export`**: `crates/core/src/store/config.rs:19` `kept` filters only `pane:`, `ack:` and `games.*.best`).
+- Setting `windows.open` with F-24 (saved through `Hub::put_settings`; **it travels in `ccvista config export`**: `crates/core/src/store/config.rs:19` `kept` filters only `pane:`, `ack:` and `games.*.best`).
 - Per-window board keys `last:<label>`, `follow.pin:<label>`, `follow.last:<label>` (BRD, F-42/F-45): a closed label's keys come back because the label does.
 - `Shell::new_window` (core `shell.rs:76`) with F-28 (`requests.rs:392-395`) and F-42 (`Strip.tsx:213`, the new-session question's "New window" answer).
 - `Server` state and `Running::stop` with F-30; `diag::close_run` with F-36.
@@ -3395,7 +3406,7 @@ waits at most 2 s for the server to stop.
 
 #### Not covered
 - Sequence (the lead finding): the board answers the new-session question with "New window" in the app → `Strip.tsx:213` sends `{"type":"shell","action":"new_window","args":{"session":id}}` → `requests.rs:392` calls `self.cfg.shell.new_window(…)` → `cfg.shell` is the `WebhookShell` from `lib.rs:145` → `webhook.rs:89` forwards `new_window` to the host's (changes.md A1; before, the trait's empty default ran and no window opened, while File → New Window worked because `menu.rs` calls `windows::open` directly). Right; under a test as far as the wrapper (`every_shell_method_reaches_the_host`), not the window.
-- Sequence: quit while the hub's lock is held (a git listing hangs) → `lib.rs:143` `recv_timeout(2 s)` returns → the process exits → `windows.open` is not saved and `running.stop()` never completes, so `Running::shutdown`'s `server.json` removal never runs → `server.json` stays → `ccboard audit` says "in use now" until the pid is reused (pid check saves it mostly). Acceptable for a hang; note it.
+- Sequence: quit while the hub's lock is held (a git listing hangs) → `lib.rs:143` `recv_timeout(2 s)` returns → the process exits → `windows.open` is not saved and `running.stop()` never completes, so `Running::shutdown`'s `server.json` removal never runs → `server.json` stays → `ccvista audit` says "in use now" until the pid is reused (pid check saves it mostly). Acceptable for a hang; note it.
 - Sequence: `windows.open` holds a label that is malformed → `is_board` filters it. Holds a duplicate (`["w2","w2"]`) → opened once; a window that cannot be built is a warning, never a start that fails (`lib.rs:67-79`, changes.md B13). Only reachable by editing the database: `windows.open` stays out of a config file (`store/config.rs::tests::a_machines_own_settings_stay_out_of_the_file`). The restore loop itself has no test.
 - Sequence: a label collision after restore: `w2` restored, then New Window → `next_label` sees `w2` open → `w3`. Right. A window closed (not hidden) frees its label; a hidden one keeps it (hidden windows are still in `webview_windows()`), and since issue 16 New Window with no session shows a hidden window again (`main` first, then the lowest `wN`) before it makes one: `windows::tests::new_window_shows_a_hidden_window_before_it_makes_one` (the choosing; the showing needs the app).
 - Sequence: `w2` was the last visible when closed → it hides; the user shows `main` from the tray (`focused` = w2, still there → shows **w2**, not main). Then closes w2 again → `others_visible` (main hidden) = 0 → hides. Fine, but `main` can only come back through the Dock/Reopen or another window's focus. Then quit → `on_screen` saves nothing → next start opens `main` alone: w2's layout keys survive under `last:w2` but the window does not. Note 10 says "the windows open at quit come back" — a hidden window is not open, so this reads as intended; say so in help.
@@ -3520,11 +3531,11 @@ frame's content or a webhook URL past its host), 2026-12-02 · 9.13 (the switch 
 2026-12-09 · note 20 (three lines: header with the build's commit and the machine, one mark per
 process under `debug-runs/`; one file per run under `debug-logs/`, `commands.log` for short
 commands cut to 1 MB, retention 7 days then 50 MB at each start, never the current run, both in
-Settings; `ccboard debug send` zips with `ditto`; heartbeat once a minute: clients, followed
+Settings; `ccvista debug send` zips with `ditto`; heartbeat once a minute: clients, followed
 sessions, own memory, per session log size / bytes behind / events held), note 37 (`--norsrc`),
 2026-12-10 · note 39 (Help → Save debug logs… gathers in a temp folder of the app's own, zips on
 macOS, a folder elsewhere); SECURITY.md rows for `debug-log.on`, `debug-runs/<pid>.json`,
-`debug-logs/…`, `~/Desktop/ccboard-debug-<time>.zip`.
+`debug-logs/…`, `~/Desktop/ccvista-debug-<time>.zip`.
 #### Code (STO)
 - `crates/core/src/diag.rs:14` `RUNS` = `debug-runs`; `18-29` `struct Unfinished {pid, started, version, commit, command}`; `31` `mark(app, pid)`.
 - `crates/core/src/diag.rs:37` `marks(command)` — only the app (empty command) and `serve …` leave a mark.
@@ -3535,12 +3546,12 @@ macOS, a folder elsewhere); SECURITY.md rows for `debug-log.on`, `debug-runs/<pi
 - `crates/core/src/diag.rs:144` `retention(app)` — the two settings from the DB (`> 0`, else defaults).
 - `crates/core/src/diag.rs:163` `prune_logs(app, current)` — list files, `prune`, remove; cut `commands.log` to its last `COMMANDS_MAX` bytes.
 - `crates/core/src/diag.rs:197` `close_run(app)` — remove this process's mark.
-- `crates/core/src/diag.rs:203` `bundle_name(now)` — `ccboard-debug-<iso 19 chars, ':'→'-'>`.
+- `crates/core/src/diag.rs:203` `bundle_name(now)` — `ccvista-debug-<iso 19 chars, ':'→'-'>`.
 - `crates/core/src/diag.rs:215` `gather(app, out)` — copy the files of `debug-logs/` and `debug-runs/` and an old `debug.log`; nothing else (`copy_files`, 227, non-recursive).
 - `crates/core/src/diag.rs:245` `zip(folder, zip)` — macOS only: `ditto -c -k --norsrc --keepParent`.
 - `crates/core/src/diag.rs:256` `machine()` — os, arch, cpu brand, cores, memory_gb via `sysinfo`.
 - `crates/core/src/diag.rs:282` `log_panics()` — a panic hook logging the panic and a forced backtrace at error level, then the previous hook.
-- (ADP/SYS-owned but the feature's spine) `crates/core/src/paths.rs:85` `DEBUG_LOG`, `89` `DEBUG_FLAG` = `debug-log.on`, `94` `debug_wanted` (`CCBOARD_DEBUG=1` or the flag), `111` `debug_log(app, commit)` — installs the subscriber on `log_path`, `prune_logs`, header lines (version, commit, pid, command, machine), the `open_run` warnings, `log_panics`.
+- (ADP/SYS-owned but the feature's spine) `crates/core/src/paths.rs:85` `DEBUG_LOG`, `89` `DEBUG_FLAG` = `debug-log.on`, `94` `debug_wanted` (`CCVISTA_DEBUG=1` or the flag), `111` `debug_log(app, commit)` — installs the subscriber on `log_path`, `prune_logs`, header lines (version, commit, pid, command, machine), the `open_run` warnings, `log_panics`.
 #### Tests (STO)
 - `crates/core/src/diag.rs::tests::gathering_copies_the_debug_logs_and_marks_and_nothing_else` — the bundle name for a fixed time; only `debug-logs/*`, `debug-runs/*`, `debug.log` are copied (not the archive, not the DB).
 - `crates/core/src/diag.rs::tests::a_run_that_never_quit_is_reported_once_and_a_clean_one_never` — a dead pid's mark is reported once and removed; this run's mark exists; a second `open_run` reports nothing; `close_run` removes it.
@@ -3553,8 +3564,8 @@ macOS, a folder elsewhere); SECURITY.md rows for `debug-log.on`, `debug-runs/<pi
 - Settings keys `debug.keep_days`, `debug.keep_mb` with F-24 (store) and F-51 (`Screens.tsx:80-81, 807-811`).
 - `paths::debug_log` is called first thing by `crates/cli/src/main.rs:152-153` (never for `hook`) and the app; `diag::close_run` at a clean quit (`main.rs:171`, `app/src-tauri/src/lib.rs:147`).
 - The heartbeat is the hub's (`hub.rs:80-108` `Beat`, `1506-1525` `heartbeat`, `HEARTBEAT_EVERY` 60 s, only when `tracing::enabled!(DEBUG)`); the header's settings line is `hub.rs:53-79` `log_settings` (F-24 keys, yes/no only).
-- `ccboard debug on|off|send` (`crates/cli/src/debug.rs:22-64`, F-39): the flag file, `gather` into `~/Desktop/<bundle_name>`, `zip`, remove the folder.
-- Help → Debug log / Open debug log / Save debug logs… (`app/src-tauri/src/menu.rs:250-350`, F-33): `paths::current_debug_log`, the flag toggle with an ask-restart (note 21), `save_logs_to` staging under `temp_dir()/ccboard-save-<pid>-<name>` then `zip` to the chosen path.
+- `ccvista debug on|off|send` (`crates/cli/src/debug.rs:22-64`, F-39): the flag file, `gather` into `~/Desktop/<bundle_name>`, `zip`, remove the folder.
+- Help → Debug log / Open debug log / Save debug logs… (`app/src-tauri/src/menu.rs:250-350`, F-33): `paths::current_debug_log`, the flag toggle with an ask-restart (note 21), `save_logs_to` staging under `temp_dir()/ccvista-save-<pid>-<name>` then `zip` to the chosen path.
 - `iso` (F-22) names the files; `follow::status::pid_alive` (F-05) decides "gone"; `sysinfo` (F-31) describes the machine.
 - `footprint.rs:99-116, 237-260` rows describe all of it (F-37).
 - CLI tests `crates/cli/tests/cli.rs::debug_on_off_and_send_work_without_the_app`, `::debug_send_zips_no_macos_dot_underscore_files`, `::the_debug_log_is_written_only_when_asked` (SYS).
@@ -3582,14 +3593,14 @@ before the database opens and the command shares the folder), 2026-12-09 · owne
 (Restart now = Tauri's `request_restart`: the normal quit then a fresh start), 2026-12-10 ·
 owner's note 39 (Save debug logs… saves what `debug send` gathers; a zip on macOS made in a
 folder of the app's own under the temp folder; a folder elsewhere), SECURITY rows for
-`debug-logs/`, `debug-runs/<pid>.json`, `debug-log.on`, `~/Desktop/ccboard-debug-<time>.zip`
+`debug-logs/`, `debug-runs/<pid>.json`, `debug-log.on`, `~/Desktop/ccvista-debug-<time>.zip`
 "or where you choose". Code promises the docs do not say: the app logs the webview version at
 start; a clean quit calls `diag::close_run`; the CLI's `hook` never opens the log.
 
 #### Code (SYS)
-- `app/src-tauri/src/lib.rs:78-83` `run` — `paths::debug_log(app_dir, CCBOARD_COMMIT)`; logs `tauri::webview_version()`.
+- `app/src-tauri/src/lib.rs:78-83` `run` — `paths::debug_log(app_dir, CCVISTA_COMMIT)`; logs `tauri::webview_version()`.
 - `app/src-tauri/src/lib.rs:147` `RunEvent::Exit` → `diag::close_run(app_dir)`.
-- `app/src-tauri/build.rs:5-15` — `CCBOARD_COMMIT` from `git rev-parse --short HEAD` ("unknown" without a repo), rerun on `.git/HEAD`, refs, packed-refs.
+- `app/src-tauri/build.rs:5-15` — `CCVISTA_COMMIT` from `git rev-parse --short HEAD` ("unknown" without a repo), rerun on `.git/HEAD`, refs, packed-refs.
 - `app/src-tauri/src/menu.rs:264-290` `act` `DEBUG_FLAG` — toggles the file, fixes the tick (`tick_after`), `ask_restart` when turned on.
 - `app/src-tauri/src/menu.rs:250-263` `act` `DEBUG_LOG` — opens `paths::current_debug_log()` or the `diag::LOGS` folder, else notifies how to turn it on.
 - `app/src-tauri/src/menu.rs:305` `save_logs` / `:339` `save_logs_to` / `:359` `ask_restart` / `:384` `RESTART_ASK` — see F-33.
@@ -3598,30 +3609,30 @@ start; a clean quit calls `diag::close_run`; the CLI's `hook` never opens the lo
 - `crates/cli/src/debug.rs:46` `desktop` — `$HOME/Desktop` if a dir, else `.`.
 - `crates/cli/src/debug.rs:55` `gather` — `diag::gather` into `<into>/<bundle_name>`, `diag::zip` → removes the folder and returns the zip, else the folder.
 - `crates/cli/src/main.rs:151-153` — `debug_log` for every command but `hook`; `:170-172` `close_run` after a clean end.
-- `crates/cli/build.rs:5-16` — the same `CCBOARD_COMMIT` for the command.
+- `crates/cli/build.rs:5-16` — the same `CCVISTA_COMMIT` for the command.
 
 #### Tests (SYS)
-- `crates/cli/tests/cli.rs::debug_on_off_and_send_work_without_the_app` — `debug on` creates the flag; a `status` run then `debug send` leaves one `ccboard-debug-*` on the Desktop named in stdout; `debug off` removes the flag.
+- `crates/cli/tests/cli.rs::debug_on_off_and_send_work_without_the_app` — `debug on` creates the flag; a `status` run then `debug send` leaves one `ccvista-debug-*` on the Desktop named in stdout; `debug off` removes the flag.
 - `crates/cli/tests/cli.rs::debug_send_zips_no_macos_dot_underscore_files` — (macOS) a log with an xattr zips without `._` entries and with `debug-logs/commands.log`.
-- `crates/cli/tests/cli.rs::the_debug_log_is_written_only_when_asked` — nothing without `CCBOARD_DEBUG=1`; with it `commands.log` has `debug log started`, `commit=`, `machine`, `cores=`, `arch=`; no run mark after a clean end; appended, not replaced; the hook writes nothing; the flag file turns it on; removing it turns it off.
+- `crates/cli/tests/cli.rs::the_debug_log_is_written_only_when_asked` — nothing without `CCVISTA_DEBUG=1`; with it `commands.log` has `debug log started`, `commit=`, `machine`, `cores=`, `arch=`; no run mark after a clean end; appended, not replaced; the hook writes nothing; the flag file turns it on; removing it turns it off.
 - `app/src-tauri/src/menu.rs::tests::a_failed_debug_log_switch_shows_the_tick_as_it_was` — see F-33.
 - `app/src-tauri/src/menu.rs::tests::saving_the_debug_logs_leaves_a_folder_of_the_same_name_alone` — see F-33.
 - **No automated test**: the app's `run` header (webview version), `RunEvent::Exit` → `close_run`, the `DEBUG_FLAG`/`DEBUG_LOG` menu branches, `ask_restart`/`request_restart`, the dialog in `save_logs`, the `page op` timing lines. `debug send` with no Desktop folder (falls back to `.`) is not tested.
 
 #### Shares
-- Flag file `<app dir>/debug-log.on` (`paths::DEBUG_FLAG`) between the app's menu and `ccboard debug on/off`.
+- Flag file `<app dir>/debug-log.on` (`paths::DEBUG_FLAG`) between the app's menu and `ccvista debug on/off`.
 - `diag::{gather, zip, bundle_name, close_run, LOGS, RUNS}` and `paths::{debug_log, current_debug_log}` (core, STO F-36 core half) between `menu.rs` and `cli/src/debug.rs`.
-- `CCBOARD_COMMIT` build env in both `build.rs` files (the two programs each run `git rev-parse`).
+- `CCVISTA_COMMIT` build env in both `build.rs` files (the two programs each run `git rev-parse`).
 - `RunEvent::Exit` with F-34 (`windows.open`) and F-30 (`Running::stop`).
 
 #### Not covered
-- SECURITY's "`~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS)": `debug.rs:59` zips wherever `diag::zip` succeeds; `diag::zip` is macOS-only (`ditto`, core `diag.rs:245`), so the promise holds by the core's rule, not the CLI's.
+- SECURITY's "`~/Desktop/ccvista-debug-<time>.zip` (a folder elsewhere than macOS)": `debug.rs:59` zips wherever `diag::zip` succeeds; `diag::zip` is macOS-only (`ditto`, core `diag.rs:245`), so the promise holds by the core's rule, not the CLI's.
 - `debug send` writes to `.` when there is no Desktop: SECURITY says "the Desktop"; untested and undocumented.
-- Both `build.rs` files mark rerun on `.git/refs/heads` (a directory): cargo rerun-if-changed on a directory tracks its mtime, which changes when a branch ref file is added or removed, not when an existing branch's commit moves (**verify first**); `.git/HEAD` covers checkouts, `packed-refs` covers packing. A commit on the same branch may leave `CCBOARD_COMMIT` stale until the next rebuild for another reason. Nice to have.
+- Both `build.rs` files mark rerun on `.git/refs/heads` (a directory): cargo rerun-if-changed on a directory tracks its mtime, which changes when a branch ref file is added or removed, not when an existing branch's commit moves (**verify first**); `.git/HEAD` covers checkouts, `packed-refs` covers packing. A commit on the same branch may leave `CCVISTA_COMMIT` stale until the next rebuild for another reason. Nice to have.
 - Sequence: the debug log is on, the app crashes → `close_run` never runs → the next start reports "ended without quitting" (core). Right; the CLI test covers the clean path only.
 
 #### Findings for changes.md
-- **Nice to have.** `CCBOARD_COMMIT` can go stale on a same-branch commit (`crates/cli/build.rs:14-16`, `app/src-tauri/build.rs:13-15`): add `rerun-if-changed` on `.git/refs/heads/<current branch>` resolved from HEAD, or accept and note it (the header is for the owner's own testers, who build fresh).
+- **Nice to have.** `CCVISTA_COMMIT` can go stale on a same-branch commit (`crates/cli/build.rs:14-16`, `app/src-tauri/build.rs:13-15`): add `rerun-if-changed` on `.git/refs/heads/<current branch>` resolved from HEAD, or accept and note it (the header is for the owner's own testers, who build fresh).
 - **Nice to have.** `debug.rs:46-51` falls back to the current folder without saying so; print where it went (it does print the path) and mention the fallback in SECURITY's row.
 
 ### F-37 Footprint and measure: what the app touches, the budgets
@@ -3629,7 +3640,7 @@ start; a clean quit calls `diag::close_run`; the CLI's `hook` never opens the lo
 <!-- STO -->
 #### Promise
 SPEC 11 (one table in `crates/core/src/footprint.rs`; SECURITY.md generated from it, a test
-fails when stale; `ccboard audit` prints the same rows with real paths; "a step that reads or
+fails when stale; `ccvista audit` prints the same rows with real paths; "a step that reads or
 writes something new adds its row there"); SECURITY.md's three generated tables; MEASURE.md
 (budgets and results; `make measure` — SYS-owned, not in STO's files).
 #### Code (STO)
@@ -3640,14 +3651,14 @@ writes something new adds its row there"); SECURITY.md's three generated tables;
 - `crates/core/src/footprint.rs:367` `markdown()` — "What it reads" (+ the `CLAUDE_CONFIG_DIR` line), "What it writes" (+ the `<app dir>` paragraph), "What it deletes".
 - `crates/core/src/footprint.rs:395` `resolve(path, claude, app)` — backticks off, `~/.claude` and `<app dir>` replaced.
 #### Tests (STO)
-- `crates/core/tests/footprint.rs::security_md_holds_the_generated_tables` — the text between the markers in `docs/SECURITY.md` equals `markdown()`; `CCBOARD_UPDATE_EXPECTED=1` rewrites it.
+- `crates/core/tests/footprint.rs::security_md_holds_the_generated_tables` — the text between the markers in `docs/SECURITY.md` equals `markdown()`; `CCVISTA_UPDATE_EXPECTED=1` rewrites it.
 - `crates/core/tests/footprint.rs::every_kind_is_there_and_paths_resolve` — every `Act` has a row; `resolve` examples; the once-missing paths (`server.json`, `panes/<id>/`, `rules.toml`, `debug-log.on`, `.settings.json.<pid>.tmp`) are present.
 #### Shares
-- `ccboard audit` (`crates/cli/src/audit.rs:15-44`, F-39) prints `ROWS` with `resolve` and the live port from `ccboard_serve::running_port`.
+- `ccvista audit` (`crates/cli/src/audit.rs:15-44`, F-39) prints `ROWS` with `resolve` and the live port from `ccvista_serve::running_port`.
 - Every feature that touches a path is described here: F-05/F-06/F-08 (logs, pointers, wake, ended, settings.json), F-09 (rules.toml), F-19/F-20/F-26 (archive, meta, lock, keep, tasks, diffs, retention, delete), F-21/F-24 (sqlite), F-25 (exports), F-30 (server.json, listen), F-15 (send), F-36 (debug files), F-56 (panes), F-66 (project folder), F-69 (task output), F-38 (window state, WebKit, LaunchAgent), F-39 (config/measure files, import).
 - SECURITY.md's hand-written parts ("What it listens on", "sends", "never happens") are outside the markers and not generated.
 #### Not covered
-- The table is prose: nothing checks that a row *matches the code* (that is the reviewers' job). Known drifts found: `ccboard.sqlite-wal`/`-shm` are written (WAL mode, `db.rs:91`; `requests.rs:342` even sizes the WAL) but no row names them and the paragraph says "Nothing else is written"; `hostname` is run by the export redaction (`redact.rs:384`); the diffs row says `/`→`_` but the code maps `/`, `\`, `:`; the sqlite row's "when" omits `ccboard config`, `ccboard debug`/the debug-log retention (`diag::retention` opens and may *create* the database), `ccboard clean`, `ccboard reindex`, `ccboard query` (read-only) and `import-ccview`; the `debug-logs/` read row says "while the debug log is on, at start" which matches `prune_logs`.
+- The table is prose: nothing checks that a row *matches the code* (that is the reviewers' job). Known drifts found: `ccvista.sqlite-wal`/`-shm` are written (WAL mode, `db.rs:91`; `requests.rs:342` even sizes the WAL) but no row names them and the paragraph says "Nothing else is written"; `hostname` is run by the export redaction (`redact.rs:384`); the diffs row says `/`→`_` but the code maps `/`, `\`, `:`; the sqlite row's "when" omits `ccvista config`, `ccvista debug`/the debug-log retention (`diag::retention` opens and may *create* the database), `ccvista clean`, `ccvista reindex`, `ccvista query` (read-only) and `import-ccview`; the `debug-logs/` read row says "while the debug log is on, at start" which matches `prune_logs`.
 - `resolve` with a path that contains both placeholders — none does.
 - `markdown()`'s row order is `ROWS` order; a reorder changes SECURITY.md (the test would say so).
 #### Findings for changes.md
@@ -3658,11 +3669,11 @@ writes something new adds its row there"); SECURITY.md's three generated tables;
 _SYS: Footprint and measure: what the app touches, the budgets (cli half)_
 
 #### Promise
-SPEC 15 and docs/MEASURE.md (`make measure` = `ccboard measure [--seconds N] [--find]`; `--find`
-samples every process whose program name contains `ccboard` and each live Claude Code session's
+SPEC 15 and docs/MEASURE.md (`make measure` = `ccvista measure [--seconds N] [--find]`; `--find`
+samples every process whose program name contains `ccvista` and each live Claude Code session's
 process once per second; average and peak CPU and RSS; first/last RSS and growth; `--log FILE`
 CSV `seconds,pid,program,cpu_percent,rss_bytes`; the eight-hour run), SPEC 11 / SECURITY header
-(`ccboard audit` prints the footprint rows with the real paths and the port in use), DECISIONS
+(`ccvista audit` prints the footprint rows with the real paths and the port in use), DECISIONS
 review SYS-13, SYS-15, SYS-24. Code promises the docs do not say: `--interval` ≥ 0.1 s,
 `--seconds` in (0, 1e9); the first `measure` sample happens after one interval; `audit`
 replaces `/` with `\` on Windows and strips backticks.
@@ -3671,30 +3682,30 @@ replaces `/` with `\` on Windows and strips backticks.
 - `crates/cli/src/measure.rs:13` `Args` — pids, `--find`, `--seconds` (60, `positive`), `--interval` (1.0, `interval`), `--log`.
 - `crates/cli/src/measure.rs:33` `positive` / `:41` `interval` — the validators (SYS-13).
 - `crates/cli/src/measure.rs:57` `run` — refresh all processes once; pids from args and `find`; Claude's pids from `<claude dir>/sessions/*.json` (`pid` field); a `Track` per pid; CSV header when the file is new; loop: sleep interval, refresh the watched pids, push cpu/rss, append a CSV line; `print_table`.
-- `crates/cli/src/measure.rs:128` `find` — every process (not self) whose `program()` contains `ccboard`, plus Claude's live pids that exist.
+- `crates/cli/src/measure.rs:128` `find` — every process (not self) whose `program()` contains `ccvista`, plus Claude's live pids that exist.
 - `crates/cli/src/measure.rs:144` `program` — argv[0]'s file name, else the process name.
 - `crates/cli/src/measure.rs:153` `claude_pids` — the `pid` of each `sessions/*.json`.
 - `crates/cli/src/measure.rs:164` `track` / `:192` `program_column` — the label (first three argv words, argv[0] shortened) and the CSV program (`claude` for a Claude Code process, else the file name).
-- `crates/cli/src/measure.rs:207` `print_table` — per process avg/max CPU, avg/max RSS, first/last MB, growth %; `total ccboard` (labels starting `ccboard`) and `total all`; the footer.
+- `crates/cli/src/measure.rs:207` `print_table` — per process avg/max CPU, avg/max RSS, first/last MB, growth %; `total ccvista` (labels starting `ccvista`) and `total all`; the footer.
 - `crates/cli/src/audit.rs:8` `listen` / `:15` `run` — see F-39.
-- `Makefile:76-79` `measure` — release build then `target/release/ccboard measure $(MEASURE_ARGS)`.
+- `Makefile:76-79` `measure` — release build then `target/release/ccvista measure $(MEASURE_ARGS)`.
 
 #### Tests (SYS)
 - `crates/cli/tests/cli.rs::measure_samples_a_process` — 0.3 s at 0.1 s on the test's own pid prints `avg CPU%` and `growth`; `--log` writes the header and ≥ 3 lines.
 - `crates/cli/tests/cli.rs::measure_refuses_durations_it_cannot_use` — `--seconds -1`, `NaN`, `--interval 0` exit 2 (clap).
-- `crates/cli/src/measure.rs::tests::a_claude_code_process_is_named_claude_whatever_runs_it` — `program_column` for a node-run Claude, `ccboard-app`, `node server.js`.
+- `crates/cli/src/measure.rs::tests::a_claude_code_process_is_named_claude_whatever_runs_it` — `program_column` for a node-run Claude, `ccvista-app`, `node server.js`.
 - `crates/cli/tests/cli.rs::audit_lists_the_real_paths` — see F-39.
-- **No test**: `--find` (needs real processes and `sessions/*.json`), `claude_pids`, the `total ccboard` row, the "in use now" branch of `audit`.
+- **No test**: `--find` (needs real processes and `sessions/*.json`), `claude_pids`, the `total ccvista` row, the "in use now" branch of `audit`.
 
 #### Shares
 - `<claude dir>/sessions/<pid>.json` with F-05 (the same files the status reader uses; SECURITY row).
 - `server.json` / `running_port` with F-30.
-- `footprint::ROWS` with SECURITY.md (generated; `CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test footprint`).
+- `footprint::ROWS` with SECURITY.md (generated; `CCVISTA_UPDATE_EXPECTED=1 cargo test -p ccvista-core --test footprint`).
 - `sysinfo` (SPEC 4) shared with `ps.rs` and the core's system sample (F-31).
 
 #### Not covered
-- SPEC 15 "For the webview helper processes also note Activity Monitor's numbers": `--find` matches program names containing `ccboard`, so WebKit's helper processes (named by the system) are not sampled — MEASURE.md says so. Fine.
-- `--find` includes `ccboard measure` runs other than this one and any `ccboard hook` caught mid-run; the table label distinguishes them. Fine.
+- SPEC 15 "For the webview helper processes also note Activity Monitor's numbers": `--find` matches program names containing `ccvista`, so WebKit's helper processes (named by the system) are not sampled — MEASURE.md says so. Fine.
+- `--find` includes `ccvista measure` runs other than this one and any `ccvista hook` caught mid-run; the table label distinguishes them. Fine.
 - A sampled process that exits mid-run is skipped silently (`system.process(pid)` None) and its averages cover only the samples it had; the footer says "N processes" for those with ≥ 1 sample. Fine; untested.
 - `avg_f`/`avg_u` divide by `len()`; `print_table` filters empty tracks first, so no NaN. Right.
 - `--log` appends to an existing CSV without checking its header. Fine.
@@ -3720,35 +3731,35 @@ built once; `frontendDist` is the placeholder; `.cargo/config.toml` sets
 `release.yml`" is still open.
 
 #### Code (SYS)
-- `app/src-tauri/tauri.conf.json:3-5` — productName ccboard, version 0.2.0, identifier `com.felipeburry.ccboard`; `:7-9` `beforeDevCommand`/`beforeBuildCommand` `pnpm build`, `frontendDist ../../crates/serve/board`; `:12` `"windows": []` (the app builds its own); `:14` `csp: null`; `:19` `targets: all`; `:21` `minimumSystemVersion 10.15`; `:24` Windows `downloadBootstrapper`; `:26-32` icons.
-- `app/src-tauri/tauri.sidecar.json` — `beforeBuildCommand: ""`, `externalBin: ["binaries/ccboard"]`.
+- `app/src-tauri/tauri.conf.json:3-5` — productName CCVista, version 0.2.0, identifier `com.felipeburry.ccvista`; `:7-9` `beforeDevCommand`/`beforeBuildCommand` `pnpm build`, `frontendDist ../../crates/serve/board`; `:12` `"windows": []` (the app builds its own); `:14` `csp: null`; `:19` `targets: all`; `:21` `minimumSystemVersion 10.15`; `:24` Windows `downloadBootstrapper`; `:26-32` icons.
+- `app/src-tauri/tauri.sidecar.json` — `beforeBuildCommand: ""`, `externalBin: ["binaries/ccvista"]`.
 - `app/src-tauri/capabilities/default.json` — `windows: ["main", "w*"]`, `core:default`.
 - `app/src-tauri/Info.plist:7-12` — `NSDesktopFolderUsageDescription`, `NSDocumentsFolderUsageDescription`, `NSDownloadsFolderUsageDescription`, one sentence each; merged by Tauri.
-- `app/src-tauri/Cargo.toml:9-12` — lib `ccboard_app_lib`, `staticlib, cdylib, rlib`; `:24` tauri features `tray-icon, image-png, unstable`; `:25-30` the six plugins; `:31` mimalloc.
+- `app/src-tauri/Cargo.toml:9-12` — lib `ccvista_app_lib`, `staticlib, cdylib, rlib`; `:24` tauri features `tray-icon, image-png, unstable`; `:25-30` the six plugins; `:31` mimalloc.
 - `app/src-tauri/build.rs:16` — `tauri_build::build()` after the commit env.
 - `.cargo/config.toml` — `[env] MACOSX_DEPLOYMENT_TARGET = "10.13"`.
-- `Makefile:14` `app/dist` — built when missing; `:19` `test` → `scripts/test-summary.mjs`; `:27-41` `lint` (fmt, clippy `-D warnings`, cargo deny bans on the core and licenses on the workspace, the network-crate tree grep, the `std::net` grep, pnpm lints, link check); `:57-62` `build` (board, `cargo build --release -p ccboard`, copy to `binaries/ccboard-<triple>`, `tauri build --bundles app --config src-tauri/tauri.sidecar.json`); `:67-73` `tester` zip; `:78-80` `measure`; `:89-92` `bench` (three ignored suites in release); `:99-101` `clean`.
+- `Makefile:14` `app/dist` — built when missing; `:19` `test` → `scripts/test-summary.mjs`; `:27-41` `lint` (fmt, clippy `-D warnings`, cargo deny bans on the core and licenses on the workspace, the network-crate tree grep, the `std::net` grep, pnpm lints, link check); `:57-62` `build` (board, `cargo build --release -p ccvista`, copy to `binaries/ccvista-<triple>`, `tauri build --bundles app --config src-tauri/tauri.sidecar.json`); `:67-73` `tester` zip; `:78-80` `measure`; `:89-92` `bench` (three ignored suites in release); `:99-101` `clean`.
 - `deny.toml:9-10` all-features graph; `:12-19` `[advisories]` (yanked stays a warning; RUSTSEC-2026-0543, chrono unmaintained, ignored: changes.md C8); `:21-38` `[licenses]` (the eleven allowed, each the only license of some crate); `:41` `multiple-versions = allow`; `:44-69` the 24 denied crates (checked with the core as the only root).
 - `.github/workflows/ci.yml:7-15` pull_request with path filters (docs and `.md` out, `docs/help/**` in); `:21-23` concurrency cancel; `:30` matrix ubuntu/macos/windows; `:36-55` checkout, stable toolchain with rustfmt+clippy, rust-cache, pnpm 9, node 22 (every action pinned to a commit SHA, its version in a comment); `:57-61` Linux webkit/appindicator/rsvg; `:63-65` cargo-deny; `:67-69` make on Windows; `:71-76` installs; `:78-79` deny bans; `:81-85` deny advisories; `:87-101` the two greps; `:103-107` `make lint`, `make test`.
-- `.github/workflows/release.yml:3-5` on tags `v*`; `:13-20` matrix macos-latest dmg, ubuntu-22.04 appimage+deb, windows-latest msi; `:22-34` no cache (neither Rust's nor pnpm's), the actions pinned to commit SHAs; `:49-60` board build, `cargo build --release -p ccboard`, copy as `binaries/ccboard-<triple>[.exe]`; `:68-91` the six-secret presence check (a warning when some are missing); `:93-110` signed `tauri-action@v1` (`projectPath: app`, `tauriScript: pnpm tauri`, `args: --bundles <m> --config src-tauri/tauri.sidecar.json`, `tagName`, `releaseName`, `releaseDraft: true`); `:113-124` the unsigned twin.
-- `.github/workflows/bench.yml:7-14` pull_request on adapter/follow/state/watch/replay_speed paths; `:21-32` macos-latest, `CCBOARD_BENCH_SLACK=1.5`, `make bench`.
+- `.github/workflows/release.yml:3-5` on tags `v*`; `:13-20` matrix macos-latest dmg, ubuntu-22.04 appimage+deb, windows-latest msi; `:22-34` no cache (neither Rust's nor pnpm's), the actions pinned to commit SHAs; `:49-60` board build, `cargo build --release -p ccvista`, copy as `binaries/ccvista-<triple>[.exe]`; `:68-91` the six-secret presence check (a warning when some are missing); `:93-110` signed `tauri-action@v1` (`projectPath: app`, `tauriScript: pnpm tauri`, `args: --bundles <m> --config src-tauri/tauri.sidecar.json`, `tagName`, `releaseName`, `releaseDraft: true`); `:113-124` the unsigned twin.
+- `.github/workflows/bench.yml:7-14` pull_request on adapter/follow/state/watch/replay_speed paths; `:21-32` macos-latest, `CCVISTA_BENCH_SLACK=1.5`, `make bench`.
 - `.github/dependabot.yml` — github-actions (one group), cargo (minor+patch group), npm `/app` and `/sdk/pane-sdk` (minor+patch groups; `@types/node` majors ignored), monthly, prefix `Deps`.
 - (2026-12-23) `.github/workflows/release.yml`: a first job runs `scripts/check-version.mjs` with the tag (the tag must be the version in `Cargo.toml`, `tauri.conf.json` and `package.json`, a suffix as `-rc.1` aside); the build fails when `Cargo.lock` would change (`--locked`); the compiler is the channel `rust-toolchain.toml` names, read from that file; `contents: read` but for the jobs that upload, and the checkout keeps no token (`persist-credentials: false`); a tag with a suffix makes the draft a pre-release; a `checksums` job adds `SHA256SUMS.txt`. `Makefile`: `make lint` runs `check-version.mjs` (the three files must agree).
 
 #### Tests (SYS)
 - `crates/serve/tests/server.rs::health_needs_no_token_and_the_page_is_not_cached` — proves the placeholder is embedded when `app/dist` is absent (the `frontendDist` story).
 - `app/src-tauri/src/menu.rs::tests::the_hook_runs_the_command_next_to_the_app` — the sidecar's expected location next to the executable.
-- `crates/cli/tests/cli.rs::the_hook_answers_in_under_50_ms` (`#[ignore]`, `make bench`) — the hook's budget with `CCBOARD_BENCH_SLACK`.
+- `crates/cli/tests/cli.rs::the_hook_answers_in_under_50_ms` (`#[ignore]`, `make bench`) — the hook's budget with `CCVISTA_BENCH_SLACK`.
 - CI itself: `make lint` and `make test` on three OSes per pull request; `cargo deny` + two greps for the core's network rule; `cargo deny check advisories` on the whole workspace, Linux only (RustSec: vulnerable, unmaintained and yanked crates); `make lint` runs `cargo deny check licenses` (a dependency under a license not in `deny.toml` fails).
 - **No automated test**: the bundle (never built in CI except on a tag), the Info.plist merge, the capability file, the sidecar's presence in the bundle (SYS-2 was exactly this), the `.dmg`/`.msi` opening steps in README, installer size (SPEC 15), dependabot config, the release workflow's `tauri-action` inputs (TODO 127).
 
 #### Shares
-- `tauri.sidecar.json` with F-08 (`hook_program` expects `Contents/MacOS/ccboard`).
-- `CCBOARD_BOARD_DIR` (F-30) and `app/dist` ordering (Makefile `:57-58`, release.yml `:48-54`).
+- `tauri.sidecar.json` with F-08 (`hook_program` expects `Contents/MacOS/ccvista`).
+- `CCVISTA_BOARD_DIR` (F-30) and `app/dist` ordering (Makefile `:57-58`, release.yml `:48-54`).
 - `NETWORK_CRATES` list in `Makefile:5`, `ci.yml:92` and `deny.toml:44-69` (three copies of one rule).
 - `minimumSystemVersion` ↔ `.cargo/config.toml` ↔ README ("macOS 10.15 or newer").
 - `bench.yml` runs `Makefile:88-91`, which runs the CLI's hook bench (F-39).
-- `tauri.conf.json` `version` ↔ workspace `Cargo.toml` version ↔ `ccboard_core::VERSION` (shown in About, `/api/health`); TODO 127 asks for 0.2.0 in all.
+- `tauri.conf.json` `version` ↔ workspace `Cargo.toml` version ↔ `ccvista_core::VERSION` (shown in About, `/api/health`); TODO 127 asks for 0.2.0 in all.
 
 #### Not covered
 - `tauri-action@v1` input names (`projectPath`, `tauriScript`, `args`, `tagName`, `releaseName`, `releaseDraft`) are unverified against the action's README — TODO 127, **verify first**. A wrong name fails only on the next tag.
@@ -3763,22 +3774,22 @@ built once; `frontendDist` is the placeholder; `.cargo/config.toml` sets
 - (2026-12-23) The changed workflow was never run: the next tag is its first run. To watch then (the owner's checks, TODO): the version job; the Rust channel step on Windows (`sed` and CRLF); that Tauri accepts `-- --locked`; the checksums job finds the draft; the pre-release flag; one draft, not two. `scripts/check-version.mjs` has no test of its own; `make lint` runs it. A test tag such as `v0.0.0-test` now fails by design. The sums are not a signature: the build is unsigned.
 
 #### Findings for changes.md
-- **Should fix.** `tauri.conf.json:21` says `10.15`; `.cargo/config.toml` says `MACOSX_DEPLOYMENT_TARGET = "10.13"`; DECISIONS 2026-12-05 · 4.4 recorded both as 10.13. Cargo's `[env]` does not override a variable already set in the environment unless `force = true` (**verify first**), so under `tauri build` Tauri's 10.15 applies while `cargo build -p ccboard` gets 10.13: the C crates (ring, libsqlite3-sys, libmimalloc-sys, objc2) rebuild between the two runs again, which the file exists to prevent, and the sidecar is built for a different minimum than the app. Set the config to `10.15` and append a DECISIONS line.
+- **Should fix.** `tauri.conf.json:21` says `10.15`; `.cargo/config.toml` says `MACOSX_DEPLOYMENT_TARGET = "10.13"`; DECISIONS 2026-12-05 · 4.4 recorded both as 10.13. Cargo's `[env]` does not override a variable already set in the environment unless `force = true` (**verify first**), so under `tauri build` Tauri's 10.15 applies while `cargo build -p ccvista` gets 10.13: the C crates (ring, libsqlite3-sys, libmimalloc-sys, objc2) rebuild between the two runs again, which the file exists to prevent, and the sidecar is built for a different minimum than the app. Set the config to `10.15` and append a DECISIONS line.
 - **Should fix (open in TODO 127).** Verify `tauri-action@v1`'s inputs before the next tag; the two steps duplicate everything but the env block, so one mistake needs two edits.
 - **Nice to have.** Three hand-kept copies of the network-crate list (`Makefile:5`, `ci.yml:92`, `deny.toml:44-69`); `ci.yml:78-101` repeats what `make lint` runs at `:104`. Keep `deny.toml` + the Makefile; let CI call `make lint` only.
-- **Nice to have.** The version is in three files (`Cargo.toml`, `tauri.conf.json:4`, `app/package.json`); `About` shows `ccboard_core::VERSION`, `/api/health` too, so the three must move together (a lint could compare them).
+- **Nice to have.** The version is in three files (`Cargo.toml`, `tauri.conf.json:4`, `app/package.json`); `About` shows `ccvista_core::VERSION`, `/api/health` too, so the three must move together (a lint could compare them).
 
 ### F-39 The command line: status, sessions, grep, stats, history, approvals, clean, query, ps, audit, import-ccview, panes, dump-frames, follow
 
 <!-- SYS -->
 
 #### Promise
-README "More" (`ccboard --help` lists the user's commands: status, search, statistics, export,
-read-only SQL, cleaning, panes), SPEC 15 (`ccboard measure`), SECURITY rows (`ccboard.sqlite`
-brought up to date by the commands that search or list; `ccboard clean` removes a lock nobody
-holds; `ccboard export` writes `<file>.redact.txt`; `config export/import` touch only the file
-you name; `import-ccview` only when you run it and say yes; `ccboard audit`), help 70-command-line.md and DECISIONS 2026-12-22 issue 39 (`import-ccview` marks the sessions older than the retention's days to keep, and says so before its question), DECISIONS review
-SYS-19 (`status` errors exit 6), SYS-7 (`ps --kill` only ccboard processes), SYS-13 (`measure`
+README "More" (`ccvista --help` lists the user's commands: status, search, statistics, export,
+read-only SQL, cleaning, panes), SPEC 15 (`ccvista measure`), SECURITY rows (`ccvista.sqlite`
+brought up to date by the commands that search or list; `ccvista clean` removes a lock nobody
+holds; `ccvista export` writes `<file>.redact.txt`; `config export/import` touch only the file
+you name; `import-ccview` only when you run it and say yes; `ccvista audit`), help 70-command-line.md and DECISIONS 2026-12-22 issue 39 (`import-ccview` marks the sessions older than the retention's days to keep, and says so before its question), DECISIONS review
+SYS-19 (`status` errors exit 6), SYS-7 (`ps --kill` only CCVista processes), SYS-13 (`measure`
 refuses bad durations), SYS-15 (`claude` as the CSV program), SYS-16 (the hook writes no
 pointer outside its folder), SYS-24 (`audit` = footprint rows), SYS-32 (`panes dev` stops
 cleanly), STO-3 (`--lines ≥ 1`), STO-14 (clean never a running session's lock), note 16 (kept
@@ -3794,7 +3805,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `crates/cli/src/status.rs:44` `tail` — the last 64 KB through the adapter: the newest pending call's summary and `LogFacts{open_question, open_call, answered}`.
 - `crates/cli/src/status.rs:84` `elapsed` / `:97` `line` / `:138` `code` / `:135` `ERROR` — the one-line text per state and the exit code 0–4 (5 no session, 6 error).
 - `crates/cli/src/status.rs:148` `run` — `Locator::poll`, `tail`, `StatusReader::read(facts)`; `--json` object with `state, detail, since, doing, inferred, session, path, code`.
-- `crates/cli/src/queries.rs:22` `store` — opens the DB and `index::ensure` against the archive (creates `ccboard.sqlite` if missing).
+- `crates/cli/src/queries.rs:22` `store` — opens the DB and `index::ensure` against the archive (creates `ccvista.sqlite` if missing).
 - `crates/cli/src/queries.rs:57` `sessions` — `list_sessions`, `mark_kept` (`.keep` files and `archive.keep_projects`), `~` for home, 8-char ids; exit 1 when empty.
 - `crates/cli/src/queries.rs:112` `grep` — `search` with `--project`, `--in` kinds, `--since` days, `-i`, `--limit`; labels `$`, `file`, `you`, `claude`.
 - `crates/cli/src/queries.rs:164` `stats` — `day_stats` over `--days` (7), `--all` or `--project` or cwd; `--format json|table`.
@@ -3804,16 +3815,16 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `crates/cli/src/queries.rs:406` `CleanArgs` / `:418` `clean` — removes locks of archived sessions not held and not live (`remove_free_lock`), `--dry-run`; with `--archive-days`/`--archive-max-mb` opens the DB and runs `clean_archive` with the kept folders.
 - `crates/cli/src/queries.rs:471` `reindex` — `index::reindex`.
 - `crates/cli/src/queries.rs:480` `QueryArgs` / `:494` `query` — requires an existing DB ("no database yet"), `open_readonly`, `query_readonly` with `--params` and `--limit`; table or `--json`.
-- `crates/cli/src/ps.rs:27` `what` — `ccboard-app` → `app`; `ccboard <sub>` → the subcommand; others None.
+- `crates/cli/src/ps.rs:27` `what` — `ccvista-app` → `app`; `ccvista <sub>` → the subcommand; others None.
 - `crates/cli/src/ps.rs:43` `find` — every process whose argv[0] file name is ours, with cwd, start time, RSS, sorted by start. `--kill` keeps each listed process's start time: after the 5 s wait only a pid that still names a process started at that time is killed hard (`still_running`), and the ones killed hard are counted as stopped (`stopped`); exit codes as they were (issue 39; sweep 4, finding 11). That sysinfo 0.37.2 replaces a reused pid's entry on a refresh was read in its source for macOS and Linux; its Windows refresh was not seen to do so.
-- `crates/cli/src/ps.rs` `tests::a_windows_program_name_is_known_too` — `ccboard.exe`, `CCBOARD.EXE`, `ccboard-app.exe` are ours; `ccboard-helper.exe` is not (issue 37). `crates/core/src/protocol/hub.rs` `tests::an_id_that_could_leave_the_archive_folder_is_refused` — `safe_id` refuses `C:x`, `a:b`, slashes and `..` (issue 37).
-- `crates/cli/src/ps.rs:80` `run` — `--kill [pids]`: only ours (others "left alone"), TERM, a fixed 1 s wait, then KILL the rest; the table `PID RUNNING MEM WHAT FOLDER ARGS` else "no ccboard processes" (exit 1).
+- `crates/cli/src/ps.rs` `tests::a_windows_program_name_is_known_too` — `ccvista.exe`, `CCVISTA.EXE`, `ccvista-app.exe` are ours; `ccvista-helper.exe` is not (issue 37). `crates/core/src/protocol/hub.rs` `tests::an_id_that_could_leave_the_archive_folder_is_refused` — `safe_id` refuses `C:x`, `a:b`, slashes and `..` (issue 37).
+- `crates/cli/src/ps.rs:80` `run` — `--kill [pids]`: only ours (others "left alone"), TERM, a fixed 1 s wait, then KILL the rest; the table `PID RUNNING MEM WHAT FOLDER ARGS` else "no CCVista processes" (exit 1).
 - `crates/cli/src/audit.rs:8` `listen` / `:15` `run` — the footprint `ROWS` with `resolve(claude, app)`, the listen row replaced by `running_port`'s answer; Windows `\`; the closing two lines.
 - `crates/cli/src/import.rs:42` `run` — `<claude dir>/ccview/archive` logs and sizes; nothing to import → exit 1; asks unless `--yes`; copies `<id>.jsonl`, `<id>.meta.json`, the `<id>/` tree (never over an existing file; links in it are skipped, and a session's folder that is itself a link is not copied: issue 39, sweep 4 finding 15), notes and marks, layouts (skipping `<time>-<pid>.json` run state), keys (into `keys` unless set), `index::ensure`.
 - `crates/cli/src/import.rs:98` `import_notes` / `:130` `import_layouts` / `:154` `import_keys`.
-- `crates/cli/src/import.rs` `retention_days(app)` / `older_than(dir, ids, days, now)` (issue 39; owner, 2026-12-22) — the stored `archive_days`, `ARCHIVE_DAYS` (90) when unset, None when 0 or less; read only from a database that exists. Of the sessions the import brings in (no `<id>.jsonl` in ccboard's archive yet), those `archived()` gives an `updated` more than the days before `now`. `run` prints "N of them are older than D days: they are marked to keep, so the retention leaves them." (singular for one) before the question, also with `--yes`, and writes each one's marker (`set_kept`) with its files.
+- `crates/cli/src/import.rs` `retention_days(app)` / `older_than(dir, ids, days, now)` (issue 39; owner, 2026-12-22) — the stored `archive_days`, `ARCHIVE_DAYS` (90) when unset, None when 0 or less; read only from a database that exists. Of the sessions the import brings in (no `<id>.jsonl` in CCVista's archive yet), those `archived()` gives an `updated` more than the days before `now`. `run` prints "N of them are older than D days: they are marked to keep, so the retention leaves them." (singular for one) before the question, also with `--yes`, and writes each one's marker (`set_kept`) with its files.
 - `crates/cli/src/panes.rs:12` `Panes` — `install [--yes]`, `list`, `remove <id>`, `dev <folder> [--port] [--no-open]`.
-- `crates/cli/src/panes.rs:43` `stamp` / `:64` `dev` — a server with `set_dev_pane(folder)`, prints `<url>&pane=<id>`, opens it with `open`/`xdg-open` unless `--no-open`, a 400 ms polling thread calling `hub.pane_changed(id)` when files change, `ccboard_serve::Stop` (`watch` at `:72`, before the server starts; then its `wait`), then drops the server.
+- `crates/cli/src/panes.rs:43` `stamp` / `:64` `dev` — a server with `set_dev_pane(folder)`, prints `<url>&pane=<id>`, opens it with `open`/`xdg-open` unless `--no-open`, a 400 ms polling thread calling `hub.pane_changed(id)` when files change, `ccvista_serve::Stop` (`watch` at `:72`, before the server starts; then its `wait`), then drops the server.
 - `crates/cli/src/panes.rs:135` `run` — install asks per permission (`query`, each network origin) when stdin is a terminal, `--yes` accepts all; a non-terminal without `--yes` allows nothing and says so; list; remove.
 - `crates/cli/src/frames.rs:17` `frames_of` / `:57` `normalize` / `:76` `run` — a scratch hub, subscribe to the log with `history: all`, tick until git settles, drop `live`, fix the welcome's `pid`/`started`, the session path to its file name, `status.since` to a constant.
 - `crates/cli/src/follow.rs:15` `run` — one `Follower` with a `Watch` on the log folder, `sessions/` and the app dir; prints counts per batch; waits 5 s between polls when not replaying; never returns.
@@ -3822,7 +3833,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `crates/cli/src/hook.rs:30` `run` — the wiring only: reads stdin, dispatches by `hook_event_name`, exits 0 (FOL owns the logic).
 - `crates/cli/src/serve.rs` — F-30. `crates/cli/src/measure.rs`, `audit.rs` — F-37. `crates/cli/src/debug.rs` — F-36.
 - (2026-12-23) `crates/cli/src/main.rs`: every visible command's `--help` ends with examples. `crates/cli/src/answer.rs` `is_yes`: every `[y/N]` question (`init`, `import-ccview`, `config import`, `panes install`) takes `y`, `Y` or `yes`. `crates/cli/src/queries.rs`: an unknown value for `stats --format`, `grep --in` or `export --only` is an error that names the known ones.
-- (2026-12-23) `crates/cli/src/serve.rs`, `crates/cli/src/panes.rs`: `ccboard serve` and `ccboard panes dev` say on stderr when another ccboard owns the data folder (`hub.owner()`); `--allow-host` (F-30). `crates/cli/src/queries.rs`: `clean` beside an owner prints its note (F-20).
+- (2026-12-23) `crates/cli/src/serve.rs`, `crates/cli/src/panes.rs`: `ccvista serve` and `ccvista panes dev` say on stderr when another CCVista owns the data folder (`hub.owner()`); `--allow-host` (F-30). `crates/cli/src/queries.rs`: `clean` beside an owner prints its note (F-20).
 
 #### Tests (SYS)
 - `crates/cli/tests/cli.rs::status_without_a_session` — "– no session" exit 5; `--json` `state: no_session`.
@@ -3842,28 +3853,28 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `crates/cli/tests/cli.rs::approvals_with_nothing_recorded` — the heading, exit 1.
 - `crates/cli/tests/cli.rs::clean_removes_stale_locks_and_old_sessions_only_when_asked` — `--dry-run` counts and keeps the lock; plain removes it; `--archive-days 30` removes 0 recent sessions.
 - `crates/cli/tests/cli.rs::audit_lists_the_real_paths` — the sqlite path, `settings.json`, `127.0.0.1`, `server.json`, `panes/<id>/`, `rules.toml`, `debug-log.on`, "Help → Install hook", "tailscale serve", "webhook", the two token-free routes and `Access-Control-Allow-Origin: *`; one line per `ROWS` entry plus two.
-- `crates/cli/tests/cli.rs::ps_runs` — either "no ccboard processes" exit 1 or a `PID` table exit 0.
-- `crates/cli/tests/cli.rs::ps_kill_stops_only_ccboard_processes` — (unix) `ps --kill <sleep's pid>` leaves it alive and says "not a ccboard process".
+- `crates/cli/tests/cli.rs::ps_runs` — either "no CCVista processes" exit 1 or a `PID` table exit 0.
+- `crates/cli/tests/cli.rs::ps_kill_stops_only_ccvista_processes` — (unix) `ps --kill <sleep's pid>` leaves it alive and says "not a CCVista process".
 - `crates/cli/tests/cli.rs::import_ccview_copies_the_archive_notes_marks_layouts_and_keys` — "n" changes nothing; `--yes` imports 1 session (1 indexed), `grep zebra` finds the note, the originals stay.
 - `crates/cli/tests/cli.rs::import_ccview_skips_links_in_a_sessions_folder` *(unix; issue 39)* — a linked folder and a linked file inside a session's folder, and a session whose whole folder is a link: "Imported 2 sessions", the session's own files are copied, none of the three links' targets is, and what a link names stays. Failed before on the linked folder.
 - `crates/cli/tests/cli.rs::import_ccview_marks_the_sessions_older_than_the_retention_to_keep` (issue 39) — three sessions: old by its meta, years ahead by its meta, old by its log's time (`set_mtime`) with no meta. Answered "n": the sentence "2 of them are older than 90 days…" comes before the question, "Nothing changed.", no database made. With `--yes`: the sentence again, `.keep` for the two old ones only; `clean_archive` with 90 days at a made-up `now` removes nothing, and removes the first once its marker is taken away. Failed before on its assertions.
-- `crates/cli/tests/cli.rs::import_ccview_counts_by_the_retention_setting_and_only_what_it_brings_in` (issue 39) — `archive_days` 0: "Imported 1 sessions", nothing said, no marker; 30: "1 of them is older than 30 days: it is marked to keep, so the retention leaves it", a marker for the session brought in, none for one ccboard's archive already had. Failed before.
+- `crates/cli/tests/cli.rs::import_ccview_counts_by_the_retention_setting_and_only_what_it_brings_in` (issue 39) — `archive_days` 0: "Imported 1 sessions", nothing said, no marker; 30: "1 of them is older than 30 days: it is marked to keep, so the retention leaves it", a marker for the session brought in, none for one CCVista's archive already had. Failed before.
 - `crates/cli/src/import.rs::tests::a_session_is_old_when_its_last_update_is_more_than_the_days_ago` (issue 39) — `older_than` at a given `now`: last lines 91 and 89 days before, limits 90, 88, 92 and none; a session not among the ids is left out. Failed against a stub that returned none.
 - `crates/cli/src/ps.rs::tests::only_the_process_that_was_listed_counts_as_still_running` and `::a_process_killed_hard_counts_as_stopped` (issue 39) — the two decisions as pure functions: of three listed, the pid whose process started at another time is not still running; 3 asked, 1 left and killed hard: 3 stopped, 2 when the kill failed. Both failed against the old logic moved into those functions as it was. No test kills a process.
 - `crates/cli/tests/cli.rs::measure_samples_a_process` — see F-37.
 - `crates/cli/tests/cli.rs::query_is_read_only_and_answers_the_letter_count` — a `?` param query's table, `--json`, and `DELETE` refused with "only read-only statements" exit 1.
-- `crates/cli/tests/cli.rs::the_boards_frame_fixtures_are_current` — `dump-frames` on five fixtures starts `welcome, session` and equals `tests/fixtures/frames/<name>.json` (`CCBOARD_UPDATE_EXPECTED=1` rewrites).
+- `crates/cli/tests/cli.rs::the_boards_frame_fixtures_are_current` — `dump-frames` on five fixtures starts `welcome, session` and equals `tests/fixtures/frames/<name>.json` (`CCVISTA_UPDATE_EXPECTED=1` rewrites).
 - `crates/cli/tests/cli.rs::config_export_then_import_into_a_fresh_data_folder` — the file's shape and filters; "n" exits 1 with the plan printed; `--yes` imports; a second import says "Nothing to change".
 - `crates/cli/tests/cli.rs::debug_on_off_and_send_work_without_the_app`, `::debug_send_zips_no_macos_dot_underscore_files`, `::the_debug_log_is_written_only_when_asked` — see F-36.
 - `crates/cli/src/measure.rs::tests::a_claude_code_process_is_named_claude_whatever_runs_it` — see F-37.
 - **No binary test**: `panes install` (interactive and `--yes`), `panes list`, `panes remove`, `follow`, `serve --tailscale`, `serve --port`, `serve --no-record`, `init --print`, `init --carry-over` on a fresh file, `export --project`, `export --only`, `export --full`, `export --lines`, `export --include-thinking`, `export` with an ambiguous id prefix, `clean --archive-max-mb`, `stats` table format, `grep --in/--since/-i/--project/--limit`, `history --limit`, `sessions <query>`, `approvals --days`, `query --limit`, `ps --kill` with no pids (would kill real processes), `debug send` without a Desktop, `measure --find`, `config import` of a malformed file, `audit` with a running server ("in use now" branch), `status --project`, `status --short` for the other states, `status` elapsed text.
 - (2026-12-23) `crates/cli/src/main.rs::tests::every_visible_commands_help_ends_with_examples_that_parse`, `::tests::the_hidden_commands_are_the_internal_ones`; `crates/cli/src/answer.rs::tests::y_and_yes_are_yes_and_everything_else_is_no`.
 - (2026-12-23) `crates/cli/tests/cli.rs::help_lists_no_internal_command_and_each_still_answers`, `::a_spelled_out_yes_is_yes_wherever_a_command_asks`, `::an_unknown_value_is_an_error_that_names_the_known_ones`.
-- (2026-12-23) `crates/cli/tests/cli.rs::serve_says_when_another_ccboard_owns_the_data_folder`, `::clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder`.
+- (2026-12-23) `crates/cli/tests/cli.rs::serve_says_when_another_ccvista_owns_the_data_folder`, `::clean_by_hand_leaves_a_running_session_and_says_when_a_ccvista_owns_the_folder`.
 
 #### Shares
-- `Dirs::from_env` (`CLAUDE_CONFIG_DIR`, `CCBOARD_DIR`) with every core feature; the tests set both plus `HOME`.
-- `ccboard.sqlite` through `store()` (`db::open` + `index::ensure`) with F-21/F-22/F-23/F-24 (STO): `sessions`, `grep`, `stats`, `history`, `approvals`, `export` bring the index up to date; `query` refuses to create it.
+- `Dirs::from_env` (`CLAUDE_CONFIG_DIR`, `CCVISTA_DIR`) with every core feature; the tests set both plus `HOME`.
+- `ccvista.sqlite` through `store()` (`db::open` + `index::ensure`) with F-21/F-22/F-23/F-24 (STO): `sessions`, `grep`, `stats`, `history`, `approvals`, `export` bring the index up to date; `query` refuses to create it.
 - `Locator`/`Target` with F-05 (`status`, `export`, `follow`).
 - `store::archive::{archived, remove_free_lock, clean_archive, mark_kept, archived_logs, session_size}` with F-19/F-20.
 - `settings::{recording, keep_projects, suggest, get_all, put}` with F-24, F-79 (approvals), F-20 (keep).
@@ -3872,12 +3883,12 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 - `follow::status::live_sessions` with F-05 (clean skips running sessions).
 - `hook_setup::*`, `write_atomic_synced` with F-08 (app half).
 - `footprint::{ROWS, resolve, Act}` with SECURITY.md's generated tables (STO/DOC) and F-37.
-- `ccboard_serve::{start, ServeConfig, HELLO_TIMEOUT, Stop, running_port}` with F-30.
+- `ccvista_serve::{start, ServeConfig, HELLO_TIMEOUT, Stop, running_port}` with F-30.
 
 #### Not covered
-- `ccboard --help` lists the user's commands only: `dump-frames`, `follow` and, since 2026-12-23, `hook` and `measure` are hidden and work as before (`crates/cli/tests/cli.rs::help_lists_no_internal_command_and_each_still_answers`; `main.rs::tests::the_hidden_commands_are_the_internal_ones`).
-- Sequence: a fresh machine, no database yet → `ccboard status`, `audit`, `clean` (no archive flags), `debug on`, `hook` need no DB; `sessions/grep/stats/history/approvals/export/config` create `ccboard.sqlite` and the app dir (`config.rs:30` `create_dir_all`); `query` says "no database yet at <path>" and exits 1. Right and consistent with SECURITY's row.
-- Sequence: `ccboard clean --archive-days N` while the app records session X → `archived()` marks X `held` (lock held) → the lock loop skips it; `clean_archive` (core) skips recorded/kept/recent sessions. Right by STO's rules; the CLI test does not run a recorder alongside.
+- `ccvista --help` lists the user's commands only: `dump-frames`, `follow` and, since 2026-12-23, `hook` and `measure` are hidden and work as before (`crates/cli/tests/cli.rs::help_lists_no_internal_command_and_each_still_answers`; `main.rs::tests::the_hidden_commands_are_the_internal_ones`).
+- Sequence: a fresh machine, no database yet → `ccvista status`, `audit`, `clean` (no archive flags), `debug on`, `hook` need no DB; `sessions/grep/stats/history/approvals/export/config` create `ccvista.sqlite` and the app dir (`config.rs:30` `create_dir_all`); `query` says "no database yet at <path>" and exits 1. Right and consistent with SECURITY's row.
+- Sequence: `ccvista clean --archive-days N` while the app records session X → `archived()` marks X `held` (lock held) → the lock loop skips it; `clean_archive` (core) skips recorded/kept/recent sessions. Right by STO's rules; the CLI test does not run a recorder alongside.
 - Sequence: `--any` together with `--project` → `target` returns `Any` and the project is ignored silently (`status.rs:36`). Nice to have: a clap `conflicts_with`.
 - Sequence: `export <prefix>` matching two archived ids → not `[one]` → falls to `Locator::Explicit(prefix)` → almost surely "no session matches" without saying it was ambiguous. Nice to have.
 - Sequence: `ps --kill` with no pids while the app runs → the app (and any `serve`, `panes dev`) gets TERM, then up to 5 s for a clean exit (ten looks, 500 ms apart, `ps.rs:118-133`; changes.md B13) before KILL, longer than the app's own quit (2 s for its server), so `windows.open` is saved and `server.json` removed. Not tested with an app that is slow to quit.
@@ -3900,7 +3911,7 @@ sessions). Code promises the docs do not say: `dump-frames` and `follow` are hid
 
 <!-- BRD-1 -->
 #### Promise
-SPEC 8 (`docs/SPEC.md:587-610`): hello `{v:1, token, client:"board"}`, 4403 closes, `subscribe` after, `ping` every 20 s, reconnect with backoff 1, 2, 4, 8, 15 s, "last update N s ago"; unknown frame types ignored. `docs/DECISIONS.md:147`: a close with 4403 stops reconnecting. `docs/DECISIONS.md:792` (note 30): the app's window subscribes nothing at open. The code promises more than the docs: the token moves from `?token=` to `sessionStorage` under `ccboard-token` (`ws.ts:1-3,10`); `wss:` under `https:` (`ws.ts:147`); frames that are not JSON or have no string `type` are dropped (`ws.ts:75-80`).
+SPEC 8 (`docs/SPEC.md:587-610`): hello `{v:1, token, client:"board"}`, 4403 closes, `subscribe` after, `ping` every 20 s, reconnect with backoff 1, 2, 4, 8, 15 s, "last update N s ago"; unknown frame types ignored. `docs/DECISIONS.md:147`: a close with 4403 stops reconnecting. `docs/DECISIONS.md:792` (note 30): the app's window subscribes nothing at open. The code promises more than the docs: the token moves from `?token=` to `sessionStorage` under `ccvista-token` (`ws.ts:1-3,10`); `wss:` under `https:` (`ws.ts:147`); frames that are not JSON or have no string `type` are dropped (`ws.ts:75-80`).
 #### Code (BRD)
 - `transport/ws.ts:8-9` `BACKOFF`, `PING_EVERY` — the constants.
 - `transport/ws.ts:13` `takeToken(loc, store)` — the token from the address (then removed with `replaceState`) else from `sessionStorage`, else `""`.
@@ -4209,7 +4220,7 @@ and the + button are plain buttons with `title`s; the rows tick only while a run
 - `app/src/App.test.tsx` › "disconnected: the strip says so with the last update" — "disconnected · last update 12s ago".
 - `app/src/App.test.tsx` › "with recorded frames: the strip and the default layout's frames" — the strip's state words from the fixture.
 - `app/src/shell/Strip.test.tsx` › "× on the pinned tab unpins before hiding it (changes.md B3)" — `hideTab` on the pinned session.
-- `app/src/shell/Strip.test.tsx` › "with no session yet the strip says how to start: the menu in the app, the command in a tab" — on `none`: "Run `ccboard init`" in a browser tab; with `?app=1`, "Help → Install hook…" and no `ccboard init`.
+- `app/src/shell/Strip.test.tsx` › "with no session yet the strip says how to start: the menu in the app, the command in a tab" — on `none`: "Run `ccvista init`" in a browser tab; with `?app=1`, "Help → Install hook…" and no `ccvista init`.
 - (2026-12-23) `app/src/shell/Strip.test.tsx` › "during a replay of a session that has a tab, a click on that tab leaves the replay for the live session", › "the strip's rule: what Claude is doing is the part that shrinks, ending in …; the rest keeps its width", › "the pin's button has its own plain rule, and what follows a question or a notice keeps 12 px".
 - (2026-12-23) `app/src/following.test.tsx` › "with no database the app's window still subscribes: the no_store answer counts as settings that came, empty", › "another error is not the settings: the app's window goes on waiting for them" (`app/src/transport/connect.ts`).
 
@@ -4587,7 +4598,7 @@ Code-only: the unread dot "●" with the title "new since you last looked" (`Pan
 `ZoomPick` numbered in reading order (`:78–102`); the counters' fallback is "!" (`:166–171`).
 
 #### Code (BRD)
-- `app/src/shell/PaneFrame.tsx:16` `Boundary` — the error boundary; `componentDidCatch` logs `[ccboard] pane <name> failed`; "failed · reload" or a given fallback.
+- `app/src/shell/PaneFrame.tsx:16` `Boundary` — the error boundary; `componentDidCatch` logs `[ccvista] pane <name> failed`; "failed · reload" or a given fallback.
 - `app/src/shell/PaneFrame.tsx:52` `FrameProps` — view, size, edge, unread, pane props, title callbacks.
 - `app/src/shell/PaneFrame.tsx:65` `modeFor(view, size)` — `"tile"` for an unknown view; `"full"` when `tile === false` or no threshold; else by `tileThreshold`.
 - `app/src/shell/PaneFrame.tsx:78` `ZoomPick` — the zoomed pane's `<select>`.
@@ -5000,7 +5011,7 @@ SPEC 3.4 (`docs/SPEC.md:197-245`): every key has an id, default, description, sc
 - `lib/keys.test.ts` › "current keys, hints, what is stored" — `hint("focus_left")` is "Alt+←"; `changesToStore` drops defaults, fixed and unknown ids.
 - `lib/keys.test.ts` › "key names from keyboard events and the action they trigger" — `keyName` cases incl. Option-typed `[`, `Ctrl+Shift+g`, `Cmd++`; `actionFor` pane-first, board, entries, null.
 - `lib/keys.test.ts` › "a key change saved under the old id follow applies to catch_up (owner's note 25)".
-- `App.test.tsx` › "End makes the focused pane follow again" — `sendPaneKey` reaches the leaf (`ccboard-key` event).
+- `App.test.tsx` › "End makes the focused pane follow again" — `sendPaneKey` reaches the leaf (`ccvista-key` event).
 - `App.test.tsx` › "keys typed in an editable element stay there (review B.14)" — the Shell's guard (read for context).
 - `App.test.tsx` › "focus moves with Alt+arrows", › "Ctrl+Alt+arrows resize the focused pane by 5 % (additions 9.3)" — the fixed keys at work.
 - `lib/find.test.tsx` (the six `useFind` tests) — `sendPaneKey`/`usePaneKey` carry `find_next`/`find_prev`.
@@ -5078,7 +5089,7 @@ Escape in a text field still acts when a screen or the menu is open (`:441–442
 - UI field `keys` (the user's changes) with F-51 (Settings), F-53 (Help's table and `{key:}`), every pane's hints (`hint(id, keys)`), F-42 (`hint("catch_up")` in the paused words), F-45 (the menu's help lines).
 - Setting `keys` (`settings_put {keys}`) with F-24; `applySettings` (F-54) migrates it.
 - `DEFAULT_KEYS` with `hash.ts:40` (board-scope ids only) and `menu-actions.json` with `app/src-tauri/src/menu.rs:449` (F-33, SYS).
-- `sendPaneKey` / the `ccboard-key` custom event with F-57/every pane (`Board.tsx:113–123` relays it).
+- `sendPaneKey` / the `ccvista-key` custom event with F-57/every pane (`Board.tsx:113–123` relays it).
 - UI fields `screen`, `helpAt`, `menu`, `menuStep`, `home`, `pinPop`, `zoomed`, `filters`, `filterOpen`, `windowVisible`, `scale` with F-51–F-53, F-45, F-43, F-42, F-49, F-57, F-54.
 
 #### Not covered
@@ -5117,7 +5128,7 @@ copy of the defaults, incl. `follow_again_seconds` 20, `debug.keep_days` 7, `deb
 `follow.return_seconds` ≥ 10, `debug.keep_*` ≥ 1, others ≥ 0; the webhook box accepts only `""`
 or `^https?://`; the text size buttons − / + step 0.1 within 0.5–2; `keptSetting` (`:327–330`)
 mirrors the core's `store::config::kept` (`pane:`, `ack:`, `games.*.best` stay out of the file);
-the import file must say `"ccboard": 1`.
+the import file must say `"ccvista": 1`.
 
 #### Code (BRD)
 - `app/src/shell/Screens.tsx:48` `DEFAULTS` — the defaults table; `:86` `setting(values, key)`.
@@ -5128,7 +5139,7 @@ the import file must say `"ccboard": 1`.
 - `app/src/shell/Screens.tsx:255` `EditorPicker` (F-26): `off`, the `EDITORS` presets, "custom" → `TextField` for `editor_url`.
 - `app/src/shell/Screens.tsx:298` `TextField` — `defaultValue` keyed by value; saved trimmed on blur/Enter when changed.
 - `app/src/shell/Screens.tsx:327` `keptSetting(k)`; `:333` `saveAs(api, name, content)` (app: `shell save`; browser: `download`); `:345` `readText(file)`.
-- `app/src/shell/Screens.tsx:359` `EXPORT_WAIT_MS`; `:361` `ConfigFile` — Export… (`layouts_list` → `layout_get` each → one JSON with kept settings and trees; 5 s timeout with a notice of the missing count); Import… (JSON parse, `ccboard: 1`, kept settings → `settings_put` + apply, each layout → `layout_put`, a notice with the counts).
+- `app/src/shell/Screens.tsx:359` `EXPORT_WAIT_MS`; `:361` `ConfigFile` — Export… (`layouts_list` → `layout_get` each → one JSON with kept settings and trees; 5 s timeout with a notice of the missing count); Import… (JSON parse, `ccvista: 1`, kept settings → `settings_put` + apply, each layout → `layout_put`, a notice with the counts).
 - `app/src/shell/Screens.tsx:467` `clampScale(x)`.
 - `app/src/shell/Screens.tsx:474` `NumberField` — `type=number`, keyed by value; on blur: non-empty, whole (or finite with `cents`), `≥ min` → save when changed, else the value is put back.
 - `app/src/shell/Screens.tsx:514` `Settings` — `set(key, value)` applies, stores and saves one key; the row builders `choice`, `toggle`, `number`, `money`, `time`; `spend` asked on mount; the webhook row with "Send a test" (`webhook_test {url}`, the answer from `webhookTest`); the recorder's `stopped`; the table of rows (`:589–814`); the footnote; `RiskRules`, `WatcherSwitches`, `ConfigFile`, `KeysEditor`.
@@ -5392,7 +5403,7 @@ clamped to 0.5–2 in tenths (`clampScale`); the notice "text N %"; the font pre
 _BRD-1: Copy: an entry, the board as text, the resume command — board half (summary.ts, resume.ts)_
 
 #### Promise
-SPEC 3.3 "Copy" and 3.4 `copy_board` `Ctrl+y` ("copy the board as text (phase 9)"); E.6 "Copy feedback" ("copied <what> (<n> lines)"); `summary.ts:1-4`: the state line, what Claude waits for, the last five commands, the files changed, the tests, the cost and the findings, from the slices only, 40 lines at most (`MAX_LINES`). `resume.ts:1-2` (note 35): "Copy resume command" copies `cd "<cwd>" && claude --resume <id>`; ccboard never runs `claude`.
+SPEC 3.3 "Copy" and 3.4 `copy_board` `Ctrl+y` ("copy the board as text (phase 9)"); E.6 "Copy feedback" ("copied <what> (<n> lines)"); `summary.ts:1-4`: the state line, what Claude waits for, the last five commands, the files changed, the tests, the cost and the findings, from the slices only, 40 lines at most (`MAX_LINES`). `resume.ts:1-2` (note 35): "Copy resume command" copies `cd "<cwd>" && claude --resume <id>`; CCVista never runs `claude`.
 #### Code (BRD)
 - `lib/summary.ts:11` `MAX_LINES`; `:14` `FINDINGS` (the finding kinds of the errors slice); `:18` `boardText(s, now)` — main's state word and elapsed, folder, turn; the open question or the approval; the last five Bash commands with glyph and duration; files changed (≤ 10, relative to cwd); the last test run; cost and context share; findings by kind; cut at 40 lines.
 - `lib/resume.ts:7` `resumeCommand(cwd, id)` — `"` escaped; `:12` `copyResume(cwd, id, copy)` — copies and notices.
@@ -5457,15 +5468,15 @@ _FOL: User panes and the pane SDK (core half: `panes.rs` discovery, manifest val
 #### Promise
 Step 8.1 (module doc, panes.rs:1-16: a folder with `manifest.json` and static files, copied to
 `<app dir>/panes/<id>/`, served under `/panes/<id>/` with a strict CSP, run in a sandboxed
-iframe; what the user accepted is kept in `ccboard-install.json`); SPEC 9.2 (the pane
+iframe; what the user accepted is kept in `ccvista-install.json`); SPEC 9.2 (the pane
 manifest: `id`, `title`, `kind`, `slices`, `tileThreshold`, `keys`…), SPEC 12 (`pane:<id>`
 settings, 64 KB — the store's, not here), docs/USER_PANES.md and docs/PANES.md (not read
 here; PAN's). Beyond the step text: `MAX_BYTES` 20 MiB per pane, `good_id` 1-40 chars
 lowercase/digits/`-`, origins `https://host[:port]`/`http://…` only, no hidden files or
-symlinks copied, atomic replace through a staging folder, `dev()` for `ccboard panes dev`.
+symlinks copied, atomic replace through a staging folder, `dev()` for `ccvista panes dev`.
 #### Code (FOL)
 - `crates/core/src/panes.rs:24` `dir` — `<app dir>/panes`.
-- `crates/core/src/panes.rs:29` `INSTALL` (`ccboard-install.json`), `:32` `MAX_BYTES` (20 MiB).
+- `crates/core/src/panes.rs:29` `INSTALL` (`ccvista-install.json`), `:32` `MAX_BYTES` (20 MiB).
 - `crates/core/src/panes.rs:37` `struct Permissions` (`query`, `network: Vec<origin>`), `:46` `struct Manifest` (`id`, `title`, `kind` default `passive`, `slices`, `version`, `entry` default `index.html`, `permissions`, `rest` flattened for the board), `:81` `struct Accepted`, `:90` `struct Installed`, `:99` `enum PaneError` (`Manifest(String)` → "manifest.json: …", `Io`, `Missing(id)`).
 - `crates/core/src/panes.rs:128` `good_id`, `:137` `good_origin`, `:151` `good_path` — the three validators (a path: relative, no empty/hidden/`..` parts).
 - `crates/core/src/panes.rs:160` `read_manifest` — parse; `good_id`; non-empty title; kind `passive|active`; `entry` a good path **and** an existing file in the folder; every network origin good.
@@ -5474,7 +5485,7 @@ symlinks copied, atomic replace through a staging folder, `dev()` for `ccboard p
 - `crates/core/src/panes.rs:254` `get` — `good_id`, `read_manifest`, the manifest's id must equal the folder name, the record (default when missing/bad).
 - `crates/core/src/panes.rs:271` `list` — every folder that `get`s, sorted by id. `:283` `remove` — `Missing` when not installed, else `remove_dir_all`.
 - `crates/core/src/panes.rs:293` `file`, `:301` `file_in` — a served file: `good_path`, not the record, canonical and inside the canonical folder, a regular file.
-- `crates/core/src/panes.rs:312` `dev` — a pane from its own folder with everything it asks for accepted (`ccboard panes dev`).
+- `crates/core/src/panes.rs:312` `dev` — a pane from its own folder with everything it asks for accepted (`ccvista panes dev`).
 - `crates/core/src/panes.rs:324` `csp` — `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src <accepted origins or 'none'>; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts`. The last directive says what the board's iframe says (issue 39; sweep 3, finding 15, hardening): the pane's page opened by itself as a tab ran in the server's own origin.
 #### Tests (FOL)
 - `crates/core/tests/panes.rs::install_list_remove` — an origin the manifest never asked for is dropped from `accepted`; `rest["tileThreshold"]` kept; `entry` default; `file` serves `lib/app.js`, refuses `.secret`, the install record, `../…` and a bad id; reinstall replaces (accepted reset); remove, then `Missing`.
@@ -5491,9 +5502,9 @@ symlinks copied, atomic replace through a staging folder, `dev()` for `ccboard p
   - `crates/core/tests/footprint.rs::only_the_command_installs_and_removes_a_pane` (F-37's rows: no "the board's install", the remove row names `pane:<id>`).
   - Not covered: `good_origin` still takes `https://a:b`; the watcher of `panes dev` reads with `read_manifest`, not `read_new`; nothing tells an open board of an install or a remove.
 #### Shares
-- `<app dir>/panes/<id>/` and `ccboard-install.json` — footprint rows `crates/core/src/footprint.rs:125,269,317` (F-37).
+- `<app dir>/panes/<id>/` and `ccvista-install.json` — footprint rows `crates/core/src/footprint.rs:125,269,317` (F-37).
 - `panes::get/file/file_in/dev/csp` ← `crates/serve/src/routes.rs:152-164` (F-30: `/panes/<id>/<path>` with the CSP, no token, `Access-Control-Allow-Origin: *`); `panes::list/dev` ← hub.rs:1046-1050 (the `panes` frame to the board, F-29); `panes::get(..).accepted.query`/`dev` ← requests.rs:499-501 (the `query` permission gate for a pane's SQL, F-22).
-- `panes::{read_manifest, install, list, remove, Accepted}` ← `crates/cli/src/panes.rs:67-201` (`ccboard panes install|list|remove|dev`, F-39).
+- `panes::{read_manifest, install, list, remove, Accepted}` ← `crates/cli/src/panes.rs:67-201` (`ccvista panes install|list|remove|dev`, F-39).
 - `Manifest.rest` carries the board's manifest fields (`tileThreshold`, `keys`) untouched to F-56's board half (SDK); `Manifest.slices` names F-04's slices.
 - The `pane:<id>` setting (SPEC 12) is F-24's; `MAX_BYTES` here caps files, not settings.
 #### Not covered
@@ -5502,7 +5513,7 @@ symlinks copied, atomic replace through a staging folder, `dev()` for `ccboard p
 - `good_origin` accepts `https://` + any `[A-Za-z0-9.-:]` text: `https://:` or `https://a:b:c` pass. Cosmetic; CSP would just not match.
 - A manifest `id` that differs from its folder name after a manual copy: `get` returns None (panes.rs:260) and `list` skips it silently — no error surfaces. Untested.
 - `file_in` follows symlinks **inside** the installed copy (none are copied, but a user can add one): `canonicalize` + `starts_with(root)` refuses one pointing out. Untested.
-- `dev()` is tested through `ccboard panes dev` in `crates/cli/tests/cli.rs::panes_dev_stops_cleanly_on_sigterm` (SYS's) and, since issue 39, `::panes_dev_says_what_it_allowed_without_asking`, and directly for a built-in id (`a_built_in_panes_id_is_refused_at_install`).
+- `dev()` is tested through `ccvista panes dev` in `crates/cli/tests/cli.rs::panes_dev_stops_cleanly_on_sigterm` (SYS's) and, since issue 39, `::panes_dev_says_what_it_allowed_without_asking`, and directly for a built-in id (`a_built_in_panes_id_is_refused_at_install`).
 - `csp` with `'unsafe-inline'` scripts — a documented choice of step 8.1 (not read here); no test checks the exact string, only fragments.
 #### Findings for changes.md
 - None blocking. `good_origin` leniency (above) is nice to have.
@@ -5511,12 +5522,12 @@ symlinks copied, atomic replace through a staging folder, `dev()` for `ccboard p
 _PRO: User panes and the pane SDK (hub half)_
 
 #### Promise
-PROTOCOL.md `panes` → `panes[{manifest, accepted}]`, `pane_reload{id}` (a file of the `ccboard pane dev` pane changed), `query{pane, req, sql, params?, limit?}` → `query{pane, req, result|null, error?}` refused unless the install accepted the database; step 8.1/8.2; review PRO-6 = STO-6 (the SQL off the lock, a read-only connection, the limits of `ccboard query`); pane settings 64 KB (`pane:<id>`, requests.rs:36).
+PROTOCOL.md `panes` → `panes[{manifest, accepted}]`, `pane_reload{id}` (a file of the `ccvista pane dev` pane changed), `query{pane, req, sql, params?, limit?}` → `query{pane, req, result|null, error?}` refused unless the install accepted the database; step 8.1/8.2; review PRO-6 = STO-6 (the SQL off the lock, a read-only connection, the limits of `ccvista query`); pane settings 64 KB (`pane:<id>`, requests.rs:36).
 #### Code (PRO)
 - `hub.rs:520/525` `Hub::set_dev_pane`, `dev_pane`; `hub.rs:245-246` `Inner.dev_pane`.
 - `hub.rs:530` `Hub::pane_changed` — `pane_reload{id}` to every client.
 - `hub.rs:1045-1059` `handle` `Panes` — `panes::list(app)`; the dev pane replaces an installed pane of the same id.
-- `hub.rs:383-398` `receive` `Query` — permission checked under the lock (`pane_may_query`), then `pane_answer` on a `ccboard-query` thread (issue 39; sweep 3, finding 1, the server half): the answer goes through `Inner.query_tx`/`query_rx` and the next tick, which the worker wakes, sends it; a client gone meanwhile gets nothing. It ran inside `receive`, off the lock, and one client's frames are handled in order: N slow queries held that window's subscribe, history, settings and shell frames for N × 5 s. Without permission falls to `hub.rs:1060-1069` → `pane_query` → the refusal.
+- `hub.rs:383-398` `receive` `Query` — permission checked under the lock (`pane_may_query`), then `pane_answer` on a `ccvista-query` thread (issue 39; sweep 3, finding 1, the server half): the answer goes through `Inner.query_tx`/`query_rx` and the next tick, which the worker wakes, sends it; a client gone meanwhile gets nothing. It ran inside `receive`, off the lock, and one client's frames are handled in order: N slow queries held that window's subscribe, history, settings and shell frames for N × 5 s. Without permission falls to `hub.rs:1060-1069` → `pane_query` → the refusal.
 - `requests.rs:462` `Inner::pane_query` — the refusal text "this pane may not query the database (permissions.query)" or `pane_answer`.
 - `requests.rs:495` `pane_may_query` — the dev pane's manifest asks for it, or `panes::get(app, id).accepted.query`.
 - `requests.rs:507` `fn pane_answer` — `query::open_readonly` + `query_readonly(conn, sql, params, limit)` → rows or `error` text.
@@ -5528,14 +5539,14 @@ PROTOCOL.md `panes` → `panes[{manifest, accepted}]`, `pane_reload{id}` (a file
 - `tests/hub.rs::a_heavy_pane_query_never_holds_its_own_windows_other_frames` (issue 39) — the same client sends a 5 s query and then a `panes` frame: the `panes` answer comes first (the frames came as `["query", "panes"]`, after 5 s, before). The three older tests of pane queries keep their assertions; they now tick until the answer is there, since it no longer comes inside `receive`.
 - (2026-12-23) `crates/core/tests/hub_query_cap.rs::a_panes_queries_past_its_four_are_answered_busy_and_a_slot_comes_free` and `one_pane_that_fills_its_places_does_not_refuse_another_pane` (`MAX_PANE_QUERIES` 8, `MAX_QUERIES_PER_PANE` 4, F-28); the size limits: `crates/core/tests/query.rs` (F-21).
 #### Shares
-- `panes::{list, get, dev, install, Installed, Accepted}` (`crate::panes`) with F-56's core/SDK half and F-39 (`ccboard panes`, `pane dev`); `store::query::{open_readonly, query_readonly}` with F-39 (`ccboard query`) and F-22 (`off_lock`); settings `pane:<id>` with F-24; the `query` frame's `req` with the SDK's request matching.
+- `panes::{list, get, dev, install, Installed, Accepted}` (`crate::panes`) with F-56's core/SDK half and F-39 (`ccvista panes`, `pane dev`); `store::query::{open_readonly, query_readonly}` with F-39 (`ccvista query`) and F-22 (`off_lock`); settings `pane:<id>` with F-24; the `query` frame's `req` with the SDK's request matching.
 #### Not covered
 - `pane_may_query` reads manifests from disk under the lock on every `query` (requests.rs:496-501, from hub.rs:390): small files, untested for cost.
 - Any client can send `query` naming any permitted pane id (the hub cannot tell which pane sent it); by design (same origin), not documented here.
 - `pane_reload` goes to every client even those without the pane; fine.
 - `panes` with a dev pane whose manifest is broken (`panes::dev` Err) silently lists the installed ones only; untested.
 - `limit` above 1,000 is clamped by `query_readonly` (STO's); untested here. The answer's size limits (8 MiB, one text 1 MiB) are STO's too: `tests/query.rs::an_answer_has_a_size_limit_and_a_long_value_is_cut` (F-22).
-- A `ccboard-query` thread that cannot be started: a warning is logged and the pane gets no answer (by reading; the board stops counting the query after 30 s, the SDK rejects it then). Answers of two queries may come in another order than they were asked: each carries its `req`.
+- A `ccvista-query` thread that cannot be started: a warning is logged and the pane gets no answer (by reading; the board stops counting the query after 30 s, the SDK rejects it then). Answers of two queries may come in another order than they were asked: each carries its `req`.
 - (2026-12-23) The SDK does not retry a query answered "busy"; a pane sees the error.
 #### Findings for changes.md
 - `hub.rs:1046/1050` and `requests.rs:496-501` read pane manifests under the lock (small; listed).
@@ -5562,13 +5573,13 @@ once called only `onChange`; it now calls every typed listener (changes.md B9; s
 - `sdk/pane-sdk/src/index.ts:7` `EVENTS_MAX` 5000; :10-83 the types (`LiveState`, `Status`, `Selection` with `soft` since 0.2.1, `Props`, `BoardEvent`, `SessionInfo`, `ListSlice`, `Rows`); :87-104 `Channel`, `windowChannel` (listens only to `win.parent`, PAN-25).
 - `sdk/pane-sdk/src/index.ts:148-308` `connect` — sends `hello` (:306), resolves on the first `init` (:216-218), answers `ping` (:206-208), keeps `props`/`slices`/`events` (newest `EVENTS_MAX`, PAN-16, :236)/`status`; `ask()` numbers requests from the module's `nextReq`, one counter for the page (issue 39: two `connect()` calls both sent a request 1), and resolves on `reply` (:164-169, :244-251), or rejects with "no answer from the board after 30 s" (`ASK_MS` 30,000; `connect(channel, { timeout })` gives another time in ms; an answer in time clears the timer, one after it is ignored: issue 39); `makePane()` (:258-304) exposes getters, `onProps/onSlice/onEvents/onStatus/onChange`, `select`, `copy`, `found`, `history`, `query`, `settings.get/all/set`.
 - `sdk/pane-sdk/src/index.ts:324-344` `render` — tile or full by `props.mode`, empties the root on a mode change, draws once per burst in a task of its own (`setTimeout(draw, 0)`, issue 39: as a microtask it drew after every message in a browser), returns a stop function with `.redraw()` that also clears a draw that waits.
-- `sdk/pane-sdk/package.json:2-8` `@ccboard/pane-sdk` 0.4.0 (since 2026-12-23: `copy()` returns a promise; 0.3.0 before), ESM, `dist/index.js` + `.d.ts`; `dist/` is not tracked (`git ls-files sdk/pane-sdk` lists `src`, `test`, `package.json`, `pnpm-lock.yaml`, `.gitignore` only).
+- `sdk/pane-sdk/package.json:2-8` `@ccvista/pane-sdk` 0.4.0 (since 2026-12-23: `copy()` returns a promise; 0.3.0 before), ESM, `dist/index.js` + `.d.ts`; `dist/` is not tracked (`git ls-files sdk/pane-sdk` lists `src`, `test`, `package.json`, `pnpm-lock.yaml`, `.gitignore` only).
 - `examples/panes/README.md:5-10` the four examples; `examples/panes/.gitignore:1` ignores the copied `pane-sdk.js` (`make examples`, `Makefile:94-96`, builds and copies it).
 - `examples/panes/letter-count/main.js:11-17` `perTurn` — "a" per `AssistantText` turn; :20-24 `tile`, :27-42 `full` (a bar per turn, click → `pane.select({turn})`); :45-48 `start(root, channel)`. `manifest.json`: passive, `["events"]`, `tileThreshold {300,160}`, no permissions.
 - `examples/panes/letter-count-sql/main.js:9-12` `SQL` on the `answers` table by `session_id`; :17-25 `ask` (errors shown as text); :49-56 `start` re-asks on `onSlice("turns")`. Manifest: `permissions.query: true`, slices `["turns"]`.
 - `examples/panes/clock/main.js:19-30` `follow` — the interval runs only while `props.visible`; :52-63 `start` returns `running()`/`ticks()` for the test. Manifest: `kind: "active"`, slices `["status"]`.
 - `examples/panes/plot/main.js:6-14` `SERIES` (tokens, cost, duration; a running turn's missing duration is left out, PAN-17); :38-57 `chart` (SVG, a dot's click selects the turn); :70-79 `full` saves the pick with `pane.settings.set("series", …)`; :81-87 `start` reads it back and ignores an unknown saved pick. Manifest id `plot-user` (the built-in owns `plot`).
-- (2026-12-23) `sdk/pane-sdk` 0.4.0: `copy(text)` returns a promise that resolves when the board took the text and rejects with a `LimitError` (`limit: "copy"`) or a plain error for a pane the user is not in; on a board from 0.2.0 it rejects after 30 s although the text was copied. The package is private, nothing was published; a pane keeps the SDK copy it was installed with. There is no `ccboard panes new`, and the examples never call `copy()`.
+- (2026-12-23) `sdk/pane-sdk` 0.4.0: `copy(text)` returns a promise that resolves when the board took the text and rejects with a `LimitError` (`limit: "copy"`) or a plain error for a pane the user is not in; on a board from 0.2.0 it rejects after 30 s although the text was copied. The package is private, nothing was published; a pane keeps the SDK copy it was installed with. There is no `ccvista panes new`, and the examples never call `copy()`.
 #### Tests (PAN)
 - `app/src/userPanes/userPanes.test.tsx` › "an installed pane runs sandboxed from its own address, and gets its slices" — `src` is `/panes/letters/index.html`, `sandbox` is `allow-scripts`; `init` carries `turns.entries`, events and `mode: "full"`; a turns delta posts a `slice`, new events post `events`; a `select` from the page sets the sub's selection. Rendered at 800×500 only.
 - › "a query with a req the server cannot read is answered, never left waiting" — `req: 2.5` gets an error reply and no frame; `limit: 3.7` is floored to 3.
@@ -5588,7 +5599,7 @@ once called only `onChange`; it now calls every typed listener (changes.md B9; s
 - `app/src/userPanes/userPanes.test.tsx` › "the 64 KB of a pane's settings are bytes, as the server counts them (issue 38)" — 40,000 two-byte letters are refused by the board, nothing sent.
 - › "a pane that stops answering shows failed · reload" — 16 s of fake time without a pong shows "letters failed · reload".
 - › "a frame that loads a second page is cut off: nothing more is sent to it or taken from it (issue 22)" — after a second `load` of one frame: "failed · reload", no `init` for a hello, no `query` sent on, no slice posted; reload makes a new frame that is greeted. The PAN-4 clock test also checks that a new frame's first load (an active pane shown again) is not taken for one (`userPanes/index.tsx` `loaded`, `left`). Not reached: the navigation itself (browser behaviour, not run); a foreign page between its commit and its `load` event, or one that never finishes loading, still has the bridge.
-- › "ccboard pane dev: the board shows that pane alone and reloads it on a change" — `?pane=letters` gives a one-leaf tree and no `layout_get`; `pane_reload` makes a new iframe.
+- › "CCVista pane dev: the board shows that pane alone and reloads it on a change" — `?pane=letters` gives a one-leaf tree and no `layout_get`; `pane_reload` makes a new iframe.
 - › "a session switch starts the pane again from the new session (PAN-3, PAN-7)" — a `session` frame with `switched: true` remounts the iframe; the new `hello` gets an `init` with the new session and `events: []`; a low-seq event after it is delivered.
 - › "the clock (an active pane) hidden for 15 s is not failed when it shows again (PAN-4)" — the iframe is gone while zoomed away and comes back without the failed button.
 - › "a failed pane that answers again is not failed (PAN-4)" — a `pong` after 16 s clears the button.
@@ -5611,12 +5622,12 @@ once called only `onChange`; it now calls every typed listener (changes.md B9; s
 #### Shares
 - `pane:<id>` settings key (`settingsKey`) with F-24 (the store's settings) through `settings_put`.
 - `queryReplies` in the board store and the `query` frame with F-22/F-28/F-30 (the server runs the SQL read-only; the bridge forwards the text unchanged).
-- `paneReloads[id]` and the `pane_reload` / `panes` frames with F-39 (`ccboard pane dev`, `ccboard panes`).
+- `paneReloads[id]` and the `pane_reload` / `panes` frames with F-39 (`ccvista pane dev`, `ccvista panes`).
 - `PaneProps.select/copy/requestHistory/setFound` with F-47, F-55, F-07, F-49 (the bridge turns messages into these calls).
 - `SubState.generation` with F-42 (a session switch re-sends `init`; the Leaf remounts the frame on it, `app/src/layout/Board.tsx:190`).
 - `manifest.slices` with F-46 (`lib/edge.ts:16-21` lights the edge from the declared slices).
 #### Not covered
-- A user pane that never answers `ping` *while visible and passive*: tested ("failed · reload"). A pane that answers every message type except `pong` is also not failed, because any `ccboard: 1` message resets `lastPong` (`userPanes/index.tsx:122`). Right by the comment's intent (it answers); the docs say "answer every ping".
+- A user pane that never answers `ping` *while visible and passive*: tested ("failed · reload"). A pane that answers every message type except `pong` is also not failed, because any `ccvista: 1` message resets `lastPong` (`userPanes/index.tsx:122`). Right by the comment's intent (it answers); the docs say "answer every ping".
 - A `query` with a write statement: the bridge sends it as-is (`:177-187`); the refusal is the server's. No board test sends a write (hand-off to PRO/STO).
 - `atLatest` for a user pane: `registerUserPanes` takes `timeline` from the manifest (`userPanes/index.tsx:450-452`, changes.md B9), so a user pane is linked to the board's place and sees its pause unless its manifest says `timeline: false`; the bridge has no `pause` message, so a user pane cannot pause the board itself.
 - A second `init` (a reload, a session switch): SDK `connect` replaces `state.*` and calls every listener with the new state, `onProps`, `onSlice`, `onEvents`, `onStatus`, not only `onChange` (`sdk/pane-sdk/src/index.ts:209-225`, changes.md B9), as USER_PANES.md promises. Not tested.
@@ -6598,7 +6609,7 @@ jest, vitest, cargo, go, npm (`testruns.rs:14-28`); `skipped`, `errors`, `durati
 - `go` counts tests, not packages, since 2026-12-23 (`crates/core/tests/state/tests.rs::tests_go_counts_one_thing`).
 - (2026-12-23) `status_speaks` reads each command's own joiner since the second core review's fix: only `&&` (and, after `set -e`, `;`) lets the status through, so `cargo test && true` speaks and `cargo test; echo done`, `… || true`, `… &`, `if cargo test`, `! cargo test` do not. Not covered: `exit 0` after the run on a later line of a script file the command runs; a runner inside a function or an alias. The loops watcher (F-12) still goes by the exit status.
 - (2026-12-23) Open after the fixes: `store/search.rs` (near 497) reads a NULL `tests_ok` as "no test ran"; (the column notes for `tests.ok`, `turns.tests_ok` and `tests.framework` in `store/db.rs` were stale and say what the code does since the second documents pass of 2026-12-23; SCHEMA.md follows); a background run's end gives its turn no tests label.
-- (2026-12-23) `tests_ok` in an archive indexed before 2026-12-23 keeps its old value until `ccboard reindex`; no test.
+- (2026-12-23) `tests_ok` in an archive indexed before 2026-12-23 keeps its old value until `ccvista reindex`; no test.
 - (2026-12-23) The third fact about a background run (the task notification's "exit code N") is known from made-up tests only, not from a real log.
 #### Findings for changes.md
 - `Tests.runs` is an uncapped `Vec` (`tests.rs:37`); see F-04. Nice to have.
@@ -7493,7 +7504,7 @@ here delays every client's frames and the tick.
 - hub.rs:548-549 `put_settings` — settings UPDATE + SELECT (tray).
 - `change::change` (`file_change`) reads a whole archived log off the lock since changes.md B18 (`hub.rs:487-493`, in `Hub::receive` as `file_diff`): no longer under it.
 - hub.rs:977 `taskout::output` — reads ≤ 256 KB of a task's output file (or the archive copy).
-- hub.rs:1103 `project::preview(root, path, never, home)` — reads ≤ 512 KB of a project file (`file_read`); nothing under Claude Code's or ccboard's own folder, nor a hidden file of the home folder or anything under a hidden folder of it, when the session's folder is the home folder or above it (issue 39).
+- hub.rs:1103 `project::preview(root, path, never, home)` — reads ≤ 512 KB of a project file (`file_read`); nothing under Claude Code's or CCVista's own folder, nor a hidden file of the home folder or anything under a hidden folder of it, when the session's folder is the home folder or above it (issue 39).
 - hub.rs:1046, 1050 `panes::list`/`dev` — manifests from disk (`panes`); requests.rs:501 `panes::get` per `query` (also from `receive` hub.rs:390).
 - hub.rs:1135, 1204 `path.is_file()`; hub.rs:1164 `archived_turns` (reads meta.json) — per `replay`.
 - hub.rs:1359 `recent_projects` — a directory listing per `none` greeting.
@@ -7503,7 +7514,7 @@ here delays every client's frames and the tick.
 - requests.rs:291-294 `rules_init` writes `rules.toml`; requests.rs:777 `rules::load` reads it (`rules`, `rules_init`).
 - requests.rs:795-796 two `canonicalize` (`open_path`); requests.rs:383 `shell.save_file`, 389 `open_path`, 395 `new_window`, 397 `page` — host calls whose blocking behaviour the trait does not pin down (the app's `page` and `new_window` go to the main thread; `save_file` may show a dialog: SYS/app to confirm).
 
-**Off the lock (for contrast)**: `pane_answer` (hub.rs:394), `project::files` (406), the history reread thread (426-437), `off_lock` search/export (449), `file_diff` (465), the `subscribe`/`replay` Build (475, on the caller's thread), `spawn_build` (1299, `ccboard-follow`), `recorder_takeover` (1750, `ccboard-record`), `refresh_git` (1857, `ccboard-git`), `webhook_test` (843), `vacuum_later` (requests.rs:802, `ccboard-vacuum`).
+**Off the lock (for contrast)**: `pane_answer` (hub.rs:394), `project::files` (406), the history reread thread (426-437), `off_lock` search/export (449), `file_diff` (465), the `subscribe`/`replay` Build (475, on the caller's thread), `spawn_build` (1299, `ccvista-follow`), `recorder_takeover` (1750, `ccvista-record`), `refresh_git` (1857, `ccvista-git`), `webhook_test` (843), `vacuum_later` (requests.rs:802, `ccvista-vacuum`).
 
 ### C. The board's stores: who touches what (BRD-1)
 
@@ -7743,7 +7754,7 @@ implements the four required ones and opts into the rest.
   - `:68` `save_file(suggested_name, content) -> io::Result<Option<PathBuf>>` **required** — ask where and save; `None` = cancelled (F-25's export save; requests.rs:383).
   - `:72` `page(id, PageOp)` default no-op — `id` is `<window>/<page>` (`main` or `wN`, note 10) (F-80; requests.rs:397).
   - `:76` `new_window(session: Option<&str>)` default no-op — another board window, on a session when given; the board never opens one itself (F-34; requests.rs:395).
-  - `:80` `open_path(&Path)` default no-op — a file of ccboard's own folder (Edit rules…, F-09/F-51; requests.rs:389; the hub checks the file exists first).
+  - `:80` `open_path(&Path)` default no-op — a file of CCVista's own folder (Edit rules…, F-09/F-51; requests.rs:389; the hub checks the file exists first).
   - `:83` `alert(&Alert)` default no-op — every notification event while `webhook_url` is set (F-15; hub.rs:2130).
   - `:86` `recording(on)` default no-op — recording toggled from the board (F-19/F-32's tray item; requests.rs:164).
   - `:90` `launch_at_login(on)` default no-op — the setting changed (F-24/F-32; requests.rs:168).
@@ -7762,7 +7773,7 @@ implements the four required ones and opts into the rest.
 - The `Alert.event` doc (shell.rs:44) lists six events; SPEC 12 names `budget` (9.10) and `compaction` (9.11) as webhook events too. Either the doc is stale or those events do not reach `alert` — PRO/SYS to confirm (hand-off).
 - `save_file`'s `io::Result<Option<PathBuf>>` contract (error vs. cancelled) is asserted nowhere in core.
 - `webhook_test`'s 5 s bound and "secret parts left out" are promises of the implementations, not checked by any core test.
-- `NoopShell::webhook_test` returns the default error text: the `webhook_test` frame on `ccboard serve` without `WebhookShell` would answer "no webhook here" — serve wraps it, so unreachable; untested.
+- `NoopShell::webhook_test` returns the default error text: the `webhook_test` frame on `ccvista serve` without `WebhookShell` would answer "no webhook here" — serve wraps it, so unreachable; untested.
 ##### Findings for changes.md
 - SPEC 7.7's method list is stale by four methods (`new_window`, `open_path`, `launch_at_login`, `webhook_test`); SPEC says "the trait as built is in shell.rs", so the code is the reference, but a one-line pointer per method to its note would help. Nice to have.
 - `Alert.event` doc vs SPEC 12 webhook events (above): nice to have, confirm with PRO.
@@ -7785,7 +7796,7 @@ implements the four required ones and opts into the rest.
 - **Recent projects** — `crates/core/src/follow/locator.rs:701` `recent_projects(claude_dir, limit)`: the `cwd`s of the most recently written logs, newest first, one stat per log (FOL-4). Tested in `locator.rs::project_folder_under_another_name_is_found_by_cwd`. Used by the app's first-run / project picker (SYS to confirm the caller). Fits no id; propose **"F-83 Recent projects list (first run, project picker)"** (F-82 was taken on 2026-12-23) or fold into F-05.
 - **Project folder found under another encoded name** — `locator.rs:448` `project_dir` + `:464` `learn_cwds`: a Claude Code project folder whose name does not encode to the folder (a moved project, a different encoder) is found by the `cwd` in its logs. Part of F-05 as written above; worth its own line in FEATURES if the owner wants F-05 to stay "the order of sources".
 - **The project's file list and preview** — `crates/core/src/project.rs:31` `files`, `:47` `git_files` (`git ls-files --cached --others --exclude-standard -z`, read-only, `core.fsmonitor` not run per STA-14), `:68` `walk` (skips `SKIP_DIRS` and hidden folders, cut at `MAX_FILES` 20,000), `:117` `preview(root, path, never, home)` (inside the project only after `canonicalize`, nothing under a folder in `never`, no hidden file of `home` and nothing in a hidden folder of it when the project folder is `home` or above it, regular files only, 512 KiB cap, binary refused); tests `project.rs::tests::listing_the_files_runs_no_program_the_repository_names` *(unix)*, `::tests::a_folder_without_git_is_walked_without_the_noise`, `::tests::previews_stay_inside_the_project_and_skip_binaries`. This is **F-66 Files pane**'s core half (PAN); listed here because the file was in FOL's reading list. Hand-off below.
-- **The preview's own-folder rule (issue 39)** — `project::preview(root, path, never, home)`: nothing under a folder in `never`, which the hub fills with Claude Code's folder, ccboard's data folder and, since the same issue's later fix, Claude Code's own `~/.claude.json` (`project::never_previewed`, which `hub.rs` `FileRead` calls; the file stands beside the folder and can hold MCP servers' keys) (a session started in the home folder has them all inside its project: the credentials file, `server.json` with the token, the archive). Tests: `project.rs` units `claude_codes_and_ccboards_own_folders_are_never_previewed` and `claude_codes_own_file_in_the_home_folder_is_never_previewed` (the file is refused with the project at the home folder and one above it; it read "secret" back before; `~/.profile` is refused too since the owner's second choice of 2026-12-22, with the note "a hidden file or folder of your home folder: not read"). The home folder's hidden files and folders (`~/.netrc`, `~/.ssh` and the like) are the owner's choices, below; a project's own hidden files (`.env`) are still previewed.
+- **The preview's own-folder rule (issue 39)** — `project::preview(root, path, never, home)`: nothing under a folder in `never`, which the hub fills with Claude Code's folder, CCVista's data folder and, since the same issue's later fix, Claude Code's own `~/.claude.json` (`project::never_previewed`, which `hub.rs` `FileRead` calls; the file stands beside the folder and can hold MCP servers' keys) (a session started in the home folder has them all inside its project: the credentials file, `server.json` with the token, the archive). Tests: `project.rs` units `claude_codes_and_ccvistas_own_folders_are_never_previewed` and `claude_codes_own_file_in_the_home_folder_is_never_previewed` (the file is refused with the project at the home folder and one above it; it read "secret" back before; `~/.profile` is refused too since the owner's second choice of 2026-12-22, with the note "a hidden file or folder of your home folder: not read"). The home folder's hidden files and folders (`~/.netrc`, `~/.ssh` and the like) are the owner's choices, below; a project's own hidden files (`.env`) are still previewed.
 - **The preview opens regular files only (issue 38)** — a named pipe, socket or device gets "cannot read it" (opening a pipe waits for a writer for ever, under the hub's lock). Test: `project.rs` unit `a_named_pipe_is_not_opened`. The `calls` table (issue 31): `index.rs` `Pending.calls` holds the entries, copied in `feed`; `tests/store.rs::every_call_of_a_long_session_is_indexed`. A background task's output path with spaces (issue 38): `background.rs` `output_file`, unit `output_files_and_exit_codes`.
 - **Two more of issue 38** — a replay asked for again is greeted once (`hub.rs` `greet(…, switched)`, `Hub::receive` skips `switched` for a `replay` frame; `tests/hub.rs::a_replay_asked_for_again_is_greeted_once`); a call running across a prompt keeps its time (`state/timing.rs` `calls` holds the call's turn; the time is split between the two turns when the result comes, and a call with no result adds none: issue 39; `tests/state/timing.rs::a_call_running_when_a_queued_prompt_starts_the_next_turn_keeps_its_time`).
 - **Brought over from agents' worktrees, 2026-12-22 (each test reported failing first)** — issue 38: `panes/tests/reveal38.test.tsx` (the tests pane's `revealKey`). Issue 34: `panes/games/games.test.tsx` › "a game whose pane lost the board's focus leaves the keys to the board (issue 34)"; `shell/keys34.test.tsx`, the three tests that use `filterThenLeave`. Issue 35: `layout/pause35.test.tsx`; `transport/ws.test.ts` › "a layout or a setting saved while disconnected goes out when the connection is back (issue 35)". Issue 39: `shell/Screens.test.tsx` › "export: an answer to an earlier click is never saved by a later one (issue 39)"; `panes/notes/notes.test.tsx` (two tests, `notesLoaded` in `store/store.ts`, `SubSaved` in `layout/Board.tsx`) and `store/apply.test.ts` › "a switch forgets the old session's notes until the new one's come (issue 39)" (not seen failing); `panes/page/page.test.tsx` › "a layout's address is checked as a typed one is: the board's own and a script are no address (issue 39)"; `tests/export.rs::a_redacted_json_export_always_parses` (`export/json.rs` `document`/`serialize`, `redact.rs` `redact_document`); `export/redact.rs` unit `an_assignment_s_value_is_taken_whole`; `tests/watchers.rs::a_heredoc_body_with_a_command_substitution_is_read`. Not reached: a late answer to a first Export click after a second; the notes pane with no database.
@@ -7812,22 +7823,22 @@ Behaviour in these files that no F-id in the skeleton names:
 - **`search::newest`** — the prompt library (9.3a) behind an empty query; part of F-22/F-52.
 - **`settings::drop_acks`** — BRD-21's cleanup; part of F-20/F-64/F-69.
 - **`config::kept`** — the rule for which settings travel in a file; part of F-24.
-- **`export::best_copy`** — "the archive unless the original has more"; used by `ccboard export` only (F-39).
+- **`export::best_copy`** — "the archive unless the original has more"; used by `ccvista export` only (F-39).
 - **`transcript::Transcript::only_turn`** — one-turn exports (9.3d), part of F-25.
 - **`diag::machine`, `diag::log_panics`, `diag::marks`** — the header, crash capture and "which runs leave a mark" rules of F-36.
-- **`footprint::resolve`** — `ccboard audit`'s path substitution (F-39/F-37).
+- **`footprint::resolve`** — `ccvista audit`'s path substitution (F-39/F-37).
 - **`index::parse_with_watchers`** — removed 2026-12-23 (no caller was left since `index_file` feeds a chunk at a time).
 
 #### SYS
 
 Things the SYS files implement that no F-NN names:
 
-- **`ccboard panes dev`** (`crates/cli/src/panes.rs:64`): a server with a live-reloaded pane from its folder, `?pane=<id>` in the URL, `Hub::set_dev_pane`/`pane_changed`, the dev pane served first by `routes.rs:149-155`. Belongs under F-56 (PAN) but the server and command halves live here; tested by `panes_dev_stops_cleanly_on_sigterm` and, since issue 39, `panes_dev_says_what_it_allowed_without_asking`.
-- **`ccboard config export/import`** (`crates/cli/src/config.rs`) is F-24's CLI; listed there presumably, but its one test (`config_export_then_import_into_a_fresh_data_folder`) is in `cli.rs`.
-- **`ccboard import-ccview`** is named in F-39's title; SECURITY's row and, since 2026-12-22, help 70-command-line.md (the keep marks) promise it; the code is `import.rs`.
+- **`ccvista panes dev`** (`crates/cli/src/panes.rs:64`): a server with a live-reloaded pane from its folder, `?pane=<id>` in the URL, `Hub::set_dev_pane`/`pane_changed`, the dev pane served first by `routes.rs:149-155`. Belongs under F-56 (PAN) but the server and command halves live here; tested by `panes_dev_stops_cleanly_on_sigterm` and, since issue 39, `panes_dev_says_what_it_allowed_without_asking`.
+- **`ccvista config export/import`** (`crates/cli/src/config.rs`) is F-24's CLI; listed there presumably, but its one test (`config_export_then_import_into_a_fresh_data_folder`) is in `cli.rs`.
+- **`ccvista import-ccview`** is named in F-39's title; SECURITY's row and, since 2026-12-22, help 70-command-line.md (the keep marks) promise it; the code is `import.rs`.
 - **The restart** (`menu.rs:373` `app.request_restart()`, DECISIONS note 21): quit, then `open -n` of the bundle (Tauri's). No test; the Linux/Windows behaviour of `request_restart` is **verify first**.
 - **The tester kit** (`Makefile:66-72` `make tester`: the .app, TESTER.md, two `.command` scripts, SECURITY.md zipped) — DECISIONS 9.13.
-- **`make bench`** (`Makefile:88-91`) and `bench.yml`: three ignored suites in release with `CCBOARD_BENCH_SLACK`; the CLI's `the_hook_answers_in_under_50_ms` is one of them.
+- **`make bench`** (`Makefile:88-91`) and `bench.yml`: three ignored suites in release with `CCVISTA_BENCH_SLACK`; the CLI's `the_hook_answers_in_under_50_ms` is one of them.
 - **The placeholder board** (`crates/serve/board/`): the one page served when `app/dist` is absent and the page Tauri embeds as `frontendDist` (never shown).
 - **Tray glance lines** (phase 9.2c) are part of F-32 but not in SPEC 3.7's text.
 - **`debug-runs/<pid>.json` run marks and the "ended without quitting" report** (SECURITY rows; `diag::close_run`) — F-36 core half, exercised from `main.rs:170-172` and `lib.rs:147`.
@@ -7844,9 +7855,9 @@ Things these files do that no F-NN names:
 - **Older entries** (`lib/older.tsx`: `OlderNote`, `useDropped`, `useTooOld`): the capped slices' `dropped` (additions 9.2) and the "turn N is older than this pane keeps" notice. No test in these files (pane tests: PAN).
 - **The turn rule and sticky head** (`lib/TurnBar.tsx`): `TurnBar`, `TurnHead`, `usePreview` (the owner, 2026-12-01). No test here.
 - **Formatting** (`lib/format.ts`: `duration`, `size`, `money`, `localDay`, `localTime`, `parseTs`): tests `lib/format.test.ts` › "durations, sizes, money", › "localDay is the calendar day where the user is", › "localTime is the day and time where the user is, to the minute (BRD-8)". The board's tests run in `Etc/GMT+3` (UTC-3, no summer time; `vite.config.ts` `test.env.TZ`): on CI's UTC machines "local, not UTC" could not fail (issue 36). › "the tests run in a time zone that is not UTC" asserts the offset is 180 minutes in January and July, so a machine where the setting did not take fails; `notes.test.tsx`'s Ctrl+n test asserts the same. Seen: with the product reading the UTC day and hour the three tests fail; started with `TZ=UTC` before, they passed. Not seen on Windows.
-- **Dev pane address** (`transport/live.ts:63-67` `devPane`: `?pane=<id>` for `ccboard pane dev`, step 8.2): F-56's board half; untested here.
+- **Dev pane address** (`transport/live.ts:63-67` `devPane`: `?pane=<id>` for `ccvista pane dev`, step 8.2): F-56's board half; untested here.
 - **The build**: `app/vite.config.ts:12-24` `woff2Only` (strips the `.woff` fallbacks from the font stylesheets, 300 kB of 1.3 MB), `:32` `target: "safari15"`, `:43` `fs.allow ../docs/help` (F-53), `:57-60` vitest jsdom with `test-setup.ts`, and `env: { TZ: "Etc/GMT+3" }` for the tests only (issue 36). `app/eslint.config.js:15-18` turns off `react-hooks/refs` and `react-hooks/set-state-in-effect` on purpose (the board's ref-in-render and store-sync patterns). F-37/F-38 territory.
-- **The fake transport** (`transport/fake.ts`) and the recorded frames `tests/fixtures/frames/mixed.json`/`web.json` (`ccboard dump-frames`, `docs/DECISIONS.md:130-131`): the test harness every board test rests on; `test/board.tsx` `showPane`/`reset`/`counted`.
+- **The fake transport** (`transport/fake.ts`) and the recorded frames `tests/fixtures/frames/mixed.json`/`web.json` (`ccvista dump-frames`, `docs/DECISIONS.md:130-131`): the test harness every board test rests on; `test/board.tsx` `showPane`/`reset`/`counted`.
 - **Window-hidden following** (`useUi.windowVisible` → `useNewDivider`'s `away`): E.4's `app_blurred`; tested in `following.test.tsx` (the divider while in the background).
 
 #### BRD-2
@@ -7861,7 +7872,7 @@ passing:
 - **The offline words** ("· disconnected · last update N ago", "refused: open the address the
   server printed", `Strip.tsx:936–944`): the strip's half of F-40; `App.test.tsx` › "disconnected:
   the strip says so with the last update" covers the first, nothing the `refused` words.
-- **"No Claude Code session found in a project yet. Run `ccboard init`…"** (`Strip.tsx:964–965`,
+- **"No Claude Code session found in a project yet. Run `ccvista init`…"** (`Strip.tsx:964–965`,
   the `none` frame): the strip's half of F-05/F-08; untested on the board.
 - **The startup layout wait** (`LAYOUT_WAIT_MS`, `layoutWait`, `Shell.tsx:33–35`, `:389–411`;
   owner 8b): named by no skeleton line; tested by three `App.test.tsx` "at startup…" tests. Belongs
@@ -7880,7 +7891,7 @@ passing:
 - **`BoardContext` / `BoardApi`** (`context.ts`): the one seam between the shell and the transport
   (`send`, `copy`, `history`); `lib/ack.ts`, `lib/editor.ts`, `lib/links.ts` import it. No
   skeleton line; F-40 or F-41 should name it.
-- **Settings and layouts as a file** (`ConfigFile`, phase 9.5b): F-24 names `ccboard config`; the
+- **Settings and layouts as a file** (`ConfigFile`, phase 9.5b): F-24 names `ccvista config`; the
   board's Export…/Import… has no line of its own. Tested (three tests under F-51).
 - **The replay-speed default 10×** and the Sessions bar's speed select: F-27/F-52 overlap, no owner.
 
@@ -7946,7 +7957,7 @@ changing a feature that another area implements half of.
 - **STA (F-04/F-58/F-61/F-64/F-65/F-68):** findings are plain `Event`s cloned from the source event's envelope (`seq`/`ts`/`turn` of the call or answer; `uuid: None` for risk) — slices must tolerate two events with the same `seq`. `AWAITING_APPROVAL` (model.rs:400) is dropped by `errors.rs:228` and recognised by `questions.rs:89`. `State::set_skipped`/`set_rules_problem` are called only when a batch had events (follower.rs:326-331): a `rules.toml` fixed while the log is quiet is reported on the next event, not at once. Watchers call `state::testruns::{detect, parse_output}` and `state::turns::normalize`.
 - **PRO (F-13/F-15/F-24/F-28/F-29):** (1) `Follower::restart()` resets `Watchers` to default — after `batch.reset` the hub's `switched()` (hub.rs:1869) does **not** reconfigure; either fix it in `restart()` (FOL's proposal) or call `configure` there. (2) SPEC 12 says a `rules.<name>.level` for a non-built-in name "is refused": confirm `settings_put` does that (requests.rs) and whether `config import` bypasses it; the core applies such a level to a user rule of that name (risk.rs:589, 619). (3) `Batch.replay` is false almost at once for a paced replay with speed > 0 — if the board relies on `replay: true` to suppress animations during a replay, it gets none. (4) `Alert.event` doc lists six events; SPEC 12 names `budget`/`compaction` as webhook events — reconcile. (5) The hub polls `live_sessions` once a second (DECISIONS 3.2); `pid_alive` is a `sysinfo` refresh per file per second — cheap, but it is the hub's budget.
 - **STO (F-19/F-21):** `store/index.rs:263` and `store/archive.rs:98,185` build `Watchers::default()` — the built-in rules only, with **no** `rules.toml`, no settings overrides and no switches: an archived session's `risk` column and recorded findings can differ from what the live board showed (a rule turned off live is on in the index). DECISIONS 6.1 covers the file; the overrides are new since note 7. The recorder tails the same log independently of `Tailer` (not read here).
-- **SYS (F-33/F-36/F-39):** the app's Help → Install/Update/Remove hook… uses `hook_setup::{snippet, merge, remove, registered, command_for}` and writes `settings.json` itself; `registered().missing` drives "Update hook…" (FLW-1). `ccboard hook` with any event name other than Notification/Stop/SessionEnd writes a pointer (hook.rs:40-54) — if the app ever registers more events, that must change. `paths.rs:85-170` is F-36. `project.rs` is F-66's.
+- **SYS (F-33/F-36/F-39):** the app's Help → Install/Update/Remove hook… uses `hook_setup::{snippet, merge, remove, registered, command_for}` and writes `settings.json` itself; `registered().missing` drives "Update hook…" (FLW-1). `ccvista hook` with any event name other than Notification/Stop/SessionEnd writes a pointer (hook.rs:40-54) — if the app ever registers more events, that must change. `paths.rs:85-170` is F-36. `project.rs` is F-66's.
 - **BRD (F-41/F-42/F-48):** `follow.on_new_session`/`follow.on_session_end` are only **named** in core (`follow/mod.rs:17,20`); the policy lives on the board. `LiveSession.has_log` (status.rs:321) gates a tab (note 34). After FLW-3 `Target::Any` never moves once live files were seen (locator.rs:552-557): "F", back-to-live and restart pick sessions on the board (DECISIONS 2026-12-09).
 - **PAN (F-56/F-66/F-80):** `panes::Manifest.rest` carries `tileThreshold`, `keys` etc. untouched; `csp()` allows `'unsafe-inline'` scripts/styles and `img-src data:`; `connect-src` is exactly the accepted origins (space-joined). `project.rs` (`files`, `preview`, `MAX_FILES`, `MAX_PREVIEW`, `SKIP_DIRS`) is F-66's core half; its three unit tests are listed above under Unlisted. `PageOp` (shell.rs:11) is F-80's host contract: `Show` carries CSS-px coordinates from the window's top left; `CloseAll` on a board reload.
 - **All:** every `.jsonl`/pointer/live-file fixture in these tests is made up under a `TempDir`; no test reads `~/.claude`. Time is injected everywhere (`with_clock`, `with_birth`, `set_mtime`, `Instant` arithmetic in `pace_tests`), except `Tailer::paced`'s `Instant::now()` seams exercised by `a_paced_replay_gives_lines_by_their_time` with condition waits.
@@ -7969,12 +7980,12 @@ Facts the other reviewers need from the PRO side:
 - **Settings keys the hub reads** (STO/BRD): `recording`, `launch_at_login`, `webhook_url`, `notify.{approval,question,finished,danger,secret,task,budget,compaction,idle_minutes,quiet_from,quiet_to,compaction_share}`, `budget.{day_usd,week_usd}`, `archive_days`, `archive_max_mb`, `archive.keep_projects`, `rules.*`, `claims.enabled` and the other `WatchConfig::is_key` keys, `pane:<id>`, `follow.lock`/`follow.last`/`ON_NEW_SESSION`/`ON_SESSION_END` (debug header only).
 - **Store functions the hub calls** (STO): `settings::{get_all, put, recording_change, launch_at_login_change, keep_projects, record_approval, suggest}`, `notes::{notes_get, notes_set, marks, set_marks, replace_marks}`, `layouts::{list, get, put, delete}`, `search::{search, sessions, days, stats, history, spend, local_day_start, local_week_start, iso}`, `archive::{Recorder, clean_archive, delete_session, set_kept, mark_kept, archive_bytes, write_atomic}`, `change::change`, `query::{open_readonly, query_readonly}`, `db::{open, vacuum}`.
 - **Follower API the hub depends on** (FOL): `Follower::{new, with_tailer, catch_up, poll (Batch{events, deltas, replay, reset}), history, kept, dropped, events_of_turn, reread_plan, read_bytes, live, doing, waiting_on, replaying, replay_turn, replay_state, set_paused, set_speed, seek, session, adapter, state, state_mut, watchers_mut}`, `Tailer::paced`, `Locator::{new, poll}`, `recent_projects`, `live_sessions`, `watch_into`, `json_size`.
-- **Worker threads the hub spawns** (SYS footprint): `ccboard-history`, `ccboard-follow`, `ccboard-record`, `ccboard-git`, `ccboard-vacuum`, plus an unnamed one per `webhook_test`.
+- **Worker threads the hub spawns** (SYS footprint): `ccvista-history`, `ccvista-follow`, `ccvista-record`, `ccvista-git`, `ccvista-vacuum`, plus an unnamed one per `webhook_test`.
 
 #### STO
-- **Under the hub lock:** `Recorder::poll(db)` after every follower poll (`hub.rs:1658-1661`); `clean()` on the tick (`hub.rs:1493-1498`; `CLEAN_FIRST` 120 s after the first tick, `CLEAN_EVERY` 3600 s; only while `cfg.record` and with a DB); `record_approval` (`hub.rs:1702-1711`, recording on, never a replay); `check_budget` every 60 s (`hub.rs:2168-2208`); every `requests.rs` store call (notes, marks, layouts, settings, sessions, keep, delete, approvals, stats, days, spend). **Off the lock:** `search` and `export` (`requests.rs:325` comment; `hub.rs` `receive`), `file_diff` and `file_change` (`hub.rs:487-510`; the latter since changes.md B18), `take_over` on the `ccboard-record` thread with its own connection (`hub.rs:1750-1756`; `db::open(...).ok()` — None on failure), `vacuum_later` on `ccboard-vacuum` (`requests.rs:801-813`).
+- **Under the hub lock:** `Recorder::poll(db)` after every follower poll (`hub.rs:1658-1661`); `clean()` on the tick (`hub.rs:1493-1498`; `CLEAN_FIRST` 120 s after the first tick, `CLEAN_EVERY` 3600 s; only while `cfg.record` and with a DB); `record_approval` (`hub.rs:1702-1711`, recording on, never a replay); `check_budget` every 60 s (`hub.rs:2168-2208`); every `requests.rs` store call (notes, marks, layouts, settings, sessions, keep, delete, approvals, stats, days, spend). **Off the lock:** `search` and `export` (`requests.rs:325` comment; `hub.rs` `receive`), `file_diff` and `file_change` (`hub.rs:487-510`; the latter since changes.md B18), `take_over` on the `ccvista-record` thread with its own connection (`hub.rs:1750-1756`; `db::open(...).ok()` — None on failure), `vacuum_later` on `ccvista-vacuum` (`requests.rs:801-813`).
 - **Id validation is the hub's and, since issue 39, the hook's (one function, `paths::safe_id`; `cli.rs::the_hook_refuses_an_id_with_a_colon_or_a_leading_dot`):** `safe_id` (`hub.rs:714-719` then, `paths.rs` now: non-empty, no `.` first, no `/`, `\`, `:` or `..`; issues 37 and 39) guards `export`, `replay`, `SessionsDelete`, `SessionsKeep`; the store refuses the same names on a delete (`store/archive.rs:716`, issue 39: `tests/store.rs::deleting_a_name_that_is_not_a_sessions_id_removes_nothing`) and builds its other paths from the id unchecked; the HTTP export repeats the hub's checks (`routes.rs:211-213`); the CLI never deletes by a user-typed id.
-- **For SYS (F-39):** `ccboard clean --archive-days 0|--archive-max-mb 0` removes nothing (changes.md A2: 0 is no limit in `clean_archive`, for every caller; `crates/core/tests/store.rs::a_limit_of_zero_is_no_limit_for_every_caller`).
+- **For SYS (F-39):** `ccvista clean --archive-days 0|--archive-max-mb 0` removes nothing (changes.md A2: 0 is no limit in `clean_archive`, for every caller; `crates/core/tests/store.rs::a_limit_of_zero_is_no_limit_for_every_caller`).
 - **For SYS (F-30):** the HTTP export (`routes.rs:222-247`) attaches no notes/bookmarks and has no `lines=`; redaction defaults on, `redact=0|false` turns it off; it does not call `safe_id` but repeats its three checks.
 - **For PRO (F-29/F-52):** `sessions_reply` (`requests.rs:333-349`) calls `archive_bytes` (a full directory walk) and `mark_kept` on every sessions frame; `marks_frame` dedups turns (`requests.rs:356-358`) so duplicate bookmark rows are hidden on the wire.
 - **For PAN (F-56):** a user pane with `permissions.query` reaches `query_readonly` and can `SELECT * FROM settings` — `webhook_url`, `keys`, `pane:<id>` values of other panes, `ack:` lists — and `notes`/`bookmarks`. Read-only, but a disclosure surface the pane permission text should name.
@@ -7989,8 +8000,8 @@ Facts the other reviewers need from the PRO side:
 #### SYS
 
 - **PRO (F-28):** the 60 s silence rule of SPEC 8 item 6 lives, if anywhere, in the hub; `routes.rs:306`'s reason text claims it. Confirm the hub drops a silent client and after how long; confirm the per-client queue bound that triggers 1013.
-- **PRO (F-28/F-29):** `requests.rs:392-395` `new_window` and `:389` `open_path` are correct, but the shell they call is `WebhookShell` in both the app and `ccboard serve`; the fix is in `crates/serve/src/webhook.rs`. Suggest a core test that every `Shell` default method is overridden by `WebhookShell` (a compile-time trick: a trait without defaults, or a test shell that panics in defaults).
-- **BRD (F-40/F-42/F-45):** a browser tab from Help → Open the board in your browser, from `ccboard serve`, or from `window.open` on "New window" in a tab has no `window=` param and therefore uses `main`'s scoped keys (`last`, `follow.pin`, `follow.last`): two boards fight over one layout and follow target. Say whether intended; if not, the tab could pick a label of its own (`t1`…) that the app ignores (`is_board` would reject it — fine).
+- **PRO (F-28/F-29):** `requests.rs:392-395` `new_window` and `:389` `open_path` are correct, but the shell they call is `WebhookShell` in both the app and `ccvista serve`; the fix is in `crates/serve/src/webhook.rs`. Suggest a core test that every `Shell` default method is overridden by `WebhookShell` (a compile-time trick: a trait without defaults, or a test shell that panics in defaults).
+- **BRD (F-40/F-42/F-45):** a browser tab from Help → Open the board in your browser, from `ccvista serve`, or from `window.open` on "New window" in a tab has no `window=` param and therefore uses `main`'s scoped keys (`last`, `follow.pin`, `follow.last`): two boards fight over one layout and follow target. Say whether intended; if not, the tab could pick a label of its own (`t1`…) that the app ignores (`is_board` would reject it — fine).
 - **BRD (F-40):** the token in the browser tab's address lands in browser history before `sessionStorage` takes it; the help should say so (F-35).
 - **BRD (F-50):** `menu-actions.json` is the contract between `menu.rs::items` and `hash.ts`; a new menu item needs both tests updated.
 - **PAN (F-56/F-80):** `/panes/<id>/…` is the server's route (`routes.rs:143`) but the CSP, `Accepted` and `panes::file` path rules are core's; the board's iframe sandbox is BRD/PAN's. The app half of the Web page pane reports no error to the board when `add_child` fails.

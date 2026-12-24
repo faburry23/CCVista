@@ -1,5 +1,5 @@
 //! One owner per data folder (architecture review 2026-12-23, change 4): of the
-//! long-running ccboards on one folder, the one that holds `owner.lock` records, sweeps
+//! long-running CCVistas on one folder, the one that holds `owner.lock` records, sweeps
 //! the retention, deletes and posts; the others are guests. Two hubs in one test process
 //! stand for two processes: the lock is per open file, so they contend.
 
@@ -10,12 +10,12 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ccboard_core::follow::locator::encode_project;
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::hub::{Hub, HubConfig, LEFT_TO_OWNER, NOT_OWNER};
-use ccboard_core::shell::{Alert, NoopShell, Shell, TrayInfo};
-use ccboard_core::store::owner::{self, Take};
-use ccboard_core::store::{db, db_path, settings};
+use ccvista_core::follow::locator::encode_project;
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::hub::{Hub, HubConfig, LEFT_TO_OWNER, NOT_OWNER};
+use ccvista_core::shell::{Alert, NoopShell, Shell, TrayInfo};
+use ccvista_core::store::owner::{self, Take};
+use ccvista_core::store::{db, db_path, settings};
 use common::{TempDir, fixtures, set_mtime, wait_until};
 use serde_json::{Value, json};
 
@@ -256,7 +256,7 @@ fn the_first_hub_on_a_data_folder_owns_it_and_the_second_is_a_guest() {
 
 #[test]
 fn a_hub_that_never_records_does_not_own_and_the_next_one_does() {
-    // `ccboard serve --no-record` started before the app: were it the owner, the app
+    // `ccvista serve --no-record` started before the app: were it the owner, the app
     // would be a guest and nobody would record
     let s = setup();
     let never = Hub::new(s.config(false, true));
@@ -368,7 +368,7 @@ fn a_guest_posts_nothing_to_the_webhook_while_an_owner_runs() {
 
 #[test]
 fn a_hub_that_never_records_deletes_and_posts_when_it_is_alone() {
-    // `ccboard serve --no-record` alone on the folder: it never owns it, and nothing
+    // `ccvista serve --no-record` alone on the folder: it never owns it, and nothing
     // else does, so it deletes and posts as it always did
     let s = setup();
     s.session_with_a_call();
@@ -429,7 +429,7 @@ fn a_hub_that_never_records_leaves_both_to_an_owner_beside_it() {
 #[test]
 fn a_guest_tries_for_the_folder_every_two_seconds_and_owns_it_once_the_owner_is_gone() {
     // the clock is the ticks' own: nothing here waits
-    use ccboard_core::store::archive::RETRY_LOCK;
+    use ccvista_core::store::archive::RETRY_LOCK;
     let s = setup();
     let owner = s.hub(true);
     let guest = s.hub(true);
@@ -454,7 +454,7 @@ fn a_guest_tries_for_the_folder_every_two_seconds_and_owns_it_once_the_owner_is_
 
 #[test]
 fn a_guest_that_becomes_the_owner_records_what_it_follows() {
-    use ccboard_core::store::archive::RETRY_LOCK;
+    use ccvista_core::store::archive::RETRY_LOCK;
     let s = setup();
     let log = s.session_with_a_call();
     let owner = s.hub(true);
@@ -507,7 +507,7 @@ fn a_session_found_while_a_guest_is_recorded_once_the_hub_owns_the_folder() {
     // the worker that reads a new session is told whether to record it when it starts.
     // Started in a guest and installed after the hub came to own the folder, it brought
     // no recorder, and nothing made one later: the session was never recorded
-    use ccboard_core::store::archive::RETRY_LOCK;
+    use ccvista_core::store::archive::RETRY_LOCK;
     let s = setup();
     let first = s.session_with_a_call();
     let owner = s.hub(true);

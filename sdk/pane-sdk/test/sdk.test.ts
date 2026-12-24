@@ -13,7 +13,7 @@ import { fakeBoard } from "./fake";
 test("connect says hello, resolves on init, answers pings", async () => {
   const board = fakeBoard();
   const waiting = connect(board.channel);
-  expect(board.sent).toEqual([{ ccboard: 1, type: "hello" }]);
+  expect(board.sent).toEqual([{ ccvista: 1, type: "hello" }]);
   board.init();
   const pane = await waiting;
   expect(pane.id).toBe("letter-count");
@@ -21,7 +21,7 @@ test("connect says hello, resolves on init, answers pings", async () => {
   expect(pane.slices.turns).toEqual({ entries: [{ turn: 1 }] });
   expect(pane.status?.state).toBe("working");
   board.say({ type: "ping" });
-  expect(board.sent.at(-1)).toEqual({ ccboard: 1, type: "pong" });
+  expect(board.sent.at(-1)).toEqual({ ccvista: 1, type: "pong" });
 });
 
 test("props, slices, events and status reach their callbacks; messages of others do not", async () => {
@@ -62,15 +62,15 @@ test("calls: select and found are sent; copy, history, query and settings wait f
   pane.found({ index: -1, total: 4 });
   pane.found(null);
   expect(board.sent.slice(1)).toEqual([
-    { ccboard: 1, type: "select", sel: { turn: 3 } },
-    { ccboard: 1, type: "found", found: { index: -1, total: 4 } },
-    { ccboard: 1, type: "found", found: null },
+    { ccvista: 1, type: "select", sel: { turn: 3 } },
+    { ccvista: 1, type: "found", found: { index: -1, total: 4 } },
+    { ccvista: 1, type: "found", found: null },
   ]);
   // copy waits for the board's answer: taken, or refused with the board's reason
   const copied = pane.copy("hi");
   const c = board.sent.at(-1)!;
   expect(c.req).toEqual(expect.any(Number));
-  expect(c).toEqual({ ccboard: 1, type: "copy", text: "hi", req: c.req });
+  expect(c).toEqual({ ccvista: 1, type: "copy", text: "hi", req: c.req });
   board.say({ type: "reply", req: c.req, value: true });
   expect(await copied).toBeUndefined();
   const tooLong = pane.copy("x");
@@ -190,12 +190,12 @@ test("the page's channel hears the board only, not another frame or window (PAN-
   const off = windowChannel(page as unknown as Window).listen((m) => heard.push(m));
   const from = (source: unknown, data: unknown) =>
     page.dispatchEvent(new MessageEvent("message", { data, source: source as Window }));
-  from({} as Window, { ccboard: 1, type: "ping" }); // another frame
-  from(null, { ccboard: 1, type: "ping" }); // the page itself
-  from(parent, { ccboard: 1, type: "ping" }); // the board
+  from({} as Window, { ccvista: 1, type: "ping" }); // another frame
+  from(null, { ccvista: 1, type: "ping" }); // the page itself
+  from(parent, { ccvista: 1, type: "ping" }); // the board
   off();
-  from(parent, { ccboard: 1, type: "ping" }); // after off: nothing
-  expect(heard).toEqual([{ ccboard: 1, type: "ping" }]);
+  from(parent, { ccvista: 1, type: "ping" }); // after off: nothing
+  expect(heard).toEqual([{ ccvista: 1, type: "ping" }]);
 });
 
 test("a call the board never answers is rejected after 30 s, or after the time connect was given (issue 39)", async () => {
@@ -257,7 +257,7 @@ test("connect outside the board is rejected at once, with what to do (issue 39)"
   await Promise.resolve();
   await Promise.resolve();
   expect(said).toEqual([
-    "this page is not inside the ccboard board: open the pane through `ccboard panes dev <its folder>`",
+    "this page is not inside the CCVista board: open the pane through `ccvista panes dev <its folder>`",
   ]);
   // in a frame, the page's channel is the board's
   const framed = { parent: {}, addEventListener() {}, removeEventListener() {} };

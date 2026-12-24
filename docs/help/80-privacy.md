@@ -8,13 +8,13 @@
   your panes. Outside that folder: the window's position and the web view's cache, in the
   system's own folders for the app; the files you ask for (an export, the debug logs as a
   zip); the login item while Launch at login is on. Claude Code's `settings.json` only
-  when you say yes to Help → Install hook… (or Update, or Remove) or run `ccboard init`:
+  when you say yes to Help → Install hook… (or Update, or Remove) or run `ccvista init`:
   the hook's four entries, after showing the change and asking. And one line in its `env`
   when you say yes to Help → Turn on Claude Code's to-do tools… (Turn off… takes it out).
 - **It deletes** old archived sessions past the limits you set, never Claude Code's own
   logs.
 - **It listens** on `127.0.0.1` only, behind a random token that changes at each start,
-  unless you add `--tailscale`. The token gives full control of ccboard's own data, not
+  unless you add `--tailscale`. The token gives full control of CCVista's own data, not
   only reading: whoever has it can read your sessions, delete archived ones and change
   the settings.
 - **It sends** nothing by itself. Three things reach the network, each only when you set
@@ -25,4 +25,4 @@
   exception is yours to turn on: the hook can carry the open to-dos of the previous
   session into a new one ([the hook](10-start.md#the-hook-optional)).
 
-`ccboard audit` prints the same list with the real paths on your machine.
+`ccvista audit` prints the same list with the real paths on your machine.

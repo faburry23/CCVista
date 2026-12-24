@@ -188,7 +188,7 @@ pub fn default_name(session_id: &str, format: &str) -> String {
         &now[14..16]
     );
     let short: String = session_id.chars().take(8).collect();
-    format!("ccboard-{stamp}-{short}.{ext}")
+    format!("ccvista-{stamp}-{short}.{ext}")
 }
 
 /// Notices an export shows (the compaction summary and turn timings are left out).

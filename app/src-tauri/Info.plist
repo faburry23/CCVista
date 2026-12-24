@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Merged by Tauri into the bundle's Info.plist: the reasons macOS shows when ccboard
+<!-- Merged by Tauri into the bundle's Info.plist: the reasons macOS shows when CCVista
      first reads a project under these folders (owner's note 40). -->
 <plist version="1.0">
 <dict>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>ccboard shows the files and git state of the project folder Claude Code works in; your projects are here.</string>
+	<string>CCVista shows the files and git state of the project folder Claude Code works in; your projects are here.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>ccboard shows the files and git state of the project folder Claude Code works in; your projects are here.</string>
+	<string>CCVista shows the files and git state of the project folder Claude Code works in; your projects are here.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>ccboard shows the files and git state of the project folder Claude Code works in; your projects are here.</string>
+	<string>CCVista shows the files and git state of the project folder Claude Code works in; your projects are here.</string>
 </dict>
 </plist>

@@ -3,9 +3,9 @@
 //! dangerous that are left unflagged on purpose, and the harmless ones still marked).
 //! The commands are text: nothing here runs one.
 
-use ccboard_core::model::FindingLevel::{self, Caution, Danger};
-use ccboard_core::state::testruns::{detect, status_speaks};
-use ccboard_core::watch::risk::{FEEDERS, SEGMENTS, classify, split};
+use ccvista_core::model::FindingLevel::{self, Caution, Danger};
+use ccvista_core::state::testruns::{detect, status_speaks};
+use ccvista_core::watch::risk::{FEEDERS, SEGMENTS, classify, split};
 
 const PROJECT: &str = "/Users/me/proj";
 
@@ -104,7 +104,7 @@ fn what_a_long_command_costs_is_bounded() {
 }
 
 /// How long the worst commands a log can hold take, printed and asserting nothing (the
-/// machine decides): `cargo test --release -p ccboard-core --test risk -- --ignored
+/// machine decides): `cargo test --release -p ccvista-core --test risk -- --ignored
 /// --nocapture how_long`.
 #[test]
 #[ignore = "a measurement: run with --release -- --ignored --nocapture"]
@@ -697,7 +697,7 @@ fn databases_clouds_and_the_system() {
 fn no_built_in_rule_takes_a_name_the_rules_file_s_examples_use() {
     // `rules.toml`'s template and help name `terraform-destroy` and `npm-publish` as
     // examples, so real files hold them; settings are kept by rule name
-    use ccboard_core::watch::risk::{RAW_RULES, RULES};
+    use ccvista_core::watch::risk::{RAW_RULES, RULES};
     let names: Vec<&str> = RULES
         .iter()
         .map(|r| r.0)
@@ -714,8 +714,8 @@ fn no_built_in_rule_takes_a_name_the_rules_file_s_examples_use() {
 fn a_user_s_rule_beside_a_built_in_one_for_the_same_command() {
     // the file's own examples, as a user may have kept them: at one level the built-in
     // rule names the finding (as `sudo` always did), and the user's higher level wins
-    use ccboard_core::watch::risk::{RuleOverrides, classify_with};
-    use ccboard_core::watch::rules::parse;
+    use ccvista_core::watch::risk::{RuleOverrides, classify_with};
+    use ccvista_core::watch::rules::parse;
     let rules = parse(
         r#"
         [[rule]]
@@ -814,7 +814,7 @@ fn text_a_command_carries_and_dry_runs_are_not_flagged() {
         // inside the project or a temporary folder
         "rm -rf build/*",
         "rm -rf ./node_modules/.cache/*",
-        "rm -rf \"$TMPDIR/ccboard-test\"",
+        "rm -rf \"$TMPDIR/ccvista-test\"",
         "d=$(mktemp -d) && cp a \"$d/\" && rm -rf \"$d\"",
         "rm -rf node_modules target dist .venv",
         "chmod 777 /tmp/sock",
@@ -1074,7 +1074,7 @@ fn the_review_s_lists_are_printed_not_asserted() {
         "echo x > /dev/fd/2",
         "rm -rf build/*",
         "rm -rf ./node_modules/.cache/*",
-        "rm -rf \"$TMPDIR/ccboard-test\"",
+        "rm -rf \"$TMPDIR/ccvista-test\"",
         "git commit -m \"migration: DROP TABLE old_sessions\"",
         "git commit -m \"docs: never run git reset --hard\"",
         "git log --grep 'DELETE FROM users'",
@@ -1086,7 +1086,7 @@ fn the_review_s_lists_are_printed_not_asserted() {
         "cat /etc/hosts > hosts.txt",
         "cp ~/.gitconfig ./fixtures/gitconfig",
         "cp target/release/app ~/bin/app",
-        "tee ~/.cache/ccboard/log.txt < /dev/null",
+        "tee ~/.cache/ccvista/log.txt < /dev/null",
         "echo done >> ~/notes.txt",
         "ls > /dev/stdout",
         "curl -s https://example.com/data.json | jq .",

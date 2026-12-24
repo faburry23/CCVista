@@ -1,5 +1,5 @@
-use ccboard_core::adapter::Adapter;
-use ccboard_core::state::Slice;
+use ccvista_core::adapter::Adapter;
+use ccvista_core::state::Slice;
 
 use super::{common, state_of};
 
@@ -28,8 +28,8 @@ fn a_second_result_interruption_shows() {
 #[test]
 fn errors_are_a_capped_keyed_list_and_each_new_one_is_small() {
     // review.md B.3: the slice was sent whole on every entry (O(n²) bytes over a session)
-    use ccboard_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
-    use ccboard_core::state::{MAX_ENTRIES, Op, State};
+    use ccvista_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
+    use ccvista_core::state::{MAX_ENTRIES, Op, State};
     let finding = |i: u64| Event {
         turn: 1 + (i / 100) as u32,
         seq: i,
@@ -50,7 +50,7 @@ fn errors_are_a_capped_keyed_list_and_each_new_one_is_small() {
     // only until their call's result: review.md B.14)
     let result = |i: u64| Event {
         seq: i,
-        body: EventBody::ToolResult(ccboard_core::model::ToolResult {
+        body: EventBody::ToolResult(ccvista_core::model::ToolResult {
             tool_use_id: format!("toolu_{i}"),
             ..Default::default()
         }),
@@ -108,8 +108,8 @@ fn log_format_drift_is_one_entry() {
 fn a_failed_call_keeps_a_bounded_detail() {
     // review STA-7: each entry held the call's whole output; 50 failing runs of a 1 MB
     // test log were 50 MB in the slice, and a `set` sent them all at once
-    use ccboard_core::model::{Event, EventBody, ToolCall, ToolResult};
-    use ccboard_core::state::State;
+    use ccvista_core::model::{Event, EventBody, ToolCall, ToolResult};
+    use ccvista_core::state::State;
     let at = |seq: u64, body: EventBody| Event {
         turn: 1,
         seq,

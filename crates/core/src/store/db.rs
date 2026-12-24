@@ -58,7 +58,7 @@ CREATE VIRTUAL TABLE fts_paths USING fts5(text, session_id UNINDEXED, turn UNIND
 CREATE VIRTUAL TABLE fts_notes USING fts5(text, session_id UNINDEXED, turn UNINDEXED, seq UNINDEXED);
 "#,
     // 2: which indexer wrote a session's rows (`index::INDEXER`). 0 for every row
-    // written before, and for one a ccboard of schema 1 writes with its own column list:
+    // written before, and for one a CCVista of schema 1 writes with its own column list:
     // older than any indexer, so indexed again
     "ALTER TABLE sessions ADD COLUMN indexer INTEGER NOT NULL DEFAULT 0;",
 ];
@@ -109,7 +109,7 @@ pub fn open_waiting(path: &Path, busy: Duration) -> rusqlite::Result<Connection>
     Ok(conn)
 }
 
-/// A database whose schema a newer ccboard wrote: this one does not know its tables and
+/// A database whose schema a newer CCVista wrote: this one does not know its tables and
 /// columns, and would write its old ones into them (the architecture review of
 /// 2026-12-23). Every opener refuses it with this.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,8 +124,8 @@ impl std::fmt::Display for TooNew {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "this data folder was written by a newer ccboard (schema {}; this one knows {}): \
-             update ccboard, or point CCBOARD_DIR at another folder",
+            "this data folder was written by a newer CCVista (schema {}; this one knows {}): \
+             update CCVista, or point CCVISTA_DIR at another folder",
             self.found, self.known
         )
     }
@@ -134,7 +134,7 @@ impl std::fmt::Display for TooNew {
 impl std::error::Error for TooNew {}
 
 /// Fails with [`TooNew`] when the database's schema is newer than [`SCHEMA_VERSION`].
-/// It writes nothing, so a read-only connection can ask; a file no ccboard has migrated
+/// It writes nothing, so a read-only connection can ask; a file no CCVista has migrated
 /// yet (no `schema_version` table) is version 0.
 pub fn refuse_newer(conn: &Connection) -> rusqlite::Result<()> {
     let has_table: i64 = conn.query_row(
@@ -160,7 +160,7 @@ pub fn refuse_newer(conn: &Connection) -> rusqlite::Result<()> {
     })))
 }
 
-/// The open failed because a newer ccboard wrote the database ([`TooNew`]).
+/// The open failed because a newer CCVista wrote the database ([`TooNew`]).
 pub fn too_new(err: &rusqlite::Error) -> bool {
     matches!(err, rusqlite::Error::ToSqlConversionFailure(e) if e.is::<TooNew>())
 }
@@ -189,7 +189,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 
 /// Run the migrations after `current`, the version this process read. Each step takes
 /// the write lock first (BEGIN IMMEDIATE) and reads the version again inside it: another
-/// process (the app and `ccboard serve` on a fresh database) may have run it since
+/// process (the app and `ccvista serve` on a fresh database) may have run it since
 /// (review STO-12).
 fn migrate_from(conn: &Connection, mut current: i64) -> rusqlite::Result<()> {
     while (current as usize) < MIGRATIONS.len() {
@@ -475,9 +475,9 @@ pub fn schema_markdown(conn: &Connection) -> rusqlite::Result<String> {
         String::new(),
         "Generated from the code (`crates/core/src/store/db.rs`); a test fails when it is stale."
             .to_string(),
-        format!("Schema version {SCHEMA_VERSION}. The file is `<app dir>/ccboard.sqlite`."),
+        format!("Schema version {SCHEMA_VERSION}. The file is `<app dir>/ccvista.sqlite`."),
         format!(
-            "`ccboard reindex` rebuilds these tables from the archive: {}. The others",
+            "`ccvista reindex` rebuilds these tables from the archive: {}. The others",
             SESSION_TABLES.map(|(t, _)| format!("`{t}`")).join(", ")
         ),
         "(notes, bookmarks, layouts, settings, approvals, `fts_notes`, built from the notes, and"
@@ -486,7 +486,7 @@ pub fn schema_markdown(conn: &Connection) -> rusqlite::Result<String> {
         "Migrations run forward only, each in one transaction that adds one `schema_version` row;"
             .to_string(),
         "nothing is ever migrated back.".to_string(),
-        "Query it with `ccboard query \"<sql>\"` (read-only).".to_string(),
+        "Query it with `ccvista query \"<sql>\"` (read-only).".to_string(),
     ];
     let mut stmt = conn.prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
@@ -548,12 +548,12 @@ mod tests {
 
     #[test]
     fn a_step_another_process_ran_after_this_one_read_the_version_is_skipped() {
-        // review STO-12: the app and `ccboard serve` starting on a fresh database both
+        // review STO-12: the app and `ccvista serve` starting on a fresh database both
         // read version 0; the second ran migration 0 again ("table sessions already
         // exists") and its hub went on with no database. Here the first process is a
         // whole migration between this one's read of the version and its first step.
         let path = std::env::temp_dir().join(format!(
-            "ccboard-migrate-race-{}-{}.sqlite",
+            "ccvista-migrate-race-{}-{}.sqlite",
             std::process::id(),
             line!()
         ));

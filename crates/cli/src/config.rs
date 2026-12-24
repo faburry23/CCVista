@@ -1,26 +1,26 @@
-//! `ccboard config export <file>` and `ccboard config import <file>` (phase 9.5b): the
+//! `ccvista config export <file>` and `ccvista config import <file>` (phase 9.5b): the
 //! settings and saved layouts as one JSON file. Import shows what will change and asks
 //! (`--yes` skips the question). Only the file you name is read or written.
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
-use ccboard_core::paths::Dirs;
-use ccboard_core::store::{config, db, db_path};
+use ccvista_core::paths::Dirs;
+use ccvista_core::store::{config, db, db_path};
 
 #[derive(clap::Subcommand)]
 pub enum Config {
     /// Write the settings and saved layouts to a file.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard config export ccboard-settings.json")]
+        \x20 ccvista config export ccvista-settings.json")]
     Export {
         /// Where to write.
         file: PathBuf,
     },
     /// Merge a file written by `config export`: settings key by key, layouts by name.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard config import ccboard-settings.json\n\
-        \x20 ccboard config import ccboard-settings.json --yes")]
+        \x20 ccvista config import ccvista-settings.json\n\
+        \x20 ccvista config import ccvista-settings.json --yes")]
     Import {
         /// The file to read.
         file: PathBuf,
@@ -32,7 +32,7 @@ pub enum Config {
 
 pub fn run(c: &Config) -> anyhow::Result<u8> {
     let dirs = Dirs::from_env();
-    ccboard_core::paths::make_app_dir(&dirs.app)?;
+    ccvista_core::paths::make_app_dir(&dirs.app)?;
     let conn = db::open(&db_path(&dirs.app))?;
     match c {
         Config::Export { file } => {

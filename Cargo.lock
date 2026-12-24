@@ -605,13 +605,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "ccboard"
+name = "ccvista"
 version = "0.2.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
- "ccboard-core",
- "ccboard-serve",
+ "ccvista-core",
+ "ccvista-serve",
  "clap",
  "mimalloc",
  "serde_json",
@@ -620,12 +620,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "ccboard-app"
+name = "ccvista-app"
 version = "0.2.0"
 dependencies = [
  "anyhow",
- "ccboard-core",
- "ccboard-serve",
+ "ccvista-core",
+ "ccvista-serve",
  "mimalloc",
  "serde_json",
  "tauri",
@@ -640,7 +640,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ccboard-core"
+name = "ccvista-core"
 version = "0.2.0"
 dependencies = [
  "chrono",
@@ -662,12 +662,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "ccboard-serve"
+name = "ccvista-serve"
 version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
- "ccboard-core",
+ "ccvista-core",
  "futures-util",
  "getrandom 0.4.4",
  "rust-embed",

@@ -1,11 +1,11 @@
-//! docs/SECURITY.md's tables are generated from the one table `ccboard audit` prints
+//! docs/SECURITY.md's tables are generated from the one table `ccvista audit` prints
 //! (review SYS-24 = DOC-4, SYS-25, FOL-13 = DOC-5).
 //!
-//! `CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test footprint` rewrites them.
+//! `CCVISTA_UPDATE_EXPECTED=1 cargo test -p ccvista-core --test footprint` rewrites them.
 
 use std::path::PathBuf;
 
-use ccboard_core::footprint::{Act, ROWS, markdown, resolve};
+use ccvista_core::footprint::{Act, ROWS, markdown, resolve};
 
 const BEGIN: &str = "<!-- generated from crates/core/src/footprint.rs";
 const END: &str = "<!-- end of the generated part -->";
@@ -18,7 +18,7 @@ fn security_md_holds_the_generated_tables() {
     let start = start + text[start..].find('\n').unwrap() + 1;
     let stop = text.find(END).expect("the end marker");
     let want = markdown();
-    if std::env::var_os("CCBOARD_UPDATE_EXPECTED").is_some() {
+    if std::env::var_os("CCVISTA_UPDATE_EXPECTED").is_some() {
         let new = format!("{}{want}{}", &text[..start], &text[stop..]);
         std::fs::write(&path, new).unwrap();
         return;
@@ -26,7 +26,7 @@ fn security_md_holds_the_generated_tables() {
     assert_eq!(
         &text[start..stop],
         want,
-        "docs/SECURITY.md is stale: CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test footprint"
+        "docs/SECURITY.md is stale: CCVISTA_UPDATE_EXPECTED=1 cargo test -p ccvista-core --test footprint"
     );
 }
 
@@ -56,7 +56,7 @@ fn every_kind_is_there_and_paths_resolve() {
 fn only_the_command_installs_and_removes_a_pane() {
     // issue 39 (the SDK review): two rows named "the board's install" and "the board's
     // remove"; nothing in the board, the server or the desktop app calls
-    // panes::install or panes::remove, only `ccboard panes`
+    // panes::install or panes::remove, only `ccvista panes`
     let pane_rows: Vec<_> = ROWS
         .iter()
         .filter(|r| r.path.contains("panes/<id>/") && r.act != Act::Read)
@@ -64,7 +64,7 @@ fn only_the_command_installs_and_removes_a_pane() {
     assert_eq!(pane_rows.len(), 2);
     for r in pane_rows {
         assert!(!r.when.contains("the board"), "{}", r.when);
-        assert!(r.when.starts_with("`ccboard panes "), "{}", r.when);
+        assert!(r.when.starts_with("`ccvista panes "), "{}", r.when);
     }
     // remove takes the pane's settings with it (crates/cli/src/panes.rs)
     let remove = ROWS

@@ -1,5 +1,5 @@
-use ccboard_core::model::TodoSource;
-use ccboard_core::state::Slice;
+use ccvista_core::model::TodoSource;
+use ccvista_core::state::Slice;
 
 use super::state_of;
 

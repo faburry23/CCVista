@@ -1,8 +1,8 @@
 {
-  "name": "@ccboard/pane-sdk",
-  "version": "0.4.0",
+  "name": "@ccvista/pane-sdk",
+  "version": "0.5.0",
   "private": true,
-  "description": "Write your own ccboard panes: the bridge to the board, typed.",
+  "description": "Write your own ccvista panes: the bridge to the board, typed.",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.js",

@@ -511,7 +511,7 @@ impl Locator {
         }
     }
 
-    /// The one log whose id starts with `prefix` (the short ids `ccboard sessions` shows);
+    /// The one log whose id starts with `prefix` (the short ids `ccvista sessions` shows);
     /// None when no log or several logs match.
     fn by_prefix(&self, projects: &Path, prefix: &str) -> Option<PathBuf> {
         if prefix.is_empty() {

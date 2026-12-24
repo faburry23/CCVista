@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ccboard_core::follow::locator::encode_project;
-use ccboard_core::paths::Dirs;
-use ccboard_core::shell::NoopShell;
-use ccboard_serve::{ServeConfig, start};
+use ccvista_core::follow::locator::encode_project;
+use ccvista_core::paths::Dirs;
+use ccvista_core::shell::NoopShell;
+use ccvista_serve::{ServeConfig, start};
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -71,7 +71,7 @@ fn health_within(port: u16, limit: Duration) -> std::io::Result<String> {
 
 #[test]
 fn a_hub_held_by_a_hung_git_leaves_the_server_answering() {
-    let root = std::env::temp_dir().join(format!("ccboard-slow-hub-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("ccvista-slow-hub-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     // canonical, as the locator resolves it (/private/var on macOS)

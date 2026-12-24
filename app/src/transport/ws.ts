@@ -11,7 +11,7 @@ import type { Transport } from "./transport";
 
 export const BACKOFF = [1000, 2000, 4000, 8000, 15000];
 export const PING_EVERY = 20_000;
-const TOKEN_KEY = "ccboard-token";
+const TOKEN_KEY = "ccvista-token";
 
 /** The token this page holds, for an address it opens itself (a browser tab's "New window",
  * changes.md B17): the one taken from the address at load. */
@@ -110,7 +110,7 @@ export class WsTransport implements Transport {
       try {
         const frame = JSON.parse(String(m.data)) as ServerFrame;
         if (frame && typeof frame.type === "string") {
-          // a server of another protocol version (an older `ccboard serve`, which does
+          // a server of another protocol version (an older `ccvista serve`, which does
           // not check `hello.v` itself): its frames are not this page's to read. None
           // is passed on, this one included, and nothing connects again
           if (this.outdated) return;

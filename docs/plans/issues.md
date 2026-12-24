@@ -3,7 +3,7 @@
 > **Live detail.** Status is in [TODO.md](../../TODO.md) (Known issues); this file keeps what
 > was seen, found and fixed. An issue closes only when the owner confirms it gone.
 
-Problems seen while using ccboard, kept here until the owner confirms them gone. A fix
+Problems seen while using CCVista, kept here until the owner confirms them gone. A fix
 in the code does not close an issue: the owner's check does.
 
 Closed ones: [archive/issues.md](../archive/issues.md).
@@ -74,17 +74,17 @@ issue of its own when worked on.
   only with `CLAUDE_CODE_ENABLE_TODO_TOOLS=true`. To find out (LOG_FORMAT, the made-up
   fixtures, never a real log): which tool the current Claude Code uses for its list; then
   read that tool, or offer the variable. Setting it means writing Claude Code's
-  `settings.json` `env`, which only `ccboard init` / Install hook… may do, after asking
+  `settings.json` `env`, which only `ccvista init` / Install hook… may do, after asking
   (CLAUDE.md: read-only toward Claude Code).
   Seen the same day: this repository's Claude session (Opus 5.5, Claude Code of
   2026-12-15) has no to-do tool at all (none among its tools or its deferred ones), so it
   cannot write a to-do list for the pane to show: the pane is right to stay empty, and the
   question is only whether Claude Code is asked to turn its to-do tool on.
-  - **Decided by the owner (2026-12-15):** ccboard never starts `claude` (CLAUDE.md:
+  - **Decided by the owner (2026-12-15):** CCVista never starts `claude` (CLAUDE.md:
     read-only toward Claude Code). Instead, an item of its own, separate from Install
     hook… and optional, that writes only the to-do setting into Claude Code's
     `~/.claude/settings.json` `env`, after showing the change and asking, and an item that
-    takes it out again (the same exception as `ccboard init`: a write under `~/.claude`
+    takes it out again (the same exception as `ccvista init`: a write under `~/.claude`
     with the user's permission; a DECISIONS line with it). Not to be built until the owner
     says so.
   - **Verified in Claude Code's documentation (2026-12-15):** the variable is
@@ -95,7 +95,7 @@ issue of its own when worked on.
     file is an ordinary key", code.claude.com/docs/en/settings.md), so
     `{"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}}` in `~/.claude/settings.json` applies to
     every session however `claude` starts. The tools are `TaskCreate`, `TaskUpdate`,
-    `TaskGet`, `TaskList` (tools-reference.md); ccboard already reads `TaskCreate` and
+    `TaskGet`, `TaskList` (tools-reference.md); CCVista already reads `TaskCreate` and
     `TaskUpdate`, and `TodoWrite` (`adapter/claude/todo.rs`, LOG_FORMAT §7), so the pane
     needs no change: only the setting. The docs call the transcript's format internal.
   - **Looked at with fixtures 2026-12-22:** the pane does fill from both tool families:
@@ -175,12 +175,12 @@ issue of its own when worked on.
     Ports, and this closes.
   - **Closed by the owner's test, 2026-12-15 15:37:** closing port 58561 in Ports while
     watching the app ended the app (pid 35049) at once, again with no crash report. Not a
-    ccboard bug: Ports ends the process that owns the port.
+    CCVista bug: Ports ends the process that owns the port.
   - **The owner took the proposal 2026-12-22; in code the same day** ((a) and (b) below; the app's part was not run: only the signal watcher and the log's last line have tests). Left: the owner repeats the Ports test and reads the log.
   - **Proposed (for the owner to decide whether it is worth it):** a kill from outside
     leaves only "an earlier run ended without quitting" at the next start. (a) The app
     catches SIGTERM, SIGINT and SIGHUP, writes "stopped from outside (TERM)" in its debug
-    log and then quits as ⌘Q does (the windows saved, the quit mark written); `ccboard
+    log and then quits as ⌘Q does (the windows saved, the quit mark written); `ccvista
     serve` already stops cleanly on Ctrl+C and SIGTERM (DECISIONS, review SYS-21). SIGKILL
     cannot be caught by any program. (b) The next start's warning names the last sign of
     life, the time of the previous run's last debug-log line ("ended without quitting;
@@ -258,7 +258,7 @@ issue of its own when worked on.
   card (3.6). Wanted: Copy resume command wherever an archived session is shown (its row in
   Sessions, its replay tab or bar, its Home card). Not to be built until the owner says so.
   The owner resumed it in the end with Claude Code's own picker (`claude --resume`), not
-  through ccboard.
+  through CCVista.
 - **18. The find box remembers its place per word, so Enter seems to skip (2026-12-16).** (The owner chose 2026-12-22: Esc forgets the place. Fixed in code the same day; left: the owner's check.)
   In zoomed commands, `/` "python" and Enter: "6/42". At 9, Esc, `/` "python" again and
   Enter: 10/42; at 16 the same gives 17/42.
@@ -343,16 +343,16 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   for with `app=1` in its address (every app window's) is then served with
   `Content-Security-Policy: frame-src 'self'` (`crates/serve/src/routes.rs`
   `FRAMES_OWN_ONLY`, `app_page`, `board_file`): a frame of that page loads only the
-  server's own pages. `ccboard serve` and `panes dev` pass false. The header goes only
+  server's own pages. `ccvista serve` and `panes dev` pass false. The header goes only
   with `app=1` because the Help menu opens the same server's page in a browser tab,
   where the web page pane frames other sites; `/panes/<id>/…` keeps its own policy.
   Tests in `crates/serve/tests/server.rs`:
   `the_apps_page_lets_its_frames_load_only_the_boards_own_pages` (failed before the
-  header was sent: no policy on `/?app=1`); `ccboard_serve_sends_its_page_with_no_policy`
+  header was sent: no policy on `/?app=1`); `ccvista_serve_sends_its_page_with_no_policy`
   and `a_user_panes_file_keeps_its_own_policy_on_the_apps_server` are guards that passed
   before and after. **Open:** it is closed in the app only if the app's webview applies
   `frame-src 'self'` to a frame's own navigation, which is the browser's behaviour and
-  was not run; in a browser tab (`ccboard serve`, `panes dev`, Help → Open the board in
+  was not run; in a browser tab (`ccvista serve`, `panes dev`, Help → Open the board in
   your browser) it is open by choice. Left: the owner's two checks (TODO, "Owner
   checks").
 - **23. Two subscriptions of one client on the same archived session share one replay
@@ -365,7 +365,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   (`state/background.rs` adopts it) and sends the last lines to the client, a tailnet
   viewer included. Needs a crafted line in a followed log. Proposed: the same `.output`
   rule.
-- **25. `shell open_path` opens any file under ccboard's folder (proved; fixed in code 2026-12-22).** `in_app_dir`
+- **25. `shell open_path` opens any file under CCVista's folder (proved; fixed in code 2026-12-22).** `in_app_dir`
   (`requests.rs`) accepts every file there, and installed panes are copied there with
   their modes: a `run.command` inside a pane would be started by one frame from any
   token holder. The only caller sends `rules.toml`. Proposed: only `rules.toml` (and the
@@ -417,10 +417,10 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   everything between a stray BEGIN line and a later END line: turns gone from a Markdown
   export, a JSON export that no longer parses.
 - **29. The debug log keeps the first two words of the command line (proved; fixed in code 2026-12-22).**
-  `paths.rs` logs `args().skip(1).take(2)`, so `ccboard grep <words>` or `ccboard query
+  `paths.rs` logs `args().skip(1).take(2)`, so `ccvista grep <words>` or `ccvista query
   <sql>` puts the words in `debug-logs/` and in the zip of `debug send`. SECURITY.md says
   ids, paths, counts and errors. Proposed: the subcommand only.
-- **30. `ccboard init` writes a copy of `settings.json` read before its question (proved; fixed in code 2026-12-22 for the command line, and for the app's Install hook… the same day: it refuses a root or a `hooks` that is not an object and says so; test `hook_menu.rs::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is`, failed before).**
+- **30. `ccvista init` writes a copy of `settings.json` read before its question (proved; fixed in code 2026-12-22 for the command line, and for the app's Install hook… the same day: it refuses a root or a `hooks` that is not an object and says so; test `hook_menu.rs::a_settings_file_whose_hooks_is_not_an_object_is_left_as_it_is`, failed before).**
   What Claude Code or the user saved while the question was open is overwritten.
   Reported with it: `hook_setup::merge` replaces a root or a `hooks` that is not an
   object without a word. Proposed: read again after the "y"; refuse those shapes.
@@ -452,7 +452,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   Tried 2026-12-22, not reproduced, and still standing as read: `connect`, `disconnect`
   and `dev_pane` take the hub's mutex on an async worker. `crates/serve/tests/slow_hub.rs`
   with three more connections and three `/panes/` requests during the hung `git` answered
-  health 20 times before any change, because `git` runs on its own thread (`ccboard-git`)
+  health 20 times before any change, because `git` runs on its own thread (`ccvista-git`)
   and holds no lock: **that test no longer holds the hub at all**, so it proves less than
   its name says. A proof needs one of changes.md B7's paths held from a test (a
   `sessions` frame over a large archive, `clean_now`, the recorder's poll on a large
@@ -466,7 +466,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   tick), untouched.
 - **33. A layout leaf named like an Object property blanks the board (proved; fixed in code 2026-12-22).**
   `panes/registry.ts`: `PANES` is `{}`, so `PANES["constructor"]` is truthy and the board
-  throws outside any boundary. Reachable from an imported settings file, `ccboard config
+  throws outside any boundary. Reachable from an imported settings file, `ccvista config
   import`, `?pane=constructor`; once in `last`, every start is blank.
 - **34. Board keys (all four: proved, fixed in code 2026-12-22; left: the owner's check).** Enter and Space on a focused button or link (a Home
   card, a strip tab, "Esc · close") are taken by the board and the button does nothing;
@@ -565,7 +565,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     starts its server with 1 s. That test seen failing with a server that waits 30 s.
   - *18, the two SIGTERM tests* (`cli.rs` `serve_stops_cleanly_on_sigterm`,
     `panes_dev_stops_cleanly_on_sigterm`): the child is held by a guard whose `Drop`
-    kills it and waits. Seen: with an assertion made to fail, `ccboard serve` was left
+    kills it and waits. Seen: with an assertion made to fail, `ccvista serve` was left
     running without the guard and nothing was left with it.
   - *21, four temp folders named by the pid only* (`paths.rs`
     `the_flag_file_turns_the_debug_log_on`, `a_files_two_times_come_from_one_read`;
@@ -590,13 +590,13 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
 - **37. Windows only (reported, none run there).** A failed open of the log on one poll
   restarts the whole log (`tailer.rs` `file_id` None); an export id such as `C:x` leaves
   the archive (`safe_id` refuses `/`, `\` and `..`, not `:`); the hook command is written
-  unquoted when its path has no space (wrong under Git Bash); `ccboard ps` does not know
-  `ccboard.exe`; AltGr characters (`[`, `]` on German or Spanish keyboards) are not board
+  unquoted when its path has no space (wrong under Git Bash); `ccvista ps` does not know
+  `ccvista.exe`; AltGr characters (`[`, `]` on German or Spanish keyboards) are not board
   keys.
   Fixed in code 2026-12-22, the two parts a test on any system can prove: an id with a
   colon is refused (`hub.rs` `safe_id`; test
   `protocol::hub::tests::an_id_that_could_leave_the_archive_folder_is_refused`) and
-  `ccboard ps` knows `ccboard.exe` and `ccboard-app.exe` (`ps.rs` `what`; test
+  `ccvista ps` knows `ccvista.exe` and `ccvista-app.exe` (`ps.rs` `what`; test
   `ps::tests::a_windows_program_name_is_known_too`); both failed before. Left, needing a
   Windows machine to see: the failed open that restarts the log, the hook command's
   quoting under Git Bash, the AltGr keys.
@@ -633,7 +633,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `a_history_answer_that_comes_after_the_subscription_moved_on_is_dropped`, failed
   before; DECISIONS); the help now says plain words match whole words only (read in
   `search.rs` `fts_query`: each word quoted, no prefix). Not said in the help, and the
-  owner's call: the board's search is case-sensitive, `ccboard grep -i` is not.
+  owner's call: the board's search is case-sensitive, `ccvista grep -i` is not.
   The rest stands as reported.
   Two more, **proved, fixed 2026-12-22**: a background task's output path with a space
   in a folder's name gave no path at all (`background.rs` unit test); the file preview
@@ -654,7 +654,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
   `an_import_refuses_a_setting_for_a_rule_that_does_not_exist`; `plan` returned Ok
   before). Only that check moved: an import still does not make `settings_put`'s other
   check (a pane's 64 KB). The test calls `config::plan` and `config::import`, the two
-  `ccboard config import` calls (`crates/cli/src/config.rs`, by reading; the command
+  `ccvista config import` calls (`crates/cli/src/config.rs`, by reading; the command
   itself is not run). Settings → Import… does not go through them: the board sends
   `settings_put` and `layout_put` frames (`Screens.tsx` `ConfigFile`), where the hub
   already refused such a setting; nothing changed there.
@@ -771,10 +771,10 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     `stop_sequence` 21), and all 7 were the last text before the next prompt or the
     log's end. The report's tightening of `is_final` would lose them: **do not build
     it.**
-  Found while running the checks, and fixed the same day: `ccboard serve` and `panes dev`
+  Found while running the checks, and fixed the same day: `ccvista serve` and `panes dev`
   listened for SIGTERM and Ctrl+C only after `server.json` was written, so a signal in
   between ended the process with the file left (`panes_dev_stops_cleanly_on_sigterm`
-  failed once on a busy machine; now `ccboard_serve::Stop`, watched before the start;
+  failed once on a busy machine; now `ccvista_serve::Stop`, watched before the start;
   `stop_signals.rs`). And a test of this file's issue 4 expected the running list on one
   exact tick (failed once on a busy machine; it now waits for it).
   The agents' findings, **reported, not proved here unless a line says so**:
@@ -787,7 +787,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     failed: the folder was emptied): no id starts with a dot, in the hub, the store and
     the HTTP export (which also got issue 37's colon).
   - *`file_read` returned any file under the session's folder*: **proved for Claude
-    Code's and ccboard's own folders, fixed 2026-12-22** (the unit test read a made-up
+    Code's and CCVista's own folders, fixed 2026-12-22** (the unit test read a made-up
     `.claude/.credentials.json` back): those two are never previewed. **Decided by the
     owner, 2026-12-22, built the same day** (`project.rs` `home_hidden`; unit test
     `the_home_folders_hidden_folders_are_never_previewed`, failed before; the hub's
@@ -827,10 +827,10 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     `#`*: **proved, fixed 2026-12-22** (`redact.rs` unit
     `an_assignment_s_value_is_taken_whole`).
   - *Settings → Import… applies a file at once* (`archive_days`, `webhook_url`), where
-    `ccboard config import` lists and asks; the exported file holds `webhook_url`.
+    `ccvista config import` lists and asks; the exported file holds `webhook_url`.
     **Decided by the owner, 2026-12-22, built the same day** (`Screens.tsx`
     `ConfigFile`; two tests in `Screens.test.tsx`, failed before): the screen lists what would
-    change and asks, as `ccboard config import` does. Not taken: applying at once
+    change and asks, as `ccvista config import` does. Not taken: applying at once
     without `webhook_url` and the archive limits; leaving it.
   - *A heredoc body left out by the reader can still run commands*: **proved, fixed
     2026-12-22** (`watchers.rs::a_heredoc_body_with_a_command_substitution_is_read`):
@@ -853,8 +853,8 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     seen passing in a test that was not kept.
   - *`merge` replaces a per-event hooks value that is not a list* (issue 30, one level
     down): **proved, fixed 2026-12-22**: `hook_setup::unmergeable` names it ("an event
-    in its "hooks" is not a list"), so `ccboard init` and the app's Install hook…
-    refuse the file and leave it as it is. Only the four events ccboard registers; what
+    in its "hooks" is not a list"), so `ccvista init` and the app's Install hook…
+    refuse the file and leave it as it is. Only the four events CCVista registers; what
     another event holds is never looked at. Tests, each failed before:
     `hook_setup.rs::an_event_whose_hooks_are_not_a_list_is_not_merged_over`, and the
     shape `{"hooks": {"Stop": {…}}}` added to
@@ -953,7 +953,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       39)". The server (`hub.rs`): a pane's SQL ran inside `Hub::receive`, and one
       client's frames are handled in order, so N slow queries held that window's
       subscribe, history, settings and shell frames for N × 5 s. It runs on a
-      "ccboard-query" thread, and the next tick, which the worker wakes, sends the
+      "ccvista-query" thread, and the next tick, which the worker wakes, sends the
       answer; answers may come in another order than the questions (DECISIONS).
       `tests/hub.rs::a_heavy_pane_query_never_holds_its_own_windows_other_frames` failed
       before (the frames came as ["query", "panes"], after 5 s); the three older tests
@@ -1040,7 +1040,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       text its length, anything else 8); past 8 MiB (`MAX_BYTES`) the query fails with
       `QueryError::TooLarge`, "the answer is larger than 8 MB: ask for fewer rows or
       shorter values"; a text longer than 1 MiB (`MAX_VALUE_BYTES`) is cut there, before
-      it is copied and never inside a character. For `ccboard query` too.
+      it is copied and never inside a character. For `ccvista query` too.
       `tests/query.rs::an_answer_has_a_size_limit_and_a_long_value_is_cut` (the 2 MiB
       value came whole, and 20 rows of 1 MiB came back, before).
     - *3, a pane closed while it shows another session leaves that subscription
@@ -1075,7 +1075,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       which skips them by age and by size. `tests/hub.rs`
       `the_retention_leaves_a_session_that_is_being_replayed` (2 removed for 1 before);
       `tests/store.rs::retention_never_removes_a_session_in_use` was written with the
-      fix, not seen failing. `ccboard clean` calls `clean_archive` as before, with
+      fix, not seen failing. `ccvista clean` calls `clean_archive` as before, with
       nothing in use.
     - *8, an empty entry subscribed again can be closed while its session is read*:
       **proved, fixed in code**: `prepare` clears `empty_since` on the entry it returns
@@ -1128,10 +1128,10 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       `cli.rs::import_ccview_skips_links_in_a_sessions_folder` (Unix only; failed
       before).
     - *16, the hook accepts a session id with a colon or a leading dot*: **proved,
-      fixed in code**: `safe_id` is `ccboard_core::paths::safe_id`, one function for
+      fixed in code**: `safe_id` is `ccvista_core::paths::safe_id`, one function for
       the hub and the hook. `cli.rs::the_hook_refuses_an_id_with_a_colon_or_a_leading_dot`
       (`.x.json`, `C:x.json`, `a:b.json` and their `.ended` files were written before).
-    - *1, the app and `ccboard serve` on one data folder recorded each hand approval
+    - *1, the app and `ccvista serve` on one data folder recorded each hand approval
       twice and posted each webhook notice twice*: **built (owner, 2026-12-22)**
       (`hub.rs` `speaks_for`, `speaks_for_all`; `archive::any_held` is new). A hub posts
       a session's notices to the webhook when one of its recorders holds that session's
@@ -1160,7 +1160,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       are marked to keep, and it says so before its question, also with `--yes` and when
       the answer is no: "N of them are older than D days: they are marked to keep, so
       the retention leaves them." (for one: "is", "it"). Counted: only sessions
-      ccboard's archive has no log of yet; the days are the stored `archive_days`, 90
+      CCVista's archive has no log of yet; the days are the stored `archive_days`, 90
       when it is not set, no limit when it is 0 or less (nothing said, nothing marked);
       the age is the retention's own (the meta's `last_update`, else the log's time).
       The setting is read only from a database that exists: a refused import still
@@ -1270,7 +1270,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     - **Still only reported:** 6 (a result that comes after the main thread's answer
       forgot its call is counted as an orphan: two processes on one session), 9 (the
       status reader's scan is paid per followed running session; not measured), 13 (a
-      session id of blanks and dots on Windows; a guess), 14 (Ctrl+C while `ccboard
+      session id of blanks and dots on Windows; a guess), 14 (Ctrl+C while `ccvista
       serve` starts, if the start hangs), 15 (the indexer's copies of calls; the report
       says no fix is needed).
   - **The pane SDK review and the trial**
@@ -1581,7 +1581,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     uploads, `SHA256SUMS.txt`, a pre-release for a tag with a suffix. **The workflow was
     not run.**
   - **Fixed in code, review 5 (the attacker), by its numbers:**
-    - *1, a repository's git config makes ccboard run a program*: `a3ea517`; six tests
+    - *1, a repository's git config makes CCVista run a program*: `a3ea517`; six tests
       of `tests/state/git.rs`.
     - *4, redaction misses common shapes*: "a secret in an address's parameter, a Slack
       webhook, an npm token and an Azure key" (`50d390f`);
@@ -1605,7 +1605,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     fixed and what was left; of its ten proposals the owner took the third only.
   - **Fixed in code, the architecture review's changes 1 and 2** (they landed on `dev`
     while this part was written; each batch ran its own tests only):
-    - *1, every boundary checks its version*: "a data folder written by a newer ccboard
+    - *1, every boundary checks its version*: "a data folder written by a newer CCVista
       is refused by every opener" (`b1ad628`), "a session's index rows say which
       indexer wrote them" (`23005de`), "the protocol version in hello and welcome is
       read on both sides" (`9b39dff`), "a delta op, a slice or a frame type the board
@@ -1729,16 +1729,16 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       history pane, slash-command output, long prompts and other panes' opened outputs
       are not capped.
     - *Change 4, one owner per data folder:* six "Owner:" commits ("the first
-      long-running ccboard on a data folder holds owner.lock and says so" to "a session
+      long-running CCVista on a data folder holds owner.lock and says so" to "a session
       found while a guest is recorded once the hub owns the folder");
       `crates/core/tests/owner.rs` (thirteen tests), `cli.rs::
-      clean_by_hand_leaves_a_running_session_and_says_when_a_ccboard_owns_the_folder`,
-      `::serve_says_when_another_ccboard_owns_the_data_folder`. The trade-off, for the
+      clean_by_hand_leaves_a_running_session_and_says_when_a_ccvista_owns_the_folder`,
+      `::serve_says_when_another_ccvista_owns_the_data_folder`. The trade-off, for the
       owner to confirm: a session only a guest's board follows is not recorded while an
       owner runs. Left: the owner's sweep or delete can remove a session a guest is
       replaying; a guest overwrites `server.json`; the owner's re-index at start is not
       built (`index_file` holds no lock), so a user of the app alone still never
-      re-indexes; an older ccboard does not know `owner.lock`;
+      re-indexes; an older CCVista does not know `owner.lock`;
       `hub.rs::a_process_trying_for_a_lock_another_holds_posts_nothing` no longer
       exercises what its name says.
     - *Change 5, request ids, for the requests that save:* three "Protocol:" commits ("a
@@ -1818,7 +1818,7 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
       preview's refusals go by what a folder is (device and inode), not only by its
       path"; three tests in `project.rs`. Unix only.
     - *8 and the security review's 2, the `Host` check cuts off a forwarded port:* "this
-      machine's own names are the server at any port, and ccboard serve --allow-host
+      machine's own names are the server at any port, and ccvista serve --allow-host
       adds a name", "X-Forwarded-Host makes an Origin the board's only when it is a name
       the server was started under"; `server.rs::a_local_name_is_this_server_at_any_port`,
       `::a_name_given_with_allow_host_is_this_server_too`,
@@ -1864,10 +1864,10 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     - *5a, time:* "a query's time limit is asked at every loop of SQLite's program, not
       every 10,000 steps" (`39a7829`;
       `tests/query.rs::a_query_of_few_long_steps_is_stopped_at_the_time_limit`), for
-      `ccboard query` and a pane alike. "a user pane's statement has limits of its own:
+      `ccvista query` and a pane alike. "a user pane's statement has limits of its own:
       1 MiB a value, 64 columns, 16 KiB, ten short LIKE or GLOB, nothing attached"
       (`4b59e04`;
-      `a_panes_statement_builds_no_value_over_one_mebibyte_and_ccboard_query_keeps_its_own`,
+      `a_panes_statement_builds_no_value_over_one_mebibyte_and_ccvista_query_keeps_its_own`,
       `a_panes_row_has_64_columns_at_most_so_64_mib_before_it_is_read`,
       `a_panes_like_and_glob_are_short_and_few`,
       `a_panes_statement_is_8_kib_at_most_and_attaches_nothing` (named `…16_kib…` until
@@ -2011,11 +2011,11 @@ check before fixing). Nothing here was seen in the app. The smaller ones are at 
     must stay below the compaction point on both windows).
   - **Other routes, from Claude Code's documentation (survey of 2026-12-15, not decided):**
     (1) hook events `PreCompact` / `PostCompact` (with `trigger`: manual or auto) give the
-    exact moment of a compaction (hooks.md); ccboard already has the hook, so it means
+    exact moment of a compaction (hooks.md); CCVista already has the hook, so it means
     registering two more events in what Install hook… writes (the owner's yes, a
     DECISIONS line). (2) The status line command receives `context_window.context_window_size`
     and `used_percentage` (statusline.md), the only documented source of the window's
-    size; it would make ccboard the user's status line command (another write to
+    size; it would make CCVista the user's status line command (another write to
     `settings.json`, called many times a minute): an option with a higher cost than the
     `model` attachment. (3) The compaction point is a setting: `autoCompactEnabled`,
     `autoCompactWindow` (tokens, or "auto"), per model under `modelSettings`

@@ -11,12 +11,12 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use ccboard_core::export::redact::{Identity, Report};
-use ccboard_core::export::{Options, Transcript, render, render_redacted};
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::frames::{ClientFrame, VERSION, parse_client};
-use ccboard_core::protocol::hub::Hub;
-use ccboard_core::store::archive_dir;
+use ccvista_core::export::redact::{Identity, Report};
+use ccvista_core::export::{Options, Transcript, render, render_redacted};
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::frames::{ClientFrame, VERSION, parse_client};
+use ccvista_core::protocol::hub::Hub;
+use ccvista_core::store::archive_dir;
 use rust_embed::RustEmbed;
 use serde_json::json;
 
@@ -25,7 +25,7 @@ use crate::access::{LOGIN_HEADER, Names, host_ok, origin_ok, refuse, same};
 /// The board's built files: `app/dist` when the board was built, else the placeholder
 /// page in `board/` (build.rs decides).
 #[derive(RustEmbed)]
-#[folder = "$CCBOARD_BOARD_DIR"]
+#[folder = "$CCVISTA_BOARD_DIR"]
 struct Board;
 
 /// What every handler can reach.
@@ -105,7 +105,7 @@ async fn gate(State(s): State<AppState>, request: Request, next: Next) -> Respon
     if !named {
         return (
             StatusCode::FORBIDDEN,
-            "ccboard: this is not the board's address (to serve it under another host's name: ccboard serve --allow-host NAME)\n",
+            "ccvista: this is not the board's address (to serve it under another host's name: ccvista serve --allow-host NAME)\n",
         )
             .into_response();
     }
@@ -124,11 +124,11 @@ async fn gate(State(s): State<AppState>, request: Request, next: Next) -> Respon
             .unwrap_or(false);
         if first {
             let hint = if s.allow.is_empty() {
-                format!("  (pin it: ccboard serve --tailscale --allow {login})")
+                format!("  (pin it: ccvista serve --tailscale --allow {login})")
             } else {
                 String::new()
             };
-            eprintln!("ccboard: {login} connected{hint}");
+            eprintln!("ccvista: {login} connected{hint}");
         }
     }
     next.run(request).await
@@ -220,23 +220,23 @@ async fn pane_file(
 
 fn pane_file_now(s: &AppState, id: &str, path: &str) -> Response {
     let not_found = || (StatusCode::NOT_FOUND, "not found\n").into_response();
-    // the pane `ccboard pane dev` serves from its own folder comes first
+    // the pane `ccvista pane dev` serves from its own folder comes first
     let dev = s
         .hub
         .dev_pane()
-        .and_then(|f| Some((ccboard_core::panes::dev(&f).ok()?, f)))
+        .and_then(|f| Some((ccvista_core::panes::dev(&f).ok()?, f)))
         .filter(|(p, _)| p.manifest.id == id);
     let (pane, full) = match dev {
-        Some((pane, folder)) => (pane, ccboard_core::panes::file_in(&folder, path)),
-        None => match ccboard_core::panes::get(&s.dirs.app, id) {
-            Some(pane) => (pane, ccboard_core::panes::file(&s.dirs.app, id, path)),
+        Some((pane, folder)) => (pane, ccvista_core::panes::file_in(&folder, path)),
+        None => match ccvista_core::panes::get(&s.dirs.app, id) {
+            Some(pane) => (pane, ccvista_core::panes::file(&s.dirs.app, id, path)),
             None => return not_found(),
         },
     };
     let Some(data) = full.and_then(|f| std::fs::read(f).ok()) else {
         return not_found();
     };
-    let csp = ccboard_core::panes::csp(&pane.accepted);
+    let csp = ccvista_core::panes::csp(&pane.accepted);
     let mut response = no_store(([(header::CONTENT_TYPE, mime(path))], data).into_response());
     let h = response.headers_mut();
     if let Ok(v) = HeaderValue::from_str(&csp) {
@@ -258,7 +258,7 @@ fn pane_file_now(s: &AppState, id: &str, path: &str) -> Response {
 }
 
 async fn health() -> Response {
-    no_store(axum::Json(json!({"ok": true, "version": ccboard_core::VERSION})).into_response())
+    no_store(axum::Json(json!({"ok": true, "version": ccvista_core::VERSION})).into_response())
 }
 
 /// `GET /api/export/<id>?format=&redact=&full=` with the token as a bearer token.
@@ -273,12 +273,12 @@ async fn export(
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
     if !bearer.is_some_and(|t| same(t, &s.token)) {
-        return (StatusCode::UNAUTHORIZED, "ccboard: a token is needed\n").into_response();
+        return (StatusCode::UNAUTHORIZED, "ccvista: a token is needed\n").into_response();
     }
     // as the hub's `safe_id`: no separator, no colon (a drive on Windows, issue 37), no
     // dot first (issue 39)
     if id.is_empty() || id.starts_with('.') || id.contains(['/', '\\', ':']) || id.contains("..") {
-        return (StatusCode::BAD_REQUEST, "ccboard: bad session id\n").into_response();
+        return (StatusCode::BAD_REQUEST, "ccvista: bad session id\n").into_response();
     }
     // loading, rendering and redacting a whole log is blocking work: never on the
     // server's two async workers (review SYS-5)
@@ -289,7 +289,7 @@ async fn export(
         Ok(Err(refused)) => refused.into_response(),
         Err(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            "ccboard: export failed\n",
+            "ccvista: export failed\n",
         )
             .into_response(),
     }
@@ -304,7 +304,7 @@ fn export_body(
     let format = q.get("format").map_or("md", String::as_str);
     let path = archive_dir(app).join(format!("{id}.jsonl"));
     let Ok(t) = Transcript::load(&path) else {
-        return Err((StatusCode::NOT_FOUND, "ccboard: no such archived session\n"));
+        return Err((StatusCode::NOT_FOUND, "ccvista: no such archived session\n"));
     };
     let options = Options {
         full: q.get("full").is_some_and(|v| v == "1" || v == "true"),
@@ -319,7 +319,7 @@ fn export_body(
     } else {
         render(&t, format, &options)
     };
-    text.ok_or((StatusCode::BAD_REQUEST, "ccboard: unknown format\n"))
+    text.ok_or((StatusCode::BAD_REQUEST, "ccvista: unknown format\n"))
 }
 
 async fn ws(State(s): State<AppState>, headers: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
@@ -328,7 +328,7 @@ async fn ws(State(s): State<AppState>, headers: HeaderMap, upgrade: WebSocketUpg
         .as_ref()
         .is_some_and(|names| origin_ok(&headers, names))
     {
-        return (StatusCode::FORBIDDEN, "ccboard: reload the page\n").into_response();
+        return (StatusCode::FORBIDDEN, "ccvista: reload the page\n").into_response();
     }
     upgrade.on_upgrade(move |socket| session(s, socket))
 }
@@ -359,7 +359,7 @@ async fn session(s: AppState, mut socket: WebSocket) {
         return;
     }
     // after the token: who has none learns nothing about the server. A client of another
-    // protocol version (a browser tab left open across an update of `ccboard serve`) is
+    // protocol version (a browser tab left open across an update of `ccvista serve`) is
     // told so and not served: it would send frames this server drops and be sent ones it
     // cannot read (the architecture review of 2026-12-23)
     if !matches!(&first, Some(ClientFrame::Hello { v, .. }) if *v == VERSION) {

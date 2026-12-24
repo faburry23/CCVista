@@ -64,8 +64,8 @@ group the order is by how many features an item touches. The feature ids are the
 - `release.yml`'s `tauri-action@v1` inputs are unverified (TODO 127); the two steps duplicate
   everything but the env block. F-38.
 - (Done on 2026-12-11: a saved window that cannot be built is a warning, not a failed start,
-  and `windows.open` no longer travels in `ccboard config export`; a failed save after the
-  dialog is said to the user and written off the main thread; `ccboard ps --kill` waits up to
+  and `windows.open` no longer travels in `ccvista config export`; a failed save after the
+  dialog is said to the user and written off the main thread; `ccvista ps --kill` waits up to
   5 s for a clean exit before the hard kill.)
 
 ### B15. Capped slices that are not capped
@@ -166,7 +166,7 @@ group the order is by how many features an item touches. The feature ids are the
 - **What:** <https://rustsec.org/advisories/RUSTSEC-2026-0543>: unmaintained, every version;
   not a vulnerability. `deny.toml` ignores it so `cargo deny check advisories` passes in CI;
   lift that ignore when chrono is gone.
-- **Where:** only `ccboard-core` pulls it in (`cargo tree -i chrono --workspace --target all`),
+- **Where:** only `ccvista-core` pulls it in (`cargo tree -i chrono --workspace --target all`),
   so replacing it there clears the advisory. No serde on chrono types, so the wire format and
   the index do not change. About 20 uses in four files: `chrono::Local::now()` for the
   machine's offset and the quiet-hours wall clock (`requests.rs:751-753`, `hub.rs:2223-2224`,
@@ -207,7 +207,7 @@ group the order is by how many features an item touches. The feature ids are the
 - **SYS:** `hook_menu.rs:227` the outside-Applications warning is macOS-only; `hook_menu.rs:198`
   mutates a menu item off the main thread (**verify first**); `menu.rs:293-297` an updates
   failure only logs; the debug flag tick is read once at start (`menu.rs:198`); `tray.rs:157-170`
-  writes `launch_at_login` at every start; `CCBOARD_COMMIT` can go stale on a same-branch commit
+  writes `launch_at_login` at every start; `CCVISTA_COMMIT` can go stale on a same-branch commit
   (`build.rs`); `measure.rs:71-76` a hand-given pid gets `node` as its name; `status.rs:34-39`
   `--any` silently wins over `--project`; `panes.rs:90-95` `open`/`xdg-open` only; the webhook's
   redirect policy is undecided; `routes.rs:306` says "silent" for a timeout the serve crate does

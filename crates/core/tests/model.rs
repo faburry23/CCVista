@@ -1,6 +1,6 @@
 //! The event model survives a JSON round trip and ignores fields it does not know.
 
-use ccboard_core::model::*;
+use ccvista_core::model::*;
 use serde_json::{Value, json};
 
 fn event(body: EventBody) -> Event {

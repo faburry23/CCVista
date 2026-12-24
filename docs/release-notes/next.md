@@ -1,17 +1,24 @@
-# ccboard: since 0.2.0-rc.1
+# CCVista: since 0.2.0-rc.1
 
 > For testers of the next pre-release. [0.2.0-rc.1.md](0.2.0-rc.1.md) stays as the record
 > of that release; [CHANGELOG.md](../../CHANGELOG.md) ("Unreleased") has every line.
 
 ## Do this once
 
-- **Linux: an existing data folder keeps its old permissions.** ccboard now makes its
+- **ccboard is CCVista now.** Quit ccboard, then open CCVista: your data moves over by
+  itself (copy the data folder first if you want to be sure). Then Help → Update hook…,
+  turn Launch at login on again if you used it, and delete the old app. The command is
+  `ccvista`, the variables begin with `CCVISTA_`.
+- **Your own panes** need `@ccvista/pane-sdk` 0.5.0: the messages carry the new name, so
+  a pane built before does not connect. Build, copy and install it again.
+
+- **Linux: an existing data folder keeps its old permissions.** CCVista now makes its
   data folder for your user only, but leaves one that is already there as it is:
-  `chmod 700` the folder `ccboard audit` prints (usually `~/.local/share/ccboard`).
+  `chmod 700` the folder `ccvista audit` prints (usually `~/.local/share/ccvista`).
 - **Archived sessions keep their old test results** until a command that searches or
-  lists indexes them again: run `ccboard sessions` once (it can take a while), or
-  `ccboard reindex`.
-- **A reverse proxy, a tunnel or a container in front of `ccboard serve`**: start it
+  lists indexes them again: run `ccvista sessions` once (it can take a while), or
+  `ccvista reindex`.
+- **A reverse proxy, a tunnel or a container in front of `ccvista serve`**: start it
   with `--allow-host NAME` (the name the browser asks for). This machine's own names
   (`127.0.0.1`, `localhost`) and a forwarded port need nothing.
 - **Your own panes that call `pane.copy()`**: it returns a promise now (SDK 0.4.0).
@@ -24,9 +31,9 @@
 
 **Safer**
 
-- A repository's git config can no longer make ccboard run a program.
+- A repository's git config can no longer make CCVista run a program.
 - The server answers only requests addressed to it, so a web page on another name that
-  points at your machine gets nothing. `ccboard serve --allow-host NAME` adds a name
+  points at your machine gets nothing. `ccvista serve --allow-host NAME` adds a name
   (a proxy, a tunnel, a container).
 - The webhook's post follows no redirect.
 - The files pane never shows a file from a hidden folder or an application data folder
@@ -38,7 +45,7 @@
   credentials, GitLab, Slack app and DigitalOcean tokens).
 - One of your own panes can no longer flood the board or the clipboard, and its queries
   are limited in size and number.
-- **For pane authors, a query's limits** (they are tighter than `ccboard query`'s): no
+- **For pane authors, a query's limits** (they are tighter than `ccvista query`'s): no
   value over 1 MiB built or read, so a stored text longer than that cannot be read from
   a pane any more (it was cut at 1 MiB); a statement of 8 KiB and 680 steps at most, 64
   columns, ten `LIKE` or `GLOB` with patterns of 100 bytes at most; one pane runs four
@@ -67,7 +74,7 @@
   "bookmarked" are said only once the server has answered. When the server cannot save
   them the board says "not saved:" and why; with no answer in 5 s, "not saved: no
   answer".
-- Two ccboards on one data folder (the app and `ccboard serve`): the first started
+- Two CCVistas on one data folder (the app and `ccvista serve`): the first started
   records, cleans up, deletes and posts to the webhook; the other shows the sessions and
   takes over when the first quits.
 - A long diff opens on its first 1,000 lines, a long output on its last 1,000; Enter
@@ -92,7 +99,7 @@
 
 **Command line and releases**
 
-- `ccboard init --yes`; examples in every `--help`; an unknown option value is an error.
+- `ccvista init --yes`; examples in every `--help`; an unknown option value is an error.
 - Each release carries `SHA256SUMS.txt` (the README says how to check a download).
 
 ## Known issues
@@ -104,14 +111,14 @@
   AppImage's refusal.
 - Linux: Help → Install hook… from an AppImage is refused; use the .deb package for the
   hook. On a desktop with no tray host, a closed window may have no way back.
-- Windows: whether the hook's command runs when ccboard is installed in a folder with a
+- Windows: whether the hook's command runs when CCVista is installed in a folder with a
   blank in its name is not known.
 - Screen readers: nothing was heard in one yet. A notice that comes while Settings or
   another screen is open may not be read out.
-- Two ccboards on one data folder: a session open only in the second one's board is
+- Two CCVistas on one data folder: a session open only in the second one's board is
   neither recorded nor posted to the webhook while the first runs. The second cannot
-  delete sessions ("not deleted: another ccboard owns this data folder").
-- With only the desktop app (no `ccboard` command ever run), archived sessions are not
+  delete sessions ("not deleted: another CCVista owns this data folder").
+- With only the desktop app (no `ccvista` command ever run), archived sessions are not
   indexed again after an update: their test results stay as they were.
 - Git older than 2.26: the git pane shows only "git … is too old for the git pane".
   With git 2.26 to 2.30 a repository's own content filters are not turned off.
@@ -140,7 +147,7 @@
 
 ## Reporting
 
-As for 0.2.0-rc.1: an [issue](https://github.com/faburry23/ccboard/issues) with what you
+As for 0.2.0-rc.1: an [issue](https://github.com/faburry23/ccvista/issues) with what you
 did, what you expected and what happened, your system, and the debug logs (Help → Debug
 log (from the next start), make it happen again, then Help → Save debug logs…). A
 security problem: privately, through the repository's Security tab → Report a

@@ -455,7 +455,7 @@ pub fn render(t: &Transcript, o: &Options) -> String {
         .into_owned();
     let only_note = only.map(|x| format!(" (only {x})")).unwrap_or_default();
     let meta = format!(
-        r#"<div class="meta">Session <code>{}</code> · project <code>{}</code><br>{} → {} · Claude Code {} · {} turns · exported by ccboard {}{}</div>"#,
+        r#"<div class="meta">Session <code>{}</code> · project <code>{}</code><br>{} → {} · Claude Code {} · {} turns · exported by CCVista {}{}</div>"#,
         e(m.session_id.as_deref().unwrap_or(&stem)),
         e(m.cwd.as_deref().unwrap_or("?")),
         e(&utc(m.started.as_deref(), true)),

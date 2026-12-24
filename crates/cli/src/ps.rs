@@ -1,4 +1,4 @@
-//! `ccboard ps`: the ccboard processes on this machine, and stopping them.
+//! `ccvista ps`: the CCVista processes on this machine, and stopping them.
 
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ pub struct Args {
     pids: Vec<u32>,
 }
 
-/// One ccboard process.
+/// One CCVista process.
 pub struct Proc {
     pub pid: u32,
     pub what: String,
@@ -23,23 +23,23 @@ pub struct Proc {
     pub rss: u64,
 }
 
-/// (what, rest) for a ccboard command line, None for anything else.
+/// (what, rest) for a CCVista command line, None for anything else.
 pub fn what(cmd: &[String]) -> Option<(String, String)> {
     let first = cmd.first()?;
     let name = std::path::Path::new(first).file_name()?.to_string_lossy();
-    // Windows names the programs `ccboard.exe` and `ccboard-app.exe` (issue 37)
+    // Windows names the programs `ccvista.exe` and `ccvista-app.exe` (issue 37)
     let lower = name.to_ascii_lowercase();
     let name = match lower.strip_suffix(".exe") {
         Some(stem) => stem.to_string(),
         None => name.into_owned(),
     };
     match name.as_str() {
-        "ccboard-app" => Some(("app".into(), cmd[1..].join(" "))),
-        "ccboard" => {
+        "ccvista-app" => Some(("app".into(), cmd[1..].join(" "))),
+        "ccvista" => {
             let rest = &cmd[1..];
             match rest.first() {
                 Some(sub) if !sub.starts_with('-') => Some((sub.clone(), rest[1..].join(" "))),
-                _ => Some(("ccboard".into(), rest.join(" "))),
+                _ => Some(("ccvista".into(), rest.join(" "))),
             }
         }
         _ => None,
@@ -112,8 +112,8 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, refresh);
     let procs = find(&system);
     if args.kill {
-        // only ccboard's own processes, never one a pid names by mistake (Claude Code's
-        // among them: ccboard never controls Claude; review SYS-7)
+        // only CCVista's own processes, never one a pid names by mistake (Claude Code's
+        // among them: CCVista never controls Claude; review SYS-7)
         let ours: Vec<u32> = procs.iter().map(|p| p.pid).collect();
         let pids: Vec<u32> = if args.pids.is_empty() {
             ours
@@ -121,7 +121,7 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
             let (mine, not): (Vec<u32>, Vec<u32>) =
                 args.pids.iter().partition(|p| ours.contains(p));
             for pid in not {
-                println!("{pid}: not a ccboard process, left alone");
+                println!("{pid}: not a CCVista process, left alone");
             }
             mine
         };
@@ -172,7 +172,7 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
         return Ok(0);
     }
     if procs.is_empty() {
-        println!("no ccboard processes");
+        println!("no CCVista processes");
         return Ok(1);
     }
     let now = std::time::SystemTime::now()
@@ -234,25 +234,25 @@ mod tests {
 
     #[test]
     fn a_windows_program_name_is_known_too() {
-        // issue 37: `ccboard.exe` and `ccboard-app.exe` were "not ccboard"
+        // issue 37: `ccvista.exe` and `ccvista-app.exe` were "not CCVista"
         assert_eq!(
-            what(&cmd(&["ccboard.exe", "serve", "--port", "1"])),
+            what(&cmd(&["ccvista.exe", "serve", "--port", "1"])),
             Some(("serve".into(), "--port 1".into()))
         );
         assert_eq!(
-            what(&cmd(&["/x/CCBOARD.EXE", "--version"])),
-            Some(("ccboard".into(), "--version".into()))
+            what(&cmd(&["/x/CCVISTA.EXE", "--version"])),
+            Some(("ccvista".into(), "--version".into()))
         );
         assert_eq!(
-            what(&cmd(&["ccboard-app.exe"])),
+            what(&cmd(&["ccvista-app.exe"])),
             Some(("app".into(), String::new()))
         );
         // as before
         assert_eq!(
-            what(&cmd(&["/usr/local/bin/ccboard", "hook"])),
+            what(&cmd(&["/usr/local/bin/ccvista", "hook"])),
             Some(("hook".into(), String::new()))
         );
-        assert_eq!(what(&cmd(&["ccboard-helper.exe"])), None);
-        assert_eq!(what(&cmd(&["notccboard"])), None);
+        assert_eq!(what(&cmd(&["ccvista-helper.exe"])), None);
+        assert_eq!(what(&cmd(&["notccvista"])), None);
     }
 }

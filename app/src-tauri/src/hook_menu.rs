@@ -1,15 +1,15 @@
 //! Help → Install / Update / Remove hook… (PLAN 9.6c). Useful, never necessary: the app
 //! works without the hook, and a user who never opens this item never hears of it. The
 //! registration is written to Claude Code's own `settings.json` only after the user said
-//! yes, atomically, as `ccboard init` does. The one other word about it: at start, when
+//! yes, atomically, as `ccvista init` does. The one other word about it: at start, when
 //! our hook points to a program that is gone (the app moved) or lacks an event added since
 //! it was installed, one notification.
 
 use std::path::{Path, PathBuf};
 
-use ccboard_core::hook_setup::{self, Hook};
-use ccboard_core::paths::claude_dir;
-use ccboard_core::store::archive::write_atomic_synced;
+use ccvista_core::hook_setup::{self, Hook};
+use ccvista_core::paths::claude_dir;
+use ccvista_core::store::archive::write_atomic_synced;
 use serde_json::{Value, json};
 use tauri::menu::MenuItem;
 use tauri::{AppHandle, Manager, Runtime};
@@ -29,7 +29,7 @@ pub enum State {
     /// Ours is registered under another program (an older build, a moved app), or without
     /// one of the events (an install from before it was added).
     Elsewhere,
-    /// Ours is registered under this app's own `ccboard`.
+    /// Ours is registered under this app's own `ccvista`.
     Here,
 }
 
@@ -52,7 +52,7 @@ pub fn label(state: State) -> &'static str {
 }
 
 /// The registered program is gone (the app was moved or deleted). Only a full path can
-/// be checked: a bare name (`ccboard hook`, PLAN 7.8) is looked up on PATH by Claude Code,
+/// be checked: a bare name (`ccvista hook`, PLAN 7.8) is looked up on PATH by Claude Code,
 /// not in the app's working folder (review SYS-9).
 pub fn moved(registered: &Hook) -> bool {
     let program = Path::new(&registered.command);
@@ -91,35 +91,35 @@ pub(crate) fn write_at(path: &Path, settings: &Value) -> Result<(), String> {
         .map_err(|e| format!("{} could not be written ({e})", path.display()))
 }
 
-/// This app's own `ccboard`, the program the hook runs.
+/// This app's own `ccvista`, the program the hook runs.
 fn program() -> PathBuf {
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ccboard-app"));
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ccvista-app"));
     hook_program(&exe)
 }
 
 /// Why Install or Update hook… must not write `program` for the app running at `exe`, if
 /// it must not: macOS runs a downloaded app that was not moved from a temporary copy
 /// (App Translocation) whose path is gone after it quits (review SYS-6), or the build has
-/// no bundled `ccboard` (a release built without the sidecar, `make dev` before the
+/// no bundled `ccvista` (a release built without the sidecar, `make dev` before the
 /// command was built; review SYS-2), or the app runs from an AppImage, which is mounted at
 /// a new folder at every start (`/tmp/.mount_…`) that is gone when it quits (read-through
 /// of 2026-12-23, L1). The AppImage file itself cannot be the hook's program: it starts
-/// the app, not the `ccboard` command. `appdir` is the `APPDIR` an AppImage sets: its
+/// the app, not the `ccvista` command. `appdir` is the `APPDIR` an AppImage sets: its
 /// mount folder. Nothing is written then.
 pub fn refusal(program: &Path, exe: &Path, appdir: Option<&Path>) -> Option<&'static str> {
     if in_appimage(exe, appdir) {
         return Some(
-            "An AppImage has no ccboard command that stays after it quits: install the \
+            "An AppImage has no CCVista command that stays after it quits: install the \
              .deb package to use the hook",
         );
     }
     if exe.to_string_lossy().contains("/AppTranslocation/") {
         return Some(
-            "Move ccboard to Applications first, open it from there, then install the hook",
+            "Move CCVista to Applications first, open it from there, then install the hook",
         );
     }
     if !program.exists() {
-        return Some("This build has no ccboard command; use `ccboard init` from a terminal");
+        return Some("This build has no CCVista command; use `ccvista init` from a terminal");
     }
     None
 }
@@ -141,8 +141,8 @@ fn in_appimage(exe: &Path, appdir: Option<&Path>) -> bool {
 pub fn outside_applications(exe: &Path, home: &Path) -> Option<&'static str> {
     let inside = exe.starts_with("/Applications") || exe.starts_with(home.join("Applications"));
     (!inside).then_some(
-        "ccboard is not in Applications: the hook would point into a folder that can change \
-         or go (a build folder, Downloads), and then stop working. Move ccboard to \
+        "CCVista is not in Applications: the hook would point into a folder that can change \
+         or go (a build folder, Downloads), and then stop working. Move CCVista to \
          Applications first, or install anyway.",
     )
 }
@@ -174,7 +174,7 @@ pub(crate) fn notify<R: Runtime>(app: &AppHandle<R>, body: &str) {
     if let Err(e) = app
         .notification()
         .builder()
-        .title("ccboard")
+        .title("CCVista")
         .body(body)
         .show()
     {
@@ -194,7 +194,7 @@ enum Change {
 fn apply(path: &Path, command: &str, change: Change) -> Result<&'static str, String> {
     let settings = read_at(path)?;
     // a root or a `hooks` that is not an object would be replaced whole by `merge`:
-    // refused, the file left as it is, as `ccboard init` does (issue 30)
+    // refused, the file left as it is, as `ccvista init` does (issue 30)
     if matches!(change, Change::Install { .. })
         && let Some(why) = hook_setup::unmergeable(&settings)
     {
@@ -211,9 +211,9 @@ fn apply(path: &Path, command: &str, change: Change) -> Result<&'static str, Str
     };
     write_at(path, &next)?;
     Ok(match change {
-        Change::Remove => "ccboard's hook is removed",
-        Change::Install { updating: true, .. } => "ccboard's hook is updated",
-        Change::Install { .. } => "ccboard's hook is installed",
+        Change::Remove => "CCVista's hook is removed",
+        Change::Install { updating: true, .. } => "CCVista's hook is updated",
+        Change::Install { .. } => "CCVista's hook is installed",
     })
 }
 
@@ -236,8 +236,8 @@ pub fn act<R: Runtime>(app: &AppHandle<R>) {
             let asker = app.clone();
             asker
                 .dialog()
-                .message("Remove ccboard's hook from Claude Code's settings?")
-                .title("Remove ccboard's hook?")
+                .message("Remove CCVista's hook from Claude Code's settings?")
+                .title("Remove CCVista's hook?")
                 .buttons(MessageDialogButtons::YesNo)
                 .show(move |yes| {
                     if yes {
@@ -260,7 +260,7 @@ pub fn act<R: Runtime>(app: &AppHandle<R>) {
                     asker
                         .dialog()
                         .message(why)
-                        .title("ccboard is not in Applications")
+                        .title("CCVista is not in Applications")
                         .buttons(MessageDialogButtons::OkCancelCustom(
                             "Install anyway".into(),
                             "Cancel".into(),
@@ -286,13 +286,13 @@ fn ask_install<R: Runtime>(app: AppHandle<R>, updating: bool) {
         .dialog()
         .message(format!(
             "Claude Code will run {command} when a session starts, when it \
-                     notifies, when it stops and when it ends. It tells ccboard which \
+                     notifies, when it stops and when it ends. It tells CCVista which \
                      session is live. Nothing is sent to Claude."
         ))
         .title(if updating {
-            "Update ccboard's hook?"
+            "Update CCVista's hook?"
         } else {
-            "Install ccboard's hook?"
+            "Install CCVista's hook?"
         })
         .buttons(MessageDialogButtons::YesNo)
         .show(move |yes| {
@@ -304,7 +304,7 @@ fn ask_install<R: Runtime>(app: AppHandle<R>, updating: bool) {
                 .dialog()
                 .message(
                     "Also carry open to-dos into a new session? That text is the \
-                             one thing ccboard hands to Claude.",
+                             one thing CCVista hands to Claude.",
                 )
                 .title("Carry to-dos over?")
                 .buttons(MessageDialogButtons::YesNo)
@@ -323,10 +323,12 @@ fn ask_install<R: Runtime>(app: AppHandle<R>, updating: bool) {
 /// The start-up notice for what is registered, if one is due: the program is gone, or an
 /// event has none of ours. At most one; the moved app comes first.
 pub fn notice(registered: &Hook) -> Option<&'static str> {
-    if moved(registered) {
-        Some("ccboard's hook points to a moved app · Help → Update hook…")
+    if registered.old_name() {
+        Some("Claude Code still runs the old ccboard hook · Help → Update hook…")
+    } else if moved(registered) {
+        Some("CCVista's hook points to a moved app · Help → Update hook…")
     } else if !registered.missing.is_empty() {
-        Some("ccboard's hook needs an update · Help → Update hook…")
+        Some("CCVista's hook needs an update · Help → Update hook…")
     } else {
         None
     }
@@ -354,7 +356,7 @@ pub fn check_moved<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use super::*;
 
-    const HERE: &str = "/Applications/ccboard.app/Contents/MacOS/ccboard";
+    const HERE: &str = "/Applications/CCVista.app/Contents/MacOS/ccvista";
 
     fn hook(command: &str) -> Hook {
         Hook {
@@ -365,10 +367,24 @@ mod tests {
     }
 
     #[test]
+    fn the_old_apps_hook_is_named_at_start_and_offered_an_update() {
+        let old = Hook {
+            command: "/Applications/ccboard.app/Contents/MacOS/ccboard".into(),
+            carry_over: false,
+            missing: Vec::new(),
+        };
+        assert_eq!(label(state(Some(&old), Path::new(HERE))), "Update hook…");
+        assert_eq!(
+            notice(&old),
+            Some("Claude Code still runs the old ccboard hook · Help → Update hook…")
+        );
+    }
+
+    #[test]
     fn the_label_follows_what_is_registered() {
         let here = Path::new(HERE);
         assert_eq!(label(state(None, here)), "Install hook…");
-        let old = hook("/Users/me/old/ccboard");
+        let old = hook("/Users/me/old/ccvista");
         assert_eq!(label(state(Some(&old), here)), "Update hook…");
         assert_eq!(label(state(Some(&hook(HERE)), here)), "Remove hook…");
     }
@@ -389,7 +405,7 @@ mod tests {
         );
         // the start-up notice: the update, unless the app moved, which comes first
         let dir = temp("notice");
-        let there = dir.join("ccboard");
+        let there = dir.join("ccvista");
         std::fs::write(&there, b"").unwrap();
         let here = Hook {
             command: there.to_string_lossy().into_owned(),
@@ -397,15 +413,15 @@ mod tests {
         };
         assert_eq!(
             notice(&here),
-            Some("ccboard's hook needs an update · Help → Update hook…")
+            Some("CCVista's hook needs an update · Help → Update hook…")
         );
         let gone = Hook {
-            command: dir.join("gone/ccboard").to_string_lossy().into_owned(),
+            command: dir.join("gone/ccvista").to_string_lossy().into_owned(),
             ..registered
         };
         assert_eq!(
             notice(&gone),
-            Some("ccboard's hook points to a moved app · Help → Update hook…")
+            Some("CCVista's hook points to a moved app · Help → Update hook…")
         );
         let complete = Hook {
             missing: Vec::new(),
@@ -436,7 +452,7 @@ mod tests {
         };
         assert_eq!(
             apply(&path, &command, update),
-            Ok("ccboard's hook is updated")
+            Ok("CCVista's hook is updated")
         );
         let v: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(hook_setup::registered(&v).map(|h| h.missing), Some(vec![]));
@@ -471,28 +487,28 @@ mod tests {
 
     #[test]
     fn install_is_refused_without_the_command_or_from_a_translocated_app() {
-        // review SYS-2 = DOC-2: a release build had no bundled `ccboard`, and Install
+        // review SYS-2 = DOC-2: a release build had no bundled `ccvista`, and Install
         // hook… registered the missing program; SYS-6: an app macOS runs from
         // AppTranslocation registered a path that is gone after it quits
-        let dir = std::env::temp_dir().join(format!("ccboard-hook-refuse-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-hook-refuse-{}", std::process::id()));
         // removed first: named by the pid only, a folder a failed run left would be met
         // again by a later process with the same pid (tests' review, 21)
         let _ = std::fs::remove_dir_all(&dir);
-        let app = dir.join("ccboard.app/Contents/MacOS");
+        let app = dir.join("CCVista.app/Contents/MacOS");
         std::fs::create_dir_all(&app).unwrap();
-        let exe = app.join("ccboard-app");
-        let program = app.join("ccboard");
+        let exe = app.join("ccvista-app");
+        let program = app.join("ccvista");
         assert!(
             refusal(&program, &exe, None).is_some(),
-            "no bundled ccboard"
+            "no bundled CCVista"
         );
         std::fs::write(&program, b"").unwrap();
         assert_eq!(refusal(&program, &exe, None), None, "a normal app installs");
         let moved = Path::new(
-            "/private/var/folders/x/T/AppTranslocation/0A1B/d/ccboard.app/Contents/MacOS",
+            "/private/var/folders/x/T/AppTranslocation/0A1B/d/CCVista.app/Contents/MacOS",
         );
         assert!(
-            refusal(&program, &moved.join("ccboard-app"), None).is_some(),
+            refusal(&program, &moved.join("ccvista-app"), None).is_some(),
             "a translocated app"
         );
         std::fs::remove_dir_all(&dir).unwrap();
@@ -501,16 +517,16 @@ mod tests {
     #[test]
     fn install_is_refused_from_an_appimage_whose_folder_goes_when_it_quits() {
         // read-through of 2026-12-23, L1: an AppImage is mounted at a new folder at
-        // every start (`/tmp/.mount_…`), and Install hook… registered the `ccboard` in
+        // every start (`/tmp/.mount_…`), and Install hook… registered the `ccvista` in
         // it: gone at quit, and Claude Code then runs a missing program at every event
         let dir =
-            std::env::temp_dir().join(format!("ccboard-hook-appimage-{}", std::process::id()));
+            std::env::temp_dir().join(format!("ccvista-hook-appimage-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         // the program is there (while the app runs it is): only where it is refuses
         let mount = dir.join(".mount_ccboarAbC123");
         let bin = mount.join("usr/bin");
         std::fs::create_dir_all(&bin).unwrap();
-        let (exe, program) = (bin.join("ccboard-app"), bin.join("ccboard"));
+        let (exe, program) = (bin.join("ccvista-app"), bin.join("ccvista"));
         std::fs::write(&program, b"").unwrap();
         let why = refusal(&program, &exe, Some(&mount));
         assert!(
@@ -526,19 +542,19 @@ mod tests {
         // APPDIR: it is not in it, and installs
         let other = dir.join("usr/bin");
         std::fs::create_dir_all(&other).unwrap();
-        std::fs::write(other.join("ccboard"), b"").unwrap();
+        std::fs::write(other.join("ccvista"), b"").unwrap();
         assert_eq!(
             refusal(
-                &other.join("ccboard"),
-                &other.join("ccboard-app"),
+                &other.join("ccvista"),
+                &other.join("ccvista-app"),
                 Some(&mount)
             ),
             None
         );
         assert_eq!(
             refusal(
-                &other.join("ccboard"),
-                &other.join("ccboard-app"),
+                &other.join("ccvista"),
+                &other.join("ccvista-app"),
                 Some(Path::new(""))
             ),
             None,
@@ -553,22 +569,22 @@ mod tests {
         // word, and the next `make build` or `cargo clean` takes that program away
         let home = Path::new("/Users/me");
         let built = Path::new(
-            "/Users/me/dev/target/release/bundle/macos/ccboard.app/Contents/MacOS/ccboard-app",
+            "/Users/me/dev/target/release/bundle/macos/CCVista.app/Contents/MacOS/ccvista-app",
         );
         assert!(
             outside_applications(built, home).is_some_and(|w| w.contains("Applications")),
             "a build folder"
         );
         for exe in [
-            "/Applications/ccboard.app/Contents/MacOS/ccboard-app",
-            "/Users/me/Applications/ccboard.app/Contents/MacOS/ccboard-app",
+            "/Applications/CCVista.app/Contents/MacOS/ccvista-app",
+            "/Users/me/Applications/CCVista.app/Contents/MacOS/ccvista-app",
         ] {
             assert_eq!(outside_applications(Path::new(exe), home), None, "{exe}");
         }
         // another user's Applications, or a name that only starts the same: outside
         for exe in [
-            "/Users/you/Applications/ccboard.app/Contents/MacOS/ccboard-app",
-            "/ApplicationsOld/ccboard.app/Contents/MacOS/ccboard-app",
+            "/Users/you/Applications/CCVista.app/Contents/MacOS/ccvista-app",
+            "/ApplicationsOld/CCVista.app/Contents/MacOS/ccvista-app",
         ] {
             assert!(
                 outside_applications(Path::new(exe), home).is_some(),
@@ -579,7 +595,7 @@ mod tests {
 
     /// A temp folder for one test, removed at the end.
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ccboard-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -597,7 +613,7 @@ mod tests {
         let path = dir.join(".claude/settings.json");
         assert_eq!(
             apply(&path, &hook_setup::command_for(HERE), INSTALL),
-            Ok("ccboard's hook is installed")
+            Ok("CCVista's hook is installed")
         );
         let v: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
@@ -606,7 +622,7 @@ mod tests {
         );
         assert_eq!(
             apply(&path, &hook_setup::command_for(HERE), Change::Remove),
-            Ok("ccboard's hook is removed")
+            Ok("CCVista's hook is removed")
         );
         let v: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert!(hook_setup::registered(&v).is_none());
@@ -622,7 +638,7 @@ mod tests {
         std::fs::write(&path, start.to_string()).unwrap();
         apply(
             &path,
-            &hook_setup::command_for("/Users/me/old/ccboard"),
+            &hook_setup::command_for("/Users/me/old/ccvista"),
             INSTALL,
         )
         .unwrap();
@@ -632,7 +648,7 @@ mod tests {
         };
         assert_eq!(
             apply(&path, &hook_setup::command_for(HERE), update),
-            Ok("ccboard's hook is updated")
+            Ok("CCVista's hook is updated")
         );
         let text = std::fs::read_to_string(&path).unwrap();
         let v: Value = serde_json::from_str(&text).unwrap();
@@ -642,7 +658,7 @@ mod tests {
             "the user's hook stays"
         );
         assert!(
-            !text.contains("/Users/me/old/ccboard"),
+            !text.contains("/Users/me/old/ccvista"),
             "our old path is gone"
         );
         assert_eq!(
@@ -665,20 +681,20 @@ mod tests {
 
     #[test]
     fn moved_when_the_program_is_gone() {
-        let dir = std::env::temp_dir().join(format!("ccboard-hook-menu-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-hook-menu-{}", std::process::id()));
         // removed first: named by the pid only, a folder a failed run left would be met
         // again by a later process with the same pid (tests' review, 21)
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let there = dir.join("ccboard");
+        let there = dir.join("ccvista");
         std::fs::write(&there, b"").unwrap();
         assert!(!moved(&hook(&there.to_string_lossy())));
         assert!(moved(&hook(
-            &dir.join("gone").join("ccboard").to_string_lossy()
+            &dir.join("gone").join("ccvista").to_string_lossy()
         )));
-        // review SYS-9: a bare `ccboard hook` (PLAN 7.8's snippet) is found on PATH by
+        // review SYS-9: a bare `ccvista hook` (PLAN 7.8's snippet) is found on PATH by
         // Claude Code; tested relative to the app's working folder it was always "moved"
-        assert!(!moved(&hook("ccboard")));
+        assert!(!moved(&hook("ccvista")));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

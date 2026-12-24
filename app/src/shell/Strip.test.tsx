@@ -1386,7 +1386,7 @@ test("New window, in a browser tab: a tab on the board's own address, on that se
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   // the tab's token, taken from the address at load, and a label the new tab must not keep
   window.history.replaceState(null, "", "/?window=w2");
-  window.sessionStorage.setItem("ccboard-token", "tok123");
+  window.sessionStorage.setItem("ccvista-token", "tok123");
   try {
     const { sent } = started({});
     fireEvent.click(screen.getByText("New window"));
@@ -1415,14 +1415,14 @@ test("with no session yet the strip says how to start: the menu in the app, the 
   } as ServerFrame;
   const { t } = board();
   act(() => t.push(none));
-  expect(where()).toContain("Run `ccboard init`");
+  expect(where()).toContain("Run `ccvista init`");
   cleanup();
   window.history.replaceState(null, "", "/?app=1");
   try {
     const app = board();
     act(() => app.t.push(none));
     expect(where()).toContain("Help → Install hook…");
-    expect(where()).not.toContain("ccboard init");
+    expect(where()).not.toContain("ccvista init");
   } finally {
     window.history.replaceState(null, "", "/");
   }

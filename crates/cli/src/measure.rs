@@ -1,4 +1,4 @@
-//! `ccboard measure`: sample CPU and memory of every ccboard process, plus Claude
+//! `ccvista measure`: sample CPU and memory of every CCVista process, plus Claude
 //! Code, once per interval, then print averages and peaks (PLAN section 15).
 //! Read-only: it only looks at processes.
 
@@ -6,15 +6,15 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use ccboard_core::paths::claude_dir;
+use ccvista_core::paths::claude_dir;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 #[derive(clap::Args)]
-#[command(hide = true)] // a developer's tool (`make measure`): not in `ccboard --help`
+#[command(hide = true)] // a developer's tool (`make measure`): not in `ccvista --help`
 pub struct Args {
     /// Process ids to sample.
     pids: Vec<u32>,
-    /// Also sample every ccboard process and every running Claude Code session.
+    /// Also sample every CCVista process and every running Claude Code session.
     #[arg(long)]
     find: bool,
     /// How long to sample, in seconds (more than 0).
@@ -125,13 +125,13 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Every ccboard program (by its program name) and every live Claude Code session.
+/// Every CCVista program (by its program name) and every live Claude Code session.
 fn find(system: &System) -> Vec<Pid> {
     let me = Pid::from_u32(std::process::id());
     let mut out: Vec<Pid> = system
         .processes()
         .iter()
-        .filter(|(pid, p)| **pid != me && program(p).contains("ccboard"))
+        .filter(|(pid, p)| **pid != me && program(p).contains("ccvista"))
         .map(|(pid, _)| *pid)
         .collect();
     out.extend(
@@ -245,10 +245,10 @@ fn print_table(tracks: &[Track], args: &Args) {
     }
     let ours: Vec<&&Track> = rows
         .iter()
-        .filter(|t| t.label.starts_with("ccboard"))
+        .filter(|t| t.label.starts_with("ccvista"))
         .collect();
     for (name, group) in [
-        ("total ccboard", ours),
+        ("total CCVista", ours),
         ("total all", rows.iter().collect()),
     ] {
         if group.is_empty() {
@@ -280,7 +280,7 @@ mod tests {
         // review SYS-15: Claude Code installed with npm runs as `node`; 9.13's CSV is
         // read for its `claude` rows
         assert_eq!(program_column("node /opt/claude/cli.js", true), "claude");
-        assert_eq!(program_column("ccboard-app", false), "ccboard-app");
+        assert_eq!(program_column("ccvista-app", false), "ccvista-app");
         assert_eq!(program_column("node server.js", false), "node");
     }
 }

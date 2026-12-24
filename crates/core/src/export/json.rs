@@ -1,6 +1,6 @@
 //! JSON export: the parsed events, for analysis (not the raw log).
 //!
-//! `{"format": "ccboard-events/1", "session": {...}, "exported_at": ..., "only": ...,
+//! `{"format": "ccvista-events/1", "session": {...}, "exported_at": ..., "only": ...,
 //! "events": [...]}`. Events are in log order, in the wire form of PLAN Appendix A;
 //! results point to their call by `tool_use_id` and carry `diffs` for file changes
 //! instead of the raw tool data, which can hold whole files. Nothing is truncated.
@@ -15,7 +15,7 @@ use crate::model::{Event, EventBody, ToolCall};
 use crate::state::diff::{diffs_for, is_file_change};
 
 /// The format's name and version.
-pub const FORMAT: &str = "ccboard-events/1";
+pub const FORMAT: &str = "ccvista-events/1";
 
 fn keep(e: &Event, only: Option<&str>, thinking: bool, calls: &HashMap<String, ToolCall>) -> bool {
     if matches!(e.body, EventBody::Thinking(_)) && !thinking {

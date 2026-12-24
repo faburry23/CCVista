@@ -27,7 +27,7 @@ class Boundary extends Component<
     return { failed: true };
   }
   componentDidCatch(error: unknown) {
-    console.error(`[ccboard] pane ${this.props.name} failed`, error);
+    console.error(`[CCVista] pane ${this.props.name} failed`, error);
   }
   render() {
     if (this.state.failed && this.props.fallback !== undefined)

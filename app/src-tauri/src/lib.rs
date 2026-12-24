@@ -1,4 +1,4 @@
-//! The desktop app (PLAN section 10, step 4.1): it starts the ccboard server inside its
+//! The desktop app (PLAN section 10, step 4.1): it starts the CCVista server inside its
 //! own process on 127.0.0.1 with a random token, opens its window on the board the
 //! server serves, keeps a tray icon that follows Claude's state, remembers the window,
 //! runs once, and can start at login (step 4.1); it shows notifications, opens links in
@@ -14,9 +14,9 @@ mod windows;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
-use ccboard_core::paths::Dirs;
-use ccboard_core::store::settings;
-use ccboard_serve::{Running, ServeConfig};
+use ccvista_core::paths::Dirs;
+use ccvista_core::store::settings;
+use ccvista_serve::{Running, ServeConfig};
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
@@ -44,10 +44,31 @@ struct Server(Mutex<Option<Running>>);
 #[cfg(unix)]
 const QUIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// What the start found of ccboard's data (this app's old name).
+struct Adopted(ccvista_core::legacy::Adopt);
+
+/// The old data cannot be moved now: say why and quit. Nothing was started, so nothing
+/// is written in the new data folder.
+fn refuse_start(app: &tauri::App, why: String) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+    let handle = app.handle().clone();
+    app.dialog()
+        .message(why)
+        .title("CCVista cannot start yet")
+        .kind(MessageDialogKind::Warning)
+        .show(move |_| handle.exit(1));
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    use ccvista_core::legacy::{Adopt, tell_once};
+    let adopted = app.state::<Adopted>().0.clone();
+    if let Some(why) = adopted.blocked() {
+        refuse_start(app, why);
+        return Ok(());
+    }
     let dirs = Dirs::from_env();
     let home = std::env::home_dir().unwrap_or_default();
-    let running = ccboard_serve::start(ServeConfig {
+    let running = ccvista_serve::start(ServeConfig {
         dirs: dirs.clone(),
         project: home,
         record: settings::recording(&dirs.app),
@@ -55,7 +76,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         port: 0,
         allow: Vec::new(),
         shell: Arc::new(shell::AppShell::new(app.handle().clone())),
-        hello_timeout: ccboard_serve::HELLO_TIMEOUT,
+        hello_timeout: ccvista_serve::HELLO_TIMEOUT,
         // a frame of the app's page loads only the board's own pages (issues.md 22)
         frames_own_only: true,
         tailnet_name: None,
@@ -83,6 +104,20 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     tray::create(app.handle(), running.hub.clone())?;
     menu::create(app.handle())?;
+    match adopted {
+        Adopt::Moved => menu::notify(
+            app.handle(),
+            "ccboard is CCVista now: your recordings, notes and settings moved over. You can delete the old app",
+        ),
+        Adopt::Both(old) if tell_once(&dirs.app) => menu::notify(
+            app.handle(),
+            &format!(
+                "ccboard's data in {} is not used: CCVista has its own",
+                old.display()
+            ),
+        ),
+        _ => {}
+    }
     // the hook is optional: one word at start only when ours points to a moved app (9.6c)
     hook_menu::check_moved(app.handle());
     app.manage(Server(Mutex::new(Some(running))));
@@ -90,7 +125,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // end the app with no line and no quit mark; now it says so and quits as Quit does
     // (issue 14). SIGKILL cannot be caught: the next start's "last_seen" covers it.
     #[cfg(unix)]
-    match ccboard_serve::StopSignals::watch() {
+    match ccvista_serve::StopSignals::watch() {
         Ok(signals) => {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -111,13 +146,18 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app_dir = ccboard_core::paths::app_dir();
-    if ccboard_core::paths::debug_log(&app_dir, env!("CCBOARD_COMMIT")) {
+    // before anything can write in the data folder
+    let adopted = ccvista_core::legacy::adopt();
+    let app_dir = ccvista_core::paths::app_dir();
+    if adopted.blocked().is_none()
+        && ccvista_core::paths::debug_log(&app_dir, env!("CCVISTA_COMMIT"))
+    {
         // the app's part of the header (owner's note 20)
         let webview = tauri::webview_version().unwrap_or_default();
         tracing::info!(webview, "the board's web view");
     }
     tauri::Builder::default()
+        .manage(Adopted(adopted))
         // one instance: a second launch shows the first one's window
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::show(app, None)
@@ -180,7 +220,7 @@ pub fn run() {
                 }
                 // a clean quit: the next start does not report this run as one that
                 // never quit (owner's note 20)
-                ccboard_core::diag::close_run(&ccboard_core::paths::app_dir());
+                ccvista_core::diag::close_run(&ccvista_core::paths::app_dir());
             }
             _ => {}
         });
@@ -192,10 +232,10 @@ mod tests {
 
     #[test]
     fn the_window_opens_the_server_page_with_a_fresh_token() {
-        let token = ccboard_serve::new_token();
+        let token = ccvista_serve::new_token();
         assert_eq!(token.len(), 64, "32 random bytes as hex");
         assert!(token.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert_ne!(token, ccboard_serve::new_token());
+        assert_ne!(token, ccvista_serve::new_token());
         let url = board_url("127.0.0.1:51234".parse().unwrap(), &token);
         assert_eq!(
             url,
@@ -213,10 +253,10 @@ mod tests {
 
     #[test]
     fn every_state_has_a_tray_icon() {
-        use ccboard_core::follow::LiveState::*;
+        use ccvista_core::follow::LiveState::*;
         for state in [Working, YourTurn, NeedsApproval, NeedsInput, NotRunning] {
             assert_eq!(tray::icon(state).width(), 44);
-            assert!(tray::tooltip(state).starts_with("ccboard · "));
+            assert!(tray::tooltip(state).starts_with("CCVista · "));
         }
     }
 }

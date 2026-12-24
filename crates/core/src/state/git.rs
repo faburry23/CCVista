@@ -76,7 +76,7 @@ pub struct Git {
 
 /// The config keys that name a program git may run, each set to a value that runs
 /// nothing (`-c` wins over the repository's config). The repository's config is not
-/// ccboard's user's: a session may be in a freshly cloned or unpacked repository
+/// CCVista's user's: a session may be in a freshly cloned or unpacked repository
 /// (review STA-14; security review, 2026-12-23).
 const NO_PROGRAMS: &[&str] = &[
     "core.fsmonitor=false",
@@ -93,7 +93,7 @@ const NO_PROGRAMS: &[&str] = &[
 ];
 
 /// `git -C root` with nothing after it yet: the environment and the `-c` overrides every
-/// git command of ccboard's runs under.
+/// git command of CCVista's runs under.
 fn bare(root: &Path) -> Command {
     let mut git = crate::process::command("git");
     // `git status` may refresh and rewrite the index (taking index.lock) unless told not
@@ -198,7 +198,7 @@ fn filter_names(listed: &str) -> Vec<String> {
 }
 
 /// The git command `args` (the subcommand first) in `root`, which writes nothing and runs
-/// no program the repository names: every git command in ccboard is made here. `None`
+/// no program the repository names: every git command in CCVista is made here. `None`
 /// when the repository's config cannot be read (see [`filters`]).
 pub(crate) fn command(root: &Path, args: &[&str]) -> Option<Command> {
     // `rev-parse` reads no file's content

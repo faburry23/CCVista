@@ -1,4 +1,4 @@
-# ccboard: architecture review, 2026-12-23
+# CCVista: architecture review, 2026-12-23
 
 Branch `dev` at `0dc5f76`. Read-only: nothing was changed, built or run. Paths are relative to the repository root.
 
@@ -7,7 +7,7 @@ Branch `dev` at `0dc5f76`. Read-only: nothing was changed, built or run. Paths a
 **The short version.** The stack is fine. The structure has three real problems, in this order:
 
 1. Nothing that persists or crosses a process boundary is versioned in a way the code acts on. The protocol version is sent and never read, an older binary opens a newer database without complaint, saved layouts and the pane bridge have no room to grow. These get harder with every user who has data on disk or a pane installed.
-2. The app and `ccboard serve` are two equal owners of one data folder, coordinated by one per-session lock. Retention, delete, settings and layouts are not covered by it.
+2. The app and `ccvista serve` are two equal owners of one data folder, coordinated by one per-session lock. Retention, delete, settings and layouts are not covered by it.
 3. The hub's single lock is the right shape for deciding what to send and the wrong place for disk and SQLite work. The recorder, the retention sweep, settings reads and several requests all run under it, and the thread that drives it is never restarted.
 
 The board's large components, its store copying, and whole-slice deltas are real but smaller than they look; most of them are listed under "not worth changing" in section 9.
@@ -22,7 +22,7 @@ The board's large components, its store copying, and whole-slice deltas are real
  Claude Code ──appends──▶ ~/.claude/projects/<proj>/<id>.jsonl      ~/.claude/sessions/<pid>.json
                                    │ notify (RecommendedWatcher, one per followed entry)  │
                                    ▼ wake_tx (unbounded mpsc)                             │ read once a second
-┌──────────────────────────── one process (the app, or `ccboard serve`) ─────────────────────────────────┐
+┌──────────────────────────── one process (the app, or `ccvista serve`) ─────────────────────────────────┐
 │                                                                                                        │
 │  TICK THREAD  (serve/lib.rs:240, never restarted)                                                      │
 │    Hub::run: recv_timeout(1 s) on wake ─▶ tick() under Mutex<Inner>                                    │
@@ -34,8 +34,8 @@ The board's large components, its store copying, and whole-slice deltas are real
 │  Mutex<Inner>  guards: clients, entries (followers, recorders, notifiers), the hub's SQLite connection │
 │                                                                                                        │
 │  WORKERS, one OS thread each, no pool, no cap                                                          │
-│    ccboard-follow (build a follower)   ccboard-record (take the archive lock, re-index)                │
-│    ccboard-git   ccboard-query   ccboard-history   ccboard-vacuum   webhook test                       │
+│    ccvista-follow (build a follower)   ccvista-record (take the archive lock, re-index)                │
+│    ccvista-git   ccvista-query   ccvista-history   ccvista-vacuum   webhook test                       │
 │    results come back on unbounded mpsc channels, drained by the next tick                              │
 │                                                                                                        │
 │  TOKIO RUNTIME  2 async workers (serve/lib.rs:241-243) + blocking pool                                 │
@@ -67,7 +67,7 @@ The board's large components, its store copying, and whole-slice deltas are real
 | Store | Where | Format | Version the code acts on |
 |---|---|---|---|
 | Archive | `<app>/archive/<id>.jsonl` plus `.meta.json`, `.lock`, `.keep`, `<id>/tool-results`, `<id>/tasks` | Claude Code's own lines, copied as a byte prefix | None **(F)** `archive.rs:394-399` |
-| Index | `<app>/ccboard.sqlite`, WAL | Tables derived from the archive | `schema_version` table, forward only (`db.rs:110-147`) |
+| Index | `<app>/ccvista.sqlite`, WAL | Tables derived from the archive | `schema_version` table, forward only (`db.rs:110-147`) |
 | Settings, layouts, notes, bookmarks, approvals | Tables in the same SQLite file | JSON values per key | None |
 | Hook pointers | `<app>/sessions/<id>.json`, `.ended`, `<app>/wake` | JSON, atomic rename **(F)** | None |
 | `server.json` | `<app>/server.json` | `{port, pid}`, plain write (`serve/lib.rs:266-271`) | None |
@@ -75,7 +75,7 @@ The board's large components, its store copying, and whole-slice deltas are real
 
 ### Two processes on one folder
 
-The app and `ccboard serve` both call the same `ccboard_serve::start` (`serve/lib.rs:227`). Each gets a full hub, its own tick thread, its own retention sweep and its own SQLite connections. Neither looks for the other: `start` overwrites `server.json` without reading it (`serve/lib.rs:266-271`). The only coordination is the per-session archive lock, which `speaks_for` also reuses to decide who posts webhooks and counts approvals (`hub.rs:2295-2314`).
+The app and `ccvista serve` both call the same `ccvista_serve::start` (`serve/lib.rs:227`). Each gets a full hub, its own tick thread, its own retention sweep and its own SQLite connections. Neither looks for the other: `start` overwrites `server.json` without reading it (`serve/lib.rs:266-271`). The only coordination is the per-session archive lock, which `speaks_for` also reuses to decide who posts webhooks and counts approvals (`hub.rs:2295-2314`).
 
 ### Where the code differs from SPEC
 
@@ -99,7 +99,7 @@ The app and `ccboard serve` both call the same `ccboard_serve::start` (`serve/li
 |---|---|---|---|---|
 | `crates/core` | Everything except sockets: parse, derive, follow, store, export, and the hub | 26,724 | serde, rusqlite, notify, sysinfo, chrono, similar, regex | serve, cli, src-tauri |
 | `crates/serve` | axum server, token, Tailscale, webhook | 1,132 | core, axum, tokio, ureq | cli, src-tauri |
-| `crates/cli` | The `ccboard` binary and the hook | 2,958 | core, serve | none |
+| `crates/cli` | The `ccvista` binary and the hook | 2,958 | core, serve | none |
 | `app/src-tauri` | Window, tray, menus, `TauriShell` | 2,609 | core, serve, tauri | none |
 | `app/src` | The board | 18,788 | react, zustand | none |
 | `sdk/pane-sdk` | The iframe side of the bridge | 412 | none | user panes (copied in) |
@@ -182,13 +182,13 @@ Already moved off the lock, and correctly: follower builds (`:542-545`, `:1437-1
 | Tick | `serve/lib.rs:240` | One. Never restarted. |
 | Server | `serve/lib.rs:251` | One; 2 async workers. |
 | Per socket: reader and relay | `routes.rs:342`, `:349` | Two per client on tokio's blocking pool (default limit 512). No cap on clients. |
-| `ccboard-query` | `hub.rs:445` | **None.** One thread and one SQLite connection per `query` frame. User panes are rate-limited in the board only **(F)** `userPanes/index.tsx:67-81`. |
-| `ccboard-history` | `hub.rs:489` | **None.** One per `history` frame for a turn not in memory. |
+| `ccvista-query` | `hub.rs:445` | **None.** One thread and one SQLite connection per `query` frame. User panes are rate-limited in the board only **(F)** `userPanes/index.tsx:67-81`. |
+| `ccvista-history` | `hub.rs:489` | **None.** One per `history` frame for a turn not in memory. |
 | Webhook test | `hub.rs:971` | **None.** One per frame, 5 s network timeout each. |
-| `ccboard-vacuum` | `requests.rs:816` | One per delete request. |
-| `ccboard-follow` | `hub.rs:1440` | One per entry (`building` flag). Entries are not capped: a client may open any number of subscriptions, each a follower with a ring of up to 24 MB. |
-| `ccboard-record` | `hub.rs:1964` | One per entry (`recorder_job`). |
-| `ccboard-git` | `hub.rs:2071` | One per entry, at most every 2 s. |
+| `ccvista-vacuum` | `requests.rs:816` | One per delete request. |
+| `ccvista-follow` | `hub.rs:1440` | One per entry (`building` flag). Entries are not capped: a client may open any number of subscriptions, each a follower with a ring of up to 24 MB. |
+| `ccvista-record` | `hub.rs:1964` | One per entry (`recorder_job`). |
+| `ccvista-git` | `hub.rs:2071` | One per entry, at most every 2 s. |
 | Webhook poster | `webhook.rs:30` | One. |
 
 Work that runs on the socket's reader thread, in order, holding that client's later frames: search, export, file change, file diff, project files, and the build for a subscribe (`hub.rs:455-558`; `routes.rs:343-346`). A client's ping waits behind its own export.
@@ -210,10 +210,10 @@ Work that runs on the socket's reader thread, in order, holding that client's la
 |---|---|
 | Tick | The thread ends and nothing restarts it. `lock()` recovers the poisoned mutex (`hub.rs:347`), so requests keep being answered from a state that may be half changed. In particular `tick_entry` takes the database out of `Inner` (`hub.rs:1866`) and puts it back after the poll (`:1876`): a panic in between leaves `db` empty, and every later store request answers `no_store`. No more live data, status, silence checks or retention. The board does not notice: each pong sets `lastUpdate` (`apply.ts:56-62`, `:225`), so "last update N s ago" stays fresh. |
 | Socket reader | That client disconnects (the inbox closes, `routes.rs:368-370`). Other clients go on, with the same half-changed state. |
-| `ccboard-follow` | `entry.building` stays true for good (`hub.rs:1424`; cleared only in `install` and on a failed spawn, `:1461`, `:1450-1452`). That entry never follows a new session. |
-| `ccboard-record` | The recorder was moved into the thread (`hub.rs:1959`); `Disconnected` clears the job (`:1945`) and the entry has no recorder. Recording for that session stops without a word until the setting is toggled. |
-| `ccboard-git` | Handled: the job is cleared and tried again (`hub.rs:2048`). |
-| `ccboard-query`, `ccboard-history` | No answer. The board times out (history 10 s, query 30 s **(F)**). |
+| `ccvista-follow` | `entry.building` stays true for good (`hub.rs:1424`; cleared only in `install` and on a failed spawn, `:1461`, `:1450-1452`). That entry never follows a new session. |
+| `ccvista-record` | The recorder was moved into the thread (`hub.rs:1959`); `Disconnected` clears the job (`:1945`) and the entry has no recorder. Recording for that session stops without a word until the setting is toggled. |
+| `ccvista-git` | Handled: the job is cleared and tried again (`hub.rs:2048`). |
+| `ccvista-query`, `ccvista-history` | No answer. The board times out (history 10 s, query 30 s **(F)**). |
 | Webhook poster | Every later alert is dropped silently (`try_send` on a closed queue). |
 | Server | No sockets. The hub keeps ticking and recording with no clients. |
 
@@ -277,10 +277,10 @@ Only eight request types carry a `req` (`frames.rs:1042-1052`). Everything else 
 ### Versions
 
 - `VERSION = 1` (`frames.rs:15`). The board sends the literal `v: 1` (`ws.ts:77`). Nobody compares anything.
-- **Newer board, older server** (a browser tab on an older `ccboard serve`): new request types parse as `Unknown` and are dropped without an answer; the screen waits, forever unless it has its own timer.
+- **Newer board, older server** (a browser tab on an older `ccvista serve`): new request types parse as `Unknown` and are dropped without an answer; the screen waits, forever unless it has its own timer.
 - **Older board, newer server** (a cached tab after an upgrade; pages are served `no-store`, `routes.rs:110-115`, so this needs a tab left open): unknown frames and unknown slices are ignored, which is right. An unknown delta op on a keyed slice falls through to the upsert branch and writes an entry under the key `undefined` (`slices.ts:104-113`, verified: there is no guard after the `remove` branch).
 - After a restart with the same token, nothing tells an open tab that the server's version changed. `welcome.server.version` is sent (`hub.rs:386-391`) and dropped.
-- The app bundles both sides, so it cannot disagree with itself. `ccboard serve` plus a browser, and Tailscale access from another device, can.
+- The app bundles both sides, so it cannot disagree with itself. `ccvista serve` plus a browser, and Tailscale access from another device, can.
 
 ---
 
@@ -342,9 +342,9 @@ From the store sub-reader **(F)** unless marked; I verified the migration loop, 
 
 ### Archive and index
 
-- The archive is a byte-prefix copy of Claude Code's log. It has no format marker; `meta.json` records `claude_code_version` and nothing about ccboard (`archive.rs:394-399`).
+- The archive is a byte-prefix copy of Claude Code's log. It has no format marker; `meta.json` records `claude_code_version` and nothing about CCVista (`archive.rs:394-399`).
 - Appends are `write_all` with no `fsync`; a half line is tracked by `noted` and completed on the next copy (`archive.rs:78-80`, `:349-358`). Only the last 4,096 bytes are compared before appending (`:362-372`).
-- The index is current when `sessions.size` equals the file's size (`index.rs:303-318`, verified). That is the only test. After an upgrade that changes how rows are derived, old rows stay as they are until someone runs `ccboard reindex`.
+- The index is current when `sessions.size` equals the file's size (`index.rs:303-318`, verified). That is the only test. After an upgrade that changes how rows are derived, old rows stay as they are until someone runs `ccvista reindex`.
 - Taking a session's lock deletes its rows and re-reads its whole archive (`archive.rs:216-250`). This happens on every app start and every handover between two processes.
 
 ### Migrations
@@ -365,7 +365,7 @@ One advisory lock per session, `archive/<id>.lock`, taken with `try_lock` and re
 | Migrations | Yes | `BEGIN IMMEDIATE` and a re-read (`db.rs:125-147`). |
 | Hook pointer files | Yes | Atomic rename. |
 | CLI `reindex` or `ensure` while a hub runs | Slow | It holds SQLite's write lock; each hub flush waits up to 5 s under the hub's lock. |
-| Retention, `ccboard clean` | **No** | `in_use` is this hub's sessions only (`hub.rs:1831`). The other process's replay has no recorder and no lock; its log can be deleted under it. `ccboard clean` passes no `in_use` at all (`cli/queries.rs:450-458`). |
+| Retention, `ccvista clean` | **No** | `in_use` is this hub's sessions only (`hub.rs:1831`). The other process's replay has no recorder and no lock; its log can be deleted under it. `ccvista clean` passes no `in_use` at all (`cli/queries.rs:450-458`). |
 | `sessions_delete` | **No** | It checks `held()` and then deletes without holding the lock (`archive.rs:895-915`, verified); the "running" set is per process (`requests.rs:200-210`). |
 | Settings, layouts | **No** | Last writer wins per key. The hub's own logic re-reads the table each time, so it sees the other's writes; the boards of the other hub are never told. |
 | Notes | **No** | Read, change, write, with no transaction across them (`hook.rs:305-318`). |
@@ -396,7 +396,7 @@ One advisory lock per session, `archive/<id>.lock`, taken with `try_lock` and re
 
 **Two clocks.** `tick_at(now)` is injected (`hub.rs:568`), and `clean_at(now)` is a second injected clock in different units (`hub.rs:651`). Inside the same tick these read the real clock: `release` (`hub.rs:960`), `last_seen` (`:421`), `locate` (`:1231`, `:1276`, `:1347`), the sweep's cutoff (`:1684`), approvals (`:1918`), idle (`:2212`), budget (`:2519-2520`), every recorder timer (`archive.rs:140-141`, `:154`, `:167-170`), the replay pace (`tailer.rs:167-229`), and the follower's status clock (`follower.rs:199`). A test that moves the tick clock forward an hour does not move recorder retries or replay pace. The existing workaround is far-future values (`hub.rs:2938`).
 
-**Fixtures as frames.** `tests/fixtures/frames/*.json` are dumped by `ccboard dump-frames`, and a CLI test fails when they are stale (`cli/tests/cli.rs:1626-1650`) **(F)**. This is the one real tie between Rust and the board, and it works. Its limit: each fixture is one greeting, so the board's tests never see deltas, reconnects or error frames made by the real hub; only 5 of the 15 log fixtures have frames.
+**Fixtures as frames.** `tests/fixtures/frames/*.json` are dumped by `ccvista dump-frames`, and a CLI test fails when they are stale (`cli/tests/cli.rs:1626-1650`) **(F)**. This is the one real tie between Rust and the board, and it works. Its limit: each fixture is one greeting, so the board's tests never see deltas, reconnects or error frames made by the real hub; only 5 of the 15 log fixtures have frames.
 
 **Contract tests between Rust and TypeScript: one**, for the built-in pane ids (`app/src/panes/builtin.test.ts`) **(F)**. Not tied: `SLICES` (`state/mod.rs:156-172` and `types.ts:233-249`, both verified), each slice's container and key field (`slices.ts:28-44`), the frame type lists, the protocol version, error codes, `PANE_SETTINGS_MAX` (`requests.rs:36`) and the board's copy, the setting keys and their defaults, `EVENTS_MAX` in the SDK. `ClientFrame` in TypeScript is `{type: string; [field]: unknown}` (`types.ts:230`, verified), so the compiler checks nothing the board sends.
 
@@ -404,7 +404,7 @@ One advisory lock per session, `archive/<id>.lock`, taken with `try_lock` and re
 
 1. **A contract file.** A Rust test writes one JSON file (slice names and shapes, frame types with their fields, the version, error codes, limits, setting keys and defaults) and fails when the checked-in copy is stale, as the frame fixtures do. A vitest reads it and compares the TypeScript lists. Later, generate `ClientFrame` from it.
 2. **One clock.** A `Clock` in `HubConfig` that gives both `Instant` and wall time; pass it to `Recorder`, `Tailer` and `Follower`. Delete `clean_at` and `set_minute_for_test`.
-3. **One browser smoke test.** Start `ccboard serve` on a fixture folder, open the board in a headless browser, and assert five things: the board renders a session, a split keeps the old pane's scroll, a reconnect after a server restart re-syncs, a user pane cannot navigate its frame away, and a version mismatch shows a notice. It needs a new dev dependency and so a line in DECISIONS.
+3. **One browser smoke test.** Start `ccvista serve` on a fixture folder, open the board in a headless browser, and assert five things: the board renders a session, a split keeps the old pane's scroll, a reconnect after a server restart re-syncs, a user pane cannot navigate its frame away, and a version mismatch shows a notice. It needs a new dev dependency and so a line in DECISIONS.
 
 ---
 
@@ -416,10 +416,10 @@ One advisory lock per session, `archive/<id>.lock`, taken with `try_lock` and re
 
 **What is actually open (F), `userPanes/index.tsx`:**
 - **Data reads are not a capability.** Every installed pane, with no permissions, gets the session id, title, working folder, log path, status, selection and filter text, and may ask for any turn's events (`:273-294`). `docs/USER_PANES.md:199` says the slice list "is a subscription list, not a permission".
-- **A pane can send that data out by navigating its own frame.** CSP does not govern a frame navigating itself. The app's board page is served with `frame-src 'self'`, which blocks it (`routes.rs:149`, `:163-168`, verified); under `ccboard serve` in a browser it is not, because the web page pane frames other sites there (`serve/lib.rs:41-46`). The board notices on the frame's second load (`:527-541`), after the data has left.
+- **A pane can send that data out by navigating its own frame.** CSP does not govern a frame navigating itself. The app's board page is served with `frame-src 'self'`, which blocks it (`routes.rs:149`, `:163-168`, verified); under `ccvista serve` in a browser it is not, because the web page pane frames other sites there (`serve/lib.rs:41-46`). The board notices on the frame's second load (`:527-541`), after the data has left.
 - **Clipboard writes with no user gesture** (`:253-254`); selection moves for every pane and every other client (`:245-251`).
 - **Rate limits live in the board only** (`:67-81`), which is fine for panes but means any authenticated socket client can start unlimited query threads (section 3).
-- **The bridge has one integer and no discovery.** Every message carries `ccboard: 1`; anything else is dropped by both sides (`:231`; `sdk:256`). The SDK is copied into each pane (`Makefile:99`), so installed panes pin the bridge they were built with. A pane built for a later bridge gets silence.
+- **The bridge has one integer and no discovery.** Every message carries `ccvista: 1`; anything else is dropped by both sides (`:231`; `sdk:256`). The SDK is copied into each pane (`Makefile:99`), so installed panes pin the bridge they were built with. A pane built for a later bridge gets silence.
 
 **What would make panes safe by construction:**
 1. The manifest declares what the pane reads (`permissions.session`: none, state slices, events, paths) and what it does (`clipboard`, `select`). The user accepts it at install, as for `query` and `network`. The board sends only what was accepted. This must exist before panes are in the wild; adding a required permission later breaks every installed pane.
@@ -471,7 +471,7 @@ Eight changes. The first five, and the first step of the sixth and seventh, belo
 
 ### 3. Pane permissions for data, and a bridge that can grow (before v1)
 
-**Problem.** Section 8: any installed pane reads the whole session and can send it out by navigating under `ccboard serve`; the bridge cannot add a message without stranding installed panes.
+**Problem.** Section 8: any installed pane reads the whole session and can send it out by navigating under `ccvista serve`; the bridge cannot add a message without stranding installed panes.
 
 **Smallest version.** The manifest declares reads and actions; `init` lists features; the board page always forbids outside frames.
 
@@ -496,11 +496,11 @@ Eight changes. The first five, and the first step of the sixth and seventh, belo
 **Steps.**
 1. `start` tries an exclusive lock on `<app>/owner.lock` and keeps the file open in `Running`. Expose `hub.owner()`.
 2. A guest hub sets `forced_off`, skips `clean` (`hub.rs:1680-1687`), and answers `sessions_delete` with `not_owner`.
-3. `ccboard clean` and `ccboard reindex` refuse while an owner holds the lock, unless `--force`.
-4. `ccboard serve` as a guest prints the owner's address from `server.json` and says it is read-only. `speaks_for` becomes `owner`.
+3. `ccvista clean` and `ccvista reindex` refuse while an owner holds the lock, unless `--force`.
+4. `ccvista serve` as a guest prints the owner's address from `server.json` and says it is read-only. `speaks_for` becomes `owner`.
 5. `delete_session` holds the session lock while it deletes, as `remove_archived` does.
 
-**Risk.** A user who runs `ccboard serve` beside the app for remote access loses recording in the guest; today the guest could take over recording when the app quit. Say so in the changelog. The lock must be released on a crash: an OS file lock is.
+**Risk.** A user who runs `ccvista serve` beside the app for remote access loses recording in the guest; today the guest could take over recording when the app quit. Say so in the changelog. The lock must be released on a crash: an OS file lock is.
 
 **How to know.** A test starts two hubs on one folder: the second is a guest, its sweep removes nothing, its delete is refused.
 
@@ -563,7 +563,7 @@ Eight changes. The first five, and the first step of the sixth and seventh, belo
 
 **Risk.** Requests from one client may now be answered out of order. With change 5's request ids that is harmless; without them it is not, so this comes after 5.
 
-**How to know.** A test sends 200 `query` frames and counts at most four `ccboard-job` threads. A test sends a slow export followed by a ping and gets the pong first.
+**How to know.** A test sends 200 `query` frames and counts at most four `ccvista-job` threads. A test sends a slow export followed by a ping and gets the pong first.
 
 **Size.** 10 to 12 hours, 3 files.
 

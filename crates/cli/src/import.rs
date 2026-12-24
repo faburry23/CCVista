@@ -1,15 +1,15 @@
-//! `ccboard import-ccview`: copy what the previous tool kept under
+//! `ccvista import-ccview`: copy what the previous tool kept under
 //! `<claude dir>/ccview/` (archived sessions, notes, bookmarks, saved layouts, key
-//! changes) into ccboard, after asking. The originals are left as they are.
+//! changes) into CCVista, after asking. The originals are left as they are.
 
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-use ccboard_core::paths::{Dirs, claude_dir, now_secs, safe_id};
-use ccboard_core::protocol::hub::{ARCHIVE_DAYS, ARCHIVE_MAX_MB};
-use ccboard_core::store::archive::{archived, archived_logs, session_size, set_kept};
-use ccboard_core::store::db::Connection;
-use ccboard_core::store::{archive_dir, db, db_path, index, layouts, notes, settings};
+use ccvista_core::paths::{Dirs, claude_dir, now_secs, safe_id};
+use ccvista_core::protocol::hub::{ARCHIVE_DAYS, ARCHIVE_MAX_MB};
+use ccvista_core::store::archive::{archived, archived_logs, session_size, set_kept};
+use ccvista_core::store::db::Connection;
+use ccvista_core::store::{archive_dir, db, db_path, index, layouts, notes, settings};
 use serde_json::Value;
 
 #[derive(clap::Args)]
@@ -72,7 +72,7 @@ pub fn run(args: &Args) -> anyhow::Result<u8> {
     );
     let dirs = Dirs::from_env();
     let archive = archive_dir(&dirs.app);
-    // the sessions it brings in (ccboard's archive has no log of theirs yet) that the
+    // the sessions it brings in (CCVista's archive has no log of theirs yet) that the
     // retention would remove at its next sweep for their age: said, and marked to keep
     // (the fourth sweep, 4; the owner's choice of 2026-12-22)
     let new: Vec<String> = logs
@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn a_session_is_old_when_its_last_update_is_more_than_the_days_ago() {
-        let dir = std::env::temp_dir().join(format!("ccboard-import-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-import-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // 2026-01-01 00:00 UTC, and the sessions' last lines 91, 89 and 91 days before

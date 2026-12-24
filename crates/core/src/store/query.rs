@@ -35,7 +35,7 @@ pub const MAX_BUILT_BYTES: i32 = 16 * 1024 * 1024;
 pub const MAX_VALUE_BYTES: usize = 1024 * 1024;
 
 /// What a user pane's statement is held to, on top of the limits above (second security
-/// review, 5). A pane is someone else's code; `ccboard query` is the user's own and keeps
+/// review, 5). A pane is someone else's code; `ccvista query` is the user's own and keeps
 /// the limits above. The time limit is asked between the steps of SQLite's program:
 /// one function call is one step and the calls of one row have no question between
 /// them, so these bound how long a step is and how many a row has. Measured in a release
@@ -137,7 +137,7 @@ impl std::fmt::Display for QueryError {
 
 impl std::error::Error for QueryError {}
 
-/// Open the database file read-only. One written by a newer ccboard is refused
+/// Open the database file read-only. One written by a newer CCVista is refused
 /// ([`super::db::TooNew`]).
 pub fn open_readonly(path: &Path) -> rusqlite::Result<Connection> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -145,7 +145,7 @@ pub fn open_readonly(path: &Path) -> rusqlite::Result<Connection> {
         | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(path, flags)?;
     conn.busy_timeout(Duration::from_secs(5))?;
-    // a newer ccboard's tables are not the ones `docs/SCHEMA.md` of this one describes
+    // a newer CCVista's tables are not the ones `docs/SCHEMA.md` of this one describes
     super::db::refuse_newer(&conn)?;
     Ok(conn)
 }

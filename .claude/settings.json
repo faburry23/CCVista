@@ -26,6 +26,7 @@
       "Read(~/.claude/ccview/**)",
       "Read(~/.claude/.credentials*)",
       "Read(~/Library/Application Support/ccboard/**)",
+      "Read(~/Library/Application Support/ccvista/**)",
       "Bash(cat ~/.claude/*)",
       "Bash(head ~/.claude/*)",
       "Bash(tail ~/.claude/*)",

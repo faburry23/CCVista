@@ -12,7 +12,7 @@ fn main() {
         Path::new(&manifest).join("board")
     };
     let dir = dir.canonicalize().expect("the board folder exists");
-    println!("cargo:rustc-env=CCBOARD_BOARD_DIR={}", dir.display());
+    println!("cargo:rustc-env=CCVISTA_BOARD_DIR={}", dir.display());
     println!("cargo:rerun-if-changed=../../app/dist");
     println!("cargo:rerun-if-changed=board");
 }

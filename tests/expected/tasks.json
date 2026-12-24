@@ -1,5 +1,5 @@
 {
-  "format": "ccboard-events/1",
+  "format": "ccvista-events/1",
   "session": {
     "session_id": "ce36fae0-cb8e-4c38-8587-9a4e4098ea4e",
     "project": "ccview-fixture",

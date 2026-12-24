@@ -104,12 +104,12 @@ SDK: `sdk/pane-sdk/src/index.ts`. Bridge: `app/src/userPanes/index.tsx`.
 - The connection is the whole database: `pane_answer(&crate::store::db_path(&self.cfg.dirs.app), …)` (`crates/core/src/protocol/requests.rs:498-506`). Per `store/db.rs:17-57` that is every session of every project, plus `notes`, `approvals` (commands), `layouts` and `settings`.
 - `settings` holds `webhook_url` and every other pane's `pane:<id>` settings.
 - The read-only check itself is sound: `stmt.readonly()` plus `format!("SELECT * FROM ({inner}) LIMIT {limit}")` (`store/query.rs:90-94`) refuses `ATTACH` and `PRAGMA`, and the connection is opened read-only.
-- Smallest fix: say "every recorded session, your notes and ccboard's settings" in the prompt and in USER_PANES.md. Better: a SQLite authorizer that denies `settings`.
+- Smallest fix: say "every recorded session, your notes and CCVista's settings" in the prompt and in USER_PANES.md. Better: a SQLite authorizer that denies `settings`.
 
 **A3. `pane dev` grants everything the manifest asks, with no question, against the real database, and replaces an installed pane of the same id.** Certain by reading.
 - `crates/core/src/panes.rs:314-317`: `let accepted = Accepted { query: manifest.permissions.query, network: manifest.permissions.network.clone() };`
 - `hub.rs:1125`: `panes.retain(|p| p.manifest.id != dev.manifest.id);`. `crates/cli/src/panes.rs:68`: `let dirs = Dirs::from_env();`, the real app folder.
-- Fine for your own code. `ccboard pane dev ./someone-elses-pane` is a full grant with no prompt.
+- Fine for your own code. `ccvista pane dev ./someone-elses-pane` is a full grant with no prompt.
 - The CLI help says "(what it asks for allowed)". USER_PANES.md step 5 says nothing.
 - Smallest fix: one printed line in `dev` ("allowed without asking: database, https://…") and a sentence in the tutorial.
 
@@ -131,14 +131,14 @@ SDK: `sdk/pane-sdk/src/index.ts`. Bridge: `app/src/userPanes/index.tsx`.
 - Smallest fix: change the sentence to "files of this server"; nothing in code.
 
 **A7. Permissions cannot be widened after install.** Nothing found; certain by reading.
-- `Accepted` is written beside the copy, after the copy (`panes.rs:244-247`). A `ccboard-install.json` in the source is skipped (`:200`) and never served (`:302`). Install intersects with the manifest: `query: accepted.query && manifest.permissions.query` (`:228`).
+- `Accepted` is written beside the copy, after the copy (`panes.rs:244-247`). A `ccvista-install.json` in the source is skipped (`:200`) and never served (`:302`). Install intersects with the manifest: `query: accepted.query && manifest.permissions.query` (`:228`).
 - An update is a fresh install that asks every question again. Without a terminal and without `--yes` it accepts nothing (`cli/panes.rs:160-163`).
 - Weak spots: `--yes` on an update accepts new requests without listing them first; nothing shows a difference from the last install; `remove` leaves `pane:<id>` settings in the database (`panes.rs:283-289` removes the folder only), so a later pane with the same id inherits them.
 - Smallest fix: with `--yes`, print what is being accepted before installing; delete `pane:<id>` on `remove`.
 
 **A8. Path traversal: none found on macOS and Linux.** Certain by reading.
 - `good_path` plus `canonicalize` plus `starts_with(&root)` (`panes.rs:151-157, 301-308`). Symbolic links are skipped at install, and in dev they are caught by the canonical check.
-- One oddity: `path == INSTALL` is case-sensitive, so on a case-insensitive disk `/panes/<id>/CCBOARD-INSTALL.JSON` serves the install record. Harmless: it holds only what was accepted.
+- One oddity: `path == INSTALL` is case-sensitive, so on a case-insensitive disk `/panes/<id>/CCVISTA-INSTALL.JSON` serves the install record. Harmless: it holds only what was accepted.
 
 **A9. On Windows a backslash passes the hidden-file rule.** Likely; Windows only, not run.
 - `panes.rs:154-156` splits on `/` only: `.split('/').all(|p| !p.is_empty() && !p.starts_with('.') && p != "..")`.
@@ -154,7 +154,7 @@ The SDK has no timeout anywhere, and `waiting` is never cleared:
 **B1. `connect()` outside the board never resolves and says nothing.** Certain.
 - `index.ts:95`: `post: (m) => win.parent.postMessage(m, "*")`. Opened as a file or a top-level tab, `win.parent === win`. The page posts `hello` to itself and ignores it.
 - The author sees "waiting for the board…" for ever.
-- Fix: if `win.parent === win`, reject with "open this pane through ccboard pane dev"; `console.warn` after 5 s with no `init`.
+- Fix: if `win.parent === win`, reject with "open this pane through CCVista pane dev"; `console.warn` after 5 s with no `init`.
 
 **B2. `query` while the board's socket is down is dropped; the promise hangs.** Certain.
 - `app/src/transport/ws.ts:137-142`: `else if (frame.type === "layout_put" || frame.type === "settings_put") this.held.push(frame);`. Everything else is dropped.
@@ -204,7 +204,7 @@ The SDK has no timeout anywhere, and `waiting` is never cleared:
 
 **C2. A new or changed manifest is not seen until the board reconnects.** Certain.
 - The board asks only when the connection opens: `if (online) api.send({ type: "panes" });` (`Shell.tsx:339`). `pane_reload` only counts (`apply.ts:96-103`).
-- Installed: after `ccboard panes install` with the app open, the pane is not in "Change pane to…" until the board reloads. USER_PANES.md line 121 and the CLI's own last line say to go straight to the menu.
+- Installed: after `ccvista panes install` with the app open, the pane is not in "Change pane to…" until the board reloads. USER_PANES.md line 121 and the CLI's own last line say to go straight to the menu.
 - Dev: editing `manifest.json` prints `reloaded <id>` (`cli/panes.rs:113-114`), but the board keeps the old `slices`, `kind`, `tileThreshold`, `title`, `entry`. Adding `"query": true` gives "this pane may not query the database" from the board (`index.tsx:204`) while the server would allow it.
 - Fix: on `pane_reload` the Shell sends `panes` again; the hub broadcasts `Panes` when the panes folder changes, or the docs say "reload the board".
 
@@ -335,15 +335,15 @@ Other documents:
 
 ## 3. The developer's path
 
-0. **The `ccboard` command.** USER_PANES.md never says how to get it. The README has it only under "Without the desktop app": `cargo install --path crates/cli`. Someone who runs the app has no `ccboard` on the path until they do that.
+0. **The `ccvista` command.** USER_PANES.md never says how to get it. The README has it only under "Without the desktop app": `cargo install --path crates/cli`. Someone who runs the app has no `ccvista` on the path until they do that.
 1. **Getting the SDK.**
-   - Not obtainable outside the repository. `package.json` names `@ccboard/pane-sdk` 0.2.1 with `"files": ["dist"]`; `dist` is ignored by git; there is no `prepare`/`prepublishOnly` script, no `exports`, no `repository`, no README, no LICENSE file.
+   - Not obtainable outside the repository. `package.json` names `@ccvista/pane-sdk` 0.2.1 with `"files": ["dist"]`; `dist` is ignored by git; there is no `prepare`/`prepublishOnly` script, no `exports`, no `repository`, no README, no LICENSE file.
    - `release.yml` has no publish step, and nothing attaches `index.js` to a release. I did not look the name up on npm.
-   - A stranger must clone ccboard and have Node 22 and pnpm 9.
-   - Smallest fix: commit or release-attach the built `pane-sdk.js` and `pane-sdk.d.ts`, or have `ccboard panes new <folder>` write a starter folder with the SDK in it.
+   - A stranger must clone CCVista and have Node 22 and pnpm 9.
+   - Smallest fix: commit or release-attach the built `pane-sdk.js` and `pane-sdk.d.ts`, or have `ccvista panes new <folder>` write a starter folder with the SDK in it.
 2. **TypeScript.** Nothing says to copy `dist/index.d.ts` as `pane-sdk.d.ts`. No bundler example, though "or bundle it with your own tools" is offered.
 3. **A minimal example.** Good: the tutorial is tested word for word, and there is a no-SDK page. `make examples` runs `pnpm -C sdk/pane-sdk build` without `install` (`Makefile:95-97`), so on a fresh clone it fails for want of `tsc`.
-4. **`ccboard pane dev`.**
+4. **`ccvista pane dev`.**
    - Works by reading on macOS and Linux. On Windows the opener is `xdg-open` (`cli/panes.rs:92-97`, `if cfg!(target_os = "macos") { "open" } else { "xdg-open" }`), the error is dropped, and only the printed address remains.
    - Which session's data shows, the automatic grant (A3), and the stale manifest (C2) are undocumented.
 5. **Building.** Nothing needed for plain JS. For a bundled pane: the entry must be inside the folder, `node_modules` and dot-files are not copied, 20 MB (documented).
@@ -387,9 +387,9 @@ Other documents:
 
 ## 5. What a first-time pane author will trip on, in order
 
-1. No `ccboard` command and no SDK to download: clone the repository, install Rust, pnpm, build both. Run the `cp` from the repository root.
+1. No `ccvista` command and no SDK to download: clone the repository, install Rust, pnpm, build both. Run the `cp` from the repository root.
 2. Open `index.html` directly to look at it: "waiting for the board…" for ever (B1).
-3. `ccboard pane dev` from the pane's own folder: an empty pane, because that folder has no Claude session. On Windows no browser opens.
+3. `ccvista pane dev` from the pane's own folder: an empty pane, because that folder has no Claude session. On Windows no browser opens.
 4. Pick an id such as `cost`, `git` or `plot`: the built-in pane appears instead; no message (D1).
 5. Edit `manifest.json` during dev (add a slice, `query: true`, a threshold): "reloaded", nothing changes until the tab is reloaded (C2).
 6. A misspelt slice name: `null`, no error. `onSlice` hands `null` at first, and `value.entries` throws (E).

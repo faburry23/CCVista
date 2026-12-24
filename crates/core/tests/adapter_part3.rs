@@ -3,8 +3,8 @@
 
 mod common;
 
-use ccboard_core::adapter::claude::ClaudeAdapter;
-use ccboard_core::model::{BackgroundKind, ContextKind, Event, TodoSource};
+use ccvista_core::adapter::claude::ClaudeAdapter;
+use ccvista_core::model::{BackgroundKind, ContextKind, Event, TodoSource};
 use common::{feed_json, parse};
 use serde_json::{Value, json};
 
@@ -114,14 +114,14 @@ fn task_update_edits_and_deletes() {
 
 #[test]
 fn hook_carry_over_attachment_is_a_carried_todo_list() {
-    let text = "Open to-dos carried over by ccboard from the previous session in this folder (ab8eb8cb, 2026-11-25). \
+    let text = "Open to-dos carried over by CCVista from the previous session in this folder (ab8eb8cb, 2026-11-25). \
         Recreate them with TaskCreate (same subjects and priorities, in_progress ones as pending) before other work:\n\
         - [pending] Run 'echo two' (priority 1)\n- [in_progress] Run 'echo (three)'\n";
     let line = json!({
         "type": "attachment", "uuid": "a1", "timestamp": "2026-11-25T10:00:00.000Z",
         "attachment": {"type": "hook_success", "hookName": "SessionStart:clear", "hookEvent": "SessionStart",
                         "content": text, "stdout": format!("{text}\n"), "stderr": "", "exitCode": 0,
-                        "command": "/x/ccboard hook", "durationMs": 171}
+                        "command": "/x/ccvista hook", "durationMs": 171}
     });
     let (_, events) = feed_all(vec![line]);
     assert_eq!(events.len(), 1);

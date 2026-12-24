@@ -1,12 +1,12 @@
-//! `ccboard audit`: everything ccboard reads, writes, deletes, listens on and sends, with
-//! the real paths on this machine: the rows of `ccboard_core::footprint`, which
+//! `ccvista audit`: everything CCVista reads, writes, deletes, listens on and sends, with
+//! the real paths on this machine: the rows of `ccvista_core::footprint`, which
 //! docs/SECURITY.md is generated from (review SYS-24 = DOC-4).
 
-use ccboard_core::footprint::{Act, ROWS, resolve};
-use ccboard_core::paths::Dirs;
+use ccvista_core::footprint::{Act, ROWS, resolve};
+use ccvista_core::paths::Dirs;
 
 fn listen(d: &Dirs) -> String {
-    match ccboard_serve::running_port(&d.app) {
+    match ccvista_serve::running_port(&d.app) {
         Some(port) => format!("127.0.0.1:{port} (in use now)"),
         None => "127.0.0.1:<random port> (no server running now)".to_string(),
     }

@@ -45,8 +45,8 @@ test("an unknown delta op changes nothing and warns once", () => {
   expect(Object.keys((keyless as Keyed).byKey)).toEqual(["c1"]);
   applyDelta("calls", before, op({ op: "patch", key: "c2", value: {} }));
   expect(said()).toEqual([
-    'ccboard: unknown delta op "patch" ignored (this page may be older than the server: reload)',
-    'ccboard: unknown delta op "merge" ignored (this page may be older than the server: reload)',
+    'ccvista: unknown delta op "patch" ignored (this page may be older than the server: reload)',
+    'ccvista: unknown delta op "merge" ignored (this page may be older than the server: reload)',
   ]);
 });
 
@@ -116,7 +116,7 @@ test("an unknown slice is not written and warns once", () => {
   expect(applyFrame(s, frame, NOW)).toEqual({});
   expect(applyFrame(s, frame, NOW)).toEqual({});
   expect(said()).toEqual([
-    'ccboard: unknown slice "moods" ignored (this page may be older than the server: reload)',
+    'ccvista: unknown slice "moods" ignored (this page may be older than the server: reload)',
   ]);
 });
 
@@ -126,7 +126,7 @@ test("an unknown frame type is not written and warns once", () => {
   expect(applyFrame(s, frame, NOW)).toEqual({});
   expect(applyFrame(s, frame, NOW)).toEqual({});
   expect(said()).toEqual([
-    'ccboard: unknown frame type "teleport" ignored (this page may be older than the server: reload)',
+    'ccvista: unknown frame type "teleport" ignored (this page may be older than the server: reload)',
   ]);
   // a known one with nothing to store (welcome, pong) is still the server speaking
   expect(applyFrame(s, { type: "pong" }, NOW)).toEqual({ lastUpdate: NOW });

@@ -1,4 +1,4 @@
-# ccboard: visual audit of the React board
+# CCVista: visual audit of the React board
 
 2026-12-23, from `def721c`. **Nothing here was seen rendered.** The app was not started and no
 browser was opened: every statement comes from `app/src/lib/theme.css` (86 lines),

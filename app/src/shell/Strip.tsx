@@ -972,13 +972,13 @@ export function Strip() {
             {connection === "refused"
               ? " · refused: open the address the server printed"
               : connection === "outdated"
-                ? " · this page is from another version of ccboard: reload"
+                ? " · this page is from another version of CCVista: reload"
                 : " · disconnected"}
             {lastUpdate ? ` · last update ${elapsed(lastUpdate, now)} ago` : ""}
           </span>
         ) : null}
         {noStore && !offline ? (
-          // the server runs without its database (a data folder a newer ccboard wrote):
+          // the server runs without its database (a data folder a newer CCVista wrote):
           // settings, layouts, notes and the index are not there, and the reason says
           // what to do
           <span className="strip-offline"> · no database: {noStore}</span>
@@ -1012,7 +1012,7 @@ export function Strip() {
               // (README "Getting started", 2026-12-12)
               inApp()
               ? "No Claude Code session found in a project yet. Start Claude Code; Help → Install hook… shows a new session at once."
-              : "No Claude Code session found in a project yet. Run `ccboard init` to install the hook, or start Claude Code."
+              : "No Claude Code session found in a project yet. Run `ccvista init` to install the hook, or start Claude Code."
             : project
               ? `${project} · turn ${turns}`
               : ""}

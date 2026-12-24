@@ -3,6 +3,6 @@
     "beforeBuildCommand": ""
   },
   "bundle": {
-    "externalBin": ["binaries/ccboard"]
+    "externalBin": ["binaries/ccvista"]
   }
 }

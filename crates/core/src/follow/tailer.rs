@@ -567,7 +567,7 @@ mod line_time_tests {
     #[test]
     fn a_replay_does_not_wait_for_a_nested_time_far_ahead() {
         // issue 38: the lines after one with a nested 2099 were due in 2099
-        let dir = std::env::temp_dir().join(format!("ccboard-nested-time-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-nested-time-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("log.jsonl");
         let first = r#"{"type":"user","timestamp":"2026-11-24T10:00:00.000Z"}"#;

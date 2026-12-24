@@ -1,4 +1,4 @@
-//! The menu bar (PLAN 9.1, 3.6 "The menu bar"): ccboard, File, Edit, View, Window, Help.
+//! The menu bar (PLAN 9.1, 3.6 "The menu bar"): CCVista, File, Edit, View, Window, Help.
 //! Edit and Window are the system's; every other item acts the way the tray's Sessions
 //! item does, through the board's `location.hash` (no Tauri IPC, section 4.1), with the
 //! grammar of `app/src/shell/hash.ts`. Layouts are the presets: the saved ones live in the
@@ -22,13 +22,13 @@ use crate::tray;
 const DATA_FOLDER: &str = "menu:data-folder";
 const DEBUG_LOG: &str = "menu:debug-log";
 const DEBUG_FLAG: &str = "menu:debug-flag";
-/// Save debug logs…: what `ccboard debug send` gathers, where the user says (note 39).
+/// Save debug logs…: what `ccvista debug send` gathers, where the user says (note 39).
 const SAVE_LOGS: &str = "menu:save-logs";
-/// Check for updates…: the releases page in the system browser, so ccboard itself asks
+/// Check for updates…: the releases page in the system browser, so CCVista itself asks
 /// nothing (DECISIONS 2026-12-09; an updater is backlog note 32).
 const UPDATES: &str = "menu:updates";
 /// Where the releases are.
-pub const RELEASES: &str = "https://github.com/faburry23/ccboard/releases";
+pub const RELEASES: &str = "https://github.com/faburry23/ccvista/releases";
 /// File → New Window (⌘N, owner's note 10): the app opens it, with no hash.
 const NEW_WINDOW: &str = "menu:new-window";
 /// Help → Open the board in your browser (owner's note 36): the app opens it.
@@ -57,7 +57,7 @@ pub const LAYOUTS: [&str; 7] = ["one", "two", "four", "eight", "ten", "twelve", 
 /// Every item that acts through the board: (submenu, label, the hash it sends).
 pub fn items() -> Vec<(&'static str, String, String)> {
     let mut out: Vec<(&'static str, String, String)> = vec![
-        ("ccboard", "Settings…".into(), "#screen/settings".into()),
+        ("CCVista", "Settings…".into(), "#screen/settings".into()),
         ("File", "Export…".into(), "#screen/export".into()),
         ("File", "Sessions…".into(), "#screen/sessions".into()),
         ("File", "Search…".into(), "#screen/search".into()),
@@ -97,7 +97,7 @@ pub fn items() -> Vec<(&'static str, String, String)> {
     for density in ["comfortable", "compact"] {
         out.push(("Density", density.into(), format!("#density/{density}")));
     }
-    out.push(("Help", "ccboard Help".into(), "#screen/help".into()));
+    out.push(("Help", "ccvista Help".into(), "#screen/help".into()));
     out.push(("Help", "Keys".into(), "#screen/help/keys".into()));
     out
 }
@@ -119,15 +119,15 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let line = || PredefinedMenuItem::separator(app);
     let about = PredefinedMenuItem::about(
         app,
-        Some("About ccboard"),
+        Some("About CCVista"),
         Some(AboutMetadata {
-            name: Some("ccboard".into()),
-            version: Some(ccboard_core::VERSION.into()),
+            name: Some("CCVista".into()),
+            version: Some(ccvista_core::VERSION.into()),
             ..Default::default()
         }),
     )?;
-    let quit = PredefinedMenuItem::quit(app, Some("Quit ccboard"))?;
-    let settings = item(app, "ccboard")?;
+    let quit = PredefinedMenuItem::quit(app, Some("Quit CCVista"))?;
+    let settings = item(app, "CCVista")?;
     let mut first: Vec<&dyn IsMenuItem<R>> = vec![&about];
     let sep1 = line()?;
     first.push(&sep1);
@@ -135,7 +135,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let sep2 = line()?;
     first.push(&sep2);
     first.push(&quit);
-    let ccboard = Submenu::with_items(app, "ccboard", true, &first)?;
+    let ccvista = Submenu::with_items(app, "CCVista", true, &first)?;
 
     let file_items = item(app, "File")?;
     let new_window = MenuItem::with_id(app, NEW_WINDOW, "New Window", true, Some("CmdOrCtrl+N"))?;
@@ -197,8 +197,8 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let data = MenuItem::with_id(app, DATA_FOLDER, "Open data folder", true, None::<&str>)?;
     let log = MenuItem::with_id(app, DEBUG_LOG, "Open debug log", true, None::<&str>)?;
     // 9.13: ticked while the flag file is there; the log starts at the next start
-    let flag_on = ccboard_core::paths::app_dir()
-        .join(ccboard_core::paths::DEBUG_FLAG)
+    let flag_on = ccvista_core::paths::app_dir()
+        .join(ccvista_core::paths::DEBUG_FLAG)
         .exists();
     let flag = CheckMenuItem::with_id(
         app,
@@ -230,7 +230,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     help_refs.push(&updates);
     let help = Submenu::with_items(app, "Help", true, &help_refs)?;
 
-    let menu = Menu::with_items(app, &[&ccboard, &file, &edit, &view, &window, &help])?;
+    let menu = Menu::with_items(app, &[&ccvista, &file, &edit, &view, &window, &help])?;
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| act(app, event.id().as_ref()));
     Ok(())
@@ -239,7 +239,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 /// What a menu item does: the board's hash, or the data folder or the debug log opened,
 /// or the debug log flag written or removed (9.13).
 fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    let dir = ccboard_core::paths::app_dir();
+    let dir = ccvista_core::paths::app_dir();
     match id {
         NEW_WINDOW => crate::windows::open(app, None),
         OPEN_BROWSER => {
@@ -254,23 +254,23 @@ fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
         DATA_FOLDER => open(app, &dir),
         DEBUG_LOG => {
             // this run's file (one per run since note 20), else the folder of runs
-            let logs = dir.join(ccboard_core::diag::LOGS);
-            if let Some(log) = ccboard_core::paths::current_debug_log() {
+            let logs = dir.join(ccvista_core::diag::LOGS);
+            if let Some(log) = ccvista_core::paths::current_debug_log() {
                 open(app, log);
             } else if logs.is_dir() {
                 open(app, &logs);
             } else {
                 notify(
                     app,
-                    "no debug log yet · Help → Debug log, then quit and open ccboard again",
+                    "no debug log yet · Help → Debug log, then quit and open CCVista again",
                 );
             }
         }
         DEBUG_FLAG => {
-            let flag = dir.join(ccboard_core::paths::DEBUG_FLAG);
+            let flag = dir.join(ccvista_core::paths::DEBUG_FLAG);
             let on = !flag.exists();
             let written = if on {
-                ccboard_core::paths::make_app_dir(&dir)
+                ccvista_core::paths::make_app_dir(&dir)
                     .and_then(|()| std::fs::write(&flag, b"on\n"))
             } else {
                 std::fs::remove_file(&flag)
@@ -284,7 +284,7 @@ fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
             match written {
                 // the log starts with the process: offer to restart now (owner's note 21)
                 Ok(()) if on => ask_restart(app),
-                Ok(()) => notify(app, "debug log off from the next start of ccboard"),
+                Ok(()) => notify(app, "debug log off from the next start of CCVista"),
                 Err(e) => {
                     tracing::warn!(error = %e, "menu: the debug log flag was not written");
                     notify(
@@ -307,10 +307,10 @@ fn act<R: Runtime>(app: &AppHandle<R>, id: &str) {
     }
 }
 
-/// Help → Save debug logs… (owner's note 39): asks where, then saves there what `ccboard
+/// Help → Save debug logs… (owner's note 39): asks where, then saves there what `ccvista
 /// debug send` puts on the Desktop: a zip on macOS, a folder elsewhere, as the command.
 fn save_logs<R: Runtime>(app: &AppHandle<R>) {
-    let name = ccboard_core::diag::bundle_name(ccboard_core::paths::now_secs());
+    let name = ccvista_core::diag::bundle_name(ccvista_core::paths::now_secs());
     let suggested = if cfg!(target_os = "macos") {
         format!("{name}.zip")
     } else {
@@ -327,7 +327,7 @@ fn save_logs<R: Runtime>(app: &AppHandle<R>) {
         };
         // the copying and zipping, off the main thread (as `save_file` does)
         std::thread::spawn(move || {
-            let dir = ccboard_core::paths::app_dir();
+            let dir = ccvista_core::paths::app_dir();
             match save_logs_to(&dir, &name, &to) {
                 Ok(()) => notify(&app, &format!("debug logs saved · {}", to.display())),
                 Err(e) => {
@@ -345,13 +345,13 @@ fn save_logs<R: Runtime>(app: &AppHandle<R>) {
 /// filled and then deleted. Elsewhere the folder is `to`, only added to.
 pub fn save_logs_to(app: &Path, name: &str, to: &Path) -> std::io::Result<()> {
     if !cfg!(target_os = "macos") {
-        return ccboard_core::diag::gather(app, to);
+        return ccvista_core::diag::gather(app, to);
     }
-    let stage = std::env::temp_dir().join(format!("ccboard-save-{}-{name}", std::process::id()));
+    let stage = std::env::temp_dir().join(format!("ccvista-save-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&stage);
     let folder = stage.join(name);
-    let done = ccboard_core::diag::gather(app, &folder).and_then(|()| {
-        if ccboard_core::diag::zip(&folder, to) {
+    let done = ccvista_core::diag::gather(app, &folder).and_then(|()| {
+        if ccvista_core::diag::zip(&folder, to) {
             Ok(())
         } else {
             Err(std::io::Error::other("ditto could not write the zip"))
@@ -381,14 +381,14 @@ fn ask_restart<R: Runtime>(app: &AppHandle<R>) {
             } else {
                 notify(
                     &app,
-                    "debug log on from the next start of ccboard · Help → Open debug log shows it",
+                    "debug log on from the next start of CCVista · Help → Open debug log shows it",
                 );
             }
         });
 }
 
 /// What the restart question says.
-const RESTART_ASK: &str = "The debug log starts when ccboard starts. Restart ccboard now? \
+const RESTART_ASK: &str = "The debug log starts when CCVista starts. Restart CCVista now? \
                            The board comes back on the session it shows.";
 
 /// The tick the Debug log item must show after a click that asked for `on`: `on` when
@@ -398,29 +398,29 @@ pub fn tick_after(on: bool, written: bool) -> Option<bool> {
     Some(if written { on } else { !on })
 }
 
-/// The `ccboard` command bundled next to the app's own executable (9.6b): Tauri puts an
+/// The `ccvista` command bundled next to the app's own executable (9.6b): Tauri puts an
 /// `externalBin` in `Contents/MacOS` without its target triple.
 pub fn hook_program(exe: &Path) -> PathBuf {
     let name = if cfg!(windows) {
-        "ccboard.exe"
+        "ccvista.exe"
     } else {
-        "ccboard"
+        "ccvista"
     };
     exe.parent().unwrap_or(Path::new(".")).join(name)
 }
 
-/// The command the hook runs from this app: `<the app's folder>/ccboard hook`, quoted
+/// The command the hook runs from this app: `<the app's folder>/ccvista hook`, quoted
 /// when the path has a space.
 pub fn hook_command() -> String {
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ccboard-app"));
-    ccboard_core::hook_setup::command_for(&hook_program(&exe).to_string_lossy())
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ccvista-app"));
+    ccvista_core::hook_setup::command_for(&hook_program(&exe).to_string_lossy())
 }
 
 pub(crate) fn notify<R: Runtime>(app: &AppHandle<R>, body: &str) {
     if let Err(e) = app
         .notification()
         .builder()
-        .title("ccboard")
+        .title("CCVista")
         .body(body)
         .show()
     {
@@ -477,11 +477,11 @@ mod tests {
     #[test]
     fn saving_the_debug_logs_leaves_a_folder_of_the_same_name_alone() {
         // owner's note 39 (advisor): the zip is made away from where it goes
-        let root = std::env::temp_dir().join(format!("ccboard-menu-save-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("ccvista-menu-save-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (app, out) = (root.join("app"), root.join("out"));
-        std::fs::create_dir_all(app.join(ccboard_core::diag::LOGS)).unwrap();
-        std::fs::write(app.join(ccboard_core::diag::LOGS).join("run.log"), "a run").unwrap();
+        std::fs::create_dir_all(app.join(ccvista_core::diag::LOGS)).unwrap();
+        std::fs::write(app.join(ccvista_core::diag::LOGS).join("run.log"), "a run").unwrap();
         std::fs::create_dir_all(out.join("logs")).unwrap();
         std::fs::write(out.join("logs/keep.txt"), "the user's").unwrap();
         let to = out.join(if cfg!(target_os = "macos") {
@@ -489,7 +489,7 @@ mod tests {
         } else {
             "saved"
         });
-        save_logs_to(&app, "ccboard-debug-x", &to).unwrap();
+        save_logs_to(&app, "ccvista-debug-x", &to).unwrap();
         assert!(out.join("logs/keep.txt").is_file());
         if cfg!(target_os = "macos") {
             let listing = std::process::Command::new("unzip")
@@ -499,7 +499,7 @@ mod tests {
                 .unwrap();
             let listing = String::from_utf8_lossy(&listing.stdout);
             assert!(
-                listing.contains("ccboard-debug-x/debug-logs/run.log"),
+                listing.contains("ccvista-debug-x/debug-logs/run.log"),
                 "{listing}"
             );
             assert!(!listing.contains("._"), "{listing}");
@@ -522,21 +522,21 @@ mod tests {
 
     #[test]
     fn the_hook_runs_the_command_next_to_the_app() {
-        // Windows names the command ccboard.exe and joins it with a backslash
+        // Windows names the command ccvista.exe and joins it with a backslash
         let bin = if cfg!(windows) {
-            "ccboard.exe"
+            "ccvista.exe"
         } else {
-            "ccboard"
+            "ccvista"
         };
-        let exe = Path::new("/Applications/ccboard.app/Contents/MacOS/ccboard-app");
+        let exe = Path::new("/Applications/CCVista.app/Contents/MacOS/ccvista-app");
         assert_eq!(
             hook_program(exe),
-            Path::new("/Applications/ccboard.app/Contents/MacOS").join(bin)
+            Path::new("/Applications/CCVista.app/Contents/MacOS").join(bin)
         );
-        let spaced = Path::new("/Users/me/My Apps/ccboard.app/Contents/MacOS/ccboard-app");
-        let next_to = Path::new("/Users/me/My Apps/ccboard.app/Contents/MacOS").join(bin);
+        let spaced = Path::new("/Users/me/My Apps/CCVista.app/Contents/MacOS/ccvista-app");
+        let next_to = Path::new("/Users/me/My Apps/CCVista.app/Contents/MacOS").join(bin);
         assert_eq!(
-            ccboard_core::hook_setup::command_for(&hook_program(spaced).to_string_lossy()),
+            ccvista_core::hook_setup::command_for(&hook_program(spaced).to_string_lossy()),
             format!("\"{}\" hook", next_to.display())
         );
         // this test binary's own folder, as the app's would be
@@ -552,7 +552,7 @@ mod tests {
                 || command.ends_with(&format!("{bin}\" hook"))
         );
         assert!(
-            ccboard_core::hook_setup::parse(&command).is_some(),
+            ccvista_core::hook_setup::parse(&command).is_some(),
             "{command}"
         );
     }

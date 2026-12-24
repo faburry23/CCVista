@@ -39,7 +39,7 @@ test("the letter counter counts, draws both sizes, and a click selects a turn", 
     "turn 20",
   ]);
   (root.querySelector(".row") as HTMLElement).click();
-  expect(board.sent.at(-1)).toEqual({ ccboard: 1, type: "select", sel: { turn: 1 } });
+  expect(board.sent.at(-1)).toEqual({ ccvista: 1, type: "select", sel: { turn: 1 } });
   board.say({ type: "events", events: [{ kind: "AssistantText", turn: 3, seq: 4, text: "a" }] });
   board.say({ type: "props", props: { mode: "tile" } });
   await tick();

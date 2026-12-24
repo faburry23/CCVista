@@ -249,7 +249,7 @@ test("settings: the webhook URL is saved when it is http or https (step 6.2)", (
 });
 
 test("settings: Copy the board's address with its token, beside a warning (issue 13)", () => {
-  window.sessionStorage.setItem("ccboard-token", "tok123");
+  window.sessionStorage.setItem("ccvista-token", "tok123");
   board();
   key(",");
   const button = screen.getByRole("button", {
@@ -267,11 +267,11 @@ test("settings: Copy the board's address with its token, beside a warning (issue
   expect(screen.getByLabelText("board address").textContent).toContain(
     "copied",
   );
-  window.sessionStorage.removeItem("ccboard-token");
+  window.sessionStorage.removeItem("ccvista-token");
 });
 
 test("settings: with no token held, the address is not offered (issue 13)", () => {
-  window.sessionStorage.removeItem("ccboard-token");
+  window.sessionStorage.removeItem("ccvista-token");
   board();
   key(",");
   const button = screen.getByRole("button", {
@@ -799,12 +799,12 @@ test("settings: Import… reads the file and sends its settings and layouts (pha
   const file = new File(
     [
       JSON.stringify({
-        ccboard: 1,
+        ccvista: 1,
         settings: { theme: "light", "games.snake.best": 99, "pane:x": {} },
         layouts: { work: { view: "commands" } },
       }),
     ],
-    "ccboard-settings.json",
+    "ccvista-settings.json",
     { type: "application/json" },
   );
   act(
@@ -814,7 +814,7 @@ test("settings: Import… reads the file and sends its settings and layouts (pha
       }),
   );
   // issue 39 (the owner, 2026-12-22): the file is listed and asked about first, as
-  // `ccboard config import` does; nothing is sent or applied before the yes
+  // `ccvista config import` does; nothing is sent or applied before the yes
   const list = await screen.findByRole("group", { name: "import these?" });
   expect(list.textContent).toContain("theme");
   expect(list.textContent).toContain('"light"');
@@ -852,8 +852,8 @@ test("settings: Import… changes nothing when the answer is Cancel, and says so
           target: {
             files: [
               new File(
-                [JSON.stringify({ ccboard: 1, settings, layouts: {} })],
-                "ccboard-settings.json",
+                [JSON.stringify({ ccvista: 1, settings, layouts: {} })],
+                "ccvista-settings.json",
                 { type: "application/json" },
               ),
             ],
@@ -886,7 +886,7 @@ test("settings: Export… gathers the settings and every layout into one file", 
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
     this: HTMLAnchorElement,
   ) {
-    expect(this.download).toBe("ccboard-settings.json");
+    expect(this.download).toBe("ccvista-settings.json");
   });
   key(",");
   fireEvent.click(screen.getByRole("button", { name: "Export…" }));

@@ -109,7 +109,7 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
 /// never more than [`MAX_PREVIEW`] bytes, nothing for a binary file.
 ///
 /// Nothing under a folder in `never` either, nor a file named there (Claude Code's own
-/// and ccboard's own: a session started in the home folder has both inside its project
+/// and CCVista's own: a session started in the home folder has both inside its project
 /// folder, with the credentials file and the server's token; issue 39), and no hidden file
 /// of `home` nor anything in a hidden folder of it, nor in one of its application data
 /// folders, wherever the project folder is (`home_hidden`, `home_app_data`).
@@ -125,7 +125,7 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>)
         return none("outside the project folder: not read");
     };
     if never.iter().any(|dir| below(&real, dir).is_some()) {
-        return none("Claude Code's or ccboard's own folder: not read");
+        return none("Claude Code's or CCVista's own folder: not read");
     }
     if let Some(rest) = home.and_then(|h| below(&real, h)) {
         if home_hidden(&rest) {
@@ -168,7 +168,7 @@ pub fn preview(root: &Path, path: &Path, never: &[PathBuf], home: Option<&Path>)
 }
 
 /// What [`preview`] never reads, as the hub passes it: Claude Code's own folder,
-/// ccboard's own, and Claude Code's own file in the home folder (`~/.claude.json`: it
+/// CCVista's own, and Claude Code's own file in the home folder (`~/.claude.json`: it
 /// stands beside the folder and can hold MCP servers' keys; issue 39).
 pub fn never_previewed(claude: &Path, app: &Path, home: Option<&Path>) -> Vec<PathBuf> {
     let mut never = vec![claude.to_path_buf(), app.to_path_buf()];
@@ -262,7 +262,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("ccboard-project-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("ccvista-project-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("src")).unwrap();
         std::fs::create_dir_all(d.join("node_modules/x")).unwrap();
@@ -450,7 +450,7 @@ mod tests {
         assert_eq!(read("code/linked.json").content, None);
         assert_eq!(
             read("code/linked.json").note,
-            "Claude Code's or ccboard's own folder: not read"
+            "Claude Code's or CCVista's own folder: not read"
         );
         // another file with the same text is another file
         assert!(read("code/copy.json").content.is_some());
@@ -728,7 +728,7 @@ mod tests {
             let p = preview(root, &d.join(".claude.json"), &never, Some(&d));
             assert_eq!(
                 (p.content, p.note.as_str()),
-                (None, "Claude Code's or ccboard's own folder: not read"),
+                (None, "Claude Code's or CCVista's own folder: not read"),
                 "{root:?}"
             );
         }
@@ -746,9 +746,9 @@ mod tests {
     }
 
     #[test]
-    fn claude_codes_and_ccboards_own_folders_are_never_previewed() {
+    fn claude_codes_and_ccvistas_own_folders_are_never_previewed() {
         // issue 39: with a session started in the home folder, a `file_read` frame got
-        // `~/.claude/.credentials.json` back (SECURITY.md: never read), and ccboard's own
+        // `~/.claude/.credentials.json` back (SECURITY.md: never read), and CCVista's own
         // server.json with its token
         let d = scratch("own");
         for (dir, file) in [(".claude", ".credentials.json"), ("appdata", "server.json")] {
@@ -766,7 +766,7 @@ mod tests {
             let p = preview(&d, &d.join(path), &never, None);
             assert_eq!(
                 (p.content, p.note.as_str()),
-                (None, "Claude Code's or ccboard's own folder: not read"),
+                (None, "Claude Code's or CCVista's own folder: not read"),
                 "{path}"
             );
         }
@@ -820,7 +820,7 @@ mod tests {
             preview(&d, &d.join("gone.txt"), &[], None).note,
             "file no longer exists"
         );
-        let outside = std::env::temp_dir().join(format!("ccboard-outside-{}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("ccvista-outside-{}", std::process::id()));
         std::fs::write(&outside, "secret").unwrap();
         assert_eq!(preview(&d, &outside, &[], None).content, None);
         #[cfg(unix)]

@@ -1,14 +1,14 @@
-//! `ccboard serve`: the board in a browser tab, on this machine or, with `--tailscale`,
+//! `ccvista serve`: the board in a browser tab, on this machine or, with `--tailscale`,
 //! on your own devices through `tailscale serve`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
-use ccboard_core::paths::Dirs;
-use ccboard_core::shell::NoopShell;
-use ccboard_serve::tailscale::{Proxy, START_WAIT, cli, dns_name};
-use ccboard_serve::{ServeConfig, start};
+use ccvista_core::paths::Dirs;
+use ccvista_core::shell::NoopShell;
+use ccvista_serve::tailscale::{Proxy, START_WAIT, cli, dns_name};
+use ccvista_serve::{ServeConfig, start};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -51,16 +51,16 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         None => std::env::current_dir()?,
     };
     let dirs = Dirs::from_env();
-    // a newer ccboard's data folder: a server on it would have no settings, layouts,
+    // a newer CCVista's data folder: a server on it would have no settings, layouts,
     // notes or index to give, so it says what to do and does not start
-    if let Err(e) = ccboard_core::store::db::open(&ccboard_core::store::db_path(&dirs.app))
-        && ccboard_core::store::db::too_new(&e)
+    if let Err(e) = ccvista_core::store::db::open(&ccvista_core::store::db_path(&dirs.app))
+        && ccvista_core::store::db::too_new(&e)
     {
         return Err(e.into());
     }
     warn_rules(&dirs);
     // the saved setting, unless --no-record (3.6)
-    let record = !a.no_record && ccboard_core::store::settings::recording(&dirs.app);
+    let record = !a.no_record && ccvista_core::store::settings::recording(&dirs.app);
     // asked before the server starts: the server takes requests for this machine's
     // tailnet name only when it is put behind `tailscale serve`
     let tailnet = if a.tailscale {
@@ -78,14 +78,14 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
         port: a.port,
         allow: a.allow.clone(),
         shell: Arc::new(NoopShell),
-        hello_timeout: ccboard_serve::HELLO_TIMEOUT,
+        hello_timeout: ccvista_serve::HELLO_TIMEOUT,
         frames_own_only: false,
         tailnet_name: tailnet.as_ref().map(|(_, name)| name.clone()),
         allow_hosts: a.allow_host.clone(),
     };
     // watched before the server starts: a signal that comes while it starts is kept for
     // the wait below, not left to end the process with server.json behind
-    let stop = ccboard_serve::Stop::watch().context("could not watch for a stop signal")?;
+    let stop = ccvista_serve::Stop::watch().context("could not watch for a stop signal")?;
     let running = start(cfg).context("could not start the server")?;
     println!("{}", running.url());
     if !a.no_record {
@@ -113,12 +113,12 @@ pub fn run(a: &Args) -> anyhow::Result<u8> {
     Ok(0)
 }
 
-/// Another ccboard owns the data folder (the app, or another `ccboard serve`): say on
+/// Another CCVista owns the data folder (the app, or another `ccvista serve`): say on
 /// stderr what this one does not do meanwhile.
-pub fn say_guest(hub: &ccboard_core::protocol::hub::Hub) {
+pub fn say_guest(hub: &ccvista_core::protocol::hub::Hub) {
     if !hub.owner() {
         eprintln!(
-            "note: another ccboard owns this data folder (the app, or another `ccboard serve`). This one shows the sessions; it records nothing, applies no retention and deletes no session until that one quits, and then takes over by itself."
+            "note: another CCVista owns this data folder (the app, or another `ccvista serve`). This one shows the sessions; it records nothing, applies no retention and deletes no session until that one quits, and then takes over by itself."
         );
     }
 }
@@ -126,8 +126,8 @@ pub fn say_guest(hub: &ccboard_core::protocol::hub::Hub) {
 /// A rules file that cannot be used: say so on stderr (the errors pane says it too); the
 /// built-in rules still run (step 6.1).
 pub fn warn_rules(dirs: &Dirs) {
-    let path = dirs.app.join(ccboard_core::watch::rules::FILE);
-    if let Some(error) = ccboard_core::watch::rules::load(&path).error {
+    let path = dirs.app.join(ccvista_core::watch::rules::FILE);
+    if let Some(error) = ccvista_core::watch::rules::load(&path).error {
         eprintln!(
             "warning: {error} ({}); your own rules are off",
             path.display()

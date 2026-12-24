@@ -5,10 +5,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::frames::VERSION;
-use ccboard_core::shell::NoopShell;
-use ccboard_serve::{HELLO_TIMEOUT, Running, ServeConfig, start};
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::frames::VERSION;
+use ccvista_core::shell::NoopShell;
+use ccvista_serve::{HELLO_TIMEOUT, Running, ServeConfig, start};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -29,7 +29,7 @@ fn server() -> Server {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let root = std::env::temp_dir().join(format!(
-        "ccboard-serve-ver-{}-{}",
+        "ccvista-serve-ver-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));

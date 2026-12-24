@@ -189,7 +189,7 @@ fn away(held: &[Notice]) -> Notice {
 fn found(what: &'static str, body: &str, turn: u32) -> Notice {
     Notice {
         finding: Some(what),
-        ..notice(Kind::Finding, "ccboard found something", body, turn)
+        ..notice(Kind::Finding, "CCVista found something", body, turn)
     }
 }
 

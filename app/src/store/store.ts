@@ -186,7 +186,7 @@ export interface BoardState {
   /** This connection's settings have arrived: a restart's restore waits for them. */
   settingsLoaded: boolean;
   /** Why this connection's server has no database (its `no_store` error's message: a
-   * data folder written by a newer ccboard, a file that cannot be opened): the strip
+   * data folder written by a newer CCVista, a file that cannot be opened): the strip
    * says it. Null when it has one, as far as this connection knows. */
   noStore: string | null;
   /** The new session the strip asks about (FLW-5c `ask`), until answered, it ends, or
@@ -225,7 +225,7 @@ export interface BoardState {
   userPanes: UserPaneInfo[];
   /** Answers to user panes' `query`, by "<pane>:<req>". */
   queryReplies: Record<string, { result: unknown; error?: string }>;
-  /** How many times each user pane was asked to reload (`ccboard pane dev`). */
+  /** How many times each user pane was asked to reload (`ccvista pane dev`). */
   paneReloads: Record<string, number>;
   layout: { name: string; tree: unknown } | null;
   /** The newest 20 `error` frames; `req` when the request gave one (changes.md B5). */
