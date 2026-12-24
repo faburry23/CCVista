@@ -205,8 +205,7 @@ everything after is built once, on the versions that ship; one commit each).
 ## Waiting on the owner (built; only the owner can finish these)
 
 - [ ] **The rename to CCVista** (from ccboard, 2026-12-24; docs/DECISIONS.md, "name"):
-  rename the GitHub repository to `ccvista` just before the next push (Settings →
-  General); copy the data folder, quit ccboard, open CCVista and see the sessions, notes
+  the GitHub repository is renamed (`faburry23/CCVista`, 2026-12-24); left: copy the data folder, quit ccboard, open CCVista and see the sessions, notes
   and settings there; Help → Update hook…; Launch at login; delete the old app; see
   whether notifications show the new icon. Then: the wiki, and the tag `v0.2.0-rc.3`.
 - [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
