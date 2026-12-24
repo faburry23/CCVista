@@ -412,7 +412,7 @@ a browser download for saving).
 ```
 ccvista/
   Cargo.toml  Cargo.lock      Rust workspace
-  rust-toolchain.toml         the Rust channel and components
+  rust-toolchain.toml         the Rust version (exact) and components
   deny.toml                   cargo deny: the core's network ban; licenses; advisories
   crates/
     core/                     ccvista-core (library). No network code.

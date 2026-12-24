@@ -211,6 +211,10 @@ everything after is built once, on the versions that ship; one commit each).
   ([0.2.0-rc.3.md](docs/release-notes/0.2.0-rc.3.md)), CHANGELOG and README are written
   (2026-12-24). Left: `dev` pushed and merged; then the owner's tag and the publishing
   ([phase-6-plumbing.md](docs/plans/phase-6-plumbing.md), 6.1c, has the commands).
+- [ ] **Rust 1.101 or newer** (pinned to 1.100.1 on 2026-12-24): look again in the second
+  half of January 2027. Known on macOS: one complaint left of its linter, "items after a
+  test module" (`crates/core/src/export/redact.rs`, the tests go to the file's end);
+  Windows and Linux not seen.
 - [ ] **The wiki says ccboard still** (`~/Desktop/Development/Rust/ccboard-wiki/`, outside
   the repository; seen 2026-12-24): its pages for the new name, pushed on the owner's word.
 - [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
