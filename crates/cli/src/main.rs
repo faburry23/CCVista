@@ -1,4 +1,4 @@
-//! The `ccboard` command.
+//! The `ccvista` command.
 
 /// The program chooses the allocator; the core, a library, takes no side. mimalloc gives
 /// freed memory back and fragments less than macOS's malloc: opening a 228 MB session
@@ -29,13 +29,13 @@ use clap::{Parser, Subcommand};
 
 /// A live monitor for Claude Code sessions.
 #[derive(Parser)]
-#[command(name = "ccboard", version)]
+#[command(name = "ccvista", version)]
 #[command(after_help = "Examples:\n\
-    \x20 ccboard status\n\
+    \x20 ccvista status\n\
     \x20     Claude's state in this folder's session, in one line\n\
-    \x20 ccboard grep \"cargo test\"\n\
+    \x20 ccvista grep \"cargo test\"\n\
     \x20     search every archived session\n\
-    \x20 ccboard serve\n\
+    \x20 ccvista serve\n\
     \x20     serve the board and print its address")]
 struct Cli {
     #[command(subcommand)]
@@ -61,99 +61,99 @@ enum Command {
     /// Claude's state in one line; the exit code is the state (0 working, 1 your turn,
     /// 2 needs approval, 3 needs input, 4 not running, 5 no session, 6 an error).
     #[command(after_help = "Examples:\n\
-        \x20 ccboard status\n\
-        \x20 ccboard status --any --json")]
+        \x20 ccvista status\n\
+        \x20 ccvista status --any --json")]
     Status(status::Args),
     /// Archived sessions.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard sessions\n\
-        \x20 ccboard sessions parser --limit 5")]
+        \x20 ccvista sessions\n\
+        \x20 ccvista sessions parser --limit 5")]
     Sessions(queries::SessionsArgs),
     /// Search every archived session: commands, files, prompts, answers, notes.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard grep \"cargo test\" --in commands --since 7\n\
-        \x20 ccboard grep -i timeout --project ~/code/app")]
+        \x20 ccvista grep \"cargo test\" --in commands --since 7\n\
+        \x20 ccvista grep -i timeout --project ~/code/app")]
     Grep(queries::GrepArgs),
     /// Per day and project: turns, cost, working and waiting time, failures, tests.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard stats\n\
-        \x20 ccboard stats --all --days 30 --format json")]
+        \x20 ccvista stats\n\
+        \x20 ccvista stats --all --days 30 --format json")]
     Stats(queries::StatsArgs),
     /// Earlier sessions that changed a file.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard history src/main.rs\n\
-        \x20 ccboard history README.md --limit 10")]
+        \x20 ccvista history src/main.rs\n\
+        \x20 ccvista history README.md --limit 10")]
     History(queries::HistoryArgs),
     /// Commands you approved by hand, and the allow rules to paste.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard approvals\n\
-        \x20 ccboard approvals --days 30")]
+        \x20 ccvista approvals\n\
+        \x20 ccvista approvals --days 30")]
     Approvals(queries::ApprovalsArgs),
     /// Export a session as Markdown, HTML, JSON or a review.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard export -o -\n\
-        \x20 ccboard export 1a2b3c4d --format html --redact -o session.html")]
+        \x20 ccvista export -o -\n\
+        \x20 ccvista export 1a2b3c4d --format html --redact -o session.html")]
     Export(queries::ExportArgs),
     /// Remove stale lock files, and old archived sessions when asked.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard clean\n\
-        \x20 ccboard clean --dry-run --archive-days 90")]
+        \x20 ccvista clean\n\
+        \x20 ccvista clean --dry-run --archive-days 90")]
     Clean(queries::CleanArgs),
     /// Serve the board on this machine (and, with --tailscale, your tailnet).
     #[command(after_help = "Examples:\n\
-        \x20 ccboard serve\n\
-        \x20 ccboard serve --tailscale --allow you@example.com\n\
-        \x20 ccboard serve --port 4000 --allow-host host.docker.internal")]
+        \x20 ccvista serve\n\
+        \x20 ccvista serve --tailscale --allow you@example.com\n\
+        \x20 ccvista serve --port 4000 --allow-host host.docker.internal")]
     Serve(serve::Args),
     /// Rebuild the database from the archive.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard reindex")]
+        \x20 ccvista reindex")]
     Reindex,
     /// Run a read-only SQL query on the database (see docs/SCHEMA.md).
     #[command(after_help = "Examples:\n\
-        \x20 ccboard query \"select count(*) from sessions\"\n\
-        \x20 ccboard query \"select project, sum(turns) from sessions group by project\" --json")]
+        \x20 ccvista query \"select count(*) from sessions\"\n\
+        \x20 ccvista query \"select project, sum(turns) from sessions group by project\" --json")]
     Query(queries::QueryArgs),
-    /// The ccboard processes running on this machine (and stopping them).
+    /// The CCVista processes running on this machine (and stopping them).
     #[command(after_help = "Examples:\n\
-        \x20 ccboard ps\n\
-        \x20 ccboard ps --kill 4242")]
+        \x20 ccvista ps\n\
+        \x20 ccvista ps --kill 4242")]
     Ps(ps::Args),
     /// The hook Claude Code runs (reads JSON on stdin, exits 0; prints only with --carry-over).
     Hook(hook::Args),
     /// Show the hook registration for Claude Code's settings, and add it if you say so.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard init --print\n\
-        \x20 ccboard init --carry-over --yes")]
+        \x20 ccvista init --print\n\
+        \x20 ccvista init --carry-over --yes")]
     Init(init::Args),
-    /// Everything ccboard reads, writes and listens on, with the real paths.
+    /// Everything CCVista reads, writes and listens on, with the real paths.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard audit")]
+        \x20 ccvista audit")]
     Audit,
     /// Copy the previous tool's archive, notes, bookmarks, layouts and keys (asks first).
     #[command(after_help = "Examples:\n\
-        \x20 ccboard import-ccview\n\
-        \x20 ccboard import-ccview --yes")]
+        \x20 ccvista import-ccview\n\
+        \x20 ccvista import-ccview --yes")]
     ImportCcview(import::Args),
     /// Install, list and remove your own panes; `dev` while you write one.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard panes list\n\
-        \x20 ccboard panes install ./letter-count")]
+        \x20 ccvista panes list\n\
+        \x20 ccvista panes install ./letter-count")]
     #[command(subcommand, alias = "pane")]
     Panes(panes::Panes),
-    /// Sample CPU and memory of every ccboard process (and Claude Code) for a while.
+    /// Sample CPU and memory of every CCVista process (and Claude Code) for a while.
     Measure(measure::Args),
     /// Settings and saved layouts as a file: `config export <file>`, `config import <file>`.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard config export ccboard-settings.json\n\
-        \x20 ccboard config import ccboard-settings.json")]
+        \x20 ccvista config export ccvista-settings.json\n\
+        \x20 ccvista config import ccvista-settings.json")]
     #[command(subcommand)]
     Config(config::Config),
     /// The debug log: `debug on`, `debug off` (from the next start), `debug send` (the logs
     /// in one file on the Desktop, to send with a report).
     #[command(after_help = "Examples:\n\
-        \x20 ccboard debug on\n\
-        \x20 ccboard debug send")]
+        \x20 ccvista debug on\n\
+        \x20 ccvista debug send")]
     #[command(subcommand)]
     Debug(debug::Debug),
     /// The frames a board gets for a log, as JSON (for the board's tests).
@@ -209,9 +209,36 @@ fn run(command: Command) -> anyhow::Result<u8> {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    // what the app kept under its old name, ccboard, is moved here first; the commands
+    // that use no data folder run without it (and then open no log in it)
+    let no_data = matches!(
+        cli.command,
+        Command::Hook(_) | Command::Ps(_) | Command::Init(_) | Command::Measure(_)
+    );
+    if !no_data {
+        use ccvista_core::legacy::{Adopt, adopt};
+        let found = adopt();
+        if let Some(why) = found.blocked() {
+            eprintln!("ccvista: {why}");
+            return ExitCode::from(if matches!(cli.command, Command::Status(_)) {
+                status::ERROR
+            } else {
+                1
+            });
+        }
+        match found {
+            Adopt::Moved => eprintln!("ccvista: ccboard's data folder is CCVista's now"),
+            Adopt::Both(old) if matches!(cli.command, Command::Serve(_)) => eprintln!(
+                "ccvista: ccboard's data in {} is not used: CCVista has its own",
+                old.display()
+            ),
+            _ => {}
+        }
+    }
     // the hook must stay silent and under 50 ms: it never opens the debug log
     let logging = !matches!(cli.command, Command::Hook(_))
-        && ccboard_core::paths::debug_log(&ccboard_core::paths::app_dir(), env!("CCBOARD_COMMIT"));
+        && !(no_data && ccvista_core::legacy::waiting())
+        && ccvista_core::paths::debug_log(&ccvista_core::paths::app_dir(), env!("CCVISTA_COMMIT"));
     // `status` says Claude's state in its exit code, 1 being "your turn": its errors exit
     // 6, every other command's 1 (review SYS-19)
     let failed = if matches!(cli.command, Command::Status(_)) {
@@ -223,13 +250,13 @@ fn main() -> ExitCode {
         Ok(code) => ExitCode::from(code),
         Err(err) => {
             tracing::warn!(error = format!("{err:#}"), "command failed");
-            eprintln!("ccboard: {err:#}");
+            eprintln!("ccvista: {err:#}");
             ExitCode::from(failed)
         }
     };
     // a clean end: the next start does not report this run as one that never quit
     if logging {
-        ccboard_core::diag::close_run(&ccboard_core::paths::app_dir());
+        ccvista_core::diag::close_run(&ccvista_core::paths::app_dir());
     }
     code
 }
@@ -240,7 +267,7 @@ mod tests {
 
     use super::Cli;
 
-    /// Every command a user can find in `--help`, with its full name ("ccboard panes
+    /// Every command a user can find in `--help`, with its full name ("ccvista panes
     /// install"): hidden ones and clap's own `help` are left out.
     fn visible(cmd: &clap::Command, name: &str, out: &mut Vec<(String, clap::Command)>) {
         out.push((name.to_string(), cmd.clone()));
@@ -278,9 +305,9 @@ mod tests {
     #[test]
     fn every_visible_commands_help_ends_with_examples_that_parse() {
         // a new command without examples fails here, and so does an example whose flag
-        // was renamed: each line that starts "  ccboard " is parsed as a command line
+        // was renamed: each line that starts "  ccvista " is parsed as a command line
         let mut all = Vec::new();
-        visible(&Cli::command(), "ccboard", &mut all);
+        visible(&Cli::command(), "ccvista", &mut all);
         assert!(all.len() > 20, "{} commands", all.len());
         for (name, mut cmd) in all {
             let help = cmd.render_long_help().to_string();
@@ -289,7 +316,7 @@ mod tests {
             };
             let lines: Vec<&str> = examples
                 .lines()
-                .filter(|l| l.starts_with("  ccboard "))
+                .filter(|l| l.starts_with("  ccvista "))
                 .collect();
             assert!(!lines.is_empty(), "`{name} --help` has no example\n{help}");
             for line in lines {

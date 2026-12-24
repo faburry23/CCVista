@@ -280,7 +280,7 @@ pub fn render(t: &Transcript, o: &Options) -> String {
     ));
     let only_note = only.map(|x| format!(" (only {x})")).unwrap_or_default();
     doc.push(format!(
-        "- Exported by ccboard on {}{only_note}",
+        "- Exported by CCVista on {}{only_note}",
         super::now_utc()
     ));
     doc.extend([String::new(), WARNING.to_string(), String::new()]);

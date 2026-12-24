@@ -1,6 +1,6 @@
-use ccboard_core::model::FindingLevel;
-use ccboard_core::state::Slice;
-use ccboard_core::state::status::CallStatus;
+use ccvista_core::model::FindingLevel;
+use ccvista_core::state::Slice;
+use ccvista_core::state::status::CallStatus;
 use serde_json::json;
 
 use super::{events_of, state_of, state_of_events};
@@ -45,13 +45,13 @@ fn a_call_left_behind_by_a_new_turn_is_stale_and_risk_never_downgrades() {
     ]);
     let (mut state, _, _) = state_of_events(events);
     assert_eq!(state.calls.get("t1").unwrap().status, CallStatus::Stale);
-    let finding = |level| ccboard_core::model::Event {
+    let finding = |level| ccvista_core::model::Event {
         turn: 1,
         seq: 9,
         ts: None,
         sidechain: false,
         uuid: None,
-        body: ccboard_core::model::EventBody::Finding(ccboard_core::model::Finding {
+        body: ccvista_core::model::EventBody::Finding(ccvista_core::model::Finding {
             level,
             call_id: Some("t1".into()),
             ..Default::default()
@@ -85,8 +85,8 @@ fn long_output_keeps_head_and_tail() {
 
 #[test]
 fn a_capped_slice_counts_what_it_dropped() {
-    use ccboard_core::model::{Event, EventBody, ToolCall};
-    use ccboard_core::state::{MAX_ENTRIES, Op};
+    use ccvista_core::model::{Event, EventBody, ToolCall};
+    use ccvista_core::state::{MAX_ENTRIES, Op};
     let call = |i: usize| Event {
         turn: 1,
         seq: i as u64,
@@ -117,7 +117,7 @@ fn a_long_output_line_is_kept_cut_and_said_so() {
     // 9.7 (measured 2026-12-03): the head and tail lines were counted but not bounded in
     // length, so 5,000 calls with an 11 KB line each kept 57 MB and sent it as one frame.
     // The full output is read from the log on demand; the slice keeps a preview.
-    use ccboard_core::state::calls::LINE_MAX;
+    use ccvista_core::state::calls::LINE_MAX;
     let long = "x".repeat(11_000);
     let output = format!("{long}\nshort\n");
     let events = events_of(vec![

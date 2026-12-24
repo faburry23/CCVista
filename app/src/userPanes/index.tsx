@@ -3,22 +3,22 @@
 // the token), served by the server under its own Content-Security-Policy. The board talks
 // to it over postMessage (the bridge, docs/USER_PANES.md):
 //
-//   board → pane   {ccboard: 1, type: "init", pane, props, slices, events, status, session}
-//                  {ccboard: 1, type: "props", props}
-//                  {ccboard: 1, type: "slice", name, value}      the slice whenever it changes
-//                  {ccboard: 1, type: "events", events}          new events
-//                  {ccboard: 1, type: "status", status}
-//                  {ccboard: 1, type: "reply", req, value?, error?, limit?}
+//   board → pane   {ccvista: 1, type: "init", pane, props, slices, events, status, session}
+//                  {ccvista: 1, type: "props", props}
+//                  {ccvista: 1, type: "slice", name, value}      the slice whenever it changes
+//                  {ccvista: 1, type: "events", events}          new events
+//                  {ccvista: 1, type: "status", status}
+//                  {ccvista: 1, type: "reply", req, value?, error?, limit?}
 //                    `limit`: the error is one of LIMITS, named by its message
-//                  {ccboard: 1, type: "ping"}
-//   pane → board   {ccboard: 1, type: "hello"}
-//                  {ccboard: 1, type: "select", sel} · "pong"
-//                  {ccboard: 1, type: "copy", req?, text}   answered when it has a `req`
-//                  {ccboard: 1, type: "found", found: {index, total} | null}  (9.9b)
-//                  {ccboard: 1, type: "history", req, turn}
-//                  {ccboard: 1, type: "query", req, sql, params?, limit?}
-//                  {ccboard: 1, type: "settings.get", req, key?}
-//                  {ccboard: 1, type: "settings.set", req, key, value}
+//                  {ccvista: 1, type: "ping"}
+//   pane → board   {ccvista: 1, type: "hello"}
+//                  {ccvista: 1, type: "select", sel} · "pong"
+//                  {ccvista: 1, type: "copy", req?, text}   answered when it has a `req`
+//                  {ccvista: 1, type: "found", found: {index, total} | null}  (9.9b)
+//                  {ccvista: 1, type: "history", req, turn}
+//                  {ccvista: 1, type: "query", req, sql, params?, limit?}
+//                  {ccvista: 1, type: "settings.get", req, key?}
+//                  {ccvista: 1, type: "settings.set", req, key, value}
 //
 // One iframe for both sizes: the pane is told its `mode`. A pane that does not answer
 // pings for 10 s shows "failed · reload" in its frame.
@@ -173,7 +173,7 @@ function readSlices(s: SubState, names: string[]): Record<string, unknown> {
   return out;
 }
 
-type Msg = { ccboard?: number; type?: string; [k: string]: unknown };
+type Msg = { ccvista?: number; type?: string; [k: string]: unknown };
 
 /** The number of the last query sent to the server, for every frame of the board: each
  *  frame numbers its own requests from 1, and two leaves of one pane would share a
@@ -235,7 +235,7 @@ export function useBridge(
   const counted = useRef<HTMLIFrameElement | null>(null);
   const post = (m: Record<string, unknown>) => {
     if (left.current) return;
-    frame.current?.contentWindow?.postMessage({ ccboard: 1, ...m }, "*");
+    frame.current?.contentWindow?.postMessage({ ccvista: 1, ...m }, "*");
   };
   const postRef = useRef(post);
   postRef.current = post;
@@ -277,7 +277,7 @@ export function useBridge(
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       if (left.current) return;
       const m = e.data as Msg;
-      if (!m || m.ccboard !== 1) return;
+      if (!m || m.ccvista !== 1) return;
       lastPong.current = Date.now();
       setFailed(false); // it answers: not failed, whatever a hidden spell said (PAN-4)
       const s = useBoard.getState();
@@ -658,7 +658,7 @@ function makeView(info: UserPaneInfo) {
   return function UserPaneView(props: PaneProps) {
     const frame = useRef<HTMLIFrameElement>(null);
     const { failed, reload, key, loaded } = useBridge(info, props, frame);
-    // `ccboard pane dev`: a file changed
+    // `ccvista pane dev`: a file changed
     const reloads = useBoard((s) => s.paneReloads[id] ?? 0);
     const seen = useRef(reloads);
     useEffect(() => {

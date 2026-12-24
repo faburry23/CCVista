@@ -3,19 +3,19 @@
 
 use std::path::PathBuf;
 
-use ccboard_core::export::redact::{Identity, Report};
-use ccboard_core::export::{
+use ccvista_core::export::redact::{Identity, Report};
+use ccvista_core::export::{
     FORMATS, Options, Transcript, best_copy, default_name, render, render_redacted,
 };
-use ccboard_core::follow::Locator;
-use ccboard_core::paths::{Dirs, now_secs};
-use ccboard_core::store::archive::{archived, clean_archive_except};
-use ccboard_core::store::db::Connection;
-use ccboard_core::store::search::{
+use ccvista_core::follow::Locator;
+use ccvista_core::paths::{Dirs, now_secs};
+use ccvista_core::store::archive::{archived, clean_archive_except};
+use ccvista_core::store::db::Connection;
+use ccvista_core::store::search::{
     KINDS, SearchOptions, history as file_history, search, sessions as list_sessions,
     stats as day_stats,
 };
-use ccboard_core::store::{archive_dir, db, db_path, index, notes, settings};
+use ccvista_core::store::{archive_dir, db, db_path, index, notes, settings};
 
 use crate::Which;
 
@@ -28,7 +28,7 @@ fn store() -> anyhow::Result<(Dirs, Connection)> {
 }
 
 fn day(ts: Option<&str>) -> String {
-    ccboard_core::export::utc(ts, true)
+    ccvista_core::export::utc(ts, true)
 }
 
 fn human_size(n: i64) -> String {
@@ -59,10 +59,10 @@ pub fn sessions(a: &SessionsArgs) -> anyhow::Result<u8> {
     let (dirs, conn) = store()?;
     let mut rows = list_sessions(&conn, a.query.as_deref(), None, a.limit)?;
     // kept from the retention, the session or its folder (owner's note 16)
-    let keep = ccboard_core::store::settings::get_all(&conn)
-        .map(|values| ccboard_core::store::settings::keep_projects(&values))
+    let keep = ccvista_core::store::settings::get_all(&conn)
+        .map(|values| ccvista_core::store::settings::keep_projects(&values))
         .unwrap_or_default();
-    ccboard_core::store::archive::mark_kept(&mut rows, &archive_dir(&dirs.app), &keep);
+    ccvista_core::store::archive::mark_kept(&mut rows, &archive_dir(&dirs.app), &keep);
     let home = std::env::var("HOME").unwrap_or_default();
     for r in &rows {
         let project = r.project.clone().unwrap_or_else(|| "?".into());
@@ -198,7 +198,7 @@ pub fn stats(a: &StatsArgs) -> anyhow::Result<u8> {
         } else {
             "–".into()
         };
-        let dur = |s: f64| ccboard_core::export::fmt_duration((s * 1000.0) as u64);
+        let dur = |s: f64| ccvista_core::export::fmt_duration((s * 1000.0) as u64);
         println!(
             "{:<10}  {:<30}  {:>8}  {:>5}  {:>8}  {:>8}  {:>8}  {:>9}  {tests}",
             r.day,
@@ -226,8 +226,8 @@ pub struct HistoryArgs {
 pub fn history(a: &HistoryArgs) -> anyhow::Result<u8> {
     let (_, conn) = store()?;
     // the index keeps paths with `/` (paths::slash)
-    let path = ccboard_core::paths::canonical(&a.path).unwrap_or_else(|_| a.path.clone());
-    let path = ccboard_core::paths::slash(&path.to_string_lossy());
+    let path = ccvista_core::paths::canonical(&a.path).unwrap_or_else(|_| a.path.clone());
+    let path = ccvista_core::paths::slash(&path.to_string_lossy());
     let found = file_history(&conn, Some(&path), None, None, a.limit)?;
     for c in &found {
         let id: String = c.session_id.chars().take(8).collect();
@@ -277,7 +277,7 @@ pub fn approvals(a: &ApprovalsArgs) -> anyhow::Result<u8> {
         "  \"permissions\": {{\n    \"allow\": [\n{}\n    ]\n  }}\n",
         rules.join(",\n")
     );
-    println!("Only sessions ccboard was watching are counted.");
+    println!("Only sessions CCVista was watching are counted.");
     Ok(u8::from(sugs.is_empty()))
 }
 
@@ -347,7 +347,7 @@ fn find_log(
             .filter(|f| f.path.exists());
         return found
             .map(|f| f.path)
-            .ok_or_else(|| anyhow::anyhow!("no session matches {s:?} (see ccboard sessions)"));
+            .ok_or_else(|| anyhow::anyhow!("no session matches {s:?} (see ccvista sessions)"));
     }
     let which = Which {
         project,
@@ -355,7 +355,7 @@ fn find_log(
     };
     let found = Locator::new(dirs.clone(), crate::status::target(&which)?).poll();
     let found = found.ok_or_else(|| {
-        anyhow::anyhow!("no session found for this folder; pass a SESSION (see ccboard sessions)")
+        anyhow::anyhow!("no session found for this folder; pass a SESSION (see ccvista sessions)")
     })?;
     let archived = archive.join(format!("{}.jsonl", found.session_id));
     best_copy(&archived, Some(&found.path))
@@ -443,7 +443,7 @@ pub fn clean(a: &CleanArgs) -> anyhow::Result<u8> {
     let mut locks = 0;
     // as ccview: never the lock of a session Claude is still running (review STO-14)
     let running: std::collections::HashSet<String> =
-        ccboard_core::follow::status::live_sessions(&dirs)
+        ccvista_core::follow::status::live_sessions(&dirs)
             .into_iter()
             .map(|l| l.id)
             .collect();
@@ -455,7 +455,7 @@ pub fn clean(a: &CleanArgs) -> anyhow::Result<u8> {
         if !lock.exists() {
             continue;
         }
-        if a.dry_run || ccboard_core::store::archive::remove_free_lock(&archive, &s.session_id) {
+        if a.dry_run || ccvista_core::store::archive::remove_free_lock(&archive, &s.session_id) {
             locks += 1;
         }
     }
@@ -463,18 +463,18 @@ pub fn clean(a: &CleanArgs) -> anyhow::Result<u8> {
     if a.archive_days.is_none() && a.archive_max_mb.is_none() {
         return Ok(0);
     }
-    // the retention by hand beside a ccboard that owns the folder: a session being
+    // the retention by hand beside a CCVista that owns the folder: a session being
     // recorded is held by its lock and a running one is left below, as in the owner's
     // own sweep; what the owner replays only it knows
-    if !a.dry_run && ccboard_core::store::owner::alive(&dirs.app) {
+    if !a.dry_run && ccvista_core::store::owner::alive(&dirs.app) {
         eprintln!(
-            "note: a ccboard (the app or `ccboard serve`) is running on this data folder and applies the retention itself. Sessions it records, and running ones, are left; one it is replaying is not known here and may be removed under it: quit it first to be sure."
+            "note: a CCVista (the app or `ccvista serve`) is running on this data folder and applies the retention itself. Sessions it records, and running ones, are left; one it is replaying is not known here and may be removed under it: quit it first to be sure."
         );
     }
     let conn = db::open(&db_path(&dirs.app))?;
     // the folders the user keeps (owner's note 16)
-    let keep = ccboard_core::store::settings::get_all(&conn)
-        .map(|values| ccboard_core::store::settings::keep_projects(&values))
+    let keep = ccvista_core::store::settings::get_all(&conn)
+        .map(|values| ccvista_core::store::settings::keep_projects(&values))
         .unwrap_or_default();
     let gone = clean_archive_except(
         &archive,
@@ -525,8 +525,8 @@ pub fn query(a: &QueryArgs) -> anyhow::Result<u8> {
     let dirs = Dirs::from_env();
     let path = db_path(&dirs.app);
     anyhow::ensure!(path.exists(), "no database yet at {}", path.display());
-    let mut conn = ccboard_core::store::query::open_readonly(&path)?;
-    let rows = ccboard_core::store::query::query_readonly(&mut conn, &a.sql, &a.params, a.limit)?;
+    let mut conn = ccvista_core::store::query::open_readonly(&path)?;
+    let rows = ccvista_core::store::query::query_readonly(&mut conn, &a.sql, &a.params, a.limit)?;
     if a.json {
         let objects: Vec<serde_json::Value> = rows
             .rows

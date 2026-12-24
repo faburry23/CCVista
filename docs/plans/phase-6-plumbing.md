@@ -53,8 +53,8 @@ sha in the file, so the pin is v1.0.0.
   welcome example, which are sample data and compare nothing with the real version;
   `sdk/pane-sdk` (0.2.1, its own line of versions); `docs/DECISIONS.md` and `docs/archive/`
   (history).
-- *Test:* none new; `make lint && make test` green. `ccboard --version` (from `make build`
-  or `cargo run -p ccboard -- --version`) prints 0.2.0.
+- *Test:* none new; `make lint && make test` green. `ccvista --version` (from `make build`
+  or `cargo run -p ccvista -- --version`) prints 0.2.0.
 - *Done when:* the three files say 0.2.0; `Cargo.lock` agrees; lint and tests pass.
 - *Docs:* FEATURES.md's two lines (the `tauri.conf.json` entry's "version 0.1.0" becomes
   0.2.0; the "Nice to have" line's "while TODO 127 plans 0.2.0" is dropped, the lint idea
@@ -106,7 +106,7 @@ advisor** for the expansion, fix, commit `Fix: <what the owner saw>`.
 
 **What exists:** notifications are built in `protocol/notify.rs` (`Notice { title, body,
 kind, turn, finding }`), shown by `AppShell::notify` through `tauri-plugin-notification`; a
-dangerous command behind a prompt gives "ccboard found something · Needs approval · a
+dangerous command behind a prompt gives "CCVista found something · Needs approval · a
 dangerous command" and then a plain "Claude needs your approval" (the duplicate the owner
 noted).
 

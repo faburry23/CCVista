@@ -1,5 +1,5 @@
-use ccboard_core::model::{Event, EventBody, Finding, FindingKind};
-use ccboard_core::state::{Slice, State};
+use ccvista_core::model::{Event, EventBody, Finding, FindingKind};
+use ccvista_core::state::{Slice, State};
 
 #[test]
 fn findings_are_listed_with_their_turn() {
@@ -26,8 +26,8 @@ fn findings_are_listed_with_their_turn() {
 
 #[test]
 fn findings_are_capped_and_keyed_by_their_number() {
-    use ccboard_core::state::{MAX_ENTRIES, Op};
-    let mut findings = ccboard_core::state::findings::Findings::default();
+    use ccvista_core::state::{MAX_ENTRIES, Op};
+    let mut findings = ccvista_core::state::findings::Findings::default();
     let mut last = Vec::new();
     for i in 0..MAX_ENTRIES + 2 {
         last = findings.apply(&Event {
@@ -54,8 +54,8 @@ fn findings_are_capped_and_keyed_by_their_number() {
 fn awaiting_approval_is_not_a_second_finding() {
     // review STA-15: the follower's "awaiting your approval" for a risky call counted as
     // a second danger in errors and findings, and a second flag on the turn
-    use ccboard_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel, UserPrompt};
-    use ccboard_core::state::State;
+    use ccvista_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel, UserPrompt};
+    use ccvista_core::state::State;
     let at = |seq: u64, body: EventBody| Event {
         turn: 1,
         seq,

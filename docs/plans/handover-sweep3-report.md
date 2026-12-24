@@ -23,12 +23,12 @@ they are marked as guesses.
   and sends a `history` frame.
 - `crates/core/src/protocol/hub.rs:446-468`: for a turn no longer kept in memory, each
   frame starts an OS thread that reads the log again
-  (`std::thread::Builder::new().name("ccboard-history".into()).spawn(read)`).
+  (`std::thread::Builder::new().name("ccvista-history".into()).spawn(read)`).
   `history_plan` (`hub.rs:1487-1493`) and `Follower::reread_plan`
   (`follow/follower.rs:400-416`) give a plan for every such frame; nothing joins two
   requests for the same turn. For a turn still kept, each frame queues a full copy of
   the turn's events to the client (`hub.rs:1495-1502`).
-- Input: a pane that posts `{ccboard:1,type:"history",req:n,turn:1}` in a loop (a bug in
+- Input: a pane that posts `{ccvista:1,type:"history",req:n,turn:1}` in a loop (a bug in
   the pane is enough). Result: one thread and one log read per message in the app's
   process, or the client dropped as "too far behind" (close 1013) again and again.
 - Same lack of a limit: `settings.set` (`index.tsx:240-264`: a store update and a
@@ -81,7 +81,7 @@ they are marked as guesses.
 - The new frame's SDK numbers its requests from 1 again
   (`sdk/pane-sdk/src/index.ts:161`), so the old answer can settle the new page's own
   request of the same number with another turn's events (`index.ts:253-259`).
-- Input: `ccboard pane dev`, a save within 10 s of a `history` request (the reload),
+- Input: `ccvista pane dev`, a save within 10 s of a `history` request (the reload),
   and the new page asking something at once.
 - How sure: certain by reading; not run.
 - Smallest fix: remember the frame's `key` (and the frame element) when the request is
@@ -257,7 +257,7 @@ they are marked as guesses.
   refuses hidden parts, `..`, an absolute path and the install record, and
   canonicalizes before `starts_with(root)`. The policy header cannot fail to be set for
   an installed pane (`good_origin` allows only ASCII letters, digits, `.`, `-`, `:`).
-  On macOS `/panes/<id>/CCBOARD-INSTALL.JSON` is served (the check is case-sensitive):
+  On macOS `/panes/<id>/CCVISTA-INSTALL.JSON` is served (the check is case-sensitive):
   it holds only the accepted permissions, so no harm.
 - **Adapter:** no slice at a byte that could be inside a character (every index comes
   from `find`, an ASCII prefix, or `str::get`), no `unwrap` on input, no index without

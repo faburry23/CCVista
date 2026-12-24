@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use ccboard_core::follow::LiveState;
-use ccboard_core::protocol::hub::Hub;
-use ccboard_core::shell::{TrayInfo, Waiting};
+use ccvista_core::follow::LiveState;
+use ccvista_core::protocol::hub::Hub;
+use ccvista_core::shell::{TrayInfo, Waiting};
 use serde_json::{Value, json};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -98,7 +98,7 @@ pub fn set_launch_at_login(app: &AppHandle, on: bool) -> bool {
 pub fn save_launch_at_login(hub: &Arc<Hub>, on: bool) {
     let hub = hub.clone();
     let spawned = std::thread::Builder::new()
-        .name("ccboard-login-setting".into())
+        .name("ccvista-login-setting".into())
         .spawn(move || {
             // off is the default, which the settings table does not store
             let value = if on { Value::Bool(true) } else { Value::Null };
@@ -112,11 +112,11 @@ pub fn save_launch_at_login(hub: &Arc<Hub>, on: bool) {
 /// The words a state shows as the icon's tooltip.
 pub fn tooltip(state: LiveState) -> &'static str {
     match state {
-        LiveState::Working => "ccboard · working",
-        LiveState::YourTurn => "ccboard · your turn",
-        LiveState::NeedsApproval => "ccboard · needs approval",
-        LiveState::NeedsInput => "ccboard · needs input",
-        LiveState::NotRunning => "ccboard · not running",
+        LiveState::Working => "CCVista · working",
+        LiveState::YourTurn => "CCVista · your turn",
+        LiveState::NeedsApproval => "CCVista · needs approval",
+        LiveState::NeedsInput => "CCVista · needs input",
+        LiveState::NotRunning => "CCVista · not running",
     }
 }
 
@@ -140,7 +140,7 @@ pub fn show<R: tauri::Runtime>(app: &AppHandle<R>, action: Option<&str>) {
 /// menu's handler runs on the app's main thread (review SYS-5).
 fn toggle_recording(hub: Arc<Hub>, done: impl FnOnce(bool) + Send + 'static) {
     let spawned = std::thread::Builder::new()
-        .name("ccboard-tray-recording".into())
+        .name("ccvista-tray-recording".into())
         .spawn(move || {
             let on = !hub.recording();
             hub.set_recording(on);
@@ -170,7 +170,7 @@ pub fn create(app: &AppHandle, hub: Arc<Hub>) -> tauri::Result<()> {
     save_launch_at_login(&hub, login);
     let at_login =
         CheckMenuItem::with_id(app, "login", "Launch at login", true, login, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit ccboard", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit CCVista", true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
     // phase 9.2c: two disabled lines on top, changed by AppShell::set_tray
     let state = MenuItem::with_id(app, "glance-1", "NOT RUNNING", false, None::<&str>)?;
@@ -234,13 +234,13 @@ mod tests {
     fn the_recording_item_never_waits_for_a_busy_hub() {
         // review SYS-5: the handler took the hub's lock on the app's main thread. Here the
         // hub is held by a project listing whose `git` hangs until the gate opens.
-        use ccboard_core::follow::locator::encode_project;
-        use ccboard_core::paths::Dirs;
-        use ccboard_core::protocol::hub::HubConfig;
-        use ccboard_core::shell::NoopShell;
+        use ccvista_core::follow::locator::encode_project;
+        use ccvista_core::paths::Dirs;
+        use ccvista_core::protocol::hub::HubConfig;
+        use ccvista_core::shell::NoopShell;
         use std::os::unix::fs::PermissionsExt;
         use std::time::{Duration, Instant};
-        let root = std::env::temp_dir().join(format!("ccboard-tray-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("ccvista-tray-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let root = std::fs::canonicalize(&root).unwrap();

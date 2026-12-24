@@ -1,7 +1,7 @@
 # Three checks read this file:
 #   cargo deny --manifest-path crates/core/Cargo.toml check bans
-# with the core as the only root of the graph, so that ccboard-serve may use axum while
-# ccboard-core may not (PLAN section 4; make lint and CI);
+# with the core as the only root of the graph, so that ccvista-serve may use axum while
+# ccvista-core may not (PLAN section 4; make lint and CI);
 #   cargo deny check licenses
 # over the whole workspace, against the list below (make lint); and
 #   cargo deny check advisories
@@ -12,7 +12,7 @@ all-features = true
 [advisories]
 # Yanked crates stay a warning (the default): an upstream yank would otherwise fail CI.
 ignore = [
-    # chrono is unmaintained, not vulnerable; only ccboard-core uses it (the local offset
+    # chrono is unmaintained, not vulnerable; only ccvista-core uses it (the local offset
     # and day bounds). Its replacement is the owner's choice (docs/plans/changes.md C8),
     # 2026-12-13.
     { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; replacement pending the owner's choice" },

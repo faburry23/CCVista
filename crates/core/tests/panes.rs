@@ -3,7 +3,7 @@
 
 mod common;
 
-use ccboard_core::panes::{self, Accepted};
+use ccvista_core::panes::{self, Accepted};
 use common::TempDir;
 use serde_json::json;
 
@@ -124,7 +124,7 @@ fn an_unknown_slice_and_a_bad_tile_threshold_are_refused_by_name() {
     let err = refusal(json!({"slices": ["turns", "turn"]})).expect("\"turn\" is no slice");
     assert!(err.starts_with("manifest.json: slices: \"turn\""), "{err}");
     // the message lists every name: the core's slices, then the two the board adds
-    for name in ccboard_core::state::SLICES
+    for name in ccvista_core::state::SLICES
         .iter()
         .chain(&["events", "status"])
     {
@@ -132,7 +132,7 @@ fn an_unknown_slice_and_a_bad_tile_threshold_are_refused_by_name() {
     }
     // every name of the list is accepted
     let all = panes::slice_names();
-    assert_eq!(all.len(), ccboard_core::state::SLICES.len() + 2);
+    assert_eq!(all.len(), ccvista_core::state::SLICES.len() + 2);
     assert_eq!(refusal(json!({"slices": all})), None);
     // the board gives a user pane no `session` or `system` slice
     for name in ["session", "system"] {

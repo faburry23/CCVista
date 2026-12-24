@@ -1,6 +1,6 @@
 # Getting started
 
-ccboard shows what Claude Code is doing in the current session, as a board of panes
+CCVista shows what Claude Code is doing in the current session, as a board of panes
 you arrange yourself. It reads the session log Claude Code already writes and sends nothing
 back to Claude, except, when you turn it on, the previous session's open to-dos
 ([the hook](#the-hook-optional)).
@@ -94,7 +94,7 @@ puts the newest running session there. × on a running session's tab hides the t
 still lists the session and a click there brings it back. **Copy resume command** on an
 ended session's tab (⧉) or card puts `cd '<folder>' && claude --resume <id>` in your
 clipboard; paste it in any Terminal (`--resume` finds a session only from its own folder).
-ccboard never runs it. After a replay, "back to live"
+CCVista never runs it. After a replay, "back to live"
 returns to the session you were on. During a replay, a click on a session's tab (also the
 replayed session's own) leaves the replay for that session.
 
@@ -194,14 +194,14 @@ live status. The hook adds three things: a new session shows on the board at onc
 notes of the previous session in the same folder are copied into a new one (a fresh start
 or `/clear`), when the new one has none yet; and the
 open to-dos of the previous session can be carried into a new one (after `/clear`), which
-is the one thing ccboard ever hands to Claude. In the desktop app, Help → Install hook…
+is the one thing CCVista ever hands to Claude. In the desktop app, Help → Install hook…
 shows what Claude Code will run, asks, then asks about the to-dos; the same item says
 Update hook… when the hook points to another copy of the app, and Remove hook… once it is
 in. Run from outside Applications (a build folder, Downloads), it first says the hook would
-point into a folder that can change, and offers Install anyway or Cancel: move ccboard to
+point into a folder that can change, and offers Install anyway or Cancel: move CCVista to
 Applications and install from there. On Linux, the app run from an AppImage refuses:
-"An AppImage has no ccboard command that stays after it quits: install the .deb package
-to use the hook" (not run on Linux). From a terminal, `ccboard init` does the same. Nothing asks you about it otherwise.
+"An AppImage has no CCVista command that stays after it quits: install the .deb package
+to use the hook" (not run on Linux). From a terminal, `ccvista init` does the same. Nothing asks you about it otherwise.
 
 ## Help
 

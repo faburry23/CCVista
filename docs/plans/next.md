@@ -59,7 +59,7 @@ phases below follow it.
    cannot be met after a real try; a test fails sometimes; a real log differs from
    `docs/LOG_FORMAT.md`; a step says "Ask the owner"; you would need to read anything under
    `~/.claude/projects`, `~/.claude/sessions` or the app's data folder (never do that; the
-   opt-in `CCBOARD_REAL_LOGS=1 cargo test -p ccboard-core --test real_logs -- --nocapture`
+   opt-in `CCVISTA_REAL_LOGS=1 cargo test -p ccvista-core --test real_logs -- --nocapture`
    prints keys and types only and is the one allowed look). Report the exact command and
    the exact output.
 10. Do not redesign, do not refactor around a step, do not add dependencies outside

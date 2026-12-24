@@ -115,7 +115,7 @@ export function Announcer() {
         s.connection === "refused"
           ? "connection refused: open the address the server printed"
           : s.connection === "outdated"
-            ? "this page is from another version of ccboard: reload"
+            ? "this page is from another version of CCVista: reload"
             : everOpen
               ? "disconnected"
               : null; // not connected yet: the board is starting

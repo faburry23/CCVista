@@ -10,7 +10,7 @@ use crate::follow::status::pid_alive;
 use crate::paths::now_secs;
 
 /// The folder of run marks: one file per process with the debug log on, removed when it
-/// quits cleanly. Per process, so the app and `ccboard serve` never take each other's.
+/// quits cleanly. Per process, so the app and `ccvista serve` never take each other's.
 pub const RUNS: &str = "debug-runs";
 
 /// A run whose process is gone without having quit: what it was.
@@ -238,7 +238,7 @@ pub fn close_run(app: &Path) {
     let _ = std::fs::remove_file(mark(app, std::process::id()));
 }
 
-/// The name of a set of gathered debug logs: `ccboard-debug-<UTC time>`, `:` as `-` so
+/// The name of a set of gathered debug logs: `ccvista-debug-<UTC time>`, `:` as `-` so
 /// every system takes it as a file name.
 pub fn bundle_name(now: f64) -> String {
     let stamp: String = crate::store::search::iso(now)
@@ -246,11 +246,11 @@ pub fn bundle_name(now: f64) -> String {
         .take(19)
         .map(|c| if c == ':' { '-' } else { c })
         .collect();
-    format!("ccboard-debug-{stamp}")
+    format!("ccvista-debug-{stamp}")
 }
 
 /// Copy the debug logs (whatever the retention left), the run marks and an old
-/// `debug.log` into the folder `out`, made here: what `ccboard debug send` and Help → Save
+/// `debug.log` into the folder `out`, made here: what `ccvista debug send` and Help → Save
 /// debug logs… hand over (owner's notes 20, 39). Never the archive nor anything else.
 pub fn gather(app: &Path, out: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(out)?;
@@ -333,7 +333,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("ccboard-diag-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("ccvista-diag-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -349,7 +349,7 @@ mod tests {
             ("debug-runs/42.json", "{}"),
             ("debug.log", "old"),
             ("archive/s.jsonl", "a session"),
-            ("ccboard.db", "the index"),
+            ("ccvista.db", "the index"),
         ] {
             let path = app.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -359,7 +359,7 @@ mod tests {
         gather(&app, &out).unwrap();
         assert_eq!(
             out.file_name().unwrap(),
-            "ccboard-debug-2025-12-10T10-00-00"
+            "ccvista-debug-2025-12-10T10-00-00"
         );
         let mut got: Vec<String> = walk(&out);
         got.sort();
@@ -400,8 +400,8 @@ mod tests {
         std::fs::create_dir_all(app.join(LOGS)).unwrap();
         std::fs::write(
             app.join(LOGS).join("2026-12-15T18-00-00-999999997.log"),
-            "2026-12-15T18:00:00.000001Z  INFO ccboard_core::paths: debug log started\n\
-             2026-12-15T18:23:41.120000Z DEBUG ccboard_serve: client gone client=2\n\n",
+            "2026-12-15T18:00:00.000001Z  INFO ccvista_core::paths: debug log started\n\
+             2026-12-15T18:23:41.120000Z DEBUG ccvista_serve: client gone client=2\n\n",
         )
         .unwrap();
         // another run's log is not read for it

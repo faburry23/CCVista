@@ -6,19 +6,19 @@
 //! the other. The one exception: the keys `archive_days` and `archive_max_mb`, which the
 //! hub writes where it reads them and has no constant for; their values are constants.
 //!
-//! `CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test contract` rewrites it.
+//! `CCVISTA_UPDATE_EXPECTED=1 cargo test -p ccvista-core --test contract` rewrites it.
 
 use std::path::PathBuf;
 
-use ccboard_core::follow::LiveState;
-use ccboard_core::model::{FindingKind, FindingLevel};
-use ccboard_core::protocol::notify::{self, Kind};
-use ccboard_core::protocol::{frames, hub};
-use ccboard_core::state::status::CallStatus;
-use ccboard_core::state::tests::RunEntry;
-use ccboard_core::state::{self, Op};
-use ccboard_core::store::query;
-use ccboard_core::{diag, follow, panes, watch};
+use ccvista_core::follow::LiveState;
+use ccvista_core::model::{FindingKind, FindingLevel};
+use ccvista_core::protocol::notify::{self, Kind};
+use ccvista_core::protocol::{frames, hub};
+use ccvista_core::state::status::CallStatus;
+use ccvista_core::state::tests::RunEntry;
+use ccvista_core::state::{self, Op};
+use ccvista_core::store::query;
+use ccvista_core::{diag, follow, panes, watch};
 use serde_json::{Value, json};
 
 /// Every value of an enum, from its first: `next` is a match without a wildcard, so a new
@@ -179,7 +179,7 @@ fn settings() -> Value {
         "defaults": defaults,
         "notify": notify,
         "follow": [follow::ON_NEW_SESSION, follow::ON_SESSION_END],
-        "pane_prefix": ccboard_core::protocol::PANE_SETTINGS,
+        "pane_prefix": ccvista_core::protocol::PANE_SETTINGS,
     })
 }
 
@@ -220,7 +220,7 @@ fn contract() -> Value {
 fn contract_json_holds_what_the_code_says() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/contract.json");
     let want = format!("{}\n", serde_json::to_string_pretty(&contract()).unwrap());
-    if std::env::var_os("CCBOARD_UPDATE_EXPECTED").is_some() {
+    if std::env::var_os("CCVISTA_UPDATE_EXPECTED").is_some() {
         std::fs::write(&path, want).unwrap();
         return;
     }
@@ -228,8 +228,8 @@ fn contract_json_holds_what_the_code_says() {
     assert_eq!(
         have.replace("\r\n", "\n"),
         want,
-        "tests/fixtures/contract.json is stale: CCBOARD_UPDATE_EXPECTED=1 cargo test -p \
-         ccboard-core --test contract, then `pnpm -C app exec vitest run src/contract.test.ts`"
+        "tests/fixtures/contract.json is stale: CCVISTA_UPDATE_EXPECTED=1 cargo test -p \
+         ccvista-core --test contract, then `pnpm -C app exec vitest run src/contract.test.ts`"
     );
 }
 

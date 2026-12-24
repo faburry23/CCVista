@@ -1,6 +1,6 @@
 # Budgets and measurements
 
-The numbers ccboard must stay within, and what was measured. A step that asks for a
+The numbers CCVista must stay within, and what was measured. A step that asks for a
 measurement is not done until its numbers are here and meet the budget.
 
 ## Budgets
@@ -21,8 +21,8 @@ Measured on the owner's Mac (Apple silicon), averaged over 60 s unless stated.
 
 ## How to measure
 
-`make measure` runs `ccboard measure [--seconds N] [--find]`. With `--find` it samples
-every process whose program name (the command's file name) contains `ccboard` (the app,
+`make measure` runs `ccvista measure [--seconds N] [--find]`. With `--find` it samples
+every process whose program name (the command's file name) contains `ccvista` (the app,
 the server, the command) and each live Claude Code session's process, once per second,
 and prints the average and peak CPU and RSS per process. For the webview helper processes, also note
 Activity Monitor's numbers.
@@ -42,10 +42,10 @@ Claude was doing.
 | What | Measured | Budget |
 |---|---|---|
 | Replay of a 228 MB / 30,000-line log (generated from fixture shapes; release build) | first batch 0.11 s, complete 0.37 s | complete under 2 s (step 1.5) |
-| One follower on a quiet log (`ccboard follow`, release), 60 s, one sample per second | 0.0 % avg CPU (0.1 % peak), 8.3 MB RSS | 0.0 % CPU, under 30 MB RSS |
+| One follower on a quiet log (`ccvista follow`, release), 60 s, one sample per second | 0.0 % avg CPU (0.1 % peak), 8.3 MB RSS | 0.0 % CPU, under 30 MB RSS |
 
-How: `cargo test --release -p ccboard-core --test replay_speed -- --ignored --nocapture`;
-`ccboard follow --session <copy of mixed.jsonl>` with `CLAUDE_CONFIG_DIR` and `CCBOARD_DIR`
+How: `cargo test --release -p ccvista-core --test replay_speed -- --ignored --nocapture`;
+`ccvista follow --session <copy of mixed.jsonl>` with `CLAUDE_CONFIG_DIR` and `CCVISTA_DIR`
 pointing at empty folders, then `make measure MEASURE_ARGS="<pid> --seconds 60"`. Claude was
 not involved.
 
@@ -57,7 +57,7 @@ not involved.
 |---|---|---|
 | Same replay with the derived state (step 1.6, on top of 8540ba7) | first batch 0.15 s, complete 0.53 s | complete under 2 s |
 | Search over 100 archived fixture sessions (step 1.8, `store::search`, debug build) | 2.9 ms (0.6 ms release) | under 100 ms |
-| `ccboard hook` (release), 30 runs each, SessionStart and Stop | median 5.8 ms and 5.5 ms; the very first run of a new binary 242 ms (macOS checks it once) | under 50 ms |
+| `ccvista hook` (release), 30 runs each, SessionStart and Stop | median 5.8 ms and 5.5 ms; the very first run of a new binary 242 ms (macOS checks it once) | under 50 ms |
 
 ### 2026-11-28 · audit after 3.4 · on top of 897da4e · Apple M1, macOS 27.0.1
 
@@ -67,7 +67,7 @@ not involved.
 | Same at 57b56fd (1.6) and 575abf1 (1.7) | 0.84 s and 2.66 s: the watchers of 1.7 made it slower | |
 | Same after the fix (secret rules: literal prefilters, byte token scan) | first batch 0.50 s, complete 1.66–1.72 s (3 runs) | complete under 2 s |
 
-How: `cargo test --release -p ccboard-core --test replay_speed -- --ignored --nocapture`. The
+How: `cargo test --release -p ccvista-core --test replay_speed -- --ignored --nocapture`. The
 machine was also busy (load average about 3.8), so these are slower than the 1.5/1.6 rows.
 
 ### 2026-11-28 · step 3.7 · on top of 4707340 · the owner's Mac (Apple silicon)
@@ -77,10 +77,10 @@ layout open in Chrome on a live Claude Code session while Claude worked (run by 
 
 | Process | avg CPU % | max CPU % | avg RSS MB | max RSS MB |
 |---|---|---|---|---|
-| `ccboard serve` (the board's server) | 0.2 | 2.0 | 14.8 | 19.9 |
+| `ccvista serve` (the board's server) | 0.2 | 2.0 | 14.8 | 19.9 |
 | `claude` | 8.4 | 49.9 | 347.3 | 479.4 |
 
-A second `ccboard serve` (an old one left running, 0.0 % and 1.9 MB) and the measuring process
+A second `ccvista serve` (an old one left running, 0.0 % and 1.9 MB) and the measuring process
 (0.0 %) are left out. Not in this table: the Chrome tab's own CPU while Claude worked, which
 `make measure` does not sample (section 15: note the browser's numbers by hand). Idle, the tab
 used 0 % CPU and 59 MB (step 3.2).
@@ -88,9 +88,9 @@ used 0 % CPU and 59 MB (step 3.2).
 ### 2026-11-30 · review B.14 (after B.6, B.7) · on top of 13549b4 · Apple M1, macOS 27.0
 
 A made-up 228 MB / 30,000-line log (the replay test's shapes, 11 KB outputs) in a scratch
-`CLAUDE_CONFIG_DIR`; `ccboard serve --no-record` (release) on its project; one WebSocket
+`CLAUDE_CONFIG_DIR`; `ccvista serve --no-record` (release) on its project; one WebSocket
 client (Node) that says hello, subscribes with `history: "all"`, then asks `history` for
-turn 1; `ccboard measure <pid> --seconds 12` over the same time.
+turn 1; `ccvista measure <pid> --seconds 12` over the same time.
 
 | What | Measured | Budget |
 |---|---|---|
@@ -108,7 +108,7 @@ a first subscription to a huge log), but the owner should know it.
 
 `make bench` now runs `a_first_subscription_to_a_220_mb_log_stays_small`: a hub on the
 replay test's 228 MB log, one subscriber, the test process's RSS before, with the frames
-queued and after draining. Its numbers, and Activity Monitor's peak for `ccboard-app` while
+queued and after draining. Its numbers, and Activity Monitor's peak for `ccvista-app` while
 the board opens the longest archived session (Sessions → replay at 0), go here. They were
 not taken when 9.7 was built (2026-12-02): the eight-hour run (4.5) was on the machine and
 the owner asked for no tests until it ended. Compare with the B.14 row above (701 MB peak).
@@ -130,10 +130,10 @@ the process holds is not the first page's frames.
 
 Sampled every 10 ms during the replay and the greeting (review FOL-11, same day): peak
 716 MB, 680 MB queued, 581 MB drained, **+709 MB**. The peak is during the replay, above
-what the queued and drained samples showed. Activity Monitor's peak for `ccboard-app`
+what the queued and drained samples showed. Activity Monitor's peak for `ccvista-app`
 is not taken yet.
 
-Where it goes (2026-12-03, `cargo test --release -p ccboard-core --test memory_owners --
+Where it goes (2026-12-03, `cargo test --release -p ccvista-core --test memory_owners --
 --ignored --nocapture`: a counting allocator reports the live heap and its high-water mark
 at each stage, next to RSS):
 
@@ -221,12 +221,12 @@ and this repository's Claude session working on its docs.
 `make measure MEASURE_ARGS="--find --seconds 28800 --interval 30 --log ~/Desktop/measure.csv"`
 from 13:49:30 local; the board window's WebKit processes (system XPC services, told from
 other apps' by their start within two seconds of the app's) by pid with
-`target/release/ccboard measure 8481 8480 8483 --interval 30 --log ~/Desktop/measure-webkit.csv`
+`target/release/ccvista measure 8481 8480 8483 --interval 30 --log ~/Desktop/measure-webkit.csv`
 from 14:55:08. Figures from the CSVs (the samplers were stopped, so no table of their own).
 
 | Process | Samples | avg CPU % | max CPU % | avg RSS MB | max RSS MB | first → last RSS MB |
 |---|---|---|---|---|---|---|
-| `ccboard-app` (13:49–15:23) | 188 | 1.5 | 8.7 | 61.9 | 88.7 | 55.2 → 75.9 (+38 %) |
+| `ccvista-app` (13:49–15:23) | 188 | 1.5 | 8.7 | 61.9 | 88.7 | 55.2 → 75.9 (+38 %) |
 | `claude` (13:49–15:35) | 211 | 3.7 | 12.3 | 297.9 | 406.4 | 287.4 → 229.8 |
 | WebKit WebContent (14:55–15:23) | 57 | 4.5 | 16.1 | 134.3 | 190.2 | 110.1 → 30.8 |
 | WebKit GPU (14:55–15:23) | 57 | 1.4 | 4.6 | 28.7 | 49.8 | 25.5 → 13.3 |
@@ -244,7 +244,7 @@ to 13:45 local, before the run, with the owner away.
 From 09:46:06 to 17:46 local, one sample every 30 s (960 per process), the app in
 /Applications (pid 63848, opened at 09:40:19) with the debug log on, one window, the `ten`
 layout. Both samplers started together under `caffeinate -di`:
-`target/release/ccboard measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1216.csv`
+`target/release/ccvista measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1216.csv`
 and, for the board window's WebKit processes (system XPC services, told from other apps'
 by starting in the app's second), `… measure 63854 63853 63855 …` into
 `measure-webkit-1216.csv`. AC power and Low Power Mode off, except on battery from 15:03 to
@@ -256,7 +256,7 @@ arriving and being stored.
 
 | Process | avg CPU % | max CPU % | avg RSS MB | max RSS MB | first → last RSS MB |
 |---|---|---|---|---|---|
-| `ccboard-app` | 0.84 | 5.5 | 50.0 | 117.2 | 96.3 → 33.4 (−65 %) |
+| `ccvista-app` | 0.84 | 5.5 | 50.0 | 117.2 | 96.3 → 33.4 (−65 %) |
 | WebKit WebContent | 0.97 | 18.1 | 62.2 | 221.6 | 155.6 → 97.2 (−38 %) |
 | WebKit GPU | 0.31 | 4.1 | 15.5 | 49.2 | 28.9 → 19.5 |
 | WebKit Networking | 0.08 | 0.4 | 8.6 | 30.1 | 26.1 → 6.9 |
@@ -281,7 +281,7 @@ app in /Applications (the same install as 2026-12-16; pid 93800, opened at 09:43
 the debug log on, one window, the `ten` layout, **visible all morning on the iPad used as
 a second screen (Sidecar)**, not on the Mac's own screen. Both samplers under
 `caffeinate -di`:
-`target/release/ccboard measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1217.csv`
+`target/release/ccvista measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1217.csv`
 and `… measure 93804 93806 93807 …` into `measure-webkit-1217.csv` (the WebKit processes
 that started in the app's second). AC power (plugged in at 09:39:47), on battery from 14:55
 to 16:48 (`pmset -g log`, which has no Low Power Mode entry). No builds or tests during the
@@ -292,7 +292,7 @@ hours are an idle board.
 
 | Process | avg CPU % | max CPU % | avg RSS MB | max RSS MB | first → last RSS MB |
 |---|---|---|---|---|---|
-| `ccboard-app` | 0.63 | 5.1 | 32.0 | 55.4 | 53.9 → 29.5 (−45 %) |
+| `ccvista-app` | 0.63 | 5.1 | 32.0 | 55.4 | 53.9 → 29.5 (−45 %) |
 | WebKit WebContent | 0.18 | 6.0 | 23.9 | 127.1 | 106.4 → 3.2 (−97 %) |
 | WebKit GPU | 0.04 | 1.7 | 6.6 | 24.9 | 20.9 → 4.6 |
 | WebKit Networking | 0.04 | 0.1 | 6.6 | 9.4 | 9.4 → 4.2 |
@@ -316,7 +316,7 @@ average) although the window was visible; these figures do not say why.
 From 10:05:46 to 18:05:46 local, one sample every 30 s (960 per process, none missed), the
 app in /Applications (pid 34842, opened at 09:59:46, commit e390165 in its debug log) with
 the debug log on, one window, the `ten` layout. Both samplers under `caffeinate -di`:
-`target/release/ccboard measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1221.csv`
+`target/release/ccvista measure --find --seconds 28800 --interval 30 --log ~/Desktop/measure-1221.csv`
 and `… measure 34849 34850 34851 …` into `measure-webkit-1221.csv`. AC power, on battery for
 about ten minutes from 12:44 (`pmset -g log`). No builds or tests during the run. The owner's
 work: data analysis and slides in one `claude` session; this repository's session open and
@@ -324,7 +324,7 @@ mostly idle.
 
 | Process | avg CPU % | max CPU % | avg RSS MB | max RSS MB | first → last RSS MB |
 |---|---|---|---|---|---|
-| `ccboard-app` | 0.81 | 3.5 | 26.6 | 45.2 | 38.0 → 29.7 (−22 %) |
+| `ccvista-app` | 0.81 | 3.5 | 26.6 | 45.2 | 38.0 → 29.7 (−22 %) |
 | WebKit WebContent | 0.37 | 4.7 | 21.5 | 99.1 | 36.8 → 16.5 (−55 %) |
 | WebKit GPU | 0.12 | 1.5 | 8.3 | 24.0 | 9.0 → 4.3 |
 | WebKit Networking | 0.04 | 0.2 | 6.1 | 10.1 | 9.0 → 6.2 |
@@ -342,7 +342,7 @@ session's.
 
 By stretch:
 
-| Stretch (local) | `ccboard-app` CPU % / avg RSS MB | its page CPU % / avg RSS MB |
+| Stretch (local) | `ccvista-app` CPU % / avg RSS MB | its page CPU % / avg RSS MB |
 |---|---|---|
 | 11:42 to 17:08, the board on the idle session | 0.91 / 28.5 | 0.43 / 25.3 |
 | 17:49 to 18:05, the board on the working session | 1.22 / 30.8 | 0.90 / 32.9 |

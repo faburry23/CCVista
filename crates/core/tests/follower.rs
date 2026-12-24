@@ -6,13 +6,13 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ccboard_core::adapter::Adapter;
-use ccboard_core::follow::status::{LogFacts, StatusReader, infer, live_sessions};
-use ccboard_core::follow::tailer::Tailer;
-use ccboard_core::follow::watch::Watch;
-use ccboard_core::follow::{Follower, LiveState, Options, Session, Source};
-use ccboard_core::model::Event;
-use ccboard_core::paths::Dirs;
+use ccvista_core::adapter::Adapter;
+use ccvista_core::follow::status::{LogFacts, StatusReader, infer, live_sessions};
+use ccvista_core::follow::tailer::Tailer;
+use ccvista_core::follow::watch::Watch;
+use ccvista_core::follow::{Follower, LiveState, Options, Session, Source};
+use ccvista_core::model::Event;
+use ccvista_core::paths::Dirs;
 use common::{TempDir, append, fixtures, parse_bytes, set_mtime, wait_until};
 use serde_json::json;
 
@@ -245,7 +245,7 @@ fn risky_then_a_second_turn(path: &Path) {
 
 /// The place (line, turn) of each kept event, with `true` for a finding.
 fn places<'a>(events: impl Iterator<Item = &'a Event>) -> Vec<(u64, u32, bool)> {
-    use ccboard_core::model::EventBody;
+    use ccvista_core::model::EventBody;
     events
         .map(|e| (e.seq, e.turn, matches!(e.body, EventBody::Finding(_))))
         .collect()
@@ -396,7 +396,7 @@ fn live_sessions_say_whether_a_session_has_a_log_yet() {
         s.dirs
             .claude
             .join("projects")
-            .join(ccboard_core::follow::locator::encode_project(
+            .join(ccvista_core::follow::locator::encode_project(
                 std::path::Path::new("/p"),
             ));
     std::fs::create_dir_all(&folder).unwrap();
@@ -536,7 +536,7 @@ fn touch_wake(app: &Path, t: f64) {
 #[test]
 fn status_is_read_once_a_second_unless_woken() {
     // the follower's clock is stepped by hand: a slow machine cannot make it pass or fail
-    use ccboard_core::follow::follower::STATUS_EVERY;
+    use ccvista_core::follow::follower::STATUS_EVERY;
     use std::sync::{Arc, Mutex};
     let s = setup();
     let me = std::process::id();
@@ -605,7 +605,7 @@ fn a_turn_is_read_again_from_where_it_starts() {
         let want: Vec<Event> = all
             .iter()
             .filter(|e| e.turn == turn)
-            .filter(|e| !matches!(e.body, ccboard_core::model::EventBody::TodoUpdate(_)))
+            .filter(|e| !matches!(e.body, ccvista_core::model::EventBody::TodoUpdate(_)))
             .cloned()
             .collect();
         let got = f.reread_turn(turn);
@@ -625,7 +625,7 @@ fn a_turn_is_read_again_from_where_it_starts() {
 fn the_history_is_bounded_by_bytes_too() {
     // 9.7a: long outputs made 20,000 kept events hundreds of MB; at most 24 MB are kept,
     // the newest, and a dropped turn still comes back from the log
-    use ccboard_core::follow::follower::{HISTORY_MAX, HISTORY_MAX_BYTES};
+    use ccvista_core::follow::follower::{HISTORY_MAX, HISTORY_MAX_BYTES};
     let s = setup();
     let path = s.tmp.join("big.jsonl");
     let filler = "x".repeat(20 * 1024);
@@ -673,7 +673,7 @@ fn the_history_is_bounded_by_bytes_too() {
 fn a_turn_whose_start_was_dropped_is_reread_from_the_log() {
     // review FOL-2: the ring drops event by event, so its oldest turn can lack its prompt
     // and first answers; `history` got that part as the whole turn
-    use ccboard_core::model::EventBody;
+    use ccvista_core::model::EventBody;
     let s = setup();
     let path = s.tmp.join("big.jsonl");
     let data: String = (0..160)
@@ -740,7 +740,7 @@ fn a_reread_turn_is_the_live_turn() {
     // review ADP-5: the reread started from the turn's own first line, knowing no call
     // made before it: a result whose call came in the turn before (a prompt queued while
     // the call ran) had no tool, and a task update listed only "Task #N" placeholders
-    use ccboard_core::model::EventBody;
+    use ccvista_core::model::EventBody;
     let s = setup();
     let path = s.tmp.join("queued.jsonl");
     let lines = [
@@ -785,7 +785,7 @@ fn a_reread_turn_is_the_live_turn() {
 fn a_reread_turn_knows_a_call_made_two_turns_before() {
     // review ADP-13: ADP-5's reread starts one turn back; with two prompts queued while a
     // call runs, its result lands two turns after the call, and the reread knew no call
-    use ccboard_core::model::EventBody;
+    use ccvista_core::model::EventBody;
     let s = setup();
     let path = s.tmp.join("queued_twice.jsonl");
     let lines = [
@@ -839,7 +839,7 @@ fn the_newest_live_file_wins_by_updated_at_too() {
 fn catching_up_leaves_the_follower_as_polling_does() {
     // 9.7: the hub catches up with a new session through catch_up(), which keeps no
     // batch; the follower must end exactly where a loop of poll() ends it
-    use ccboard_core::state::SLICES;
+    use ccvista_core::state::SLICES;
     for fixture in ["mixed.jsonl", "tasks.jsonl", "loops.jsonl", "agents.jsonl"] {
         let s = setup();
         let session = s.session(fixture);
@@ -876,7 +876,7 @@ fn catching_up_leaves_the_follower_as_polling_does() {
 #[test]
 fn a_paused_replay_seeks_to_a_turn_then_to_its_end_and_never_back() {
     // owner's note 15: a seek gives the lines at once until the turn's prompt is read
-    use ccboard_core::follow::SeekTo;
+    use ccvista_core::follow::SeekTo;
     let s = setup();
     let session = s.session("mixed.jsonl");
     let mut whole = Follower::new(session.clone(), &s.dirs, Options::default());

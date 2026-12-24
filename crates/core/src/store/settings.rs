@@ -32,10 +32,10 @@ pub fn get_all(conn: &Connection) -> rusqlite::Result<BTreeMap<String, Value>> {
 }
 
 /// The saved `recording` setting (PLAN 12): on when it is unset or the database cannot
-/// be read; off when a newer ccboard wrote the database (`db::TooNew`). The desktop app and `ccboard serve` start with it (3.6).
+/// be read; off when a newer CCVista wrote the database (`db::TooNew`). The desktop app and `ccvista serve` start with it (3.6).
 pub fn recording(app_dir: &std::path::Path) -> bool {
     let conn = match crate::store::db::open(&crate::store::db_path(app_dir)) {
-        // a newer ccboard's folder: its archive is not this one's to add to
+        // a newer CCVista's folder: its archive is not this one's to add to
         Err(e) if crate::store::db::too_new(&e) => return false,
         other => other.ok(),
     };

@@ -11,8 +11,10 @@ use super::text::{opt_str, str_of, value_str};
 use crate::model::{TodoItem, TodoSource, TodoUpdate};
 
 /// The first words of the hook's carry-over text (step 1.10 writes it; the second is
-/// what the previous version of this tool wrote, for imported archives).
-const CARRIED_HEADS: [&str; 2] = [
+/// what it wrote under this app's old name, the third what the previous tool wrote:
+/// both are in archived sessions).
+const CARRIED_HEADS: [&str; 3] = [
+    "Open to-dos carried over by CCVista",
     "Open to-dos carried over by ccboard",
     "Open to-dos carried over by ccview",
 ];

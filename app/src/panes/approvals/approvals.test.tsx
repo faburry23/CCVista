@@ -54,7 +54,7 @@ test("asks the server, shows the rules most often first; y copies a rule, Y the 
     "Bash(git status:*)",
   ]);
   expect(rows[0].textContent).toContain("7×");
-  expect(screen.getByText(/Only sessions ccboard was watching/)).toBeTruthy();
+  expect(screen.getByText(/Only sessions CCVista was watching/)).toBeTruthy();
   act(() => void fireEvent.keyDown(window, { key: "y" }));
   expect(copied.pop()).toBe("Bash(npm test:*)");
   fireEvent.click(rows[1]);

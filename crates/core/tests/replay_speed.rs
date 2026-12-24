@@ -1,19 +1,19 @@
 //! Replay speed (PLAN 1.5): a 220 MB, 30k-line log must replay in under 2 s on the
 //! owner's Mac. Slow in a debug build, so it is opt-in:
 //!
-//! `cargo test --release -p ccboard-core --test replay_speed -- --ignored --nocapture`
+//! `cargo test --release -p ccvista-core --test replay_speed -- --ignored --nocapture`
 
 mod common;
 
-/// The allocator the two programs run with (`ccboard`, `ccboard-app`): the budget is what
+/// The allocator the two programs run with (`ccvista`, `ccvista-app`): the budget is what
 /// they see. The system allocator kept 150 MB more after the same catch-up (MEASURE 9.7).
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use std::time::{Duration, Instant};
 
-use ccboard_core::follow::{Follower, Options, Session, Source};
-use ccboard_core::paths::Dirs;
+use ccvista_core::follow::{Follower, Options, Session, Source};
+use ccvista_core::paths::Dirs;
 use common::{TempDir, budget, rss, write_big_log as write_log};
 use serde_json::{Value, json};
 
@@ -63,7 +63,7 @@ fn replay_of_a_220_mb_log() {
 #[ignore]
 fn a_paced_replay_of_a_220_mb_archive_starts_in_under_2_s() {
     // review.md B.6: what the hub does for `replay {speed: 0}` before greeting anyone
-    use ccboard_core::follow::tailer::Tailer;
+    use ccvista_core::follow::tailer::Tailer;
     let tmp = TempDir::new();
     let path = tmp.join("big.jsonl");
     let (bytes, _) = write_log(&path, 10_000, 11_000);
@@ -143,8 +143,8 @@ fn a_first_subscription_to_a_220_mb_log_stays_small() {
     // at 701 MB before, docs/MEASURE.md, review B.14; 150 until 2026-12-03, Decisions log)
     use std::sync::Arc;
 
-    use ccboard_core::protocol::hub::{FIRST_PAGE, Hub, HubConfig};
-    use ccboard_core::shell::NoopShell;
+    use ccvista_core::protocol::hub::{FIRST_PAGE, Hub, HubConfig};
+    use ccvista_core::shell::NoopShell;
     let tmp = TempDir::new();
     let path = tmp.join("big.jsonl");
     let (bytes, _) = write_log(&path, 10_000, 11_000);
@@ -152,7 +152,7 @@ fn a_first_subscription_to_a_220_mb_log_stays_small() {
         claude: tmp.join("claude"),
         app: tmp.join("app"),
     };
-    let session = ccboard_core::paths::canonical(&path).unwrap();
+    let session = ccvista_core::paths::canonical(&path).unwrap();
     let before = rss();
     // the peak is during the replay and the greeting, not after: sampled all along
     // (review FOL-11; the sleep is the sampling interval, not a wait)

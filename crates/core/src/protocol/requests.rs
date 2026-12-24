@@ -31,7 +31,7 @@ impl<T, E: std::fmt::Display> Logged<T> for Result<T, E> {
     }
 }
 
-/// What `no_store` says, unless a newer ccboard wrote the database: then `db::TooNew`'s
+/// What `no_store` says, unless a newer CCVista wrote the database: then `db::TooNew`'s
 /// sentence, which says what to do.
 const NO_STORE: &str = "the database could not be opened (see the debug log)";
 
@@ -275,7 +275,7 @@ impl Inner {
                 day,
                 req,
             } => {
-                // only the data folder's owner deletes: what another ccboard replays has
+                // only the data folder's owner deletes: what another CCVista replays has
                 // no lock, and its running sessions are not this hub's (`running_ids`)
                 let Ok(_own) = self.own_for_now() else {
                     let refused = error("not_owner", super::hub::NOT_OWNER, None);
@@ -575,7 +575,7 @@ fn page_op(args: &serde_json::Value) -> Option<(String, crate::shell::PageOp)> {
 
 impl Inner {
     /// A user pane's read-only SQL (step 8.1): only for a pane installed with the database
-    /// accepted, on a read-only connection, with the limits of `ccboard query` and a
+    /// accepted, on a read-only connection, with the limits of `ccvista query` and a
     /// pane's own (`store::query::query_pane`).
     pub(super) fn pane_query(
         &self,
@@ -609,7 +609,7 @@ impl Inner {
     }
 
     /// The pane may read the database: installed with the permission accepted, or the
-    /// pane `ccboard pane dev` serves asking for it in its manifest (step 8.2).
+    /// pane `ccvista pane dev` serves asking for it in its manifest (step 8.2).
     pub(super) fn pane_may_query(&self, pane: &str) -> bool {
         let dev_allows = self
             .dev_pane
@@ -902,7 +902,7 @@ impl Inner {
     }
 }
 
-/// `path` when it is ccboard's own `rules.toml` (both resolved, so `..` and links cannot
+/// `path` when it is CCVista's own `rules.toml` (both resolved, so `..` and links cannot
 /// name another file; a path that does not exist is refused too).
 fn in_app_dir(app: &std::path::Path, path: &str) -> Option<std::path::PathBuf> {
     // the one file the board asks the host to open (Edit rules…): any file of the
@@ -916,7 +916,7 @@ fn in_app_dir(app: &std::path::Path, path: &str) -> Option<std::path::PathBuf> {
 /// writes meanwhile wait for the database (owner's note 16).
 fn vacuum_later(path: std::path::PathBuf) {
     let spawned = std::thread::Builder::new()
-        .name("ccboard-vacuum".into())
+        .name("ccvista-vacuum".into())
         .spawn(move || {
             if let Err(e) = crate::store::db::vacuum(&path) {
                 tracing::warn!(error = %e, "the database was not vacuumed");

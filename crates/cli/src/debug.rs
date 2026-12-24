@@ -1,4 +1,4 @@
-//! `ccboard debug on | off | send`: the debug log without the app's menu, for an app that
+//! `ccvista debug on | off | send`: the debug log without the app's menu, for an app that
 //! cannot open (owner's note 20). `send` gathers the debug logs and the run marks into one
 //! folder on the Desktop (zipped on macOS) to send with a report: ids, times, counts and
 //! errors, never a session's content, never the archive nor anything under `~/.claude`.
@@ -6,22 +6,22 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use ccboard_core::diag;
-use ccboard_core::paths::{DEBUG_FLAG, app_dir, now_secs};
+use ccvista_core::diag;
+use ccvista_core::paths::{DEBUG_FLAG, app_dir, now_secs};
 
 #[derive(clap::Subcommand)]
 pub enum Debug {
-    /// Turn the debug log on from the next start of ccboard (the app or `serve`).
+    /// Turn the debug log on from the next start of CCVista (the app or `serve`).
     #[command(after_help = "Examples:\n\
-        \x20 ccboard debug on")]
+        \x20 ccvista debug on")]
     On,
     /// Turn it off from the next start.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard debug off")]
+        \x20 ccvista debug off")]
     Off,
     /// Gather the debug logs into a folder on the Desktop (a .zip on macOS) to send.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard debug send")]
+        \x20 ccvista debug send")]
     Send,
 }
 
@@ -30,15 +30,15 @@ pub fn run(what: &Debug) -> Result<u8> {
     let flag = app.join(DEBUG_FLAG);
     match what {
         Debug::On => {
-            ccboard_core::paths::make_app_dir(&app)?;
+            ccvista_core::paths::make_app_dir(&app)?;
             std::fs::write(&flag, b"on\n")?;
-            println!("The debug log is on from the next start of ccboard.");
+            println!("The debug log is on from the next start of CCVista.");
         }
         Debug::Off => {
             if flag.exists() {
                 std::fs::remove_file(&flag)?;
             }
-            println!("The debug log is off from the next start of ccboard.");
+            println!("The debug log is off from the next start of CCVista.");
         }
         Debug::Send => {
             let out = gather(&app, &desktop())?;
@@ -56,7 +56,7 @@ fn desktop() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Gather the debug logs into `<into>/ccboard-debug-<time>` (`diag::gather`), zipped on
+/// Gather the debug logs into `<into>/ccvista-debug-<time>` (`diag::gather`), zipped on
 /// macOS. Returns what to send.
 pub fn gather(app: &Path, into: &Path) -> Result<PathBuf> {
     let out = into.join(diag::bundle_name(now_secs()));

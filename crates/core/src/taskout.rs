@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn the_last_lines_the_archive_and_nothing() {
-        let dir = std::env::temp_dir().join(format!("ccboard-taskout-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-taskout-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("bg1.output");
         let text: String = (1..=100).map(|i| format!("line {i}\n")).collect();

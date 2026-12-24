@@ -1,4 +1,4 @@
-//! `ccboard hook`: what Claude Code runs on SessionStart, Notification, Stop and SessionEnd
+//! `ccvista hook`: what Claude Code runs on SessionStart, Notification, Stop and SessionEnd
 //! (PLAN 7.8). It reads JSON on stdin and always exits 0. On SessionStart it writes a
 //! pointer file (which log the new session uses). On Notification and Stop it touches the
 //! wake file, and writes a pointer marked `late` when the session has none (it started
@@ -6,24 +6,24 @@
 //! the session's start. On SessionEnd it writes `sessions/<id>.ended` and touches the wake
 //! file. It prints nothing, except, with the opt-in `--carry-over`, the previous session's
 //! open to-dos on a fresh start or `/clear`: Claude Code adds that text to Claude's
-//! context, and it is the only thing ccboard ever hands to Claude.
+//! context, and it is the only thing CCVista ever hands to Claude.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use ccboard_core::adapter::claude::last_todos_in_log;
-use ccboard_core::follow::locator::encode_project;
-use ccboard_core::model::{TodoSource, TodoUpdate};
-use ccboard_core::paths::{Dirs, mtime, now_secs};
-use ccboard_core::store::archive::write_atomic;
-use ccboard_core::store::{archive_dir, db, db_path, notes};
+use ccvista_core::adapter::claude::last_todos_in_log;
+use ccvista_core::follow::locator::encode_project;
+use ccvista_core::model::{TodoSource, TodoUpdate};
+use ccvista_core::paths::{Dirs, mtime, now_secs};
+use ccvista_core::store::archive::write_atomic;
+use ccvista_core::store::{archive_dir, db, db_path, notes};
 use serde_json::{Value, json};
 
 /// The events that wake the board (and give a session started before the hook a pointer).
 pub const WAKE_EVENTS: [&str; 2] = ["Notification", "Stop"];
 
 #[derive(clap::Args)]
-#[command(hide = true)] // Claude Code runs it, not a user: not in `ccboard --help`
+#[command(hide = true)] // Claude Code runs it, not a user: not in `ccvista --help`
 pub struct Args {
     /// On a fresh start or /clear, give Claude the previous session's open to-dos.
     #[arg(long)]
@@ -37,6 +37,10 @@ pub fn run(args: &Args) -> u8 {
         return 0;
     };
     if !payload.is_object() {
+        return 0;
+    }
+    // the old app's data is not moved here yet: a folder made now would hide it
+    if ccvista_core::legacy::waiting() {
         return 0;
     }
     let dirs = Dirs::from_env();
@@ -69,7 +73,7 @@ pub fn run(args: &Args) -> u8 {
 }
 
 fn wake(dirs: &Dirs) {
-    let _ = ccboard_core::paths::make_app_dir(&dirs.app);
+    let _ = ccvista_core::paths::make_app_dir(&dirs.app);
     let _ = write_atomic(
         &dirs.app.join("wake"),
         format!("{}\n", now_secs()).as_bytes(),
@@ -94,7 +98,7 @@ fn session_id(payload: &Value) -> Option<String> {
     let id = text(payload, "session_id")
         .map(str::to_string)
         .or_else(|| text(payload, "transcript_path").map(|t| stem(Path::new(t))))?;
-    ccboard_core::paths::safe_id(&id).then_some(id)
+    ccvista_core::paths::safe_id(&id).then_some(id)
 }
 
 /// The pointer a payload gives: its id and the file's JSON; None without a log and a
@@ -114,7 +118,7 @@ pub fn record(dirs: &Dirs, payload: &Value) -> bool {
     };
     let dir = dirs.app.join("sessions");
     let _ = std::fs::remove_file(dir.join(format!("{id}.ended")));
-    let _ = ccboard_core::paths::make_app_dir(&dirs.app);
+    let _ = ccvista_core::paths::make_app_dir(&dirs.app);
     std::fs::create_dir_all(&dir).is_ok()
         && write_atomic(
             &dir.join(format!("{id}.json")),
@@ -139,7 +143,7 @@ fn record_late(dirs: &Dirs, payload: &Value) {
     if let Some(p) = pointer.as_object_mut() {
         p.shift_remove("source");
     }
-    let _ = ccboard_core::paths::make_app_dir(&dirs.app);
+    let _ = ccvista_core::paths::make_app_dir(&dirs.app);
     let _ = std::fs::create_dir_all(&dir);
     let _ = write_atomic(&path, pointer.to_string().as_bytes());
 }
@@ -152,9 +156,9 @@ fn mark_ended(dirs: &Dirs, payload: &Value) {
         return;
     };
     let dir = dirs.app.join("sessions");
-    let _ = ccboard_core::paths::make_app_dir(&dirs.app);
+    let _ = ccvista_core::paths::make_app_dir(&dirs.app);
     let _ = std::fs::create_dir_all(&dir);
-    let pids = ccboard_core::follow::status::ancestors(ANCESTORS);
+    let pids = ccvista_core::follow::status::ancestors(ANCESTORS);
     let mark = json!({"time": now_secs(), "pids": pids});
     let _ = write_atomic(
         &dir.join(format!("{id}.ended")),
@@ -229,7 +233,7 @@ pub fn carry_over(dirs: &Dirs, payload: &Value, todos: bool) -> String {
     let when: String = last_time.unwrap_or_default().chars().take(10).collect();
     let short: String = prev_id.chars().take(8).collect();
     let mut out = vec![format!(
-        "Open to-dos carried over by ccboard from the previous session in this folder ({short}, {when}). Recreate them with TaskCreate (same subjects and priorities, in_progress ones as pending) before other work, and keep TODO.md in sync:"
+        "Open to-dos carried over by CCVista from the previous session in this folder ({short}, {when}). Recreate them with TaskCreate (same subjects and priorities, in_progress ones as pending) before other work, and keep TODO.md in sync:"
     )];
     for i in open {
         let priority = i
@@ -326,7 +330,7 @@ fn copy_notes(dirs: &Dirs, from: &str, to: &str) {
 mod tests {
     use std::io::{Cursor, Read, Seek, SeekFrom};
 
-    use ccboard_core::adapter::claude::last_todos_in_log;
+    use ccvista_core::adapter::claude::last_todos_in_log;
 
     use super::last_todos;
 

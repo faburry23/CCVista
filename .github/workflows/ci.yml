@@ -86,18 +86,18 @@ jobs:
 
       # a failing cargo tree or grep fails the step; before, it read as "nothing found"
       # (review SYS-34)
-      - name: No network crate in ccboard-core
+      - name: No network crate in ccvista-core
         run: |
-          tree=$(cargo tree -p ccboard-core -e normal)
+          tree=$(cargo tree -p ccvista-core -e normal)
           if printf '%s\n' "$tree" | grep -wE "reqwest|hyper|hyper-util|h2|h3|axum|ureq|tungstenite|tokio-tungstenite|async-tungstenite|websocket|ws|curl|isahc|attohttpc|minreq|surf|actix-web|warp|tide|tiny_http|rouille|quinn|socket2"; then
-            echo "ccboard-core depends on a network crate"; exit 1
+            echo "ccvista-core depends on a network crate"; exit 1
           fi
 
-      - name: No network code in ccboard-core (review SYS-22)
+      - name: No network code in ccvista-core (review SYS-22)
         run: |
           rc=0
           grep -rnE "std::net|TcpStream|TcpListener|UdpSocket" crates/core/src || rc=$?
-          if [ "$rc" -eq 0 ]; then echo "ccboard-core has network code"; exit 1; fi
+          if [ "$rc" -eq 0 ]; then echo "ccvista-core has network code"; exit 1; fi
           if [ "$rc" -ne 1 ]; then echo "the network-code grep failed"; exit 1; fi
 
       - name: make lint

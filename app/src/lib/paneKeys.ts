@@ -8,7 +8,7 @@ export const LeafContext = createContext<EventTarget | null>(null);
  * title row's counters (phase 9.4c). */
 export const LeafArgs = createContext<Record<string, unknown>>({});
 
-export const PANE_KEY = "ccboard-key";
+export const PANE_KEY = "ccvista-key";
 
 /** Tell the focused leaf about an action. */
 export function sendPaneKey(target: EventTarget, action: string): void {

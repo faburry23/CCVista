@@ -8,9 +8,9 @@ use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ccboard_core::paths::Dirs;
-use ccboard_core::shell::NoopShell;
-use ccboard_serve::{ServeConfig, start};
+use ccvista_core::paths::Dirs;
+use ccvista_core::shell::NoopShell;
+use ccvista_serve::{ServeConfig, start};
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -39,7 +39,7 @@ fn send_only(port: u16, request: &str) -> TcpStream {
 /// board's files and every other socket.
 #[test]
 fn a_held_hub_leaves_the_server_answering_new_sockets_and_pane_files() {
-    let root = std::env::temp_dir().join(format!("ccboard-held-hub-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("ccvista-held-hub-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let dirs = Dirs {
         claude: root.join("claude"),

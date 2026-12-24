@@ -13,7 +13,7 @@
 //! ```
 //!
 //! What the user accepted at install (the network origins, the database) is kept next to
-//! the copy in `ccboard-install.json`, which the pane's own files cannot provide.
+//! the copy in `ccvista-install.json`, which the pane's own files cannot provide.
 
 use std::path::{Path, PathBuf};
 
@@ -26,7 +26,7 @@ pub fn dir(app: &Path) -> PathBuf {
 }
 
 /// The install record's file name.
-pub const INSTALL: &str = "ccboard-install.json";
+pub const INSTALL: &str = "ccvista-install.json";
 
 /// The most a pane's folder may hold.
 pub const MAX_BYTES: u64 = 20 * 1024 * 1024;
@@ -418,7 +418,7 @@ fn same_file(_: &Path, _: &Path) -> bool {
     false
 }
 
-/// A pane served from its own folder while it is being written (`ccboard pane dev`):
+/// A pane served from its own folder while it is being written (`ccvista pane dev`):
 /// what it asks for is allowed.
 pub fn dev(folder: &Path) -> Result<Installed, PaneError> {
     let manifest = read_new(folder)?;

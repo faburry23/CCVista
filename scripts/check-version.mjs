@@ -9,10 +9,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// CCBOARD_VERSION_ROOT: another folder to read the three files from, for trying the
+// CCVISTA_VERSION_ROOT: another folder to read the three files from, for trying the
 // check on copies with a wrong version
 const ROOT =
-  process.env.CCBOARD_VERSION_ROOT ??
+  process.env.CCVISTA_VERSION_ROOT ??
   resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function fail(message) {

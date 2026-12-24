@@ -4,9 +4,9 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use ccboard_core::adapter::Adapter;
-use ccboard_core::adapter::claude::ClaudeAdapter;
-use ccboard_core::model::{Event, EventBody};
+use ccvista_core::adapter::Adapter;
+use ccvista_core::adapter::claude::ClaudeAdapter;
+use ccvista_core::model::{Event, EventBody};
 use serde_json::{Value, json};
 
 /// The repository's `tests/fixtures` folder.
@@ -47,7 +47,7 @@ macro_rules! of {
         $events
             .iter()
             .filter_map(|e| match &e.body {
-                ccboard_core::model::EventBody::$variant(x) => Some(x),
+                ccvista_core::model::EventBody::$variant(x) => Some(x),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -60,7 +60,7 @@ macro_rules! events_of {
     ($events:expr, $variant:ident) => {
         $events
             .iter()
-            .filter(|e| matches!(e.body, ccboard_core::model::EventBody::$variant(_)))
+            .filter(|e| matches!(e.body, ccvista_core::model::EventBody::$variant(_)))
             .collect::<Vec<_>>()
     };
 }
@@ -79,12 +79,12 @@ impl TempDir {
             .unwrap()
             .subsec_nanos();
         let dir =
-            std::env::temp_dir().join(format!("ccboard-test-{}-{n}-{nanos}", std::process::id()));
+            std::env::temp_dir().join(format!("ccvista-test-{}-{n}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // Canonical, so it compares equal to what the locator resolves (/private/var on macOS;
         // the long name for RUNNER~1 on Windows), without the `\\?\` that Windows puts in
         // front: Claude Code's logs and git name a folder as `C:\...`.
-        Self(ccboard_core::paths::canonical(&dir).unwrap())
+        Self(ccvista_core::paths::canonical(&dir).unwrap())
     }
 
     /// A path inside the folder.
@@ -100,10 +100,10 @@ impl Drop for TempDir {
 }
 
 /// A speed budget for the opt-in bench (`make bench`): the owner's Mac's figure, times
-/// `CCBOARD_BENCH_SLACK` when set. CI sets 1.5: GitHub's shared macOS runners vary by a
+/// `CCVISTA_BENCH_SLACK` when set. CI sets 1.5: GitHub's shared macOS runners vary by a
 /// third from run to run, and the budgets leave about 15 % (bench.yml).
 pub fn budget(on_the_mac: f64) -> f64 {
-    let slack = std::env::var("CCBOARD_BENCH_SLACK")
+    let slack = std::env::var("CCVISTA_BENCH_SLACK")
         .ok()
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|s| *s >= 1.0)

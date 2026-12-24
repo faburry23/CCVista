@@ -1,13 +1,13 @@
-//! `ccboard follow`: run one follower the way the server will, printing counts only
+//! `ccvista follow`: run one follower the way the server will, printing counts only
 //! (never log content). Used to measure a quiet follower's CPU and memory.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::Context;
-use ccboard_core::follow::watch::Watch;
-use ccboard_core::follow::{Follower, Locator, Options, Target};
-use ccboard_core::paths::Dirs;
+use ccvista_core::follow::watch::Watch;
+use ccvista_core::follow::{Follower, Locator, Options, Target};
+use ccvista_core::paths::Dirs;
 
 /// How long to wait for a change before reading the status anyway.
 const HEARTBEAT: Duration = Duration::from_secs(5);

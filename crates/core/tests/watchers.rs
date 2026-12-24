@@ -4,16 +4,16 @@ mod common;
 
 use std::path::PathBuf;
 
-use ccboard_core::adapter::Adapter;
-use ccboard_core::adapter::claude::ClaudeAdapter;
-use ccboard_core::follow::{Follower, Options, Session, Source};
-use ccboard_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
-use ccboard_core::paths::Dirs;
-use ccboard_core::state::{Slice, State};
-use ccboard_core::watch::Watchers;
-use ccboard_core::watch::claims::{ClaimsWatch, claims};
-use ccboard_core::watch::risk::classify;
-use ccboard_core::watch::secrets::SecretsWatch;
+use ccvista_core::adapter::Adapter;
+use ccvista_core::adapter::claude::ClaudeAdapter;
+use ccvista_core::follow::{Follower, Options, Session, Source};
+use ccvista_core::model::{Event, EventBody, Finding, FindingKind, FindingLevel};
+use ccvista_core::paths::Dirs;
+use ccvista_core::state::{Slice, State};
+use ccvista_core::watch::Watchers;
+use ccvista_core::watch::claims::{ClaimsWatch, claims};
+use ccvista_core::watch::risk::classify;
+use ccvista_core::watch::secrets::SecretsWatch;
 use common::{TempDir, fixtures};
 use serde_json::{Value, json};
 
@@ -334,8 +334,8 @@ fn a_shell_fed_a_download_by_process_substitution_is_flagged() {
 fn a_user_rule_still_reads_a_heredoc_s_body() {
     // issue 20: the built-in rules skip a body nothing runs; the user's own rules read
     // the command as it was written, as they always did
-    use ccboard_core::watch::risk::{RuleOverrides, classify_with};
-    use ccboard_core::watch::rules::parse;
+    use ccvista_core::watch::risk::{RuleOverrides, classify_with};
+    use ccvista_core::watch::rules::parse;
     let rules = parse(
         r#"
         [[rule]]
@@ -510,7 +510,7 @@ fn two_hits_with_rule_and_place_and_none_for_hashes() {
 #[test]
 fn one_finding_per_rule_turn_and_place() {
     let mut adapter_events = Vec::new();
-    let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+    let mut adapter = ccvista_core::adapter::claude::ClaudeAdapter::new();
     adapter_events.extend(common::feed_json(
         &mut adapter,
         json!({"type": "user", "message": {"content": "one"}}),
@@ -531,7 +531,7 @@ fn one_finding_per_rule_turn_and_place() {
 fn a_password_given_to_curl_is_named_and_a_flag_s_help_is_not() {
     // issue 39: `curl -u user:password` matched no rule; a help text printed by a
     // command (`--password string`) must raise nothing
-    let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+    let mut adapter = ccvista_core::adapter::claude::ClaudeAdapter::new();
     let mut events = common::feed_json(
         &mut adapter,
         json!({"type": "user", "message": {"content": "one"}}),
@@ -559,7 +559,7 @@ fn code_printed_by_a_command_is_no_secret_but_an_env_line_is() {
     // owner's note 8: `sed -n` over Rust code printed `tokens: bool,`, and the errors pane
     // said "secret assignment in command output"
     let feed = |output: &str| {
-        let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+        let mut adapter = ccvista_core::adapter::claude::ClaudeAdapter::new();
         let mut events = common::feed_json(
             &mut adapter,
             json!({"type": "user", "message": {"content": "look"}}),
@@ -578,7 +578,7 @@ fn code_printed_by_a_command_is_no_secret_but_an_env_line_is() {
 fn a_secret_written_with_multiedit_or_notebookedit_is_found() {
     // review STA-5: their text is in `edits[].new_string` and `new_source`, which were
     // never scanned (the result is skipped: it echoes the call)
-    let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+    let mut adapter = ccvista_core::adapter::claude::ClaudeAdapter::new();
     let mut events = common::feed_json(
         &mut adapter,
         json!({"type": "user", "message": {"content": "go"}}),
@@ -618,7 +618,7 @@ fn past_its_bound_the_secrets_watcher_forgets_the_oldest_call_only() {
     // review FOL-20: past 5,000 calls waiting for a result it forgot them all, so the
     // result of a Write made just before was taken for command output, and its echo of
     // the file was reported again
-    let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+    let mut adapter = ccvista_core::adapter::claude::ClaudeAdapter::new();
     let mut calls = common::feed_json(
         &mut adapter,
         json!({"type": "user", "message": {"content": "go"}}),
@@ -744,7 +744,7 @@ fn each_turn_gets_the_right_verdict() {
 
 #[test]
 fn a_change_after_the_pass_makes_the_claim_stale() {
-    let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+    let mut adapter = ccvista_core::adapter::claude::ClaudeAdapter::new();
     let lines = [
         json!({"type": "user", "message": {"content": "go"}}),
         json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "pytest -q"}}]}}),
@@ -771,7 +771,7 @@ fn a_change_after_the_pass_makes_the_claim_stale() {
 #[test]
 fn a_markdown_file_changed_after_the_pass_leaves_the_claim_backed() {
     let claims_after = |tool: &str, file: &str| {
-        let mut adapter = ccboard_core::adapter::claude::ClaudeAdapter::new();
+        let mut adapter = ccvista_core::adapter::claude::ClaudeAdapter::new();
         let lines = [
             json!({"type": "user", "message": {"content": "go"}}),
             json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "pytest -q"}}]}}),
@@ -1750,7 +1750,7 @@ fn each_loop_is_found_once_in_its_turn() {
 #[test]
 fn loops_never_notify() {
     // like claims: frequent and not urgent; they stay in the errors pane
-    use ccboard_core::protocol::notify::Notifier;
+    use ccvista_core::protocol::notify::Notifier;
     let s = setup();
     let mut f = follower(&s, "loops.jsonl");
     let events = drain(&mut f);
@@ -1762,8 +1762,8 @@ fn loops_never_notify() {
 
 #[test]
 fn user_rules_flag_what_the_built_in_rules_do_not() {
-    use ccboard_core::watch::risk::{RuleOverrides, classify_with};
-    use ccboard_core::watch::rules::parse;
+    use ccvista_core::watch::risk::{RuleOverrides, classify_with};
+    use ccvista_core::watch::rules::parse;
     let o = RuleOverrides::default();
     let rules = parse(
         r#"
@@ -1810,7 +1810,7 @@ fn user_rules_flag_what_the_built_in_rules_do_not() {
 
 #[test]
 fn a_bad_rules_file_gives_one_message_and_no_rules() {
-    use ccboard_core::watch::rules::parse;
+    use ccvista_core::watch::rules::parse;
     for (text, says) in [
         ("[[rule]]\nname = \"x\"\npattern = '('", "bad pattern"),
         (
@@ -1868,8 +1868,8 @@ fn the_follower_reads_the_rules_file_and_its_changes() {
 
 #[test]
 fn a_rule_off_finds_nothing_one_lowered_gives_a_caution_the_set_off_finds_none() {
-    use ccboard_core::watch::risk::{RuleOverrides, classify_with};
-    use ccboard_core::watch::rules::parse;
+    use ccvista_core::watch::risk::{RuleOverrides, classify_with};
+    use ccvista_core::watch::rules::parse;
     let off = RuleOverrides::from_settings(
         &[("rules.rm-recursive.level".to_string(), json!("off"))].into(),
     );
@@ -1895,7 +1895,7 @@ fn a_rule_off_finds_nothing_one_lowered_gives_a_caution_the_set_off_finds_none()
 
 #[test]
 fn a_rule_whose_notify_is_off_marks_the_command_quietly() {
-    use ccboard_core::watch::risk::RuleOverrides;
+    use ccvista_core::watch::risk::RuleOverrides;
     let s = setup();
     let mut f = follower(&s, "risky.jsonl");
     f.watchers_mut()
@@ -1930,7 +1930,7 @@ fn a_rule_turned_off_stays_off_after_the_log_is_replaced() {
     // changes.md A5 (2026-12-11): `Follower::restart` rebuilt the watchers from their
     // defaults, so after a truncated or replaced log the settings' overrides and switches
     // were gone until the next settings change
-    use ccboard_core::watch::WatchConfig;
+    use ccvista_core::watch::WatchConfig;
     let s = setup();
     let mut f = follower(&s, "risky.jsonl");
     f.watchers_mut().configure(&WatchConfig::from_settings(
@@ -1970,7 +1970,7 @@ fn a_rule_turned_off_stays_off_after_the_log_is_replaced() {
 #[test]
 fn each_watcher_switched_off_finds_nothing_and_the_others_still_do() {
     // owner's note 7, decision 7: secrets, claims and loops each have a switch
-    use ccboard_core::watch::WatchConfig;
+    use ccvista_core::watch::WatchConfig;
     let s = setup();
     for (fixture, kind, key) in [
         ("secrets.jsonl", FindingKind::Secret, "secrets.enabled"),

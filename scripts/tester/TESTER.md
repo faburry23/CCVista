@@ -1,12 +1,12 @@
-# Testing ccboard
+# Testing CCVista
 
-Thank you for trying it. ccboard watches the Claude Code sessions on your Mac and shows
+Thank you for trying it. CCVista watches the Claude Code sessions on your Mac and shows
 them on a board. It only reads the logs Claude Code already writes; by itself it sends
 nothing, to Claude or to anyone else, never runs Claude, and never reads your credentials.
 Four things send something, and only when you turn them on: a webhook address in the
 settings gets a short post per notification, the Web page pane loads the address you type,
 a pane you install may fetch from the sites you accepted for it, and the to-do carry-over
-(`ccboard init --carry-over`) prints the previous session's open to-dos into Claude's
+(`ccvista init --carry-over`) prints the previous session's open to-dos into Claude's
 context when a session starts. `SECURITY.md` in this folder lists everything it reads,
 writes and sends.
 
@@ -14,19 +14,19 @@ This is an unsigned build, so macOS will object once. Four steps.
 
 ## 1. Open the app
 
-1. Drag `ccboard.app` from this folder to `/Applications`.
+1. Drag `CCVista.app` from this folder to `/Applications`.
 2. Right-click it, choose **Open**, then **Open** again in the dialog. If macOS only offers
    "Move to Trash": open **System Settings → Privacy & Security**, scroll down, and press
-   **Open Anyway** next to the ccboard line, then open the app again.
+   **Open Anyway** next to the CCVista line, then open the app again.
 3. If the app later says a command inside it "cannot be opened because the developer
    cannot be verified", run this once in Terminal and try again:
    ```
-   xattr -dr com.apple.quarantine /Applications/ccboard.app
+   xattr -dr com.apple.quarantine /Applications/CCVista.app
    ```
 4. The two `.command` scripts in this folder are downloaded files too: open each the
    first time with right-click → **Open**, then **Open** in the dialog.
 
-ccboard lives in the menu bar (the small icon at the top right). Closing its window keeps
+CCVista lives in the menu bar (the small icon at the top right). Closing its window keeps
 it running there; the icon brings the window back. Quit from its menu.
 
 ## 2. Install the hook (optional, recommended)
@@ -34,7 +34,7 @@ it running there; the icon brings the window back. Quit from its menu.
 **Help → Install hook…** in the app's menu. Do this from the copy in `/Applications`
 (step 1): a copy opened from this folder runs from a temporary place macOS removes later,
 so the app refuses and asks you to move it first. It shows the one change it wants to make to
-Claude Code's `~/.claude/settings.json` and asks first. With the hook, ccboard knows at
+Claude Code's `~/.claude/settings.json` and asks first. With the hook, CCVista knows at
 once which session is live when you start `claude`. Without it, it follows the most
 recently written log, which also works, a second or two later. **Help → Remove hook…**
 takes it out again.
@@ -54,13 +54,13 @@ Send a short note of what you did, what you expected and what happened, with:
 - **A screenshot**, when it is something you can see.
 - **The debug log.** Turn it on with **Help → Debug log (from the next start)** and
   answer **Restart now**, make the problem happen again, then **Help → Open debug log**
-  and send that file. (Or double-click `ccboard-debug.command` in this folder: it opens
+  and send that file. (Or double-click `ccvista-debug.command` in this folder: it opens
   the app with the log on for that run.) The log holds ids, file paths, counts and error
   messages, never what you or Claude wrote.
-- **For slowness, heat or memory**: double-click `ccboard-measure.command`, type how many
+- **For slowness, heat or memory**: double-click `ccvista-measure.command`, type how many
   hours (an afternoon is ideal), and work as usual. It writes a CSV on your Desktop with
-  the CPU and memory of ccboard and Claude Code every 30 seconds, numbers only. Send the
-  CSV, and if you can, Activity Monitor's memory figure for `ccboard-app` at the end.
+  the CPU and memory of CCVista and Claude Code every 30 seconds, numbers only. Send the
+  CSV, and if you can, Activity Monitor's memory figure for `ccvista-app` at the end.
 - **Which session**: the project folder and roughly when, so the right log can be looked
   at on your side if needed. An export (`e` in the app) holds the session's content; send
   one only if you are comfortable with that, with **redact** ticked.

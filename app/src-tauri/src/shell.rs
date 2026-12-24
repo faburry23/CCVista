@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ccboard_core::shell::{PageOp, Shell, TrayInfo};
+use ccvista_core::shell::{PageOp, Shell, TrayInfo};
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 use tauri_plugin_dialog::DialogExt;
@@ -93,7 +93,7 @@ impl Shell for AppShell {
         // the hub's thread calls this; the tray belongs to the main thread
         let app = self.app.clone();
         let state = info.state;
-        let now_ms = (ccboard_core::paths::now_secs() * 1000.0) as i64;
+        let now_ms = (ccvista_core::paths::now_secs() * 1000.0) as i64;
         let (first, second) = glance(info, now_ms);
         let _ = self.app.run_on_main_thread(move || {
             if let Some(tray) = app.tray_by_id(TRAY) {
@@ -159,14 +159,14 @@ impl Shell for AppShell {
         });
     }
 
-    /// A file of ccboard's folder in the system's app for it (Edit rules…, owner's note 7),
+    /// A file of CCVista's folder in the system's app for it (Edit rules…, owner's note 7),
     /// on the main thread without waiting for it.
     fn open_path(&self, path: &std::path::Path) {
         let app = self.app.clone();
         let path = path.to_path_buf();
         let _ = self.app.run_on_main_thread(move || {
             if let Err(e) = app.opener().open_path(path.to_string_lossy(), None::<&str>) {
-                tracing::warn!(error = %e, "a file of ccboard's folder did not open");
+                tracing::warn!(error = %e, "a file of CCVista's folder did not open");
             }
         });
     }
@@ -192,7 +192,7 @@ impl Shell for AppShell {
         let window = window.to_string();
         let label = format!("{PAGE}{id}");
         // review B.15c: which op precedes a freeze, and how long each takes on the main
-        // thread (the debug log, CCBOARD_DEBUG=1); the op's name only, never its address
+        // thread (the debug log, CCVISTA_DEBUG=1); the op's name only, never its address
         let what = op_name(&op);
         let asked = std::time::Instant::now();
         tracing::debug!(id, op = what, at_ms = since_start(), "page op asked");

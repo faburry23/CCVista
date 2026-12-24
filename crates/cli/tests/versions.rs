@@ -1,4 +1,4 @@
-//! A data folder written by a newer ccboard: every command that opens its database says
+//! A data folder written by a newer CCVista: every command that opens its database says
 //! so and what to do, and the hook stays silent (the architecture review of 2026-12-23,
 //! change 1).
 
@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use assert_cmd::Command;
-use ccboard_core::store::db;
+use ccvista_core::store::db;
 
-/// Claude Code's and ccboard's folders under a fresh temporary folder (as `cli.rs`).
+/// Claude Code's and CCVista's folders under a fresh temporary folder (as `cli.rs`).
 struct Env {
     root: PathBuf,
 }
@@ -18,34 +18,34 @@ impl Env {
         use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!("ccboard-ver-{}-{n}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("ccvista-ver-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for d in ["claude/projects", "claude/sessions", "app/archive", "work"] {
             std::fs::create_dir_all(root.join(d)).unwrap();
         }
-        let root = ccboard_core::paths::canonical(&root).unwrap();
+        let root = ccvista_core::paths::canonical(&root).unwrap();
         Self { root }
     }
 
     fn db(&self) -> PathBuf {
-        self.root.join("app").join("ccboard.sqlite")
+        self.root.join("app").join("ccvista.sqlite")
     }
 
     fn cmd(&self) -> Command {
-        let mut cmd = Command::cargo_bin("ccboard").unwrap();
+        let mut cmd = Command::cargo_bin("ccvista").unwrap();
         cmd.env("CLAUDE_CONFIG_DIR", self.root.join("claude"))
-            .env("CCBOARD_DIR", self.root.join("app"))
+            .env("CCVISTA_DIR", self.root.join("app"))
             .env("HOME", &self.root)
-            .env_remove("CCBOARD_DEBUG")
+            .env_remove("CCVISTA_DEBUG")
             .current_dir(self.root.join("work"))
             .timeout(Duration::from_secs(20));
         cmd
     }
 
-    /// The database, as a ccboard one schema ahead of this one left it.
-    fn written_by_a_newer_ccboard(&self) {
+    /// The database, as a CCVista one schema ahead of this one left it.
+    fn written_by_a_newer_ccvista(&self) {
         let conn = db::open(&self.db()).unwrap();
-        ccboard_core::store::notes::notes_set(&conn, "previous", "keep these").unwrap();
+        ccvista_core::store::notes::notes_set(&conn, "previous", "keep these").unwrap();
         conn.execute(
             "INSERT INTO schema_version(version) VALUES (?1)",
             [db::SCHEMA_VERSION + 1],
@@ -75,8 +75,8 @@ fn encode(path: &Path) -> String {
 
 fn sentence() -> String {
     format!(
-        "this data folder was written by a newer ccboard (schema {}; this one knows {}): \
-         update ccboard, or point CCBOARD_DIR at another folder",
+        "this data folder was written by a newer CCVista (schema {}; this one knows {}): \
+         update CCVista, or point CCVISTA_DIR at another folder",
         db::SCHEMA_VERSION + 1,
         db::SCHEMA_VERSION
     )
@@ -85,7 +85,7 @@ fn sentence() -> String {
 #[test]
 fn every_command_that_opens_a_newer_database_says_so_and_fails() {
     let env = Env::new();
-    env.written_by_a_newer_ccboard();
+    env.written_by_a_newer_ccvista();
     let commands: [&[&str]; 9] = [
         &["sessions"],
         &["grep", "x"],
@@ -109,7 +109,7 @@ fn every_command_that_opens_a_newer_database_says_so_and_fails() {
 #[test]
 fn the_hook_on_a_newer_database_is_silent_exits_0_and_writes_nothing() {
     let env = Env::new();
-    env.written_by_a_newer_ccboard();
+    env.written_by_a_newer_ccvista();
     let logs = env
         .root
         .join("claude/projects")

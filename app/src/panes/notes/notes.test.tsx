@@ -542,7 +542,7 @@ test("notes the server answers with an error for their req: not saved and why, a
 });
 
 test("a server that sends no req back: saved is said by the text, and no answer after the wait, as before", () => {
-  // an older `ccboard serve` ignores the `req` of a `notes_set`: its answer has none,
+  // an older `ccvista serve` ignores the `req` of a `notes_set`: its answer has none,
   // and a failed write is answered by nothing
   vi.useFakeTimers();
   const { sent, t } = editor();

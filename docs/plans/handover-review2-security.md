@@ -9,11 +9,11 @@ changed. Tests are in five new files, not committed; the patch is
 
 | Command | Time | Result |
 |---|---|---|
-| `cargo test -p ccboard-core --test review2_sec_git -- --test-threads=1` | 20 s | 9 pass |
-| `cargo test -p ccboard-core --test review2_sec_files` | 1 s | 4 pass, 3 fail |
-| `cargo test --release -p ccboard-core --test review2_sec_query` | 50 s after the build; takes 1.5 GB of memory for 4 s and 9 cores | 3 fail |
-| `cargo test --release -p ccboard-core --test review2_sec_redact -- --test-threads=1` | 8 minutes after a 7-minute release build. Never in a debug build: I stopped that after 10 minutes. `REVIEW2_BYTES=200000` makes the timing test 17 s | 1 pass, 2 fail |
-| `cargo test -p ccboard-serve --test review2_sec_serve` (needs `app/dist`) | 2 s | 4 pass, 1 fail |
+| `cargo test -p ccvista-core --test review2_sec_git -- --test-threads=1` | 20 s | 9 pass |
+| `cargo test -p ccvista-core --test review2_sec_files` | 1 s | 4 pass, 3 fail |
+| `cargo test --release -p ccvista-core --test review2_sec_query` | 50 s after the build; takes 1.5 GB of memory for 4 s and 9 cores | 3 fail |
+| `cargo test --release -p ccvista-core --test review2_sec_redact -- --test-threads=1` | 8 minutes after a 7-minute release build. Never in a debug build: I stopped that after 10 minutes. `REVIEW2_BYTES=200000` makes the timing test 17 s | 1 pass, 2 fail |
+| `cargo test -p ccvista-serve --test review2_sec_serve` (needs `app/dist`) | 2 s | 4 pass, 1 fail |
 
 Everything ran against made-up repositories, temp folders and 127.0.0.1 listeners.
 
@@ -44,7 +44,7 @@ plain git and prints whether the marker fires: with git 2.98, 25 of 29 fire (the
 that do not: two filter names an attribute cannot carry, the diff drivers under
 `--shortstat`, the aliases and pagers); with Apple's 2.54 the hooks control does not fire
 either. `core.fsmonitor = true` has no control (plain git would start the daemon). None
-fires through ccboard. Covered:
+fires through CCVista. Covered:
 
 - `core.fsmonitor`: a script, with hook version 2, in an `include.path` file, in an
   `includeIf gitdir:` and an `includeIf onbranch:` file, and `= true` (no daemon started).
@@ -61,15 +61,15 @@ fires through ccboard. Covered:
   openpgp, ssh and x509.
 - A submodule with a changed file, its own fsmonitor and filter, `submodule.sub.ignore=none`.
 - A bare repository's folder inside a repository, with `core.worktree`, as the session's
-  folder and a folder inside it (`safe.bareRepository` is not set by ccboard; the overrides
+  folder and a folder inside it (`safe.bareRepository` is not set by CCVista; the overrides
   cover it).
 - A partial clone whose remote is `ext::<script>` with `remote.origin.uploadpack` set.
-- `GIT_TEST_ASSUME_DIFFERENT_OWNER=1`: git itself refuses the repository (ccboard passes
+- `GIT_TEST_ASSUME_DIFFERENT_OWNER=1`: git itself refuses the repository (CCVista passes
   no `safe.directory`).
 
 READ `grep -rn 'Command::new("git")' crates`: three places. `state/git.rs:98` is the
 builder; `project.rs:261` is inside a test; `cli/build.rs:6` runs at build time in
-ccboard's own checkout. No bypass.
+CCVista's own checkout. No bypass.
 
 READ, the gap: nothing checks git's version, and nothing here ran on an older git. What
 the fix needs, from git's release notes (fetched; they describe the features, not always
@@ -85,7 +85,7 @@ maintenance releases carry it I did not check). So, not run:
 - Older than 2.45: a partial clone's `log --shortstat` fetches; `core.sshCommand=false` and
   `protocol.ext.allow=never` still apply, `remote.<name>.uploadpack` on a local path does not.
 Smallest correction: probe once, not a version number: run
-`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=ccboard.probe GIT_CONFIG_VALUE_0=1 git config --get ccboard.probe`
+`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=ccvista.probe GIT_CONFIG_VALUE_0=1 git config --get ccvista.probe`
 and `git --no-lazy-fetch version`; when either fails, run only `rev-parse` and say in the
 git pane that a newer git is needed.
 
@@ -123,7 +123,7 @@ still open, not a new hole. Smallest correction: `origin_ok` takes the forwarded
 when `tailnet_name` is set and the forwarded host equals it.
 
 Legitimate uses now refused (READ): the app's window (`http://127.0.0.1:<port>`),
-`panes dev` and `ccboard serve --port` name the server and pass. Refused: the board
+`panes dev` and `ccvista serve --port` name the server and pass. Refused: the board
 through `ssh -L 8080:127.0.0.1:<port>` (Host `localhost:8080`) or any reverse proxy other
 than `tailscale serve`. No document promises those.
 
@@ -147,18 +147,18 @@ before: a token holder still makes the server POST the fixed body anywhere.
 
 RAN `review2_sec_files.rs::the_install_record_is_served_under_no_spelling_and_no_link`
 (passes) on APFS: 23 paths through `panes::file`, none served: upper and mixed case, the
-long s (`ccboard-inſtall.json`, which APFS folds to the record), trailing dot, blank and
+long s (`ccvista-inſtall.json`, which APFS folds to the record), trailing dot, blank and
 slash, `lib/../`, `./`, a hard link and two symlinks to the record added after install, a
 symlink to a file outside, a symlink to the folder above, a symlink to a hidden file and
 to a hidden folder, `.hidden`, `%2ehidden`, `::$DATA`, a NUL.
 RAN `a_panes_own_file_under_the_records_name_gives_it_nothing` (passes): a source folder
-carrying `CCBOARD-INSTALL.JSON` or `ccboard-inſtall.json` with `"query": true` installs
+carrying `CCVISTA-INSTALL.JSON` or `ccvista-inſtall.json` with `"query": true` installs
 with nothing accepted.
 RAN over HTTP in `what_held_before_still_holds` (passes): the same with `%2e`, `%2E`,
 `%252e`, `%2D`, `%00`, `%20`, `%C5%BF`, `..%2f`, `..%5c`.
 READ, Windows: `canonicalize` returns the name as stored, so case, trailing dots and
 blanks and 8.3 names reach `is_install_record`. `good_path` lets `:` through; whether
-`canonicalize("ccboard-install.json::$DATA")` returns the name without the stream I could
+`canonicalize("ccvista-install.json::$DATA")` returns the name without the stream I could
 not run. `same_file` is always false there. Smallest correction: `good_path` refuses `:`.
 
 ## 5. Pane queries (26a7ece): does not hold
@@ -215,11 +215,11 @@ The board's `LIMITS` (READ `app/src/userPanes/index.tsx`, not run):
 
 ## 6. Data folder mode (ef2f2a0): holds for a new folder
 
-RAN, 28 runs of the `ccboard` binary, each with `CCBOARD_DIR` naming a folder two levels
+RAN, 28 runs of the `ccvista` binary, each with `CCVISTA_DIR` naming a folder two levels
 below one that did not exist, umask 022. Fifteen made the folder, all 0700: `sessions`,
 `grep`, `stats`, `history`, `approvals`, `export`, `serve`, `reindex`, `config export`,
 `config import`, `debug on`, `clean --archive-days`, `hook` (a SessionStart payload), and
-`status` and `sessions` with `CCBOARD_DEBUG=1`. Ten ran and made nothing: `status`,
+`status` and `sessions` with `CCVISTA_DEBUG=1`. Ten ran and made nothing: `status`,
 `clean`, `query`, `ps`, `init`, `audit`, `import-ccview` (nothing to import), `panes
 list`, `debug send`, `follow` (no session). Three did not exercise their writer: `panes
 dev` (my folder had no manifest), `dump-frames` and `serve --record` (my usage errors).
@@ -235,11 +235,11 @@ Gaps:
   fix, the owner's included, keeps a 0755 folder, and `write_atomic` (`private = false`)
   makes `diffs/*.diff` (session content), the hook's `sessions/*.json`, debug logs and
   pane files by the umask. The archive, the database and `server.json` are 0600 by
-  themselves. Smallest correction: when the folder is ccboard's default one (not
-  `$CCBOARD_DIR`), `make_app_dir` sets 0700 on it once; or the diffs are written private.
+  themselves. Smallest correction: when the folder is CCVista's default one (not
+  `$CCVISTA_DIR`), `make_app_dir` sets 0700 on it once; or the diffs are written private.
 - RAN `a_data_folder_somebody_else_made_is_not_taken` (FAILS): "make_app_dir took a link
   to a folder open to all (777) as the data folder: Ok(())". Only the temp fallback
-  (`ccboard-<user>` in a shared `/tmp`, no home folder; not macOS, whose temp folder is the
+  (`ccvista-<user>` in a shared `/tmp`, no home folder; not macOS, whose temp folder is the
   user's own). There another user who makes the name first reads everything written, and
   `write_private` follows a link named `server.json` and truncates its target (READ). The
   code's comment says the owner is not checked. Smallest correction: in the fallback only,
@@ -249,7 +249,7 @@ Gaps:
 
 RAN `spellings_links_and_dots_do_not_reach_a_secret_of_the_home_folder` (passes): seven
 made-up secrets (`.ssh/id`, `.claude/.credentials.json`, `.claude.json`, `.netrc`,
-`Library/Application Support/ccboard/server.json`, `…/Claude/config.json`,
+`Library/Application Support/ccvista/server.json`, `…/Claude/config.json`,
 `Library/Keychains/…`), with the session in the home folder and in the folder above it:
 as they are, upper case, through `..`, with a long s, the home folder's own name in upper
 case, a symlink in the project, a linked folder, a home folder given as a link. None

@@ -3,7 +3,7 @@
 //! counting allocator. A measurement, not a check: it prints and passes. Opt-in, in
 //! --release (a debug build allocates differently):
 //!
-//! `cargo test --release -p ccboard-core --test memory_owners -- --ignored --nocapture`
+//! `cargo test --release -p ccvista-core --test memory_owners -- --ignored --nocapture`
 
 mod common;
 
@@ -11,11 +11,11 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-use ccboard_core::follow::{Follower, Options, Session, Source};
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::hub::{Hub, HubConfig};
-use ccboard_core::shell::NoopShell;
-use ccboard_core::state::SLICES;
+use ccvista_core::follow::{Follower, Options, Session, Source};
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::hub::{Hub, HubConfig};
+use ccvista_core::shell::NoopShell;
+use ccvista_core::state::SLICES;
 use common::{TempDir, rss, write_big_log};
 use serde_json::json;
 
@@ -154,7 +154,7 @@ fn where_the_memory_goes_when_a_big_session_is_opened() {
         shell: Arc::new(NoopShell),
     });
     let (id, rx) = hub.connect();
-    let canonical = ccboard_core::paths::canonical(&path).unwrap();
+    let canonical = ccvista_core::paths::canonical(&path).unwrap();
     hub.receive(
         id,
         &json!({"type": "subscribe", "sub": "main", "session": canonical, "history": "all"})

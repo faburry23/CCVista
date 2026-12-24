@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use ccboard_core::state::Slice;
-use ccboard_core::state::diff::DiffKind;
-use ccboard_core::state::versions::{first_originals_from_log, originals_from_log, versions};
+use ccvista_core::state::Slice;
+use ccvista_core::state::diff::DiffKind;
+use ccvista_core::state::versions::{first_originals_from_log, originals_from_log, versions};
 use serde_json::{Value, json};
 
 use super::{events_of, state_of, state_of_events};
@@ -140,8 +140,8 @@ fn originals_come_from_the_raw_log() {
 fn a_notebook_edit_marks_the_notebook_changed() {
     // review STA-9: NotebookEdit was queued, then dropped at its result (not a file
     // change, and its path is `notebook_path`)
-    use ccboard_core::model::{Event, EventBody, ToolCall, ToolResult};
-    use ccboard_core::state::State;
+    use ccvista_core::model::{Event, EventBody, ToolCall, ToolResult};
+    use ccvista_core::state::State;
     let at = |seq: u64, body: EventBody| Event {
         turn: 2,
         seq,
@@ -181,8 +181,8 @@ fn a_notebook_edit_marks_the_notebook_changed() {
 fn a_version_is_at_its_calls_line() {
     // review STA-10: `Version.seq` and `last_seq` were the result's line, so a selection
     // made on the call's line found no file (the reference and versions.rs use the call's)
-    use ccboard_core::model::{Event, EventBody, ToolCall, ToolResult};
-    use ccboard_core::state::State;
+    use ccvista_core::model::{Event, EventBody, ToolCall, ToolResult};
+    use ccvista_core::state::State;
     let at = |seq: u64, body: EventBody| Event {
         turn: 3,
         seq,
@@ -228,7 +228,7 @@ fn one_pass_finds_each_files_first_original() {
 fn a_diff_of_two_unrelated_long_texts_keeps_its_counts() {
     // review STA-16: the diff now has a deadline; past it the diff may be larger, never
     // wrong: every old line removed and every new line added
-    use ccboard_core::state::diff::line_counts;
+    use ccvista_core::state::diff::line_counts;
     let old: String = (0..10_000).map(|i| format!("old {i}\n")).collect();
     let new: String = (0..10_000).map(|i| format!("new {i}\n")).collect();
     assert_eq!(line_counts(&old, &new), (10_000, 10_000));
@@ -237,7 +237,7 @@ fn a_diff_of_two_unrelated_long_texts_keeps_its_counts() {
 #[test]
 fn a_files_diff_over_a_turn_or_the_session() {
     // owner's note 11: the diff Ctrl+O opens in the editor
-    use ccboard_core::export::review::{DiffScope, NoDiff, file_diff};
+    use ccvista_core::export::review::{DiffScope, NoDiff, file_diff};
     let p = "/x/app.py";
     let edit = |i: usize, old: &str, new: &str| {
         vec![
@@ -366,7 +366,7 @@ fn a_later_edit_s_original_anchors_the_versions_again() {
 fn a_diff_that_cannot_be_rebuilt_shows_the_changes_as_the_log_has_them() {
     // issue 12: Ctrl+O 2 and 3 refused ("the file could not be rebuilt from the log") on
     // a file changed through Bash, though the log has each change's own hunks
-    use ccboard_core::export::review::{DiffScope, NoDiff, file_diff};
+    use ccvista_core::export::review::{DiffScope, NoDiff, file_diff};
     let p = "/x/TODO.md";
     let mut lines = vec![json!({"type": "user", "message": {"content": "one"}})];
     lines.extend(bash_edit("b1", p, 4, &[" keep", "-old", "+new"]));

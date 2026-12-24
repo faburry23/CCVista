@@ -10,7 +10,7 @@ export function unknown(kind: string, name: unknown): void {
   if (said.has(key)) return;
   said.add(key);
   console.warn(
-    `ccboard: unknown ${kind} ${JSON.stringify(name) ?? String(name)} ignored (this page may be older than the server: reload)`,
+    `ccvista: unknown ${kind} ${JSON.stringify(name) ?? String(name)} ignored (this page may be older than the server: reload)`,
   );
 }
 

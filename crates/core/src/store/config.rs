@@ -1,4 +1,4 @@
-//! Settings and layouts as a file (phase 9.5b): `{"ccboard": 1, "settings": {...},
+//! Settings and layouts as a file (phase 9.5b): `{"ccvista": 1, "settings": {...},
 //! "layouts": {name: tree}}`, to carry them to another machine or a fresh data folder.
 //! Every setting except a user pane's own (`pane:<id>`), the panes' cleared entries
 //! (`ack:…`, one session's) and the games' best scores, and
@@ -36,7 +36,7 @@ pub fn export(conn: &Connection) -> rusqlite::Result<Value> {
             trees.insert(name, tree);
         }
     }
-    Ok(json!({"ccboard": VERSION, "settings": values, "layouts": trees}))
+    Ok(json!({"ccvista": VERSION, "settings": values, "layouts": trees}))
 }
 
 /// What an import would change: the settings whose value differs (key, now, new) and the
@@ -56,11 +56,15 @@ impl Plan {
     }
 }
 
-/// What importing `file` would change; an error when it is not a ccboard file, or when
+/// What importing `file` would change; an error when it is not a CCVista file, or when
 /// a setting it would write is for a rule that does not exist.
 pub fn plan(conn: &Connection, file: &Value) -> Result<Plan, String> {
-    if file.get("ccboard").and_then(Value::as_u64) != Some(VERSION) {
-        return Err("not a ccboard settings file (no \"ccboard\": 1)".into());
+    // a file exported before 2026-12-24 has the app's old name as its key
+    let marked = file
+        .get("ccvista")
+        .or_else(|| file.get(crate::legacy::NAME));
+    if marked.and_then(Value::as_u64) != Some(VERSION) {
+        return Err("not a CCVista settings file (no \"ccvista\": 1)".into());
     }
     let now = settings::get_all(conn).map_err(|e| e.to_string())?;
     let names = layouts::list(conn).map_err(|e| e.to_string())?;

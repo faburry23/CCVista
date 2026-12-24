@@ -1,13 +1,13 @@
 # Database schema
 
 Generated from the code (`crates/core/src/store/db.rs`); a test fails when it is stale.
-Schema version 2. The file is `<app dir>/ccboard.sqlite`.
-`ccboard reindex` rebuilds these tables from the archive: `sessions`, `turns`, `prompts`, `answers`, `calls`, `files`, `file_versions`, `tests`, `findings`, `fts_prompts`, `fts_answers`, `fts_commands`, `fts_paths`. The others
+Schema version 2. The file is `<app dir>/ccvista.sqlite`.
+`ccvista reindex` rebuilds these tables from the archive: `sessions`, `turns`, `prompts`, `answers`, `calls`, `files`, `file_versions`, `tests`, `findings`, `fts_prompts`, `fts_answers`, `fts_commands`, `fts_paths`. The others
 (notes, bookmarks, layouts, settings, approvals, `fts_notes`, built from the notes, and
 `schema_version`) are the user's and stay.
 Migrations run forward only, each in one transaction that adds one `schema_version` row;
 nothing is ever migrated back.
-Query it with `ccboard query "<sql>"` (read-only).
+Query it with `ccvista query "<sql>"` (read-only).
 
 ## schema_version
 

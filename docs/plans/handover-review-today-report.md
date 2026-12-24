@@ -223,12 +223,12 @@ input still gets past (1, 2, 3).
 - Smallest fix: allow only `[A-Za-z0-9_-]` (every real id is a UUID or `agent-…`), in
   `safe_id`, in `delete_session` and in `routes.rs`.
 
-### 14. `ccboard serve`: Ctrl+C while the server starts no longer ends the process
+### 14. `ccvista serve`: Ctrl+C while the server starts no longer ends the process
 - Commit `8b55ecd`, `crates/serve/src/lib.rs:123`; `crates/cli/src/serve.rs` (the watch is
   made before `start`).
 - From `Stop::watch()` the signals are kept, and nothing reads them until `stop.wait()`.
   If `start(cfg)` or the `tailscale` step hangs, Ctrl+C and SIGTERM do nothing.
-- Lines: `let stop = ccboard_serve::Stop::watch().context(...)?; let running = start(cfg).context(...)?;`
+- Lines: `let stop = ccvista_serve::Stop::watch().context(...)?; let running = start(cfg).context(...)?;`
   and, much later, `stop.wait()`.
 - Sure: likely by reading; it needs a start that hangs.
 - Smallest fix: none unless it is seen; a second signal could exit at once.
@@ -268,7 +268,7 @@ input still gets past (1, 2, 3).
 ## Not verified (no finding)
 - `never` and `home_hidden` compare paths by exact case (`project.rs:128`,
   `real.starts_with(d)`). With the home folder as project, a path typed in another case
-  (`library/application support/ccboard/server.json`) would get past `never` only if
+  (`library/application support/ccvista/server.json`) would get past `never` only if
   `canonicalize` keeps the case as typed on macOS; I believe it returns the stored case,
   so probably no gap. A test with such a path would settle it.
 

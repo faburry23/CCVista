@@ -37,9 +37,9 @@ pub fn origin_ok(headers: &HeaderMap, names: &Names) -> bool {
 /// The names a request may give the server beyond this machine's own.
 #[derive(Debug, Clone, Default)]
 pub struct Names {
-    /// This machine's tailnet name, behind `tailscale serve` (`ccboard serve --tailscale`).
+    /// This machine's tailnet name, behind `tailscale serve` (`ccvista serve --tailscale`).
     pub tailnet: Option<String>,
-    /// The hosts of `ccboard serve --allow-host`: a name (at any port) or a name with
+    /// The hosts of `ccvista serve --allow-host`: a name (at any port) or a name with
     /// its port (that address only).
     pub allowed: Vec<String>,
 }
@@ -106,10 +106,10 @@ pub fn refuse(headers: &HeaderMap, allow: &[String]) -> Option<String> {
     let login = headers.get(LOGIN_HEADER).and_then(|v| v.to_str().ok());
     match login {
         None if headers.contains_key("x-forwarded-for") => {
-            Some("ccboard: proxied request without a Tailscale identity\n".into())
+            Some("ccvista: proxied request without a Tailscale identity\n".into())
         }
         Some(login) if !allow.is_empty() && !allow.iter().any(|a| a == login) => {
-            Some(format!("ccboard: {login} is not allowed here\n"))
+            Some(format!("ccvista: {login} is not allowed here\n"))
         }
         _ => None,
     }

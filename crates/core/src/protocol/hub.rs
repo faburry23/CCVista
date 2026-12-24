@@ -170,7 +170,7 @@ pub struct HubConfig {
     pub project: PathBuf,
     /// Archive and index the followed sessions.
     pub record: bool,
-    /// Recording stays off whatever the settings say (`ccboard serve --no-record`).
+    /// Recording stays off whatever the settings say (`ccvista serve --no-record`).
     pub forced_off: bool,
     /// Native actions.
     pub shell: Arc<dyn Shell>,
@@ -241,9 +241,9 @@ pub const ARCHIVE_MAX_MB: f64 = 2000.0;
 
 /// Why a guest records nothing with Recording on, in the `recorder` frame's `stopped`
 /// (the settings screen shows it).
-pub const LEFT_TO_OWNER: &str = "another ccboard owns this data folder: this one only shows the session and records nothing of it";
+pub const LEFT_TO_OWNER: &str = "another CCVista owns this data folder: this one only shows the session and records nothing of it";
 /// A guest's answer to `sessions_delete` while an owner runs.
-pub const NOT_OWNER: &str = "another ccboard owns this data folder: delete it there";
+pub const NOT_OWNER: &str = "another CCVista owns this data folder: delete it there";
 
 /// The hub. Share it with `Arc`; every method takes `&self`.
 pub struct Hub {
@@ -258,7 +258,7 @@ pub(super) struct Inner {
     next_id: u64,
     entries: BTreeMap<String, Entry>,
     pub(super) db: Option<Connection>,
-    /// The folder `ccboard pane dev` serves a pane from (step 8.2).
+    /// The folder `ccvista pane dev` serves a pane from (step 8.2).
     pub(super) dev_pane: Option<std::path::PathBuf>,
     started: String,
     system: Option<sysinfo::System>,
@@ -268,7 +268,7 @@ pub(super) struct Inner {
     wake_tx: Sender<()>,
     /// When the archive is swept next (set on the first tick).
     next_clean: Option<Instant>,
-    /// Why there is no database, when a newer ccboard wrote it (`db::TooNew`'s sentence):
+    /// Why there is no database, when a newer CCVista wrote it (`db::TooNew`'s sentence):
     /// the `no_store` answers say it.
     pub(super) too_new: Option<String>,
     /// This hub owns the data folder: of the processes on it, the one that records,
@@ -383,8 +383,8 @@ pub const MAX_QUERIES_PER_PANE: usize = 4;
 type Answer = (u64, String, String, u32, Vec<Event>);
 
 /// Try for the data folder's lock: whether this hub owns the folder, and the lock when
-/// it holds it. A hub that never records (`ccboard serve --no-record`, a folder a newer
-/// ccboard wrote) does not try: it would keep one that records from owning. A lock file
+/// it holds it. A hub that never records (`ccvista serve --no-record`, a folder a newer
+/// CCVista wrote) does not try: it would keep one that records from owning. A lock file
 /// that cannot be opened says nothing of an owner: the hub acts alone, as every hub did.
 fn own_folder(cfg: &HubConfig) -> (bool, Option<crate::store::owner::OwnerLock>) {
     use crate::store::owner::{Take, take};
@@ -395,12 +395,12 @@ fn own_folder(cfg: &HubConfig) -> (bool, Option<crate::store::owner::OwnerLock>)
         Take::Held(lock) => (true, Some(lock)),
         Take::Taken => {
             tracing::info!(
-                "another ccboard owns this data folder: this one follows and shows, and does not record"
+                "another CCVista owns this data folder: this one follows and shows, and does not record"
             );
             (false, None)
         }
         Take::Unknown(e) => {
-            tracing::warn!(error = %e, "cannot open the data folder's lock (owner.lock): acting as its only ccboard");
+            tracing::warn!(error = %e, "cannot open the data folder's lock (owner.lock): acting as its only CCVista");
             (true, None)
         }
     }
@@ -420,7 +420,7 @@ impl Hub {
         // always open: settings, layouts, notes and bookmarks live there whether or not
         // sessions are recorded; `record` gates the archive and the index only (review B.2)
         let opened = crate::store::db::open(&crate::store::db_path(&cfg.dirs.app));
-        // a newer ccboard's folder: nothing is recorded into it, whatever the tray says,
+        // a newer CCVista's folder: nothing is recorded into it, whatever the tray says,
         // and every store request is answered with what to do
         let too_new = opened
             .as_ref()
@@ -615,7 +615,7 @@ impl Hub {
             };
             // a worker that cannot start drops `run`, and the slot with it
             if let Err(e) = std::thread::Builder::new()
-                .name("ccboard-query".into())
+                .name("ccvista-query".into())
                 .spawn(run)
             {
                 tracing::warn!(error = %e, "cannot start a worker for a pane's query");
@@ -660,7 +660,7 @@ impl Hub {
                 let _ = wake.send(());
             };
             if let Err(e) = std::thread::Builder::new()
-                .name("ccboard-history".into())
+                .name("ccvista-history".into())
                 .spawn(read)
             {
                 tracing::warn!(error = %e, "cannot start a worker to read a turn again");
@@ -775,7 +775,7 @@ impl Hub {
     }
 
     /// Serve a pane from this folder as it is, with what it asks for allowed
-    /// (`ccboard pane dev`, step 8.2).
+    /// (`ccvista pane dev`, step 8.2).
     pub fn set_dev_pane(&self, folder: Option<std::path::PathBuf>) {
         self.lock().dev_pane = folder;
     }
@@ -832,7 +832,7 @@ impl Hub {
     }
 
     /// Whether this hub owns the data folder (`store::owner`): true for the first
-    /// long-running ccboard on it, false for one started beside it (a guest).
+    /// long-running CCVista on it, false for one started beside it (a guest).
     pub fn owner(&self) -> bool {
         self.lock().folder_owner
     }
@@ -1627,7 +1627,7 @@ impl Inner {
         let (tx, wake) = (self.built_tx.clone(), self.wake_tx.clone());
         let key = build.key.clone();
         let spawned = std::thread::Builder::new()
-            .name("ccboard-follow".into())
+            .name("ccvista-follow".into())
             .spawn(move || {
                 let _ = tx.send(build.run(wake.clone()));
                 let _ = wake.send(());
@@ -1841,7 +1841,7 @@ impl Inner {
         let Take::Held(lock) = take(&self.cfg.dirs.app) else {
             return;
         };
-        tracing::info!("the ccboard that owned this data folder is gone: this one owns it now");
+        tracing::info!("the CCVista that owned this data folder is gone: this one owns it now");
         (self.folder_owner, self._folder_lock) = (true, Some(lock));
         self.set_record(self.cfg.record);
         self.next_clean = None;
@@ -2244,7 +2244,7 @@ impl Inner {
         let (tx, rx) = sync_channel(1);
         entry.recorder_job = Some((path, rx, r.holds()));
         let spawned = std::thread::Builder::new()
-            .name("ccboard-record".into())
+            .name("ccvista-record".into())
             .spawn(move || {
                 let conn = crate::store::db::open(&crate::store::db_path(&app)).ok();
                 r.take_over(conn.as_ref());
@@ -2351,7 +2351,7 @@ impl Inner {
         let (tx, rx) = sync_channel(1);
         entry.git_job = Some((f.session().path.clone(), rx));
         let spawned = std::thread::Builder::new()
-            .name("ccboard-git".into())
+            .name("ccvista-git".into())
             .spawn(move || {
                 let _ = tx.send(GitRead::read(Path::new(&root), since.as_deref()));
                 let _ = wake.send(());
@@ -2569,7 +2569,7 @@ impl Inner {
 
     /// Whether this process is the one that counts the session's hand approvals and
     /// posts its notices to the webhook (issue 39; sweep 4, finding 1). The desktop app
-    /// and `ccboard serve` on one data folder each have a hub, and each did both. The
+    /// and `ccvista serve` on one data folder each have a hub, and each did both. The
     /// one whose recorder holds the session's archive lock does; so does any process
     /// while nobody holds it (recording off everywhere, or no recorder got the lock),
     /// which is how it was. A process with Recording off beside one that records the
@@ -2578,7 +2578,7 @@ impl Inner {
     ///
     /// Ownership of the data folder comes first: a guest counts and posts nothing while
     /// an owner runs, and the rule above is the owner's (and that of a hub alone on the
-    /// folder that never owns it: `ccboard serve --no-record`).
+    /// folder that never owns it: `ccvista serve --no-record`).
     fn speaks_for(&self, key: &str) -> bool {
         if self.owner_elsewhere() {
             return false;
@@ -2611,7 +2611,7 @@ impl Inner {
         self.cfg.record && self.folder_owner
     }
 
-    /// Another ccboard owns the data folder now: this hub does not, and one that does is
+    /// Another CCVista owns the data folder now: this hub does not, and one that does is
     /// alive (the lock is tried and let go at once, so asked only when something hangs
     /// on it).
     fn owner_elsewhere(&self) -> bool {
@@ -2620,7 +2620,7 @@ impl Inner {
 
     /// The data folder, owned for as long as the value returned is kept: what only an
     /// owner does (deleting a session) is done under it. An owner has it already (None).
-    /// A guest gets it only while no owner runs (`ccboard serve --no-record` alone on
+    /// A guest gets it only while no owner runs (`ccvista serve --no-record` alone on
     /// the folder, or the moment after the owner quit); `Err` while one does.
     pub(super) fn own_for_now(&self) -> Result<Option<crate::store::owner::OwnerLock>, ()> {
         use crate::store::owner::{Take, take};
@@ -3249,7 +3249,7 @@ mod tests {
         use crate::follow::locator::encode_project;
         use crate::paths::Dirs;
         use std::time::{Duration, Instant};
-        let tmp = std::env::temp_dir().join(format!("ccboard-hub-reuse-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("ccvista-hub-reuse-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("proj")).unwrap();
         let tmp = crate::paths::canonical(&tmp).unwrap();

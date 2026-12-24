@@ -1,12 +1,12 @@
-//! Everything ccboard reads, writes, deletes, listens on and sends: one table for
-//! `docs/SECURITY.md` (generated from it; a test fails when it is stale), `ccboard audit`
+//! Everything CCVista reads, writes, deletes, listens on and sends: one table for
+//! `docs/SECURITY.md` (generated from it; a test fails when it is stale), `ccvista audit`
 //! (which prints it with the real paths) and PLAN section 11 (which points here). Review
 //! SYS-24 = DOC-4, SYS-25, FOL-13 = DOC-5: three lists had drifted apart.
 //!
 //! In a path, `~/.claude` stands for Claude Code's folder and `<app dir>` for this app's;
-//! `ccboard audit` puts the real ones in.
+//! `ccvista audit` puts the real ones in.
 
-/// What ccboard does with a path.
+/// What CCVista does with a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
     /// Reads it.
@@ -22,7 +22,7 @@ pub enum Act {
 }
 
 impl Act {
-    /// The word `ccboard audit` prints.
+    /// The word `ccvista audit` prints.
     pub fn word(self) -> &'static str {
         match self {
             Act::Read => "read",
@@ -112,13 +112,13 @@ pub const ROWS: &[Row] = &[
         Read,
         "`<app dir>/debug-logs/`",
         "",
-        "while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits, and the time on the last line of a run that never quit; `ccboard debug send` and Help → Save debug logs… copy them",
+        "while the debug log is on, at start: the files' names, times and sizes, to keep the newest within the limits, and the time on the last line of a run that never quit; `ccvista debug send` and Help → Save debug logs… copy them",
     ),
     row(
         Read,
         "`~/.claude/settings.json`",
         "",
-        "the desktop app, at start and when you click its Help → … hook item, and `ccboard init` before adding the hook: only whether ccboard's hook is registered, and where. The app's Help → Turn on (or off) Claude Code's to-do tools… item: only whether `env` has `CLAUDE_CODE_ENABLE_TODO_TOOLS`",
+        "the desktop app, at start and when you click its Help → … hook item, and `ccvista init` before adding the hook: only whether CCVista's hook is registered, and where. The app's Help → Turn on (or off) Claude Code's to-do tools… item: only whether `env` has `CLAUDE_CODE_ENABLE_TODO_TOOLS`",
     ),
     row(
         Read,
@@ -130,7 +130,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "a settings file you name",
         "",
-        "only `ccboard config import <file>` or the settings screen's Import…: the file you pick, nothing else",
+        "only `ccvista config import <file>` or the settings screen's Import…: the file you pick, nothing else",
     ),
     row(
         Read,
@@ -148,7 +148,7 @@ pub const ROWS: &[Row] = &[
         Read,
         "the session's project folder",
         "",
-        "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or ccboard's own folder, nor Claude Code's `~/.claude.json`; and never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`), nor one in an application data folder of it (macOS: `~/Library/Application Support`, `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers`, `Group Containers`; Windows: `~/AppData` except `AppData\\Local\\Temp`), also when the session runs in that folder",
+        "only while a files pane is open: the list of its files (git's list, or a walk that skips hidden and build folders) and the text of the file you select, at most 512 KB; never a file outside the folder, also through a link; never one under Claude Code's or CCVista's own folder, nor Claude Code's `~/.claude.json`; and never a hidden file of your home folder (`~/.netrc`, `~/.npmrc`, `~/.zsh_history`) nor one in a hidden folder of it (`~/.ssh`, `~/.aws`, `~/.config`), nor one in an application data folder of it (macOS: `~/Library/Application Support`, `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers`, `Group Containers`; Windows: `~/AppData` except `AppData\\Local\\Temp`), also when the session runs in that folder",
     ),
     row(
         Read,
@@ -165,7 +165,7 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`~/.claude/settings.json`",
-        "only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccboard init` and answer `y` or `yes` (`ccboard init --yes` does not ask)",
+        "only when you say yes to the app's Help → Install hook… (or Update hook…, Remove hook…) or run `ccvista init` and answer `y` or `yes` (`ccvista init --yes` does not ask)",
         "the hook registration (added, moved to this app, or taken out; your own hooks and settings stay, in their order; a link to the file stays a link, and the file keeps its permissions)",
     ),
     row(
@@ -183,8 +183,8 @@ pub const ROWS: &[Row] = &[
     row(
         Read,
         "the machine's host name (the `hostname` program, run once per export)",
-        "when an export is made with secrets redacted (the board, the HTTP API, `ccboard export --redact`)",
-        "so your user name and host name can be replaced in the text. The other programs ccboard runs: read-only `git` commands; `ditto` (macOS) to zip the debug logs for `ccboard debug send`; your system's opener for `ccboard panes dev`; `tailscale` only with `--tailscale`. Never `claude`",
+        "when an export is made with secrets redacted (the board, the HTTP API, `ccvista export --redact`)",
+        "so your user name and host name can be replaced in the text. The other programs CCVista runs: read-only `git` commands; `ditto` (macOS) to zip the debug logs for `ccvista debug send`; your system's opener for `ccvista panes dev`; `tailscale` only with `--tailscale`. Never `claude`",
     ),
     row(
         Write,
@@ -194,9 +194,15 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Write,
-        "`<app dir>/ccboard.sqlite` (and SQLite's own `ccboard.sqlite-wal`, `ccboard.sqlite-shm` beside it)",
-        "while the app or `ccboard serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; `ccboard reindex` (the index, rebuilt), `ccboard clean` (the rows of the archived sessions it removes) and `ccboard import-ccview` (what it brings in); `ccboard config import` (your settings and layouts); and `ccboard panes remove <id>` (that pane's settings)",
+        "`<app dir>/ccvista.sqlite` (and SQLite's own `ccvista.sqlite-wal`, `ccvista.sqlite-shm` beside it)",
+        "while the app or `ccvista serve` runs; also the hook (to copy notes into a new session) and the commands that search or list (`sessions`, `grep`…), which bring the index up to date; `ccvista reindex` (the index, rebuilt), `ccvista clean` (the rows of the archived sessions it removes) and `ccvista import-ccview` (what it brings in); `ccvista config import` (your settings and layouts); and `ccvista panes remove <id>` (that pane's settings)",
         "your settings, layouts, notes and bookmarks; and, while recording is on, the index used for search and statistics",
+    ),
+    row(
+        Write,
+        "`~/Library/Application Support/ccboard/` (macOS; the platform's data folder elsewhere)",
+        "once, at the first start that finds the data this app kept under its old name, ccboard, and only when CCVista's own folder is empty and ccboard is not running",
+        "renamed to `<app dir>`, with the database and the panes' install records inside; never when `$CCVISTA_DIR` is set",
     ),
     row(
         Write,
@@ -214,12 +220,12 @@ pub const ROWS: &[Row] = &[
         Write,
         "`<app dir>/archive/<session-id>.lock`",
         "while recording is on",
-        "an empty file one process holds locked, so only one records a session (`ccboard clean` removes one nobody holds)",
+        "an empty file one process holds locked, so only one records a session (`ccvista clean` removes one nobody holds)",
     ),
     row(
         Write,
         "`<app dir>/owner.lock`",
-        "when the app, `ccboard serve` or `ccboard panes dev` starts (`serve --no-record`: when a session is deleted from its board); never removed",
+        "when the app, `ccvista serve` or `ccvista panes dev` starts (`serve --no-record`: when a session is deleted from its board); never removed",
         "an empty file the first of them holds locked for as long as it runs: that one records, applies the retention, deletes and posts to the webhook; one started beside it only follows and shows, until the first ends",
     ),
     row(
@@ -261,74 +267,74 @@ pub const ROWS: &[Row] = &[
     row(
         Write,
         "`<app dir>/debug-logs/<start time>-<pid>.log` (the app, `serve`) and `<app dir>/debug-logs/commands.log` (the other commands)",
-        "only when `CCBOARD_DEBUG=1`, or Help → Debug log is ticked (or `ccboard debug on`); at each start, runs older than 7 days and then the oldest beyond 50 MB are deleted (Settings → Keep debug logs), never the current one; `commands.log` keeps its last 1 MB",
+        "only when `CCVISTA_DEBUG=1`, or Help → Debug log is ticked (or `ccvista debug on`); at each start, runs older than 7 days and then the oldest beyond 50 MB are deleted (Settings → Keep debug logs), never the current one; `commands.log` keeps its last 1 MB",
         "debug messages: ids, paths, counts and errors, never session content; at start the build's version and commit and the machine (system, processor, cores, memory); a crash's panic and backtrace",
     ),
     row(
         Write,
         "`<app dir>/debug-runs/<pid>.json`",
-        "the desktop app and `ccboard serve`, while the debug log is on: at start, removed at a clean quit; an earlier run's is removed once reported",
+        "the desktop app and `ccvista serve`, while the debug log is on: at start, removed at a clean quit; an earlier run's is removed once reported",
         "this run's process id, start time, version, commit and command",
     ),
     row(
         Write,
         "`<app dir>/debug-log.on`",
-        "when you tick the app's Help → Debug log, or run `ccboard debug on` (removed when you untick it, or `ccboard debug off`)",
+        "when you tick the app's Help → Debug log, or run `ccvista debug on` (removed when you untick it, or `ccvista debug off`)",
         "turns the debug log on at the next start",
     ),
     row(
         Write,
-        "`~/Desktop/ccboard-debug-<time>.zip` (a folder elsewhere than macOS), or where you choose",
-        "only `ccboard debug send` (the Desktop) or the app's Help → Save debug logs… (the place chosen in its dialog; on macOS made first in the system's temporary folder, removed once zipped)",
+        "`~/Desktop/ccvista-debug-<time>.zip` (a folder elsewhere than macOS), or where you choose",
+        "only `ccvista debug send` (the Desktop) or the app's Help → Save debug logs… (the place chosen in its dialog; on macOS made first in the system's temporary folder, removed once zipped)",
         "a copy of the debug logs and the run marks, to send with a report; never the archive nor anything under `~/.claude`",
     ),
     row(
         Write,
         "`<app dir>/server.json`",
         "while a server runs (removed when it stops)",
-        "its port and process id, for `ccboard audit`",
+        "its port and process id, for `ccvista audit`",
     ),
     row(
         Write,
-        "`<app dir>/panes/<id>/` and its `ccboard-install.json`",
-        "`ccboard panes install`",
+        "`<app dir>/panes/<id>/` and its `ccvista-install.json`",
+        "`ccvista panes install`",
         "a copy of the pane's folder, and the permissions you accepted for it",
     ),
     row(
         Write,
-        "the file you name (or `ccboard-<time>-<id>.<format>` in the current folder) and `<that file>.redact.txt`",
-        "`ccboard export`",
+        "the file you name (or `ccvista-<time>-<id>.<format>` in the current folder) and `<that file>.redact.txt`",
+        "`ccvista export`",
         "the export; with `--redact`, also the report of what was replaced (never the secrets)",
     ),
     row(
         Write,
         "a file you name",
-        "`ccboard config export <file>` or the settings screen's Export…; `ccboard measure --log <file>`",
+        "`ccvista config export <file>` or the settings screen's Export…; `ccvista measure --log <file>`",
         "your settings and layouts; or CPU and memory samples (numbers only)",
     ),
     row(
         Write,
-        "`~/Library/Application Support/com.felipeburry.ccboard/.window-state.json` (macOS; the platform's config folder elsewhere)",
+        "`~/Library/Application Support/com.felipeburry.ccvista/.window-state.json` (macOS; the platform's config folder elsewhere)",
         "desktop app, when it quits",
         "the window's position and size",
     ),
     row(
         Write,
-        "`~/Library/WebKit/com.felipeburry.ccboard/` (macOS)",
+        "`~/Library/WebKit/com.felipeburry.ccvista/` (macOS)",
         "desktop app, by the system's web view",
         "the system web view's own caches; the board keeps only the server's token for the open window there (session storage, gone when the window closes)",
     ),
     row(
         Write,
-        "`~/Library/LaunchAgents/ccboard.plist` (macOS; the platform's equivalent elsewhere)",
+        "`~/Library/LaunchAgents/CCVista.plist` (macOS; the platform's equivalent elsewhere)",
         "desktop app, only while \"Launch at login\" is on (off unless you turn it on; removed when you turn it off)",
         "starts the app when you log in",
     ),
     row(
         Delete,
         "`<app dir>/archive/<session-id>…` (old archived sessions), their rows in the database and their `<app dir>/diffs/<session-id>-…` files",
-        "while recording is on: about two minutes after the app or `ccboard serve` starts, then once an hour; or `ccboard clean --archive-days N --archive-max-mb N`",
-        "ccboard's own copies past \"Keep the archive\" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours, being recorded or kept, never your notes and bookmarks",
+        "while recording is on: about two minutes after the app or `ccvista serve` starts, then once an hour; or `ccvista clean --archive-days N --archive-max-mb N`",
+        "CCVista's own copies past \"Keep the archive\" (90 days and 2,000 MB by default; 0 for no limit), oldest first; never Claude Code's logs, never one used in the last 24 hours, being recorded or kept, never your notes and bookmarks",
     ),
     row(
         Delete,
@@ -339,7 +345,7 @@ pub const ROWS: &[Row] = &[
     row(
         Delete,
         "`<app dir>/panes/<id>/`",
-        "`ccboard panes remove <id>`",
+        "`ccvista panes remove <id>`",
         "an installed pane; its settings (`pane:<id>` in the database's settings) are deleted with it",
     ),
     row(
@@ -351,13 +357,13 @@ pub const ROWS: &[Row] = &[
     row(
         Listen,
         "`127.0.0.1:<random port>`",
-        "while the app or `ccboard serve` runs",
+        "while the app or `ccvista serve` runs",
         "the local server the board connects to: a token and an Origin check on every connection; `/api/health` (the version) and `/panes/<id>/…` (your installed panes' own files, with `Access-Control-Allow-Origin: *`) need no token, and nothing from a session is served there",
     ),
     row(
         Listen,
         "`tailscale serve` on your tailnet",
-        "only `ccboard serve --tailscale`",
+        "only `ccvista serve --tailscale`",
         "the same server for your own devices, behind your Tailscale login (`--allow LOGIN` limits which)",
     ),
     row(
@@ -393,7 +399,7 @@ pub fn markdown() -> String {
     out.extend(table(Act::Read, false));
     out.extend([
         String::new(),
-        "If `CLAUDE_CONFIG_DIR` is set, ccboard reads under that folder instead of `~/.claude`."
+        "If `CLAUDE_CONFIG_DIR` is set, CCVista reads under that folder instead of `~/.claude`."
             .into(),
         String::new(),
         "## What it writes".into(),
@@ -402,12 +408,12 @@ pub fn markdown() -> String {
     out.extend(table(Act::Write, true));
     out.extend([
         String::new(),
-        "`<app dir>` is `~/Library/Application Support/ccboard` on macOS, the platform's data"
+        "`<app dir>` is `~/Library/Application Support/ccvista` on macOS, the platform's data"
             .into(),
-        "directory on Linux and Windows, `$CCBOARD_DIR` when that is set, or, with no home".into(),
-        "folder at all, `ccboard-<your user name>` in the system's temp folder (never Claude"
+        "directory on Linux and Windows, `$CCVISTA_DIR` when that is set, or, with no home".into(),
+        "folder at all, `ccvista-<your user name>` in the system's temp folder (never Claude"
             .into(),
-        "Code's). When ccboard makes that folder it makes it for your user only (mode 0700 on"
+        "Code's). When CCVista makes that folder it makes it for your user only (mode 0700 on"
             .into(),
         "macOS and Linux); one already there keeps the mode it has. Nothing else is written."
             .into(),

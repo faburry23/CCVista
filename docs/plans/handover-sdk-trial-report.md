@@ -3,13 +3,13 @@
 Kept from the session of 2026-12-22 for the owner to triage (never a status).
 
 
-Trial of 2026-12-22. Binary used: a copy of `target/release/ccboard` (built 19:35, repo
-HEAD `0d1b580`), kept at `sdk-trial/bin/ccboard`. SDK used: the existing
+Trial of 2026-12-22. Binary used: a copy of `target/release/ccvista` (built 19:35, repo
+HEAD `0d1b580`), kept at `sdk-trial/bin/ccvista`. SDK used: the existing
 `sdk/pane-sdk/dist/index.js` and `index.d.ts` (built 12 Dec; `src/index.ts` is of 11 Dec, so
 the build is newer than the source). Nothing in the repository was changed or built.
 
 Short version: the pane was built, installed, and seen working through the real bridge in
-a headless Chrome on `ccboard panes dev` and on `ccboard serve` (not the desktop app):
+a headless Chrome on `ccvista panes dev` and on `ccvista serve` (not the desktop app):
 live numbers, select, settings, query, filter counter, tile and full view. Copy was seen
 to reach the board's clipboard call, not the system clipboard. The documentation was
 enough for the SDK's calls; it was not enough for the data (slice and event shapes) or
@@ -27,14 +27,14 @@ Folder (`/private/tmp/claude-501/s/591078920325/scratchpad/sdk-trial/`):
 | `shot*.png` | screenshots of what was seen |
 | `appdata/`, `claude/`, `demo/` | the trial's data folder, fixture logs, and the folder the servers ran from. `claude/` is not pristine: both copies of `mixed.jsonl` have two lines appended (a fourth turn), and there is a second project folder `-private-tmp-…-sdk-trial-demo/` |
 
-## 1. Install into a ccboard whose data folder is `<dir>`
+## 1. Install into a CCVista whose data folder is `<dir>`
 
 The pane is already built; nothing needs compiling.
 
 ```
-export CCBOARD_DIR=<dir>
-ccboard panes install /private/tmp/claude-501/s/591078920325/scratchpad/sdk-trial/session-pulse --yes
-ccboard panes list
+export CCVISTA_DIR=<dir>
+ccvista panes install /private/tmp/claude-501/s/591078920325/scratchpad/sdk-trial/session-pulse --yes
+ccvista panes list
 ```
 
 Expected output (seen against an empty folder):
@@ -49,23 +49,23 @@ Then on the board: focus a pane, `Ctrl+p` → Change pane to… → type `pulse`
 
 - `--yes` is needed when there is no terminal: without it the install succeeds with the
   database refused, and the pane's last section reads "query: this pane may not query the
-  database (permissions.query)" (seen on `ccboard serve` with such an install).
+  database (permissions.query)" (seen on `ccvista serve` with such an install).
 - A board that is already open does not pick up a reinstall: reload the board.
 - The "recorded in the database" section has rows only when the session is indexed
   (recording on).
-- To remove: `ccboard panes remove session-pulse`.
+- To remove: `ccvista panes remove session-pulse`.
 - To rebuild after changing `src/main.ts`: `sh build.sh` (it uses the `tsc` in
   `sdk/pane-sdk/node_modules`; set `TSC=` for another).
 
 ## 2. Log of what was done
 
-All `ccboard` runs had `CCBOARD_DIR=…/sdk-trial/appdata` and
-`CLAUDE_CONFIG_DIR=…/sdk-trial/claude`; `ccboard audit` showed every path under
+All `ccvista` runs had `CCVISTA_DIR=…/sdk-trial/appdata` and
+`CLAUDE_CONFIG_DIR=…/sdk-trial/claude`; `ccvista audit` showed every path under
 `sdk-trial/`.
 
 **Reading.** `docs/USER_PANES.md`, `docs/PANES.md`, `docs/help/60-user-panes.md`,
 `examples/panes/README.md` and three examples, `sdk/pane-sdk/package.json`,
-`ccboard panes --help` and each subcommand's. `sdk/pane-sdk/README.md` does not exist.
+`ccvista panes --help` and each subcommand's. `sdk/pane-sdk/README.md` does not exist.
 Beyond the allowed list, each because the documents did not answer:
 
 | read | looking for |
@@ -88,9 +88,9 @@ Beyond the allowed list, each because the documents did not answer:
    settings.get query select copy settings.set found".
 
 **Command line.**
-- `ccboard query "SELECT …"` on the empty folder: `ccboard: no database yet at …/appdata/ccboard.sqlite`, exit 1. After `ccboard sessions` (which created it): 0 rows.
-- `ccboard panes install ./session-pulse </dev/null`: `not a terminal: nothing the pane asked for is allowed (use --yes)`, then `installed … database: no`, exit 0.
-- `ccboard panes install ./session-pulse --yes`: `database: yes`. The copy has the four files plus `ccboard-install.json` (`{"query": true, "network": []}`).
+- `ccvista query "SELECT …"` on the empty folder: `ccvista: no database yet at …/appdata/ccvista.sqlite`, exit 1. After `ccvista sessions` (which created it): 0 rows.
+- `ccvista panes install ./session-pulse </dev/null`: `not a terminal: nothing the pane asked for is allowed (use --yes)`, then `installed … database: no`, exit 0.
+- `ccvista panes install ./session-pulse --yes`: `database: yes`. The copy has the four files plus `ccvista-install.json` (`{"query": true, "network": []}`).
 - Bad manifests, each with `--yes`:
 
 | manifest | result |
@@ -109,28 +109,28 @@ Beyond the allowed list, each because the documents did not answer:
 | no `title`, no `version` | see below |
 | folder missing | `manifest.json: No such file or directory (os error 2)` |
 
-  Every refusal was printed with a `ccboard: ` prefix and exit 1. The one for the missing
+  Every refusal was printed with a `ccvista: ` prefix and exit 1. The one for the missing
   title, exactly:
 
   ```
-  ccboard: manifest.json: missing field `title` at line 1 column 91
+  ccvista: manifest.json: missing field `title` at line 1 column 91
   ```
 
-- A `ccboard-install.json` planted in the source folder saying `query: true` was replaced by the real answer (`false`): good.
-- `ccboard panes remove zzz`: `no installed pane named "zzz"`, exit 1.
-- `ccboard pane dev --help` (singular, as the docs write it) exits 0 with `panes dev`'s help: a hidden alias.
+- A `ccvista-install.json` planted in the source folder saying `query: true` was replaced by the real answer (`false`): good.
+- `ccvista panes remove zzz`: `no installed pane named "zzz"`, exit 1.
+- `ccvista pane dev --help` (singular, as the docs write it) exits 0 with `panes dev`'s help: a hidden alias.
 
-**Dev board.** `ccboard panes dev ./session-pulse --no-open --port 47831` printed the
+**Dev board.** `ccvista panes dev ./session-pulse --no-open --port 47831` printed the
 address and "serving session-pulse from … · it reloads when a file changes".
 - `curl` of `/panes/session-pulse/index.html`, `main.js`, `manifest.json`: 200, no token needed, with
   `content-security-policy: default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`.
-  `/panes/session-pulse/` and `/ccboard-install.json`: 404.
+  `/panes/session-pulse/` and `/ccvista-install.json`: 404.
 - The Claude-in-Chrome extension was not connected, so I started headless Chrome
   (`--headless=new --remote-debugging-port=47832`, its own profile folder) and drove it
   with `test/cdp.mjs`.
 - First run, from `sdk-trial/`: the pane loaded and drew, the board said "No Claude Code
   session found in a project yet" (`shot1.png`). The pane had no data.
-- Ticking a checkbox saved the setting: `ccboard query "SELECT key, value FROM settings"`
+- Ticking a checkbox saved the setting: `ccvista query "SELECT key, value FROM settings"`
   showed `pane:session-pulse  {"show":["turns","tools","last"]}`, and it was still
   unticked after a board reload.
 - Second run, from `sdk-trial/demo/` after copying `mixed.jsonl` into
@@ -166,7 +166,7 @@ address and "serving session-pulse from … · it reloads when a file changes".
 | `settings.set` 70,000 characters | error `a pane's settings hold 64 KB at most` |
 | a type the board does not know | no reply at all |
 
-**Full board.** `ccboard serve --port 47833` from `demo/`, with the pane installed.
+**Full board.** `ccvista serve --port 47833` from `demo/`, with the pane installed.
 - `Ctrl+p` → Change pane to… → typing `pulse` listed "Session pulse · your pane
   (session-pulse)"; Enter put it in place of To-dos (`shot-serve3.png`).
 - Clicking turn 2 in the pane moved Commands and Messages to turn 2 (their turn 2
@@ -206,7 +206,7 @@ only `docs/plans/handover-patches/`, which is not mine.
    example. Events on the wire also carry `uuid`, which SPEC.md:948 does not list.
 3. **Getting the SDK needs the whole source tree, and nothing says so.**
    USER_PANES.md:19-24 and 215 assume a clone, pnpm and a build. `package.json` is named
-   `@ccboard/pane-sdk` as if published, with no word on whether it is.
+   `@ccvista/pane-sdk` as if published, with no word on whether it is.
    `sdk/pane-sdk/README.md` does not exist. `dist/` is ignored by git. help/60:13-14 says
    the tutorial is "in the source" with no address. Nothing mentions `index.d.ts`: a
    TypeScript pane needs it copied beside `pane-sdk.js` under the same name.
@@ -235,12 +235,12 @@ only `docs/plans/handover-patches/`, which is not mine.
    settings and this pane's); by SCHEMA.md the same goes for every session, the notes and
    the approved commands, which I did not read. That the tables are empty unless
    recording is on is said only in examples/panes/README.md:8. The default and largest
-   `limit` (50 and 1,000 in `ccboard query --help`) are not given for a pane.
+   `limit` (50 and 1,000 in `ccvista query --help`) are not given for a pane.
 10. **Install without a terminal.** USER_PANES.md:168 says install "asks". Without a
     terminal it refuses everything and still exits 0.
 11. **Reinstall needs a board reload**; not said (USER_PANES.md:165-181).
-12. **`pane dev` versus `panes dev`.** The docs write `ccboard pane dev`
-    (USER_PANES.md:115, help/60:8, help/70:21, examples/README:23). `ccboard --help` lists
+12. **`pane dev` versus `panes dev`.** The docs write `ccvista pane dev`
+    (USER_PANES.md:115, help/60:8, help/70:21, examples/README:23). `ccvista --help` lists
     only `panes`. The singular works as a hidden alias. `--no-open` and `--port` are in
     no document.
 13. **`tileThreshold`: "below this size"** (USER_PANES.md:158). Width alone below it
@@ -262,7 +262,7 @@ only `docs/plans/handover-patches/`, which is not mine.
 20. **examples/panes/README.md:22** says to pick the pane by its id; the menu lists the
     title (USER_PANES.md:122 has it right).
 21. **Where the accepted permissions live.** USER_PANES.md:179 "kept next to the copy":
-    it is `ccboard-install.json` inside the copy.
+    it is `ccvista-install.json` inside the copy.
 22. **There is no check command.** `panes dev` and `install` are the only validation, and
     neither warns about an unknown slice.
 

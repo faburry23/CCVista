@@ -289,7 +289,7 @@ pub enum ClientFrame {
         /// Matches the answer to the question.
         #[serde(default)]
         req: u64,
-        /// The statement (read-only, limited like `ccboard query`).
+        /// The statement (read-only, limited like `ccvista query`).
         sql: String,
         /// Its parameters, bound in order.
         #[serde(default)]
@@ -849,7 +849,7 @@ pub enum ServerFrame {
         /// The panes.
         panes: Value,
     },
-    /// A file of the pane being developed changed (`ccboard pane dev`): reload it.
+    /// A file of the pane being developed changed (`ccvista pane dev`): reload it.
     PaneReload {
         /// The pane.
         id: String,

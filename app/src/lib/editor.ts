@@ -93,7 +93,7 @@ export function openInEditor(
     const keys = useUi.getState().keys;
     notify(
       template
-        ? "that editor address is not one ccboard opens"
+        ? "that editor address is not one CCVista opens"
         : `no editor set: Settings (${hint("settings", keys)}) → Open in editor`,
     );
     return;

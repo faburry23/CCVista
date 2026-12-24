@@ -203,7 +203,7 @@ pub fn current(path: &Path) -> Arc<UserRules> {
 /// examples above, commented out.
 pub fn template() -> String {
     let mut out = String::from(
-        "# ccboard's risk rules: your own, added to the built-in ones (Settings → Advanced\n\
+        "# CCVista's risk rules: your own, added to the built-in ones (Settings → Advanced\n\
          # turns a built-in rule off, changes its level, or stops it notifying).\n#\n\
          # The built-in rules:\n",
     );

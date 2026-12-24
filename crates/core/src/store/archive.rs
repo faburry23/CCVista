@@ -223,7 +223,7 @@ impl Recorder {
             }
             return false;
         }
-        // the file locked must still be the one at the path: `ccboard clean` or the
+        // the file locked must still be the one at the path: `ccvista clean` or the
         // retention may have unlinked it since it was opened, and a lock on it then
         // keeps nobody out (sweep 4, finding 9). Tried again in a while.
         let path = self.dir.join(format!("{}.lock", self.session_id));
@@ -816,7 +816,7 @@ pub fn clean_archive_except(
     dry_run: bool,
     now: f64,
 ) -> Vec<Archived> {
-    // 0 or less is no limit, for every caller (the hub mapped it, `ccboard clean` passed it
+    // 0 or less is no limit, for every caller (the hub mapped it, `ccvista clean` passed it
     // through and removed every old session: changes.md A2, 2026-12-11)
     let days = days.filter(|d| *d > 0.0);
     let max_mb = max_mb.filter(|m| *m > 0.0);
@@ -1046,7 +1046,7 @@ mod tests {
 
     /// An empty folder for one test, holding a short log; (the archive folder, the log).
     fn folders(name: &str) -> (PathBuf, PathBuf) {
-        let root = std::env::temp_dir().join(format!("ccboard-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("ccvista-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let archive = root.join("archive");
         std::fs::create_dir_all(&archive).unwrap();
@@ -1070,7 +1070,7 @@ mod tests {
             copied
         };
         // a data folder that is not there yet, under a folder that is not there either
-        let app = root.join("data/ccboard");
+        let app = root.join("data/ccvista");
         let copied = record(&app);
         // one the user made is left as it is
         let theirs = root.join("theirs");
@@ -1092,7 +1092,7 @@ mod tests {
     #[test]
     fn a_lock_file_unlinked_before_it_is_locked_makes_no_owner() {
         // sweep 4, finding 9: a recorder that had opened the lock file and not yet locked
-        // it, while `ccboard clean` removed the file, locked a file no longer at the path
+        // it, while `ccvista clean` removed the file, locked a file no longer at the path
         // and recorded; the next recorder made a new lock file and recorded too
         let (archive, log) = folders("unlinked-lock");
         let mut first = Recorder::new(&log, "s", &archive);
@@ -1155,7 +1155,7 @@ mod tests {
         // review SYS-29: the data was written under the umask's mode (0644), and the
         // target's 0600 set only after
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("ccboard-temp-mode-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-temp-mode-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("settings.json");
         std::fs::write(&target, "{}").unwrap();

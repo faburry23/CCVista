@@ -1,4 +1,4 @@
-use ccboard_core::state::Slice;
+use ccvista_core::state::Slice;
 use serde_json::json;
 
 use super::{events_of, state_of_events};
@@ -69,9 +69,9 @@ fn snapshot() {
 fn a_context_past_the_largest_window_is_measured_against_it() {
     // review STA-17: past 1M tokens the window stays the largest one, the share goes
     // above 1, and the forecast says compaction is due now
-    use ccboard_core::model::{Event, EventBody, Usage, UserPrompt};
-    use ccboard_core::state::Slice;
-    use ccboard_core::state::cost::{CONTEXT_WINDOWS, Cost};
+    use ccvista_core::model::{Event, EventBody, Usage, UserPrompt};
+    use ccvista_core::state::Slice;
+    use ccvista_core::state::cost::{CONTEXT_WINDOWS, Cost};
     let mut cost = Cost::default();
     for (turn, context) in [(1u32, 900_000u64), (2, 1_050_000)] {
         let at = |seq: u64, body: EventBody| Event {
@@ -160,7 +160,7 @@ fn a_model_attachment_after_the_usage_recomputes_and_a_second_one_replaces_it() 
 
 #[test]
 fn the_forecast_uses_the_known_window_and_a_delta_follows_the_attachment() {
-    use ccboard_core::state::cost::Cost;
+    use ccvista_core::state::cost::Cost;
     let mut lines = turn(150_000);
     lines.extend(turn(176_000));
     let events = events_of(lines.clone());
@@ -268,8 +268,8 @@ fn an_answer_with_no_usage_numbers_leaves_the_context_gauge() {
 /// The cost slice's deltas of a made-up session of `turns` turns: the bytes of them all
 /// as sent, and of those of the last API message.
 fn cost_delta_bytes(turns: u64) -> (usize, usize) {
-    use ccboard_core::model::EventBody;
-    let mut state = ccboard_core::state::State::default();
+    use ccvista_core::model::EventBody;
+    let mut state = ccvista_core::state::State::default();
     let (mut all, mut last) = (0, 0);
     for e in events_of(super::made_up::session(turns)) {
         let bytes: usize = state
@@ -311,8 +311,8 @@ fn an_api_message_sends_its_turn_and_the_totals_not_every_turn() {
 fn the_deltas_rebuild_the_snapshot() {
     // what the board does with them: `totals` replaces every field but `per_turn`, a turn
     // number replaces that turn's entry
-    use ccboard_core::state::Op;
-    use ccboard_core::state::cost::TOTALS_KEY;
+    use ccvista_core::state::Op;
+    use ccvista_core::state::cost::TOTALS_KEY;
     let mut lines = lines();
     lines.insert(0, model("claude-opus-5-5[1m]"));
     lines.push(json!({"type": "system", "subtype": "compact_boundary",
@@ -371,7 +371,7 @@ fn a_turns_cost_is_its_tokens_at_the_saved_price() {
     let events = events_of(lines);
     let saved_at = events
         .iter()
-        .position(|e| matches!(e.body, ccboard_core::model::EventBody::CostState(_)))
+        .position(|e| matches!(e.body, ccvista_core::model::EventBody::CostState(_)))
         .unwrap();
     let (early, _, _) = state_of_events(events[..saved_at].to_vec());
     assert_eq!(
@@ -461,7 +461,7 @@ fn cost_of_a_model_the_saved_total_does_not_know_is_not_zero() {
     assert!((c.total_usd - 11.0).abs() < 1e-12, "{}", c.total_usd);
     assert_eq!(state.cost.snapshot()["unpriced_tokens"], 2_000_000);
     let last = deltas.iter().rfind(|d| d.slice == "cost").unwrap();
-    let ccboard_core::state::Op::Upsert { key, value } = &last.op else {
+    let ccvista_core::state::Op::Upsert { key, value } = &last.op else {
         panic!("{last:?}");
     };
     assert_eq!(

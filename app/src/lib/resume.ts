@@ -1,5 +1,5 @@
 // "Copy resume command" (owner's note 35): the line that resumes an ended session in a
-// Terminal. ccboard only copies it; it never runs `claude` (CLAUDE.md, SECURITY.md).
+// Terminal. CCVista only copies it; it never runs `claude` (CLAUDE.md, SECURITY.md).
 import { notify, whenCopied, type Copied } from "./notice";
 
 /** `cd '<cwd>' && claude --resume <id>`: `--resume` finds a session only from its own

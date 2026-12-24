@@ -1,4 +1,4 @@
-# ccboard — notes for Claude Code sessions in this repository
+# CCVista — notes for Claude Code sessions in this repository
 
 ## What this is
 A desktop monitor for Claude Code sessions: Rust core, Tauri 2 shell, React board.
@@ -21,6 +21,9 @@ One question, one place. If you are about to write the same fact in two files, l
 | `docs/*.md` (others) | Reference for strangers: LOG_FORMAT, SCHEMA, PROTOCOL, SECURITY, EXPORT, MEASURE, PANES, USER_PANES | When the thing they describe changes |
 | `README.md`, `CHANGELOG.md` | For users: what it is, how to install; what changed | CHANGELOG with every user-visible change |
 
+**The app was called ccboard until 2026-12-24** (DECISIONS, "name"): the archive, older
+decisions and released changelog sections say so, and so does this folder on the owner's Mac.
+
 **Old names** in code comments and older documents still resolve: "PLAN 3.3" / "PLAN
 Appendix D" = the same number in `docs/SPEC.md`; "PLAN 18" / "Decisions 1.5" =
 `docs/DECISIONS.md`; "PLAN 14" or a step id like "9.6" = `docs/archive/phases.md` (done)
@@ -34,7 +37,7 @@ it; CHANGELOG if a user would notice. A plan file whose work is all done moves t
 `docs/archive/` with the archive header.
 
 ## The reference project
-`ccboard` was rebuilt from `ccview`, a Python tool. That project is gone (removed
+`ccvista` was rebuilt from `ccview`, a Python tool. That project is gone (removed
 2026-12-07) and nothing here needs it: SPEC's `ref:` paths are provenance only.
 `tests/fixtures/*.jsonl` (made-up, scrubbed) and `docs/LOG_FORMAT.md` (the verified log
 format) were copied from it; the code and its tests are the reference now.
@@ -65,12 +68,12 @@ The stack is final: Rust core, Tauri 2 shell, React board, one WebSocket transpo
 - **Never open real logs or archives**: nothing under `~/.claude/projects`,
   `~/.claude/ccview`, `~/.claude/sessions`, or this app's data directory. They hold
   secrets and are huge. Use `tests/fixtures/` for everything. The only exception is the
-  opt-in test `CCBOARD_REAL_LOGS=1 cargo test -p ccboard-core --test real_logs`, which
+  opt-in test `CCVISTA_REAL_LOGS=1 cargo test -p ccvista-core --test real_logs`, which
   prints counts only. `.claude/settings.json` also denies reading those paths.
 - **The core has no network code.** `crates/core` must never depend on an HTTP or
   WebSocket library. `cargo deny` and CI check it; you check it too.
 - **Read-only toward Claude Code.** Nothing here sends input to Claude, runs `claude`,
-  reads credentials, or writes under `~/.claude` (except `ccboard init`, with the
+  reads credentials, or writes under `~/.claude` (except `ccvista init`, with the
   user's permission). Git commands in the code are read-only.
 - **Do not redesign.** If SPEC does not say how, do the simplest thing that meets the
   item's "Done when" list and append one line to `docs/DECISIONS.md`.
@@ -109,6 +112,6 @@ The stack is final: Rust core, Tauri 2 shell, React board, one WebSocket transpo
 
 ## Layout
 `docs/SPEC.md` section 5 is the map. Short version: `crates/core` (library, no network),
-`crates/serve` (axum server), `crates/cli` (the `ccboard` binary), `app/src-tauri`
+`crates/serve` (axum server), `crates/cli` (the `ccvista` binary), `app/src-tauri`
 (desktop shell), `app/src` (the React board, one folder per pane under `panes/`),
 `sdk/pane-sdk` (phase 8), `docs/`, `tests/fixtures/`.

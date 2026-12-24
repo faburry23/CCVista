@@ -79,7 +79,7 @@ function row(group, unit, passed, nFailed, nIgnored, time) {
   );
 }
 
-// cargo: "Running tests/cli.rs (target/debug/build/ccboard/<hash>/out/cli-…)", the
+// cargo: "Running tests/cli.rs (target/debug/build/ccvista/<hash>/out/cli-…)", the
 // "test name ... ok|ignored|FAILED" lines, then "test result: …". Doc-test blocks with
 // no tests are skipped.
 function cargo() {

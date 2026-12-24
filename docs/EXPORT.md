@@ -1,6 +1,6 @@
 # Exports
 
-`ccboard export` writes a session as Markdown (`md`), self-contained HTML (`html`),
+`ccvista export` writes a session as Markdown (`md`), self-contained HTML (`html`),
 JSON (`json`) or a pull-request-style review (`review`). Redaction replaces secrets and
 anonymizes the home folder, user, host and e-mail addresses. It cannot promise to catch
 everything: read the export before you share it.
@@ -29,13 +29,13 @@ does not, "· tests: result not known (no test ran)" when the summary counts no 
 and "· tests: result not known (exit status hidden)" when no summary was read and the
 exit status is not the runner's.
 
-## Options (`ccboard export [SESSION]`)
+## Options (`ccvista export [SESSION]`)
 
 | Option | What |
 |---|---|
 | `SESSION` | a session id, an id prefix or a log path; without it, the current folder's session (`--project DIR` for another folder's) |
 | `--format md\|html\|json\|review` | the format (default `md`) |
-| `-o FILE` | the output file, `-` for standard output; default `ccboard-<UTC time>-<id8>.<format>` (`.review.md` for a review) in the current folder |
+| `-o FILE` | the output file, `-` for standard output; default `ccvista-<UTC time>-<id8>.<format>` (`.review.md` for a review) in the current folder |
 | `--only commands\|diffs\|conversation` | one stream only |
 | `--lines N` | lines kept of a long output or diff, its head and tail (default 40, at least 1) |
 | `--full` | whole outputs and diffs, not cut |
@@ -51,7 +51,7 @@ answer, named `<id8>-turn-<N>.<format>`.
 |---|---|
 | the board's export screen | on ("Redact secrets" is ticked; unticked, it warns) |
 | the HTTP API, `GET /api/export/<id>?format=&full=&turn=&redact=` (the token as a bearer token) | on; `redact=0` turns it off |
-| `ccboard export` | off: it writes a file on this machine; `--redact` turns it on |
+| `ccvista export` | off: it writes a file on this machine; `--redact` turns it on |
 
 Every entry point redacts the same way: first the strings of the log (prompts,
 commands, inputs, outputs, notes), then the rendered text (review STO-4).
@@ -66,7 +66,7 @@ documented differences:
 | What | Here | Reference |
 |---|---|---|
 | Times | UTC | the machine's local time zone |
-| Product name | "Exported by ccboard", "from ccboard" | the previous product's name |
+| Product name | "Exported by CCVista", "from CCVista" | the previous product's name |
 | Export time | left out of the comparison | (differs on every run) |
 | Trailing spaces | ignored by the comparison | |
 
@@ -80,12 +80,12 @@ The HTML output has the same structure and text, with these differences:
 The JSON output is not compared: it carries this app's event model (PLAN Appendix A)
 in its wire form, with `kind` naming the variant, durations in milliseconds, and
 `diffs` on file-changing results instead of the raw tool data. Its format name is
-`ccboard-events/1`.
+`ccvista-events/1`.
 
 One addition: turn timing notices (`turn_duration`), which the reference did not parse,
 are left out of every format.
 
-`CCBOARD_UPDATE_EXPECTED=1 cargo test -p ccboard-core --test export` rewrites this app's
+`CCVISTA_UPDATE_EXPECTED=1 cargo test -p ccvista-core --test export` rewrites this app's
 expected files (`tests/expected/<fixture>.<format>`) after an intended change.
 
 ## The same diff outside an export

@@ -3,14 +3,14 @@
 ## Unreleased
 
 ### Security
-- A repository's own git config can no longer make ccboard run a program. The content
+- A repository's own git config can no longer make CCVista run a program. The content
   filters it defines, its signature checker, external diff, text converters, pager,
-  file-system monitor and hooks are turned off for ccboard's read-only git commands; a
+  file-system monitor and hooks are turned off for CCVista's read-only git commands; a
   partial clone's missing objects are not fetched; and a submodule's uncommitted changes
   are no longer looked for, so the git pane does not list them.
 - The server answers only requests that name it: `127.0.0.1`, `localhost` or `[::1]`
   at any port (so a forwarded port works: `ssh -L 9000:127.0.0.1:<port>`), with
-  `--tailscale` this machine's tailnet name, and a host given with `ccboard serve
+  `--tailscale` this machine's tailnet name, and a host given with `ccvista serve
   --allow-host`. A web page on another name that resolves to this machine (DNS
   rebinding) gets nothing. `X-Forwarded-Host` makes an `Origin` the board's own only
   when it is the tailnet name or an allowed host, no longer from anyone.
@@ -18,7 +18,7 @@
   are, not only by their path: a session started under `/System/Volumes/Data/…` no
   longer reads `~/.ssh`, Claude Code's folder or application data by that second path.
 - With no home folder, a data folder in the temp folder that is a link or belongs to
-  another user is not used: ccboard saves nothing and says so; set `CCBOARD_DIR`.
+  another user is not used: CCVista saves nothing and says so; set `CCVISTA_DIR`.
 - Redacted exports also replace GitLab, Slack app and DigitalOcean tokens, cookies,
   `.netrc` and `.npmrc` credentials, `name=value` inside a line, a Kubernetes or compose
   `name:`/`value:` pair, a password after a JSON body in a `curl` or `mysql` command,
@@ -26,7 +26,7 @@
   the value looks like one. A count under `…_TOKENS`, a path and a version stay.
 - The webhook's post follows no redirect. Send a test reports a redirect by its
   status ("sent (302)"); it ended in a timeout before.
-- ccboard makes its data folder for your user only (mode 0700 on macOS and Linux), and
+- CCVista makes its data folder for your user only (mode 0700 on macOS and Linux), and
   `server.json` too (0600). A data folder that is already there keeps the mode it has:
   on Linux, `chmod 700` it once.
 - The files pane never previews a hidden file or folder of your home folder (`~/.ssh`,
@@ -34,18 +34,18 @@
   nor an application data folder of it (macOS: `~/Library/Application Support`,
   `Keychains`, `Cookies`, `Mail`, `Messages`, `Containers`, `Group Containers`; Windows:
   `~/AppData`, except its temp folder). The names are listed; the text is not read.
-- A pane's install record (`ccboard-install.json`) is not served under another spelling
+- A pane's install record (`ccvista-install.json`) is not served under another spelling
   of its name (capitals, on a disk that ignores case).
-- `ccboard query` builds no value over 16 MiB ("string or blob too big"; a pane's
+- `ccvista query` builds no value over 16 MiB ("string or blob too big"; a pane's
   query has a lower limit, below); the 8 MiB an answer may hold are counted as the JSON it is sent as; and eight
   pane queries run at once: one more is answered "busy: too many queries are running,
   ask again in a moment".
-- A pane's query is held to more than `ccboard query` is: no value over 1 MiB built or
+- A pane's query is held to more than `ccvista query` is: no value over 1 MiB built or
   read (a stored text longer than that cannot be read from a pane any more; it was cut
   at 1 MiB), a statement of 8 KiB and 680 steps of SQLite's program, 64 columns, and ten `LIKE` or `GLOB` with patterns
   of 100 bytes at most. The 5 seconds a query may run are checked at every loop of the
   statement; they were checked every 10,000 steps, and long steps ran far past them.
-- In a pane's query `instr`, `replace`, `trim`, `ltrim` and `rtrim` are ccboard's own:
+- In a pane's query `instr`, `replace`, `trim`, `ltrim` and `rtrim` are CCVista's own:
   the same answers, without the minutes SQLite's take over long texts. They take no
   real number and no text that is not UTF-8.
 - One pane runs four of the eight pane queries at most: a pane whose queries all run
@@ -76,13 +76,13 @@
   last file change; a claim after a later edit, or after a run whose result is not
   known, is flagged. "All checks pass", "All green" and "Everything passes" are read
   as claims.
-- `ccboard import-ccview` no longer makes the retention remove your own recent
+- `ccvista import-ccview` no longer makes the retention remove your own recent
   sessions: kept sessions and kept folders do not count toward the archive's size
   limit. The import says so before it asks, when what it brings in is larger than
   the limit.
 - A file named `..jsonl` in the archive no longer empties it at the next retention;
   `import-ccview` skips a log whose name is not a session's id and says how many.
-- With the app and `ccboard serve` side by side, a webhook post and a hand approval's
+- With the app and `ccvista serve` side by side, a webhook post and a hand approval's
   count are no longer lost while Recording is turned on for a large archive.
 - Deleting a session in the Sessions screen cannot remove one that resumed at that
   moment.
@@ -139,14 +139,14 @@
 - Risk rules: text a command only carries (a commit message, an `echo`), a dry run
   and a question are no longer flagged.
 
-- An older ccboard no longer runs on a data folder a newer one wrote: every command
-  says "this data folder was written by a newer ccboard (schema N; this one knows M):
-  update ccboard, or point CCBOARD_DIR at another folder", `ccboard serve` does not
+- An older CCVista no longer runs on a data folder a newer one wrote: every command
+  says "this data folder was written by a newer CCVista (schema N; this one knows M):
+  update CCVista, or point CCVISTA_DIR at another folder", `ccvista serve` does not
   start, and the app runs without a database, records nothing and says so.
 - After an update that reads the logs differently, archived sessions are indexed again
-  at the first `ccboard` command that searches or lists (once; it can take a while).
-- A browser tab left open across an update of `ccboard serve` says "this page is from
-  another version of ccboard: reload" and stops, where it showed whatever it understood.
+  at the first `ccvista` command that searches or lists (once; it can take a while).
+- A browser tab left open across an update of `ccvista serve` says "this page is from
+  another version of CCVista: reload" and stops, where it showed whatever it understood.
 - The strip says "no database: …" with the reason for as long as the server has none.
 - Splitting, closing or moving a pane no longer resets the other panes: open entries,
   the scroll position, a running game, a loaded web page and a user pane's page stay as
@@ -186,7 +186,7 @@
 - Redaction and the secrets watcher no longer slow down on a text with thousands of
   hits.
 - The git pane says when git is too old for it (older than 2.26), where it was empty.
-- `ccboard clean --archive-days` no longer removes the archive of a running session.
+- `ccvista clean --archive-days` no longer removes the archive of a running session.
 - Deleting a session whose files cannot be removed says which file stayed and keeps
   the session listed; the retention does not count it removed.
 - Help → Install hook… from an AppImage is refused and says to install the .deb
@@ -212,8 +212,8 @@
   disk erases, shutdowns, system configuration. Publishing (`npm publish`, `cargo
   publish`) is a caution: marked, never notified. The older rules catch the variants
   they missed.
-- `ccboard init --yes` adds the hook without asking, for a script.
-- `ccboard serve --allow-host NAME` also answers requests that name that host (a
+- `ccvista init --yes` adds the hook without asking, for a script.
+- `ccvista serve --allow-host NAME` also answers requests that name that host (a
   reverse proxy or tunnel of your own, a container); `NAME:PORT` for one port only.
 - Screens and the pane menu take the keyboard focus and give it back; Tab stays inside
   them; the Sessions delete question opens on Cancel. Screen readers: the focused pane,
@@ -228,8 +228,17 @@
 - Troubleshooting: what to do when the board says "disconnected" again and again.
 
 ### Changed
+- **The app is called CCVista; it was ccboard.** The command is `ccvista`, the data folder
+  `ccvista`, the variables `CCVISTA_…`. The first start moves ccboard's data folder over
+  when ccboard is not running and CCVista has no data yet; otherwise nothing is touched
+  and it says so. Help → Update hook… replaces the old hook; a settings file exported by
+  ccboard is still read. macOS sees a new app: it asks for notifications again, and
+  Launch at login is to be turned on again.
+- `@ccvista/pane-sdk` 0.5.0 (was `@ccboard/pane-sdk`): the messages between a pane and
+  the board carry `ccvista: 1`. A pane built with an older SDK does not connect: build,
+  copy and install it again. The JSON export's `format` is `ccvista-events/1`.
 - The app has its own icon: a board whose main pane is a face, with two C's for eyes.
-- When two ccboards run on one data folder (the app and `ccboard serve`), the first is
+- When two ccvistas run on one data folder (the app and `ccvista serve`), the first is
   the owner: only it records, applies the retention, deletes sessions and posts to the
   webhook. The second shows sessions, says so in Settings under Recording, and takes
   over within a couple of seconds when the first quits. A session open only in the
@@ -238,18 +247,18 @@
   last 1,000 lines of its output; Enter again shows all, once more closes. Copy still
   takes all of it, and a filter still finds what is not drawn.
 - A game's focus ring is 2 px, as every other.
-- `@ccboard/pane-sdk` 0.4.0: `pane.copy(text)` returns a promise. It resolves when the
+- `@ccvista/pane-sdk` 0.4.0: `pane.copy(text)` returns a promise. It resolves when the
   board took the text and rejects when the board refused it: with a `LimitError`
   (`limit: "copy"`) for a text over 1,048,576 characters or a fourth copy in one
   second, with a plain error for a pane the user is not in. A pane that called `copy`
   and ignored the result should now catch it (`pane.copy(text).catch(() => {})`). A
   pane keeps the SDK copy it was installed with; build, copy and install again to take
   0.4.0.
-- `ccboard --help` no longer lists `hook` and `measure`; both work as before.
+- `ccvista --help` no longer lists `hook` and `measure`; both work as before.
 - Every `[y/N]` question takes `y`, `Y` or `yes`.
 - An unknown value for `stats --format`, `grep --in` or `export --only` is an error
   that names the known ones.
-- The README says what ccboard does on your machine and how to open a downloaded
+- The README says what CCVista does on your machine and how to open a downloaded
   build; the help's privacy and troubleshooting pages were corrected against the code.
 - Your own panes: `copy` is taken three times a second, 1,048,576 characters at most,
   and only from the focused pane; in the SDK `pane.copy()` now returns a promise.
@@ -257,7 +266,7 @@
   fifty times a second each, and a refusal for a limit is a `LimitError` that names it.
 - Your own panes: a test run's `ok` (and a turn's `tests_ok`) is `null` when the
   result is not known, and a run has `exit_code`; the cost slice has `unpriced_tokens`.
-  An archived session keeps its old test results until `ccboard reindex`.
+  An archived session keeps its old test results until `ccvista reindex`.
 - A release tag must match the version in the app (a suffix such as `-rc.1` aside); a
   tag with a suffix is a pre-release; the release build fails if `Cargo.lock` or
   `pnpm-lock.yaml` would change.

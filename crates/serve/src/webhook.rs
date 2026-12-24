@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::time::Duration;
 
-use ccboard_core::shell::{Alert, PageOp, Shell};
+use ccvista_core::shell::{Alert, PageOp, Shell};
 
 /// The JSON body of an alert.
 pub fn payload(alert: &Alert) -> String {
@@ -46,7 +46,7 @@ impl WebhookShell {
                 let sent = agent
                     .post(&url)
                     .header("Content-Type", "application/json")
-                    .header("User-Agent", "ccboard")
+                    .header("User-Agent", "ccvista")
                     .send(body);
                 let host = shown_host(&url);
                 match sent {
@@ -88,7 +88,7 @@ impl Shell for WebhookShell {
     fn open_url(&self, url: &str) {
         self.inner.open_url(url);
     }
-    fn set_tray(&self, info: &ccboard_core::shell::TrayInfo) {
+    fn set_tray(&self, info: &ccvista_core::shell::TrayInfo) {
         self.inner.set_tray(info);
     }
     fn save_file(&self, name: &str, content: &[u8]) -> std::io::Result<Option<PathBuf>> {
@@ -143,7 +143,7 @@ pub fn test_post(url: &str) -> Result<u16, String> {
     let sent = agent
         .post(url)
         .header("Content-Type", "application/json")
-        .header("User-Agent", "ccboard")
+        .header("User-Agent", "ccvista")
         .send(TEST_BODY);
     match sent {
         Ok(r) => {

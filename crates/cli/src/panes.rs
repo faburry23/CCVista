@@ -1,4 +1,4 @@
-//! `ccboard panes`: install, list and remove user panes (step 8.1). Installing copies the
+//! `ccvista panes`: install, list and remove user panes (step 8.1). Installing copies the
 //! folder into the app folder; what the pane asks for (the database, network origins) is
 //! asked here, once, and only what you accept is allowed. Removing deletes the copy and
 //! the pane's own settings.
@@ -6,16 +6,16 @@
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
-use ccboard_core::panes::{self, Accepted};
-use ccboard_core::paths::Dirs;
-use ccboard_core::store::{db, db_path, settings};
+use ccvista_core::panes::{self, Accepted};
+use ccvista_core::paths::Dirs;
+use ccvista_core::store::{db, db_path, settings};
 
 #[derive(clap::Subcommand)]
 pub enum Panes {
-    /// Copy a pane's folder into ccboard (replaces an earlier install of the same id).
+    /// Copy a pane's folder into CCVista (replaces an earlier install of the same id).
     #[command(after_help = "Examples:\n\
-        \x20 ccboard panes install ./letter-count\n\
-        \x20 ccboard panes install ./letter-count --yes")]
+        \x20 ccvista panes install ./letter-count\n\
+        \x20 ccvista panes install ./letter-count --yes")]
     Install {
         /// The folder with manifest.json.
         folder: PathBuf,
@@ -25,11 +25,11 @@ pub enum Panes {
     },
     /// The installed panes.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard panes list")]
+        \x20 ccvista panes list")]
     List,
     /// Remove an installed pane.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard panes remove letter-count")]
+        \x20 ccvista panes remove letter-count")]
     Remove {
         /// Its id.
         id: String,
@@ -37,8 +37,8 @@ pub enum Panes {
     /// Write a pane: serve it from its folder (what it asks for allowed), open the board
     /// with it, and reload it whenever a file changes. Ctrl+C stops.
     #[command(after_help = "Examples:\n\
-        \x20 ccboard panes dev ./letter-count\n\
-        \x20 ccboard panes dev ./letter-count --port 8080 --no-open")]
+        \x20 ccvista panes dev ./letter-count\n\
+        \x20 ccvista panes dev ./letter-count --port 8080 --no-open")]
     Dev {
         /// The folder with manifest.json.
         folder: PathBuf,
@@ -74,14 +74,14 @@ fn stamp(folder: &std::path::Path) -> Vec<(PathBuf, std::time::SystemTime, u64)>
 }
 
 fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8> {
-    use ccboard_serve::{ServeConfig, start};
-    let folder = ccboard_core::paths::canonical(folder)?;
+    use ccvista_serve::{ServeConfig, start};
+    let folder = ccvista_core::paths::canonical(folder)?;
     let m = panes::read_new(&folder)?;
     let dirs = Dirs::from_env();
-    // the saved Recording setting, as `ccboard serve` reads it (review SYS-18)
-    let record = ccboard_core::store::settings::recording(&dirs.app);
-    // watched before the server starts, as `ccboard serve` does
-    let stopped = ccboard_serve::Stop::watch()?;
+    // the saved Recording setting, as `ccvista serve` reads it (review SYS-18)
+    let record = ccvista_core::store::settings::recording(&dirs.app);
+    // watched before the server starts, as `ccvista serve` does
+    let stopped = ccvista_serve::Stop::watch()?;
     let running = start(ServeConfig {
         dirs,
         project: std::env::current_dir()?,
@@ -89,8 +89,8 @@ fn dev(folder: &std::path::Path, port: u16, no_open: bool) -> anyhow::Result<u8>
         forced_off: false,
         port,
         allow: Vec::new(),
-        shell: std::sync::Arc::new(ccboard_core::shell::NoopShell),
-        hello_timeout: ccboard_serve::HELLO_TIMEOUT,
+        shell: std::sync::Arc::new(ccvista_core::shell::NoopShell),
+        hello_timeout: ccvista_serve::HELLO_TIMEOUT,
         frames_own_only: false,
         tailnet_name: None,
         allow_hosts: Vec::new(),
@@ -163,8 +163,8 @@ fn asks_for(p: &panes::Permissions) -> String {
 /// that holds.
 fn database_question(id: &str) -> String {
     format!(
-        "{id} asks to read ccboard's database: every recorded session, your notes, bookmarks, \
-         approvals and ccboard's settings (read-only SQL). Allow?"
+        "{id} asks to read CCVista's database: every recorded session, your notes, bookmarks, \
+         approvals and CCVista's settings (read-only SQL). Allow?"
     )
 }
 
@@ -252,7 +252,7 @@ pub fn run(cmd: &Panes) -> anyhow::Result<u8> {
             // later under the same id would find them. No database: none to delete.
             let db = db_path(&app);
             if db.exists() {
-                let key = format!("{}{id}", ccboard_core::protocol::PANE_SETTINGS);
+                let key = format!("{}{id}", ccvista_core::protocol::PANE_SETTINGS);
                 let gone = std::collections::BTreeMap::from([(key, serde_json::Value::Null)]);
                 settings::put(&db::open(&db)?, &gone)?;
             }
@@ -278,8 +278,8 @@ mod tests {
         // and the settings table
         assert_eq!(
             database_question("letters"),
-            "letters asks to read ccboard's database: every recorded session, your notes, \
-             bookmarks, approvals and ccboard's settings (read-only SQL). Allow?"
+            "letters asks to read CCVista's database: every recorded session, your notes, \
+             bookmarks, approvals and CCVista's settings (read-only SQL). Allow?"
         );
     }
 

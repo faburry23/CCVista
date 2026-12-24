@@ -1,6 +1,6 @@
 //! Opt-in: parse every local Claude Code log and fail on any unknown shape.
 //!
-//! `CCBOARD_REAL_LOGS=1 cargo test -p ccboard-core --test real_logs`
+//! `CCVISTA_REAL_LOGS=1 cargo test -p ccvista-core --test real_logs`
 //!
 //! The logs are private: this prints counts only, never log content. Panic messages
 //! are silenced because they can quote the text being parsed.
@@ -8,10 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use ccboard_core::adapter::Adapter;
-use ccboard_core::adapter::claude::ClaudeAdapter;
-use ccboard_core::adapter::shape;
-use ccboard_core::model::EventBody;
+use ccvista_core::adapter::Adapter;
+use ccvista_core::adapter::claude::ClaudeAdapter;
+use ccvista_core::adapter::shape;
+use ccvista_core::model::EventBody;
 
 fn claude_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR") {
@@ -62,8 +62,8 @@ fn parse(path: &Path, counts: &mut Counts) -> Option<ClaudeAdapter> {
 
 #[test]
 fn every_local_log_parses_without_unknown_shapes() {
-    if std::env::var_os("CCBOARD_REAL_LOGS").is_none() {
-        println!("skipped: set CCBOARD_REAL_LOGS=1 to parse every local log");
+    if std::env::var_os("CCVISTA_REAL_LOGS").is_none() {
+        println!("skipped: set CCVISTA_REAL_LOGS=1 to parse every local log");
         return;
     }
     std::panic::set_hook(Box::new(|_| {}));
@@ -375,8 +375,8 @@ fn print_shapes(title: &str, set: &BTreeSet<String>) {
 
 #[test]
 fn the_shapes_phase_5_asks_about() {
-    if std::env::var_os("CCBOARD_REAL_LOGS").is_none() {
-        println!("skipped: set CCBOARD_REAL_LOGS=1 to survey every local log");
+    if std::env::var_os("CCVISTA_REAL_LOGS").is_none() {
+        println!("skipped: set CCVISTA_REAL_LOGS=1 to survey every local log");
         return;
     }
     std::panic::set_hook(Box::new(|_| {}));
@@ -682,8 +682,8 @@ fn sweep_log(lines: &[serde_json::Value], s: &mut Sweep) {
 
 #[test]
 fn the_shapes_the_third_sweep_asks_about() {
-    if std::env::var_os("CCBOARD_REAL_LOGS").is_none() {
-        println!("skipped: set CCBOARD_REAL_LOGS=1 to count over every local log");
+    if std::env::var_os("CCVISTA_REAL_LOGS").is_none() {
+        println!("skipped: set CCVISTA_REAL_LOGS=1 to count over every local log");
         return;
     }
     std::panic::set_hook(Box::new(|_| {}));

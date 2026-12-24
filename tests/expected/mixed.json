@@ -1,5 +1,5 @@
 {
-  "format": "ccboard-events/1",
+  "format": "ccvista-events/1",
   "session": {
     "session_id": "11111111-2222-4333-8444-555555555555",
     "project": "demo",

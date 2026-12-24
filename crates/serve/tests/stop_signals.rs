@@ -12,7 +12,7 @@ fn a_stop_signal_is_caught_and_named() {
     let me = std::process::id().to_string();
     for (flag, name) in [("-HUP", "HUP"), ("-TERM", "TERM"), ("-INT", "INT")] {
         // watched before the signal is sent: it does not end this process
-        let signals = ccboard_serve::StopSignals::watch().expect("the signals are watched");
+        let signals = ccvista_serve::StopSignals::watch().expect("the signals are watched");
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || tx.send(signals.wait()));
         let sent = Command::new("kill").args([flag, &me]).status().unwrap();
@@ -22,14 +22,14 @@ fn a_stop_signal_is_caught_and_named() {
     a_signal_before_the_wait_is_kept();
 }
 
-/// `ccboard serve` and `panes dev`: a signal that comes after the watch began and before
+/// `ccvista serve` and `panes dev`: a signal that comes after the watch began and before
 /// the wait is kept, not left to end the process (they wrote server.json in between, and
 /// it stayed behind). In the test above's process, one after the other: a signal goes to
 /// the whole process, so the two must not run side by side.
 fn a_signal_before_the_wait_is_kept() {
     let me = std::process::id().to_string();
     for flag in ["-TERM", "-INT"] {
-        let stop = ccboard_serve::Stop::watch().expect("the signals are watched");
+        let stop = ccvista_serve::Stop::watch().expect("the signals are watched");
         let sent = Command::new("kill").args([flag, &me]).status().unwrap();
         assert!(sent.success(), "kill {flag}");
         let (tx, rx) = mpsc::channel();

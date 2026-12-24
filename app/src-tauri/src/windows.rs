@@ -99,7 +99,7 @@ pub fn build<R: Runtime, M: Manager<R>>(
 ) -> Result<WebviewWindow<R>, Box<dyn std::error::Error>> {
     Ok(
         WebviewWindowBuilder::new(manager, label, WebviewUrl::External(url.parse()?))
-            .title("ccboard")
+            .title("CCVista")
             .inner_size(1280.0, 800.0)
             .min_inner_size(480.0, 320.0)
             // no webview zoom hotkeys: on macOS they are a script that needs Tauri IPC,

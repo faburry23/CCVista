@@ -8,14 +8,14 @@ paused board waits before
 catching up, what the window does when a new session starts or the one on the board
 ends (switch, ask, stay: [which session](10-start.md)), which notifications you get and whether they sound ([notifications](50-notifications.md)), a
 webhook, launch at login (off unless you turn it on; desktop app only; it acts at once and the tray's item follows), recording (it acts at once, the tray's Recording follows, and
-`ccboard serve` starts with it), how long the archive is kept (days and MB, 0 for no
+`ccvista serve` starts with it), how long the archive is kept (days and MB, 0 for no
 limit), a daily and a weekly budget with today's and this week's spend under them
 ([budget](50-notifications.md#budget)), and the keys. A webhook address that does not
 start with `http://` or `https://` is not saved, and the line under the field says so.
 
-**Two ccboards at once** (the app and `ccboard serve` on one data folder): the one you
+**Two ccvistas at once** (the app and `ccvista serve` on one data folder): the one you
 started first records and cleans up. The other shows your sessions, says so here under
-Recording ("another ccboard owns this data folder: this one only shows the session and
+Recording ("another CCVista owns this data folder: this one only shows the session and
 records nothing of it"), and cannot delete sessions: delete them in the first. Quit the
 first and the other takes over in a couple of seconds. A session open only in the
 second one's board is not recorded while the first runs.
@@ -48,16 +48,16 @@ default). One that is off marks nothing in what is read from then on.
 "Copy the board's address with its token" copies the address a browser on this Mac can
 open the board with. Anyone with that address can read your sessions, so paste it only
 where you trust. It works on this Mac only (for your other devices, see
-`ccboard serve --tailscale`), and the token changes each time ccboard starts.
+`ccvista serve --tailscale`), and the token changes each time CCVista starts.
 
 ### Settings and layouts as a file
 
 Settings → Export… saves your settings and saved layouts as one file
-(`ccboard-settings.json`); Import… on another machine, or after a fresh start, merges it
+(`ccvista-settings.json`); Import… on another machine, or after a fresh start, merges it
 back: it lists what the file would change and asks ("Import these" or "Cancel"), then
 each setting is replaced, each layout by name. Your own panes' settings and the games'
-best scores stay where they are. From a terminal: `ccboard config export <file>` and
-`ccboard config import <file>` (it shows what will change and asks first).
+best scores stay where they are. From a terminal: `ccvista config export <file>` and
+`ccvista config import <file>` (it shows what will change and asks first).
 
 ## Open in editor
 
@@ -78,7 +78,7 @@ In the diffs pane {key:open_editor} asks first, in a small menu at the change: *
 the file at the changed line; **2** the diff of this turn's changes to the file; **3** the
 diff of the whole session's changes to it, from before the first to after the last. Enter
 picks the highlighted line, Escape closes. A diff is written to a `.diff` file in
-ccboard's data folder (`diffs/`) and opened in the editor; it goes when the archive's
+CCVista's data folder (`diffs/`) and opened in the editor; it goes when the archive's
 retention removes the session. When the log does not have what is needed to rebuild the
 file before and after (a file changed only through shell commands, or changed outside
 Claude between two edits), the `.diff` starts with a line saying so and shows each change
@@ -88,7 +88,7 @@ the menu has two lines: **1** the file, **2** the session's diff of it.
 
 ## Sessions and replay
 
-{key:sessions}: every session ccboard recorded, newest first, with a search box. A session
+{key:sessions}: every session CCVista recorded, newest first, with a search box. A session
 still running (marked ●) opens live: **Follow** keeps the window on it, as a strip row
 does. **Replay** shows any session again on the board at a speed you choose; {key:replay_pause} pauses and resumes; the
 bar's "back to live" returns to the live session. A replay opens as a tab (▶) in the
@@ -102,15 +102,15 @@ by turn, {key:replay_pause} or ▶ shows the rest at once, or pick a speed first
 session of that folder, now and later; kept sessions and kept folders do not count toward
 the archive's size limit), **Copy resume command** (one session that is not
 running: the line that resumes it in a Terminal, `cd` to its folder and `claude --resume`
-with its id; ccboard only copies it, and Claude Code resumes a session only while it
+with its id; CCVista only copies it, and Claude Code resumes a session only while it
 still keeps that session's log), and **Delete…**, which asks first, with "their
 notes and bookmarks too" unticked by default. Tick rows in the first column (Shift+click
 ticks a range) and the menu acts on all of them. A session still running, or on a board,
 is never deleted; you are told which. The question opens with the focus on Cancel, and
 Escape closes the question, not the screen. When a file of a session cannot be removed,
 the strip says "not deleted: could not be removed: …" with the file, and the session
-stays listed. Beside another ccboard that owns the data folder it says "not deleted:
-another ccboard owns this data folder: delete it there". Under the table: the archive's size and the
+stays listed. Beside another CCVista that owns the data folder it says "not deleted:
+another CCVista owns this data folder: delete it there". Under the table: the archive's size and the
 index's; a delete gives the space back.
 
 The replay bar's buttons: ⏮ starts the replay again, ⏸ and ▶ pause and resume, ⏭
@@ -131,7 +131,7 @@ sessions in the table, and click it again (or "every day") for all of them.
 
 ## Search
 
-{key:search}: search every session ccboard recorded: your prompts, the text of the commands Claude ran,
+{key:search}: search every session CCVista recorded: your prompts, the text of the commands Claude ran,
 the paths of the files it changed, Claude's final answers and your notes; not the commands'
 output, nor what is in the files. Type words (or a regular expression) and pick a kind if
 you want only one. A search with any of `. ^ $ * + ? { } [ ] \ | ( )` in it is a regular
@@ -160,15 +160,15 @@ can miss one written another way, so read the export before you share it.
 
 ## The menu bar (desktop app)
 
-ccboard (About, Settings…, Quit), File (Export…, Sessions…, Search…, Save layout as…, New Window (⌘N): another window on the board, with its own layout and pinned session (when the last window was closed, which only hides it, ⌘N brings that window back as it was), Close Window), Edit, View (Zoom
-pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (ccboard Help,
+CCVista (About, Settings…, Quit), File (Export…, Sessions…, Search…, Save layout as…, New Window (⌘N): another window on the board, with its own layout and pinned session (when the last window was closed, which only hides it, ⌘N brings that window back as it was), Close Window), Edit, View (Zoom
+pane, Pane menu…, Layouts with Saved layouts…, Catch up (every pane), Follow newest session, Home, Copy board as text, Theme, Density), Window and Help (CCVista Help,
 Keys, Open the board in your browser, Open data folder, Open debug log, Debug log (from the next start), Save debug logs…,
 Install hook…, Turn on Claude Code's to-do tools…,
 Check for updates…). Every item does what its key does, and nothing when the key would
 do nothing: with a screen or Home over the panes, Zoom pane, Pane menu…, Catch up,
 Follow newest session and Copy board as text are silent (Home is, behind a screen).
 Check for updates… opens the
-releases page in your browser, where the newest version is; ccboard never checks for
+releases page in your browser, where the newest version is; CCVista never checks for
 updates by itself ([what it sends](80-privacy.md)). Open the board in your browser opens this board as a tab of your browser,
 on this Mac only (its address carries this run's key, so keep it to yourself; it changes
 at the next start). To see the board on your other devices, see

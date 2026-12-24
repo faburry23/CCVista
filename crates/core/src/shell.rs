@@ -1,5 +1,5 @@
 //! Native actions the board asks for through frames (PLAN 7.7). The desktop app
-//! implements them with Tauri plugins; `ccboard serve` and tests use [`NoopShell`].
+//! implements them with Tauri plugins; `ccvista serve` and tests use [`NoopShell`].
 
 use std::path::PathBuf;
 
@@ -57,7 +57,7 @@ pub struct Alert {
 }
 
 /// What the host can do that a web page cannot. The methods with a default body are
-/// optional for a host; a wrapper around a host (`ccboard_serve::webhook::WebhookShell`)
+/// optional for a host; a wrapper around a host (`ccvista_serve::webhook::WebhookShell`)
 /// must forward every one of them, or the host's never runs (changes.md A1, 2026-12-11).
 pub trait Shell: Send + Sync {
     /// Show a system notification; clicking it opens the board on that session and turn.
@@ -79,7 +79,7 @@ pub trait Shell: Send + Sync {
     /// board never opens one itself. Hosts without windows do nothing (a browser tab opens
     /// its own address instead).
     fn new_window(&self, _session: Option<&str>) {}
-    /// Open a file of ccboard's own folder in the system's app for it (Edit rules…, owner's
+    /// Open a file of CCVista's own folder in the system's app for it (Edit rules…, owner's
     /// note 7); the hub has checked it is there. Hosts without one do nothing (the board
     /// shows the path).
     fn open_path(&self, _path: &std::path::Path) {}
@@ -97,7 +97,7 @@ pub trait Shell: Send + Sync {
     /// status, or the error with the address's secret parts left out. Blocks up to 5 s:
     /// the hub calls it from a thread of its own. Hosts without network code say so.
     fn webhook_test(&self, _url: &str) -> Result<u16, String> {
-        Err("no webhook here: run the app or `ccboard serve`".into())
+        Err("no webhook here: run the app or `ccvista serve`".into())
     }
 }
 

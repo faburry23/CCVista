@@ -468,8 +468,8 @@ function ConfigFile() {
         keptSetting(k),
       ),
     );
-    const file = { ccboard: 1, settings: values, layouts: trees };
-    saveAs(api, "ccboard-settings.json", JSON.stringify(file, null, 2) + "\n");
+    const file = { ccvista: 1, settings: values, layouts: trees };
+    saveAs(api, "ccvista-settings.json", JSON.stringify(file, null, 2) + "\n");
     setWant(null);
   };
   useEffect(() => {
@@ -504,7 +504,8 @@ function ConfigFile() {
   const pick = async (file: File | undefined) => {
     if (!file) return;
     let data: {
-      ccboard?: number;
+      ccvista?: number;
+      ccboard?: number; // the app's name until 2026-12-24: an older export
       settings?: Record<string, unknown>;
       layouts?: Record<string, unknown>;
     };
@@ -514,8 +515,8 @@ function ConfigFile() {
       notify("that file is not JSON");
       return;
     }
-    if (data?.ccboard !== 1) {
-      notify('not a ccboard settings file (no "ccboard": 1)');
+    if ((data?.ccvista ?? data?.ccboard) !== 1) {
+      notify('not a CCVista settings file (no "ccvista": 1)');
       return;
     }
     const values = Object.fromEntries(
@@ -523,7 +524,7 @@ function ConfigFile() {
     );
     // only what the file would change is listed and, after the yes, sent (issue 39,
     // the owner 2026-12-22: a file applied at once could set a webhook address or the
-    // archive's limits unseen; `ccboard config import` lists and asks, and so does this)
+    // archive's limits unseen; `ccvista config import` lists and asks, and so does this)
     const now = useBoard.getState().settings;
     const same = (a: unknown, b: unknown) =>
       JSON.stringify(a) === JSON.stringify(b);
@@ -991,8 +992,8 @@ function Settings() {
                 {" "}
                 Anyone with this address can read your sessions: paste it only
                 where you trust. It works on this Mac only; for your other
-                devices, see ccboard serve --tailscale. The token changes each
-                time ccboard starts.
+                devices, see ccvista serve --tailscale. The token changes each
+                time CCVista starts.
               </span>
             </td>
           </tr>
@@ -1037,7 +1038,7 @@ function Settings() {
         limits are applied about once an hour while recording is on (0 means no
         limit for that one); a session used in the last 24 hours is never
         removed, and notes and bookmarks always stay. Recording acts at once and
-        the tray's Recording item follows it; <code>ccboard serve</code> starts
+        the tray's Recording item follows it; <code>ccvista serve</code> starts
         with it, unless it was started with <code>--no-record</code>.
       </p>
       <RiskRules values={values} set={set} />

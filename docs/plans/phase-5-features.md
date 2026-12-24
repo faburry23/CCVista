@@ -14,7 +14,7 @@ structural checks, and `RAW_RULES`, regexes), each with a name; the user's own r
 `<app dir>/rules.toml` (`watch/rules.rs`, read by `RiskWatch::feed` once per batch through
 `rules::current(path)`, which caches by mtime); findings are `Finding { kind: Danger, level,
 text, detail: "<rule> · $ <command>", call_id }`; the notifier turns a Danger finding into
-"ccboard found something" under the one setting `notify.finding` (`protocol/notify.rs`,
+"CCVista found something" under the one setting `notify.finding` (`protocol/notify.rs`,
 `Kind::Finding`); the Watchers are built in the follower (`follower.rs`
 `Watchers::with_rules(&dirs.app)`); the hub has the settings in SQLite (`setting_u64`,
 `put_settings`; the `SettingsPut` frame's arm in `handle`).
@@ -195,7 +195,7 @@ allowed in `EDITOR_SCHEMES`); the review export builds a file's net diff over th
 (`export/review.rs` `unified`, `state/versions.rs` `versions`, `changes_of`,
 `first_originals_from_log`); the board does not hold file contents.
 
-**Decided by the owner, 2026-12-10: A, the `.diff` file.** ccboard writes the diff to a
+**Decided by the owner, 2026-12-10: A, the `.diff` file.** CCVista writes the diff to a
 file in its own data folder and opens that file in the editor; it runs no program (SECURITY
 keeps "runs only read-only git"). Nothing to ask.
 
@@ -455,7 +455,7 @@ in the last 24 h; notes and bookmarks stay; `db::remove_session`, `settings::dro
    keeping, Delete…; with several selected the menu acts on all. Delete… asks in place:
    "Delete N sessions · their notes and bookmarks too [ ] · Delete · Cancel". A kept row
    shows 🔒 (title "kept: retention skips it").
-5. **`ccboard clean`** honours keep (it calls `clean_archive`); `ccboard sessions` shows the
+5. **`ccvista clean`** honours keep (it calls `clean_archive`); `ccvista sessions` shows the
    marker as a column.
 
 **Files:** `store/archive.rs`, `store/db.rs`, `store/search.rs` (`sessions`), `protocol/
@@ -487,9 +487,9 @@ Settled by the advisor (DECISIONS lines in 5.4d):
 2. The three requests carry `query?` and `day?` as `sessions` does, and the answer is
    `sessions` with them: one `sessions_reply(query, day)` for the four.
 3. `SessionRow` gains `kept` and `project_kept` (default false), set by
-   `archive::mark_kept(rows, dir, keep_projects)`, not in `search.rs`; `ccboard sessions`
+   `archive::mark_kept(rows, dir, keep_projects)`, not in `search.rs`; `ccvista sessions`
    uses it for its column.
-4. `total`: `archive::archive_bytes(dir)` and the database's size (`ccboard.sqlite` and its
+4. `total`: `archive::archive_bytes(dir)` and the database's size (`ccvista.sqlite` and its
    `-wal`), in the `sessions` answer.
 5. `Archived` gains `kept` and `project` (the meta.json's cwd); `clean_archive` takes
    `keep_projects: &[String]` and skips held, kept and kept-project sessions.
@@ -503,7 +503,7 @@ Settled by the advisor (DECISIONS lines in 5.4d):
 - **Change:** the marker `<archive>/<id>.keep`; `Archived.kept`, `.project`; `clean_archive`
   with `keep_projects`; the setting `archive.keep_projects` (a JSON array, default `[]`);
   `archive::set_kept`, `mark_kept`, `archive_bytes`; both `clean` callers pass the setting;
-  `ccboard sessions` prints a kept column.
+  `ccvista sessions` prints a kept column.
 - **Test:** `store.rs` retention: an old kept session stays; one whose folder is kept stays;
   `mark_kept` sets both fields.
 - **Docs:** SPEC 12 (the key), `footprint.rs` (`.keep`), SECURITY regenerated, help
@@ -543,10 +543,10 @@ Settled by the advisor (DECISIONS lines in 5.4d):
 - **Docs:** help 40-screens, SPEC 3.6, CHANGELOG, DECISIONS, TODO.
 - **Commit:** `Notes: 16d the sessions table: keep, delete, the sizes`.
 
-- **Ask the owner** at the end of 5.4 (never `ccboard clean --archive-days 0` without
+- **Ask the owner** at the end of 5.4 (never `ccvista clean --archive-days 0` without
   `--dry-run`: it removes every unkept session older than a day; and 0 days in Settings
-  means no limit): keep a session and see "kept" on its row in `ccboard sessions`;
-  `ccboard clean --archive-days 0 --dry-run` lists what would go, the kept session (older
+  means no limit): keep a session and see "kept" on its row in `ccvista sessions`;
+  `ccvista clean --archive-days 0 --dry-run` lists what would go, the kept session (older
   than a day) not in it; Keep this project's sessions, and the dry run lists none of that
   folder's; delete an old session from the table and see the sizes drop; the ● row's
   Delete… comes back as "not deleted: …".
@@ -618,7 +618,7 @@ waits for that answer.
 ## 5.8 `serve` and Tailscale from the app (note 36)
 
 **Decided by the owner, 2026-12-10: only "Open in browser" for v1.** "Share on my tailnet"
-stays the command inside the app (`ccboard serve --tailscale`, help 70); nothing to ask.
+stays the command inside the app (`ccvista serve --tailscale`, help 70); nothing to ask.
 "Open in browser" is an app-side menu item (`menu.rs`, no hash) that calls the opener with
 `board_url(addr, token)` from the running server (`Server` state in `lib.rs`); the token is
 accepted by any client, so the tab works. Help 40-screens the menu list; CHANGELOG.

@@ -1,11 +1,11 @@
 //! The hook's registration in settings.json (PLAN 9.6a): pure functions, no files.
 
-use ccboard_core::hook_setup::{
+use ccvista_core::hook_setup::{
     EVENTS, Hook, command_for, merge, parse, registered, remove, snippet, unmergeable,
 };
 use serde_json::{Value, json};
 
-const APP: &str = "/Applications/ccboard.app/Contents/MacOS/ccboard";
+const APP: &str = "/Applications/CCVista.app/Contents/MacOS/ccvista";
 
 fn users_own() -> Value {
     json!({
@@ -21,8 +21,8 @@ fn users_own() -> Value {
 fn the_command_quotes_a_path_with_a_space() {
     assert_eq!(command_for(APP), format!("{APP} hook"));
     assert_eq!(
-        command_for("/Users/me/My Apps/ccboard"),
-        "\"/Users/me/My Apps/ccboard\" hook"
+        command_for("/Users/me/My Apps/ccvista"),
+        "\"/Users/me/My Apps/ccvista\" hook"
     );
 }
 
@@ -37,9 +37,9 @@ fn parse_knows_ours_and_only_ours() {
         })
     );
     assert_eq!(
-        parse("\"/Users/me/My Apps/ccboard\" hook --carry-over"),
+        parse("\"/Users/me/My Apps/ccvista\" hook --carry-over"),
         Some(Hook {
-            command: "/Users/me/My Apps/ccboard".into(),
+            command: "/Users/me/My Apps/ccvista".into(),
             carry_over: true,
             missing: vec![],
         })
@@ -77,7 +77,7 @@ fn merge_adds_every_event_and_keeps_the_users_own() {
 fn registered_reads_back_the_path_and_the_carry_over() {
     assert_eq!(registered(&users_own()), None, "someone else's hooks only");
     assert_eq!(registered(&json!({})), None);
-    let spaced = "/Users/me/My Apps/ccboard";
+    let spaced = "/Users/me/My Apps/ccvista";
     let (merged, _) = merge(json!({}), &snippet(&command_for(spaced), true));
     assert_eq!(
         registered(&merged),
@@ -152,11 +152,11 @@ fn a_path_with_shell_characters_is_single_quoted_and_read_back() {
     // review FOL-8: only a space was quoted, in double quotes, so `$`, a backtick, `"`
     // or `\` in the path were expanded by the shell that runs hooks
     for path in [
-        "/Users/x/Apps $old/ccboard.app/Contents/MacOS/ccboard",
-        "/Users/x/it's here/ccboard",
-        "/opt/a`b`/ccboard",
-        "/opt/say \"hi\"/ccboard",
-        "/opt/back\\slash/ccboard",
+        "/Users/x/Apps $old/CCVista.app/Contents/MacOS/ccvista",
+        "/Users/x/it's here/ccvista",
+        "/opt/a`b`/ccvista",
+        "/opt/say \"hi\"/ccvista",
+        "/opt/back\\slash/ccvista",
     ] {
         let command = command_for(path);
         assert!(command.starts_with('\''), "{command}");
@@ -169,8 +169,8 @@ fn a_path_with_shell_characters_is_single_quoted_and_read_back() {
         assert_eq!(parse(&carried).map(|h| h.carry_over), Some(true));
     }
     assert_eq!(
-        command_for("/Users/x/it's here/ccboard"),
-        r"'/Users/x/it'\''s here/ccboard' hook"
+        command_for("/Users/x/it's here/ccvista"),
+        r"'/Users/x/it'\''s here/ccvista' hook"
     );
 }
 
@@ -261,8 +261,8 @@ fn an_install_without_session_end_reports_it_and_merge_adds_only_that() {
 #[test]
 fn the_to_do_tools_setting_is_one_line_added_and_taken_out_again() {
     // issue 9 (the owner, 2026-12-15 and 2026-12-22): Claude Code has its to-do tools
-    // only with this variable; ccboard offers to write it, and nothing else
-    use ccboard_core::hook_setup::{TODO_VAR, TodoTools, set_todo_tools, todo_tools};
+    // only with this variable; CCVista offers to write it, and nothing else
+    use ccvista_core::hook_setup::{TODO_VAR, TodoTools, set_todo_tools, todo_tools};
     assert_eq!(TODO_VAR, "CLAUDE_CODE_ENABLE_TODO_TOOLS");
     // nothing there: on adds the line, everything else stays
     let mine = json!({"model": "x", "hooks": {"Stop": []}});
@@ -291,7 +291,7 @@ fn the_to_do_tools_setting_is_one_line_added_and_taken_out_again() {
 
 #[test]
 fn the_to_do_tools_setting_never_replaces_what_the_user_wrote() {
-    use ccboard_core::hook_setup::{TodoTools, set_todo_tools, todo_tools};
+    use ccvista_core::hook_setup::{TodoTools, set_todo_tools, todo_tools};
     // another value is the user's: read as such, left alone both ways
     for theirs in [json!("0"), json!("true"), json!(1), json!(null)] {
         let s = json!({"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": theirs}});
@@ -311,6 +311,23 @@ fn the_to_do_tools_setting_never_replaces_what_the_user_wrote() {
         let said = set_todo_tools(odd.clone(), true).unwrap_err();
         assert!(said.contains("nothing changed"), "{said}");
     }
+}
+
+#[test]
+fn the_hook_of_the_old_name_is_replaced_not_doubled() {
+    // the app was called ccboard until 2026-12-24: its hook is ours to update and remove
+    let old = "/Applications/ccboard.app/Contents/MacOS/ccboard";
+    let (settings, _) = merge(users_own(), &snippet(&command_for(old), true));
+    let found = registered(&settings).unwrap();
+    assert!(found.old_name() && found.carry_over, "{found:?}");
+    let (without, changed) = remove(settings);
+    assert!(changed);
+    assert_eq!(without, users_own());
+    let (now, _) = merge(without, &snippet(&command_for(APP), true));
+    let found = registered(&now).unwrap();
+    assert_eq!(found.command, APP);
+    assert!(!found.old_name());
+    assert!(!now.to_string().contains("ccboard"));
 }
 
 #[test]

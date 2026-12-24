@@ -1,5 +1,5 @@
 // A transport that replays recorded frames (tests/fixtures/frames/*.json, made by
-// `ccboard dump-frames`), for tests and for working on panes without a server.
+// `ccvista dump-frames`), for tests and for working on panes without a server.
 import type { Connection } from "../store/store";
 import type { ClientFrame, ServerFrame } from "../store/types";
 import type { Transport } from "./transport";

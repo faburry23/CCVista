@@ -20,7 +20,7 @@
    menu bar icon (text only, no target: "in the menu bar, the dot is Claude's state").
 2. **When:** at the first start after install: the setting `tour.done` (bool) is absent and
    the board has drawn its layout (`layoutWait` false) and a session or Home is shown;
-   never in a browser tab opened by `ccboard pane dev`. Skip or the last step sets
+   never in a browser tab opened by `ccvista pane dev`. Skip or the last step sets
    `tour.done: true`. **Help → Tour** (menu item sending `#screen/tour`? no: `#key/tour`,
    a board key without a default binding; *verify first* that `DEFAULT_KEYS` allows
    `key: ""`; else `#tour` added to `hash.ts`'s grammar as a kind of its own) starts it
@@ -65,7 +65,7 @@ notifications (`crates/core/src/protocol/notify.rs`: about 15 strings), the tray
    two keys (`.one`, `.other`). Every JSX string, `aria-label`, `title`, toast, key `what`
    and manifest title goes through `t`. **A test** `i18n.test.ts`: every key of `en` is in
    `es` and the reverse; no `{var}` missing on either side; and a scan test that greps the
-   source files for JSX text nodes with letters outside `t(` calls (allow-list for `ccboard`,
+   source files for JSX text nodes with letters outside `t(` calls (allow-list for `ccvista`,
    `×`, `📌` and symbols) so a new English string fails the test.
 3. **The help:** `docs/help/es/*.md`, the same file names; `Help.tsx` globs both and picks
    the language's, falling back page by page to English with a line "(this page is in
@@ -84,7 +84,7 @@ notifications (`crates/core/src/protocol/notify.rs`: about 15 strings), the tray
    screen once").
 6. **SPEC** 12 (`language`), 3.6 Settings ("language"), 9.4? no; a new short section or a
    paragraph in 9.1 "Every string the user sees goes through `t()`; the help has one folder
-   per language"; help 40-screens Settings; CHANGELOG ("ccboard speaks Spanish: Settings →
+   per language"; help 40-screens Settings; CHANGELOG ("CCVista speaks Spanish: Settings →
    Language; the help too"); DECISIONS (the design above, dated).
 
 **Files:** `app/src/i18n/*`, every `.tsx` with text (the scan test lists them), `Help.tsx`,

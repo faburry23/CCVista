@@ -18,7 +18,7 @@ seen, and what is wanted.
   printed twice during one `make build`.
 - **Why:** the board (the app's interface: the React screens and panes) is compiled from
   TypeScript into `app/dist`. The Makefile does it first, and that one is needed: the
-  `ccboard` command, compiled next, bakes a copy of `app/dist` into itself (Makefile
+  `ccvista` command, compiled next, bakes a copy of `app/dist` into itself (Makefile
   comment, review SYS-23). Tauri then does it again before packaging the `.app`, because
   `app/src-tauri/tauri.conf.json` says `"beforeBuildCommand": "pnpm build"` (so that
   `tauri build` works on its own). Same source, same files: the second run only costs a
@@ -27,7 +27,7 @@ seen, and what is wanted.
 - **For the fixer:** set `beforeBuildCommand` to empty in `app/src-tauri/tauri.sidecar.json`
   (today it holds only `externalBin`). Only `make build` and `release.yml` merge that file
   in, and both build the board themselves first (checked: `release.yml` runs
-  `pnpm -C app build` at line 49, before `cargo build --release -p ccboard` at line 54),
+  `pnpm -C app build` at line 49, before `cargo build --release -p ccvista` at line 54),
   so the release, which builds it twice today too, gets the same fix. `make dev` and a
   plain `tauri build` do not use the file and keep building the board through Tauri.
 
@@ -39,7 +39,7 @@ seen, and what is wanted.
   variable that does not depend on the machine.
 - **Where things are (checked 2026-12-05):**
   - Already kept out of `make test`: the wall-clock and memory budgets are `#[ignore]` and
-    run only in `make bench` (and the `bench` CI job, `CCBOARD_BENCH_SLACK` 1.5):
+    run only in `make bench` (and the `bench` CI job, `CCVISTA_BENCH_SLACK` 1.5):
     `replay_speed.rs` (220 MB replay, first frame), `store.rs`
     `search_over_a_hundred_sessions_is_fast` (100 ms), `cli.rs`
     `the_hook_answers_in_under_500_ms`, `memory_owners.rs`.
@@ -78,7 +78,7 @@ seen, and what is wanted.
 
 ## 7. The risk rules: turn them off, downgrade or upgrade them, and find the file at all
 
-- **Seen:** Help → Open data folder shows `archive`, `sessions`, `ccboard.sqlite` (with its
+- **Seen:** Help → Open data folder shows `archive`, `sessions`, `ccvista.sqlite` (with its
   `-shm` and `-wal`), `debug.log`, `server.json` and `wake`, and no `rules.toml`: the
   file is read only if it exists (`crates/core/src/watch/rules.rs`), nothing creates it,
   and only the help's errors section (docs/help/20-panes.md) and SECURITY.md name it.
@@ -125,7 +125,7 @@ seen, and what is wanted.
     danger, a notify switch).
   - Those choices are **settings** (e.g. `rules.enabled`, `rules.<name>.level`,
     `rules.<name>.notify`), not the file: the settings screen, `settings_put`, live
-    updates and `ccboard config export` / `import` already carry settings, so no new
+    updates and `ccvista config export` / `import` already carry settings, so no new
     frame is needed. The watcher reads them from the settings the hub already has.
   - The user's **own rules stay in `rules.toml`** (a form for regexes is a lot of UI for
     little gain): the Advanced section lists them, with the file's error if any, and an
@@ -151,7 +151,7 @@ seen, and what is wanted.
   own subscription (`subscribe` with a project, a session or `any`). Notifications are
   one per session whatever the number of boards (review PRO-10). Two boards on one
   session share the selected turn (`select` goes to every entry on the same log).
-  A second board today: `ccboard serve --no-record` and its address in a browser
+  A second board today: `ccvista serve --no-record` and its address in a browser
   (`--no-record` so the session is not archived twice; the recorder's lock would also
   keep one).
 - **What is missing:**
@@ -192,7 +192,7 @@ seen, and what is wanted.
     new is run; the write is in the app's own folder (a SECURITY.md row; old files swept
     with the archive).
   - VS Code's side-by-side diff view: write the before and after files and run
-    `code --diff before after`. Nicer, but ccboard would start a program, which it does
+    `code --diff before after`. Nicer, but CCVista would start a program, which it does
     today only for read-only `git`: opt-in in Settings, the program's path checked, and a
     Decisions-log line.
 - **For the fixer:** a frame asking the server for one file's diff (a turn's or the
@@ -213,7 +213,7 @@ seen, and what is wanted.
 ## 16. Sessions: delete one, keep one, and the database's size
 
 - **Today:** a row of the Sessions screen only opens a replay. Retention (Settings, "Keep
-  the archive": days and MB; `ccboard clean`) removes old archived sessions, keeping
+  the archive": days and MB; `ccvista clean`) removes old archived sessions, keeping
   their notes and bookmarks; nothing acts on one session.
 - **Wanted (owner):** a right-click on a session: delete it (its archive and its search
   index rows; its notes and bookmarks after a question), and keep it (a "keep" toggle
@@ -244,7 +244,7 @@ seen, and what is wanted.
 ## Notes of 2026-12-07
 
 The build with FLW-1 to FLW-3 (commits b0e4516 to 78e598a), the hook from `cargo install`
-and `ccboard init` with `SessionEnd`. The late pointer and the `SessionEnd` registration
+and `ccvista init` with `SessionEnd`. The late pointer and the `SessionEnd` registration
 checked out; these two are about what the board did next.
 
 ## 18. A new session in another project became a strip row; the owner wants a window
@@ -271,19 +271,19 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
 
 - **Seen:** `debug.log` held runs from 2026-11-30 to 2026-12-08. For a crash today, the
   November lines only get in the way.
-- **Today:** `ccboard_core::paths` appends to one file for ever.
+- **Today:** `ccvista_core::paths` appends to one file for ever.
 - **Wanted (owner):** one file per start, the last **10** runs kept (5 at least), so an
   app that crashes several times before anyone can export shows every one of them.
   **Changed by the owner, 2026-12-09:** by age and size, not count (logs from weeks ago
   are useless; ten may be too few): 7 days and 50 MB, both in Settings and stated in the
-  help ("an open policy builds trust"). Built that day with `ccboard debug on|off|send`,
+  help ("an open policy builds trust"). Built that day with `ccvista debug on|off|send`,
   and the heartbeat (owner: go), once a minute while the log is on.
 - **And when the app cannot even open:** the switch already works without the app (the
-  file `debug-log.on` in the data folder, or `CCBOARD_DEBUG=1` on the app's program, or
-  the tester kit's `ccboard-debug.command`), but nothing gathers the logs. Proposed: the
+  file `debug-log.on` in the data folder, or `CCVISTA_DEBUG=1` on the app's program, or
+  the tester kit's `ccvista-debug.command`), but nothing gathers the logs. Proposed: the
   command inside the app, so it works without `cargo install`:
-  `/Applications/ccboard.app/Contents/MacOS/ccboard debug on` (the next start writes the
-  log) and `… ccboard debug send` (a zip of the kept runs on the Desktop: ids and times,
+  `/Applications/CCVista.app/Contents/MacOS/ccvista debug on` (the next start writes the
+  log) and `… ccvista debug send` (a zip of the kept runs on the Desktop: ids and times,
   never conversation text; built 2026-12-09, checked by the owner); the troubleshooting help says "cannot open the app? run these
   two and send the zip".
 - **What the log should also say (owner, 2026-12-08: machine info, CPU, memory, sizes;
@@ -301,7 +301,7 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
   3. **A heartbeat once a minute** (only while the log is on): the app's CPU and memory,
      the board's (WebKit's) memory, windows connected, sessions followed, events held, the
      database's and archive's sizes, and per followed session its log size (bytes, lines),
-     turns and how far behind the end ccboard is. The system pane's sampler is reused.
+     turns and how far behind the end CCVista is. The system pane's sampler is reused.
   4. **Why, not only what** (the following part done 2026-12-08, first: the board's
      `log` frame, filtered by the hub to short plain facts, and the hub's "running
      sessions changed"; the notice part and connections are still to do): a line per following decision (start, lock put back, row,
@@ -409,7 +409,7 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
 
 - **Not for v1:** the app checking GitHub by itself would break "it sends nothing you did
   not set up". For v1 the owner chose (2026-12-09) a Help item, "Check for updates…",
-  that opens the releases page in the browser, so ccboard itself asks nothing; built
+  that opens the releases page in the browser, so CCVista itself asks nothing; built
   2026-12-09 (Help → Check for updates…).
 - **If wanted later:** a setting "Check for updates", off by default, and a "Check now":
   only then the app asks GitHub for the release list, and installs only updates signed
@@ -441,7 +441,7 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
     `cd "<the session's folder>" && claude --resume <id>`, which works from any Terminal
     (`--resume` finds a session only in its own folder). Within the promise: the folder
     and the id are already stored and shown (archive, index, pointers; the Sessions
-    screen); this only puts them in the clipboard on a click, as `y` does. ccboard never
+    screen); this only puts them in the clipboard on a click, as `y` does. CCVista never
     runs `claude`.
   - **The pin (built 2026-12-09):** with nothing pinned, the window stays where it is; Home cannot
     be pinned.
@@ -459,7 +459,7 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
 - **Today:** the app runs its own server on `127.0.0.1` (a random port, a token) for its
   own window only; no menu item opens the board in a browser or shares it. The command is
   inside the app, so from a Terminal:
-  `/Applications/ccboard.app/Contents/MacOS/ccboard serve` (add `--tailscale` for the
+  `/Applications/CCVista.app/Contents/MacOS/ccvista serve` (add `--tailscale` for the
   devices of one's own tailnet); nothing in the app or its help says so.
 - **Idea, not decided:** a Settings or menu item, "Open in browser" and "Share on my
   tailnet" (with the address to open and who may), and a help line on the command inside
@@ -472,7 +472,7 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
 
 - **Pass:** Help → Debug log → Restart now came back; Later keeps the app open; one file
   per run, the header, heartbeat lines each minute (rss 48-64 MB after start); Settings →
-  Keep debug logs; `ccboard debug send` made the zip. The pin: the countdown, back to A
+  Keep debug logs; `ccvista debug send` made the zip. The pin: the countdown, back to A
   after it, a click resets it, `F` to the newest and unpins, a restart keeps the pin and
   both tabs. Stay is not asked again; `claude --resume` without a choice leaves no tab, a
   resume with a prompt reconnects with its history; no empty board over restarts. Check
@@ -552,11 +552,11 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
 
 ## 39. Save debug logs… from the menu (owner, 2026-12-09)
 
-- **Wanted:** what `ccboard debug send` does, from the app's Help menu, with a save dialog
+- **Wanted:** what `ccvista debug send` does, from the app's Help menu, with a save dialog
   to pick where the zip goes (the command keeps the Desktop). The owner first called it
   "the export command"; confirmed to mean this.
-- **Done 2026-12-10:** Help → Save debug logs… asks where (`ccboard-debug-<time>.zip`
-  suggested), gathers what `debug send` gathers (now `ccboard_core::diag::gather`, shared
+- **Done 2026-12-10:** Help → Save debug logs… asks where (`ccvista-debug-<time>.zip`
+  suggested), gathers what `debug send` gathers (now `ccvista_core::diag::gather`, shared
   by both) in a temporary folder of its own, zips it there with `ditto --norsrc` and
   notifies; a folder off macOS (Decisions log). Left: the owner's check in the app.
 
@@ -565,7 +565,7 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
 - **Seen:** each time the app is deleted and installed again, macOS asks to let it reach
   the user's files. Granted, it works.
 - **Why (as far as known):** macOS guards Desktop, Documents, Downloads and removable
-  drives per app. ccboard reads the session's project folder (git, the files pane), and
+  drives per app. CCVista reads the session's project folder (git, the files pane), and
   the owner's projects are under the Desktop. The app is not signed with a Developer ID
   (DECISIONS: no Apple signing for v1), so each build is a new app to macOS and the
   answer is not kept across installs. An app cannot grant itself the access.
@@ -574,7 +574,7 @@ not work on them). Causes marked "likely" were read from the code, not reproduce
   files and git"); a help line; a menu item that opens System Settings → Privacy →
   Files and Folders. Signing would keep the answer across updates (backlog, with 32).
 - **Linux and Windows:** no such question for the user's folders (a sandboxed Flatpak or
-  Snap would be different; ccboard ships neither).
+  Snap would be different; CCVista ships neither).
 - **As explained to the owner (2026-12-09), for the discussion later:** it cannot be
   automated, and on the Mac it will ask at each install of a new build; once granted it
   works. What is possible: the reason in the question (one line in the app's config), a
@@ -592,7 +592,7 @@ to pick from; the compaction and window findings are in issues.md 3.
   `PreCompact` / `PostCompact`. Each would be one more event in what Install hook… writes.
 - **The status line's input** (statusline.md) also carries cost, lines added and removed,
   rate limits (five-hour and seven-day use, with their reset times) and prompt-cache
-  figures: a "limits" pane could come from it, at the price of ccboard being the status
+  figures: a "limits" pane could come from it, at the price of CCVista being the status
   line command.
 - **Commands the owner types** that leave their result in the log are the ones a pane can
   read (`/context` did: the context pane's "1M context"). Others are for the user only:
@@ -600,13 +600,13 @@ to pick from; the compaction and window findings are in issues.md 3.
   ("type `/usage` to compare with the cost pane").
 - **Out of scope by CLAUDE.md:** OpenTelemetry metrics (monitoring-usage.md: needs a
   receiver, and the core has no network code); `--output-format stream-json` (headless.md:
-  `claude -p` only, not interactive sessions); `claude agents --json` (ccboard never runs
+  `claude -p` only, not interactive sessions); `claude agents --json` (CCVista never runs
   `claude`).
 - **What changes what the log holds** (settings-reference.md, env-vars.md), for the reader
-  to cope with, never for ccboard to set: `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` (no log at
+  to cope with, never for CCVista to set: `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` (no log at
   all); `CLAUDE_CONFIG_DIR` (the logs elsewhere); `--bare` (no system reminders, so no
   model, MCP or permission-mode attachments); `cleanupPeriodDays` (default 30: Claude Code
-  deletes old logs itself, which ccboard's archive outlives); `autoCompactWindow` (see
+  deletes old logs itself, which CCVista's archive outlives); `autoCompactWindow` (see
   issues.md 3).
 - **The log's format is internal** (sessions.md: "The entry format is internal to Claude
   Code and changes between versions"): what LOG_FORMAT.md and the drift line in the errors

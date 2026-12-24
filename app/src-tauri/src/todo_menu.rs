@@ -3,13 +3,13 @@
 //! `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`; without them the To-dos pane has nothing to show.
 //! This item writes that one line into Claude Code's own `settings.json` `env`, or takes
 //! it out again: after showing the change and a yes, atomically, the file read again
-//! after the yes. It is the second write under Claude Code's folder ccboard makes, after
+//! after the yes. It is the second write under Claude Code's folder CCVista makes, after
 //! the hook's, and like it never happens unasked. A value the user set themselves, or a
 //! file of another shape, is left as it is and said so.
 
 use std::path::Path;
 
-use ccboard_core::hook_setup::{self, TODO_VAR, TodoTools};
+use ccvista_core::hook_setup::{self, TODO_VAR, TodoTools};
 use tauri::menu::MenuItem;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
@@ -136,7 +136,7 @@ mod tests {
     use serde_json::{Value, json};
 
     fn temp(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("ccboard-todo-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ccvista-todo-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

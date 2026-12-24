@@ -11,7 +11,7 @@ const host = process.env.TAURI_DEV_HOST;
  * the .woff files are no longer emitted. */
 function woff2Only(): Plugin {
   return {
-    name: "ccboard-woff2-only",
+    name: "ccvista-woff2-only",
     enforce: "pre",
     transform(code, id) {
       if (!id.includes("@fontsource/") || !id.endsWith(".css")) return null;

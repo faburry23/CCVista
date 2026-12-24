@@ -16,9 +16,9 @@ The wiki (outside the repository, not yet published) follows the code in each ca
    (`crates/cli/src/hook.rs`).
 2. `docs/help/10-start.md`: "The hook adds two things". It also copies the previous
    session's notes into the new one on every fresh start or `/clear` (`hook.rs` near 189).
-3. `docs/help/50-notifications.md` and SPEC 13: the app and `ccboard serve` each show a
+3. `docs/help/50-notifications.md` and SPEC 13: the app and `ccvista serve` each show a
    system notification. `serve` has a shell whose `notify` is empty and the board has no
-   browser notification code: `ccboard serve` shows none.
+   browser notification code: `ccvista serve` shows none.
 4. `docs/help/10-start.md`: `End` catches up, beside `f`. `End` catches up the focused
    pane only (`app/src/shell/Shell.tsx` near 538).
 5. `docs/help/40-screens.md`: search covers prompts, commands, files, answers and notes.
@@ -49,15 +49,15 @@ The wiki (outside the repository, not yet published) follows the code in each ca
     SPEC's example lacks `pid` and `started`; SPEC near 642 "in chunks under 1 MB" against
     `FIRST_PAGE = 2_000` (PROTOCOL.md has it right); SPEC near 539 lists `Batch`'s fields
     as they once were.
-17. SPEC near 371: the debug log "when `CCBOARD_DEBUG=1`"; the `debug-log.on` flag file
+17. SPEC near 371: the debug log "when `CCVISTA_DEBUG=1`"; the `debug-log.on` flag file
     turns it on too. `docs/SECURITY.md:57`: the export's file name uses the id's first 8
     characters. `release.yml:22` speaks of "the signed bundle". `CLAUDE.md` names six
     make targets; the Makefile has more.
 
 No document says, and a user should be told (the wiki now does): `Ctrl` is Control on a
-Mac, not Command; `ccboard export` does not redact unless `--redact` is given, the
+Mac, not Command; `ccvista export` does not redact unless `--redact` is given, the
 opposite of the board's default; remove the hook before deleting the app; a `.dmg` user
-has no `ccboard` on PATH (`/Applications/ccboard.app/Contents/MacOS/ccboard`); a project's
+has no `ccvista` on PATH (`/Applications/CCVista.app/Contents/MacOS/ccvista`); a project's
 own `.env` is shown in the Files pane; `xattr` is needed again after each downloaded update.
 
 To decide: the app says 0.2.0, not 0.2.0-rc.1; `CHANGELOG.md` has no 0.2.0 heading;

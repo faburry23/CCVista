@@ -415,7 +415,7 @@ pub fn render(t: &Transcript, o: &Options) -> String {
         .unwrap_or_else(|| stem.clone());
     let mut out = vec![format!("# Review: {title}"), String::new()];
     out.push(format!(
-        "_{} · {} turns · session `{stem}` · from ccboard_",
+        "_{} · {} turns · session `{stem}` · from CCVista_",
         utc(m.started.as_deref(), true),
         t.turns.len()
     ));

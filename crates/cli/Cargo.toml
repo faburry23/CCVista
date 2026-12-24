@@ -1,6 +1,6 @@
 [package]
-name = "ccboard"
-description = "The ccboard command."
+name = "ccvista"
+description = "The ccvista command."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,8 +8,8 @@ publish.workspace = true
 
 [dependencies]
 anyhow = "1"
-ccboard-core = { path = "../core" }
-ccboard-serve = { path = "../serve" }
+ccvista-core = { path = "../core" }
+ccvista-serve = { path = "../serve" }
 clap = { version = "4", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tracing = "0.1"

@@ -2,7 +2,7 @@
 
 mod common;
 
-use ccboard_core::follow::tailer::{Tailer, end_offset};
+use ccvista_core::follow::tailer::{Tailer, end_offset};
 use common::{TempDir, append};
 
 #[test]

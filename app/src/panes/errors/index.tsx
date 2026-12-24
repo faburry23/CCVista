@@ -101,7 +101,7 @@ export function driftMarkdown(
 
 export const DRIFT_HINT =
   "A Claude Code update may have changed the log; run " +
-  "`CCBOARD_REAL_LOGS=1 cargo test -p ccboard-core --test real_logs`.";
+  "`CCVISTA_REAL_LOGS=1 cargo test -p ccvista-core --test real_logs`.";
 const DETAIL_LINES = 3;
 
 const manifest: PaneManifest = {

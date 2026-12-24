@@ -126,7 +126,7 @@ function Full(props: PaneProps) {
       <div className="dim approvals-note">
         {hint("copy", keys)} copies the rule, {hint("copy_more", keys)} every
         rule as a &quot;permissions&quot; block for Claude Code&apos;s
-        settings.json. Only sessions ccboard was watching are counted.
+        settings.json. Only sessions CCVista was watching are counted.
       </div>
     </div>
   );

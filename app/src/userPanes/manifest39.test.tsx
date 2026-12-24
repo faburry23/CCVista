@@ -1,5 +1,5 @@
 // Issue 39 (the SDK review, C2): the board asked for the pane list only when the
-// connection opened, so a manifest changed under `ccboard panes dev` printed "reloaded"
+// connection opened, so a manifest changed under `ccvista panes dev` printed "reloaded"
 // and the board went on with the old slices, entry, title and database permission.
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -51,7 +51,7 @@ function frame() {
     act(() => {
       window.dispatchEvent(
         new MessageEvent("message", {
-          data: { ccboard: 1, ...m },
+          data: { ccvista: 1, ...m },
           source: iframe.contentWindow,
         }),
       );
@@ -92,7 +92,7 @@ test("a pane_reload asks for the panes again, and a changed manifest takes effec
     error: expect.stringContaining("may not query") as string,
   });
 
-  // `ccboard panes dev`: a file of the folder changed (manifest.json, this time)
+  // `ccvista panes dev`: a file of the folder changed (manifest.json, this time)
   act(() => t.push({ type: "pane_reload", id: "letters" }));
   expect(asked()).toBe(2);
   // a reload of another pane asks too: the list is the server's to give

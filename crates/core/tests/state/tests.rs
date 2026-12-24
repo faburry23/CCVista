@@ -1,5 +1,5 @@
-use ccboard_core::state::Slice;
-use ccboard_core::state::testruns::{detect, parse_output};
+use ccvista_core::state::Slice;
+use ccvista_core::state::testruns::{detect, parse_output};
 
 use super::state_of;
 

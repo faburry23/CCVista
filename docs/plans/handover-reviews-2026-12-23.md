@@ -96,7 +96,7 @@ hour with a large archive; Windows and Linux never run by hand; list scrolling.
 
 ## 5. The attacker: SECURITY.md's claims against the code
 
-1. Shown: a repository's own git config makes ccboard run a program (`status` ran its
+1. Shown: a repository's own git config makes CCVista run a program (`status` ran its
    clean filter, `log` its `gpg.program`). 2. By reading: a pane with "network: none" can
    send the session out by navigating its own frame in a browser tab; a navigation that
    loads no document is not noticed and the frame keeps receiving. 3. By reading: the
@@ -115,7 +115,7 @@ no Tauri command is exposed; `open_url` refuses `file:` and `javascript:`.
 
 ## 6. The stranger: would you install it and trust it
 
-README never says ccboard keeps its own copy of every session by default; "never sends
+README never says CCVista keeps its own copy of every session by default; "never sends
 anything back" is false as written (the to-do carry-over; the hook edits Claude Code's
 settings); the help's privacy page leaves out the Web page pane and user panes; nothing
 answers "why trust an unsigned build" (no checksums, no provenance); the README says

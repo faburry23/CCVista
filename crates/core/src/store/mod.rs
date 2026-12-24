@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 /// The database file in an app folder.
 pub fn db_path(app_dir: &Path) -> PathBuf {
-    app_dir.join("ccboard.sqlite")
+    app_dir.join("ccvista.sqlite")
 }
 
 /// The archive folder in an app folder.

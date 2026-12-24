@@ -1,6 +1,6 @@
 # Example panes
 
-Your own panes, built with `@ccboard/pane-sdk` (docs/USER_PANES.md):
+Your own panes, built with `@ccvista/pane-sdk` (docs/USER_PANES.md):
 
 | folder | what it shows |
 |---|---|
@@ -14,12 +14,12 @@ packages, builds it and copies it in). From the repository's root:
 
 ```
 make examples
-ccboard panes install examples/panes/letter-count
-ccboard panes install examples/panes/letter-count-sql   # asks about the database
-ccboard panes install examples/panes/clock
-ccboard panes install examples/panes/plot
+ccvista panes install examples/panes/letter-count
+ccvista panes install examples/panes/letter-count-sql   # asks about the database
+ccvista panes install examples/panes/clock
+ccvista panes install examples/panes/plot
 ```
 
 Reload a board that was already open. Then on the board: `Ctrl+p` → Change pane to… →
 the pane's title (typing its id finds it too). While you change one:
-`ccboard panes dev examples/panes/clock`.
+`ccvista panes dev examples/panes/clock`.

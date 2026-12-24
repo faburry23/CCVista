@@ -1,5 +1,5 @@
 //! What is persisted says which version wrote it, and the code acts on it (the
-//! architecture review of 2026-12-23, change 1): a database written by a newer ccboard is
+//! architecture review of 2026-12-23, change 1): a database written by a newer CCVista is
 //! refused by every opener, and an index row says which indexer wrote it.
 
 mod common;
@@ -7,19 +7,19 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ccboard_core::paths::Dirs;
-use ccboard_core::protocol::hub::{Hub, HubConfig};
-use ccboard_core::shell::NoopShell;
-use ccboard_core::store::archive::Recorder;
-use ccboard_core::store::{db, index, query, settings};
+use ccvista_core::paths::Dirs;
+use ccvista_core::protocol::hub::{Hub, HubConfig};
+use ccvista_core::shell::NoopShell;
+use ccvista_core::store::archive::Recorder;
+use ccvista_core::store::{db, index, query, settings};
 use common::{TempDir, fixtures};
 use serde_json::Value;
 
-/// An app folder whose database a ccboard one schema ahead of this one wrote: the
+/// An app folder whose database a CCVista one schema ahead of this one wrote: the
 /// database's path.
-fn written_by_a_newer_ccboard(app: &Path) -> PathBuf {
+fn written_by_a_newer_ccvista(app: &Path) -> PathBuf {
     std::fs::create_dir_all(app).unwrap();
-    let path = app.join("ccboard.sqlite");
+    let path = app.join("ccvista.sqlite");
     let conn = db::open(&path).unwrap();
     settings::put(
         &conn,
@@ -36,8 +36,8 @@ fn written_by_a_newer_ccboard(app: &Path) -> PathBuf {
 
 fn sentence() -> String {
     format!(
-        "this data folder was written by a newer ccboard (schema {}; this one knows {}): \
-         update ccboard, or point CCBOARD_DIR at another folder",
+        "this data folder was written by a newer CCVista (schema {}; this one knows {}): \
+         update CCVista, or point CCVISTA_DIR at another folder",
         db::SCHEMA_VERSION + 1,
         db::SCHEMA_VERSION
     )
@@ -46,8 +46,8 @@ fn sentence() -> String {
 #[test]
 fn a_database_of_a_newer_schema_is_refused_with_what_to_do() {
     let tmp = TempDir::new();
-    let path = written_by_a_newer_ccboard(&tmp.join("app"));
-    let err = db::open(&path).expect_err("an older ccboard ran on a newer database");
+    let path = written_by_a_newer_ccvista(&tmp.join("app"));
+    let err = db::open(&path).expect_err("an older CCVista ran on a newer database");
     assert_eq!(err.to_string(), sentence());
     assert!(db::too_new(&err));
     // the hook's opener, which waits less
@@ -60,8 +60,8 @@ fn a_database_of_a_newer_schema_is_refused_with_what_to_do() {
 #[test]
 fn a_database_of_a_newer_schema_is_refused_read_only_too() {
     let tmp = TempDir::new();
-    let path = written_by_a_newer_ccboard(&tmp.join("app"));
-    let err = query::open_readonly(&path).expect_err("`ccboard query` and the panes' SQL");
+    let path = written_by_a_newer_ccvista(&tmp.join("app"));
+    let err = query::open_readonly(&path).expect_err("`ccvista query` and the panes' SQL");
     assert_eq!(err.to_string(), sentence());
     assert!(db::too_new(&err));
 }
@@ -69,7 +69,7 @@ fn a_database_of_a_newer_schema_is_refused_read_only_too() {
 #[test]
 fn a_database_of_this_schema_or_none_yet_opens_read_only() {
     let tmp = TempDir::new();
-    let path = tmp.join("ccboard.sqlite");
+    let path = tmp.join("ccvista.sqlite");
     drop(db::open(&path).unwrap());
     assert!(query::open_readonly(&path).is_ok());
     // a file with no `schema_version` table (nothing migrated it yet) is version 0
@@ -82,10 +82,10 @@ fn a_database_of_this_schema_or_none_yet_opens_read_only() {
 fn nothing_is_recorded_into_a_folder_of_a_newer_schema() {
     let tmp = TempDir::new();
     let app = tmp.join("app");
-    written_by_a_newer_ccboard(&app);
+    written_by_a_newer_ccvista(&app);
     assert!(
         !settings::recording(&app),
-        "the saved setting cannot be read, and the archive is the newer ccboard's"
+        "the saved setting cannot be read, and the archive is the newer CCVista's"
     );
     // a database that cannot be opened for any other reason records, as before
     let not_a_folder = tmp.join("file");
@@ -101,7 +101,7 @@ fn the_hub_on_a_newer_schema_answers_no_store_with_what_to_do() {
         app: tmp.join("app"),
     };
     std::fs::create_dir_all(dirs.claude.join("sessions")).unwrap();
-    written_by_a_newer_ccboard(&dirs.app);
+    written_by_a_newer_ccvista(&dirs.app);
     let hub = Hub::new(HubConfig {
         dirs,
         project: tmp.join("proj"),
@@ -132,7 +132,7 @@ fn archive_of_one(tmp: &TempDir) -> (rusqlite::Connection, PathBuf) {
     std::fs::create_dir_all(&archive).unwrap();
     let log = std::fs::read(fixtures().join("mixed.jsonl")).unwrap();
     std::fs::write(archive.join(format!("{MIXED}.jsonl")), log).unwrap();
-    (db::open(&tmp.join("ccboard.sqlite")).unwrap(), archive)
+    (db::open(&tmp.join("ccvista.sqlite")).unwrap(), archive)
 }
 
 fn indexer_of(conn: &rusqlite::Connection, id: &str) -> i64 {
@@ -151,7 +151,7 @@ fn a_database_of_schema_1_gets_the_indexer_column_and_its_rows_count_as_old() {
     // schema 1 as 0.2.0 made it: the first migration alone, and a row written with the
     // column list of then
     let tmp = TempDir::new();
-    let path = tmp.join("ccboard.sqlite");
+    let path = tmp.join("ccvista.sqlite");
     {
         let old = rusqlite::Connection::open(&path).unwrap();
         old.execute_batch(db::MIGRATIONS[0]).unwrap();

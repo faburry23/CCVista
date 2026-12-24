@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use ccboard_core::follow::{LiveSession, LiveState};
-use ccboard_core::model::{Event, EventBody, SessionMeta, UserPrompt};
-use ccboard_core::protocol::frames::*;
-use ccboard_core::state::Op;
+use ccvista_core::follow::{LiveSession, LiveState};
+use ccvista_core::model::{Event, EventBody, SessionMeta, UserPrompt};
+use ccvista_core::protocol::frames::*;
+use ccvista_core::state::Op;
 use serde_json::{Value, json};
 
 fn every_client_frame() -> Vec<ClientFrame> {

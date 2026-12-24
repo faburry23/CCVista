@@ -1285,7 +1285,7 @@ impl Report {
     /// The report written next to a redacted export; it never repeats a secret.
     pub fn summary(&self) -> String {
         if self.hits.is_empty() {
-            return "ccboard --redact: nothing replaced.\n".into();
+            return "ccvista --redact: nothing replaced.\n".into();
         }
         let mut counts: Vec<(String, usize)> = Vec::new();
         for (rule, _, _) in &self.hits {
@@ -1296,7 +1296,7 @@ impl Report {
         }
         counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
         let mut out = vec![
-            "ccboard --redact report (secrets are not repeated here)".to_string(),
+            "ccvista --redact report (secrets are not repeated here)".to_string(),
             String::new(),
         ];
         out.extend(counts.iter().map(|(rule, n)| format!("{n:5}  {rule}")));

@@ -83,7 +83,7 @@ compactions (the conversation was summarized to make room), findings (a dangerou
 command, a secret in the output, a claim of success with nothing to show for it (a
 claim is backed only by a passing run that started after the last file change; a change
 to a Markdown file after the run does not unback it, any other file does), a loop)
-and, when the log has lines ccboard does not understand, one "log format" entry. A
+and, when the log has lines CCVista does not understand, one "log format" entry. A
 secret's finding names what it is and where, never the value: a key or a token of a
 known service, a private key, a password in a URL, a secret assignment, and also a password on
 a command line (`--password …`), a password given to curl (`curl -u user:password`), a
@@ -140,12 +140,12 @@ last run, whatever its kind; a run nobody knows the result of is dim in the tren
 What `/cost` shows, live: total cost, tokens per model, the context's use with a forecast,
 API and wall time, lines added and removed. The context's window is the one Claude Code's
 log names for the model (200k, or 1M for a model with "[1m]" in its id); when the log does
-not say, ccboard assumes 200k until the context grows past it, and says "assuming a 1M
+not say, CCVista assumes 200k until the context grows past it, and says "assuming a 1M
 window".
 With a daily budget set (Settings), the title row also shows today's share of it ("62 %
 of today"). A costly turn's row in the turns table is marked ⬆. The context bar has two
-ticks: where ccboard warns you (85 %) and where Claude
-Code compacts (about 92 %, ccboard's assumption); past the first, the "≈ N turns to auto-compact" line turns amber.
+ticks: where CCVista warns you (85 %) and where Claude
+Code compacts (about 92 %, CCVista's assumption); past the first, the "≈ N turns to auto-compact" line turns amber.
 "+ ?" after the total means some tokens are of a model Claude Code has not priced yet;
 they are added at its next saved total.
 
@@ -165,7 +165,7 @@ the title counts the running tasks and the failures you have not cleared.
 ## Git (`git`)
 
 The branch, the uncommitted files (those Claude changed are marked) and the commits made
-during this session. Read-only: ccboard never runs a git command that changes anything.
+during this session. Read-only: CCVista never runs a git command that changes anything.
 A submodule's own uncommitted changes are not listed. On a git older than 2.26 the pane
 says so ("git 2.25 is too old for the git pane (2.26 needed)") and shows nothing.
 
@@ -196,7 +196,7 @@ answer*. Either way what you typed stays in the editor and the next keystroke se
 it again; after *no answer*, so does a connection that comes back.
 Bookmarks are listed here too. On a pane showing another session the box says "loading…"
 and takes no typing until that session's notes have come. When they cannot be read
-(ccboard has no database to keep them in), it says "notes cannot be read".
+(CCVista has no database to keep them in), it says "notes cannot be read".
 
 ## Files (`files`)
 
@@ -214,7 +214,7 @@ prompt for Claude Code; {key:copy_more} copies its full path. The pane says "pat
 while the list shows it: when {key:files_touched} or a filter hides it they act on the
 open file, or do nothing when none is open.
 
-The pane reads files of the session's folder only, and never Claude Code's or ccboard's
+The pane reads files of the session's folder only, and never Claude Code's or CCVista's
 own, whichever path leads to them (on macOS and Linux a folder is known by what it is,
 so `/System/Volumes/Data/Users/…` is your home folder too). Wherever the session was started, it does not read a hidden file of your home
 folder (`~/.netrc`, `~/.npmrc`) nor anything in a hidden folder of it (`~/.ssh`,
@@ -268,7 +268,7 @@ One series per turn, as a chart: tokens, cost, duration or context use.
 The commands you approved by hand in the last 30 days, most often first, each with the
 allow rule to paste into Claude Code's `settings.json` so it stops asking
 (`Bash(npm test:*)`). {key:copy} copies the selected rule, {key:copy_more} every rule as a
-ready `"permissions"` block. Only sessions ccboard was watching are counted, and only
+ready `"permissions"` block. Only sessions CCVista was watching are counted, and only
 while recording is on.
 
 ## Agents (`agents`)

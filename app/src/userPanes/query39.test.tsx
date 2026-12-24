@@ -64,7 +64,7 @@ function board() {
     act(() => {
       window.dispatchEvent(
         new MessageEvent("message", {
-          data: { ccboard: 1, type: "query", req, sql: "select 1" },
+          data: { ccvista: 1, type: "query", req, sql: "select 1" },
           source: iframe.contentWindow,
         }),
       );

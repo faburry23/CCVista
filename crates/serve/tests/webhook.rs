@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use ccboard_core::shell::{Alert, NoopShell, Shell};
-use ccboard_serve::webhook::{WebhookShell, payload};
+use ccvista_core::shell::{Alert, NoopShell, Shell};
+use ccvista_serve::webhook::{WebhookShell, payload};
 use serde_json::{Value, json};
 
 fn alert(url: String) -> Alert {
@@ -109,14 +109,14 @@ impl Shell for Recording {
     fn open_url(&self, _: &str) {
         self.got("open_url");
     }
-    fn set_tray(&self, _: &ccboard_core::shell::TrayInfo) {
+    fn set_tray(&self, _: &ccvista_core::shell::TrayInfo) {
         self.got("set_tray");
     }
     fn save_file(&self, _: &str, _: &[u8]) -> std::io::Result<Option<std::path::PathBuf>> {
         self.got("save_file");
         Ok(None)
     }
-    fn page(&self, _: &str, _: ccboard_core::shell::PageOp) {
+    fn page(&self, _: &str, _: ccvista_core::shell::PageOp) {
         self.got("page");
     }
     fn new_window(&self, _: Option<&str>) {
@@ -144,11 +144,11 @@ fn every_shell_method_reaches_the_host() {
     let shell = WebhookShell::new(host.clone());
     shell.notify("t", "b", "s1", 1, true);
     shell.open_url("https://example.com");
-    shell.set_tray(&ccboard_core::shell::TrayInfo::of(
-        ccboard_core::follow::LiveState::Working,
+    shell.set_tray(&ccvista_core::shell::TrayInfo::of(
+        ccvista_core::follow::LiveState::Working,
     ));
     let _ = shell.save_file("x.md", b"x");
-    shell.page("p1", ccboard_core::shell::PageOp::Hide);
+    shell.page("p1", ccvista_core::shell::PageOp::Hide);
     // 2026-12-11: `new_window` and `open_path` were not forwarded, so the app's "New
     // window" and Edit rules… ran the trait's empty default
     shell.new_window(Some("s1"));
@@ -212,7 +212,7 @@ fn endpoint(status: &str) -> (String, std::sync::mpsc::Receiver<String>) {
 #[test]
 fn the_test_post_says_the_status_whatever_it_is() {
     let (url, received) = endpoint("200 OK");
-    assert_eq!(ccboard_serve::webhook::test_post(&url), Ok(200));
+    assert_eq!(ccvista_serve::webhook::test_post(&url), Ok(200));
     let body: Value =
         serde_json::from_str(&received.recv_timeout(Duration::from_secs(10)).unwrap()).unwrap();
     assert_eq!(
@@ -221,7 +221,7 @@ fn the_test_post_says_the_status_whatever_it_is() {
     );
     // a refusal is an answer, not an error: the board shows it
     let (url, _received) = endpoint("403 Forbidden");
-    assert_eq!(ccboard_serve::webhook::test_post(&url), Ok(403));
+    assert_eq!(ccvista_serve::webhook::test_post(&url), Ok(403));
 }
 
 #[test]
@@ -230,9 +230,9 @@ fn a_failed_test_post_never_shows_the_secret() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/s3cret-topic", listener.local_addr().unwrap());
     drop(listener);
-    let err = ccboard_serve::webhook::test_post(&url).unwrap_err();
+    let err = ccvista_serve::webhook::test_post(&url).unwrap_err();
     assert!(!err.contains("s3cret"), "{err}");
-    let err = ccboard_serve::webhook::test_post("ntfy.sh/s3cret").unwrap_err();
+    let err = ccvista_serve::webhook::test_post("ntfy.sh/s3cret").unwrap_err();
     assert!(err.contains("https://"), "{err}");
 }
 
@@ -246,7 +246,7 @@ fn a_redirect_is_not_followed_and_is_reported_as_its_status() {
     let found = format!("302 Found\r\nlocation: {elsewhere}");
     // the test post: the status as it is
     let (url, received) = endpoint(&found);
-    assert_eq!(ccboard_serve::webhook::test_post(&url), Ok(302));
+    assert_eq!(ccvista_serve::webhook::test_post(&url), Ok(302));
     received.recv_timeout(Duration::from_secs(10)).unwrap();
     // an alert's post: the posts go out one after the other, so once the one after it
     // has arrived, the redirected one is over

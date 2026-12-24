@@ -2,12 +2,12 @@
 
 mod common;
 
-use ccboard_core::adapter::Adapter;
-use ccboard_core::adapter::claude::ClaudeAdapter;
+use ccvista_core::adapter::Adapter;
+use ccvista_core::adapter::claude::ClaudeAdapter;
 use std::collections::HashMap;
 
-use ccboard_core::adapter::claude::RAW_DATA_KEY;
-use ccboard_core::model::{ErrorKind, Event, EventBody, ToolResult};
+use ccvista_core::adapter::claude::RAW_DATA_KEY;
+use ccvista_core::model::{ErrorKind, Event, EventBody, ToolResult};
 use common::{feed_json, parse};
 use serde_json::{Value, json};
 
@@ -355,7 +355,7 @@ fn unknown_shapes_are_counted_by_kind() {
 fn the_kinds_of_unknown_shapes_are_bounded() {
     // issue 39: a log with many distinct `type` values (line or block) made one counter
     // and up to three shapes each, without end
-    use ccboard_core::adapter::{KINDS_MAX, OTHER_KIND};
+    use ccvista_core::adapter::{KINDS_MAX, OTHER_KIND};
     let mut adapter = ClaudeAdapter::new();
     for i in 0..1000 {
         feed_json(
@@ -625,7 +625,7 @@ fn the_last_todo_list_without_parsing_every_line() {
     // find the same list as a full reading, task tools (built from every create and
     // update) included, with unrelated lines in between; bashmode.jsonl ends with a
     // file-history-snapshot line whose only time is snapshot.timestamp (review ADP-3)
-    use ccboard_core::adapter::claude::last_todos_in_log;
+    use ccvista_core::adapter::claude::last_todos_in_log;
     let full = |bytes: &[u8]| {
         let mut a = ClaudeAdapter::new();
         let mut last = None;
@@ -681,7 +681,7 @@ fn drift_keeps_shapes_never_values() {
 
 #[test]
 fn a_shape_is_keys_and_types_to_a_few_levels() {
-    use ccboard_core::adapter::shape;
+    use ccvista_core::adapter::shape;
     let v = json!({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "secret words"}]},
         "n": 3, "ok": true, "none": null, "empty": [], "deep": {"a": {"b": {"c": {"d": 1}}}},
         "Which test runner?": "pytest"});
@@ -776,7 +776,7 @@ fn a_shape_keeps_no_key_of_a_map_keyed_by_data() {
     // review ADP-7: a map keyed by data kept every key that looked like a name: a
     // one-word answer, a model name, a file name (the owner's survey of 2026-12-03
     // printed "Makefile" from a snapshot's trackedFileBackups)
-    use ccboard_core::adapter::shape;
+    use ccvista_core::adapter::shape;
     let v = json!({"type": "x",
         "answers": {"Proceed": "yes"},
         "modelUsage": {"claude-opus-5-5": {"inputTokens": 1}},

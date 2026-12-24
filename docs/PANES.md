@@ -1,7 +1,7 @@
 # Writing a pane
 
 This page is about the board's built-in panes: React modules inside this repository. To
-write a pane of your own without changing ccboard (a folder with a web page, run in a
+write a pane of your own without changing CCVista (a folder with a web page, run in a
 sandbox), read [USER_PANES.md](USER_PANES.md) instead: what follows is for built-in
 panes, and a user pane's manifest and data differ (`session` and `system` in `slices`
 are refused in a user pane's manifest, for one).
@@ -98,7 +98,7 @@ export interface PaneProps {
   browser's console (in the desktop app: right-click → Inspect in a dev build), not to
   the debug log: the board has no Tauri IPC and sends no error text to the server. The
   server's side of things (what the hub refused, a store write that failed, a webhook
-  that did not post) is in `<app dir>/debug-logs/` when ccboard runs with `CCBOARD_DEBUG=1`.
+  that did not post) is in `<app dir>/debug-logs/` when CCVista runs with `CCVISTA_DEBUG=1`.
 - Every pane has a test that renders its views (the tile of a state pane, the full view)
   from a fixture and checks the key facts (counts, first line, status glyph).
 

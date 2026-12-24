@@ -1,4 +1,4 @@
-use ccboard_core::state::Slice;
+use ccvista_core::state::Slice;
 
 use super::state_of;
 
@@ -52,7 +52,7 @@ fn deltas_name_the_turn() {
         .iter()
         .filter(|d| d.slice == "turns")
         .filter_map(|d| match &d.op {
-            ccboard_core::state::Op::Upsert { key, .. } => Some(key.clone()),
+            ccvista_core::state::Op::Upsert { key, .. } => Some(key.clone()),
             _ => None,
         })
         .collect();
@@ -63,8 +63,8 @@ fn deltas_name_the_turn() {
 fn a_huge_prompt_is_sent_short_with_every_change_of_its_turn() {
     // review STA-6: `prompt` and `preview` were the whole prompt, sent twice with every
     // upsert of the turn (each call, result, answer and usage)
-    use ccboard_core::model::{Event, EventBody, ToolCall, UserPrompt};
-    use ccboard_core::state::State;
+    use ccvista_core::model::{Event, EventBody, ToolCall, UserPrompt};
+    use ccvista_core::state::State;
     let pasted = "log line\n".repeat(25_000); // 225 KB
     let mut state = State::default();
     let at = |seq: u64, body: EventBody| Event {
@@ -116,8 +116,8 @@ fn a_huge_prompt_is_sent_short_with_every_change_of_its_turn() {
 fn a_call_without_a_result_stops_running_at_the_next_prompt() {
     // review STA-11: the calls slice marks it stale; the turns slice kept ◐ and the diff
     // "running" for good (a session killed, then resumed)
-    use ccboard_core::model::{Event, EventBody, ToolCall, UserPrompt};
-    use ccboard_core::state::State;
+    use ccvista_core::model::{Event, EventBody, ToolCall, UserPrompt};
+    use ccvista_core::state::State;
     let at = |turn: u32, seq: u64, body: EventBody| Event {
         turn,
         seq,
@@ -160,8 +160,8 @@ fn a_call_without_a_result_stops_running_at_the_next_prompt() {
 fn calls_that_never_get_a_result_are_not_kept_for_good() {
     // review STA-12: five slices each kept every pending call, Write's whole content
     // included, and never let go of those that got no result
-    use ccboard_core::model::{Event, EventBody, ToolCall, UserPrompt};
-    use ccboard_core::state::State;
+    use ccvista_core::model::{Event, EventBody, ToolCall, UserPrompt};
+    use ccvista_core::state::State;
     let at = |turn: u32, seq: u64, body: EventBody| Event {
         turn,
         seq,
@@ -212,8 +212,8 @@ fn calls_that_never_get_a_result_are_not_kept_for_good() {
 /// The turns' deltas that the saved totals (`cost-state` lines) of a made-up session of
 /// `turns` turns caused: how many in all, and how many the last one did.
 fn reprice_deltas(turns: u64) -> (usize, usize) {
-    use ccboard_core::model::EventBody;
-    let mut state = ccboard_core::state::State::default();
+    use ccvista_core::model::EventBody;
+    let mut state = ccvista_core::state::State::default();
     let (mut all, mut last) = (0, 0);
     for e in super::events_of(super::made_up::session(turns)) {
         let n = state
@@ -253,8 +253,8 @@ fn a_saved_total_sends_again_only_the_turns_whose_cost_moved() {
 #[test]
 fn the_turns_are_costed_again_when_a_price_moved_by_half_a_percent() {
     use super::made_up::{M, asst, cost_state, prompt, text, usage};
-    use ccboard_core::state::Slice;
-    use ccboard_core::state::turns::{REPRICE_SHARE, Turns};
+    use ccvista_core::state::Slice;
+    use ccvista_core::state::turns::{REPRICE_SHARE, Turns};
     use serde_json::json;
     // a model at $10 for 1,000,000 input tokens; the turn spends 100,000: $1
     let saved = |at: u64, cost: f64| {
@@ -277,7 +277,7 @@ fn the_turns_are_costed_again_when_a_price_moved_by_half_a_percent() {
     for e in super::events_of(lines) {
         if matches!(
             e.body,
-            ccboard_core::model::EventBody::CostState(_) | ccboard_core::model::EventBody::Usage(_)
+            ccvista_core::model::EventBody::CostState(_) | ccvista_core::model::EventBody::Usage(_)
         ) {
             sent.push((turns.apply(&e).len(), turns.get(1).unwrap().cost_usd));
         } else {
