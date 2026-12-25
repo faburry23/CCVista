@@ -12,7 +12,7 @@ It was called `ccboard` until 0.2.0-rc.2, and is not the other project of that n
 [Coming from ccboard](docs/help/90-troubleshooting.md#coming-from-ccboard) says what
 moves by itself.
 
-Status: a pre-release, 0.2.0-rc.2, for testers. The packages are on the
+Status: a pre-release, 0.2.0-rc.3, for testers. The packages are on the
 [releases](https://github.com/faburry23/ccvista/releases) page. Only the macOS build for
 Apple silicon was tested by hand. The Linux and Windows packages are built by CI and
 untested. There is no package for Intel Macs: build from source. None of the packages is
@@ -89,8 +89,8 @@ built from the tag by [the release workflow](.github/workflows/release.yml), on 
 machines. They are not signed: there is no paid developer certificate yet. If you would
 rather not run an unsigned build, build from source.
 
-0.2.0-rc.1 has no checksums; the releases after it carry `SHA256SUMS.txt`. To check a
-download, get `SHA256SUMS.txt` from the same release, put it beside the file and run
+Each release carries `SHA256SUMS.txt`. To check a download, get `SHA256SUMS.txt` from the
+same release, put it beside the file and run
 `shasum -a 256 --ignore-missing -c SHA256SUMS.txt` (Linux: `sha256sum --ignore-missing -c
 SHA256SUMS.txt`; Windows PowerShell: `Get-FileHash <file> -Algorithm SHA256`, and compare
 with the file's line). `OK` means the file is complete and unchanged. The sums are not a
@@ -185,7 +185,7 @@ anything you expected to find and did not.
 
 **Known limits.** macOS on Apple silicon is the only system tested by hand. English only
 for now. The known issues of this pre-release are in its
-[release notes](docs/release-notes/0.2.0-rc.1.md).
+[release notes](docs/release-notes/0.2.0-rc.3.md).
 
 **Removing CCVista.** Help → Remove hook… (if you installed it), turn Launch at login
 off (if you turned it on), quit from the menu bar icon, then delete `/Applications/CCVista.app` and the data folder

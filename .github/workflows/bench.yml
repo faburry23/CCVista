@@ -21,9 +21,16 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The Rust version rust-toolchain.toml names
+        id: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)".*/\1/p' rust-toolchain.toml)
+          if [ -z "$channel" ]; then echo "rust-toolchain.toml names no channel"; exit 1; fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
+          toolchain: ${{ steps.rust.outputs.channel }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: make bench
         # the budgets are the owner's Mac's; shared runners vary by a third (tests' budget())

@@ -1,3 +1,5 @@
+# An exact version, for every build (this folder's, CI's, the release's): a new Rust does
+# not reach them until this line is changed on purpose (DECISIONS, 2026-12-24).
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]

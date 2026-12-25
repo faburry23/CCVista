@@ -176,8 +176,8 @@ everything after is built once, on the versions that ship; one commit each).
   2026-12-21 (6.3 was not expanded; its parts 1, 2 and 3 were built 2026-12-22 from the
   plan's "Decided" list and the owner's answers, the Note 26 line below); the inputs checked the same day against the pinned v1.0.0:
   nothing to change in `release.yml` (6.1a); 0.2.0 is in and on `main` (6.1b; pull request 41,
-  CI green on the three systems, merged by the owner 2026-12-22); the tag `v0.2.0-rc.1` exists and its release is a draft (seen with `git tag` and `gh release list`, 2026-12-23), built before the fixes of that day; `v0.2.0-rc.2` was tagged, built and published by the
-  owner (seen published 2026-12-24), who installed it and said it works; left: the `.dmg` on a fresh account (6.1c).
+  CI green on the three systems, merged by the owner 2026-12-22); the tag `v0.2.0-rc.1` exists, its draft release is gone (2026-12-24); `v0.2.0-rc.2` was tagged, built and published by the
+  owner (seen published 2026-12-24), who installed it and said it works; left: the `.dmg` of `v0.2.0-rc.3` on a fresh account (6.1c).
 - [ ] **The owner's checks** under "Owner checks" and "Waiting on the owner" below, triaged:
   each ticked, or moved to after v1 by the owner.
 - [ ] **Note 26** better notifications (6.3): text, colours, sounds; the duplicate "Claude needs
@@ -204,10 +204,19 @@ everything after is built once, on the versions that ship; one commit each).
 
 ## Waiting on the owner (built; only the owner can finish these)
 
-- [ ] **The rename to CCVista** (from ccboard, 2026-12-24; docs/DECISIONS.md, "name"):
-  the GitHub repository is renamed (`faburry23/CCVista`, 2026-12-24); left: copy the data folder, quit ccboard, open CCVista and see the sessions, notes
-  and settings there; Help → Update hook…; Launch at login; delete the old app; see
-  whether notifications show the new icon. Then: the wiki, and the tag `v0.2.0-rc.3`.
+- [x] **The rename to CCVista** (from ccboard, 2026-12-24; docs/DECISIONS.md, "name"):
+  merged with pull request 45 on 2026-12-24; the owner says the rename's changes are all
+  checked (2026-12-24).
+- [ ] **The pre-release `v0.2.0-rc.3`:** its notes
+  ([0.2.0-rc.3.md](docs/release-notes/0.2.0-rc.3.md)), CHANGELOG and README are written
+  (2026-12-24). Left: `dev` pushed and merged; then the owner's tag and the publishing
+  ([phase-6-plumbing.md](docs/plans/phase-6-plumbing.md), 6.1c, has the commands).
+- [ ] **Rust 1.101 or newer** (pinned to 1.100.1 on 2026-12-24): look again in the second
+  half of January 2027. Known on macOS: one complaint left of its linter, "items after a
+  test module" (`crates/core/src/export/redact.rs`, the tests go to the file's end);
+  Windows and Linux not seen.
+- [ ] **The wiki says ccboard still** (`~/Desktop/Development/Rust/ccboard-wiki/`, outside
+  the repository; seen 2026-12-24): its pages for the new name, pushed on the owner's word.
 - [ ] **changes.md, groups A and B** (owner, 2026-12-11: do them; C and D wait for the
   owner's triage). One commit per item, the item deleted from
   [docs/plans/changes.md](docs/plans/changes.md) when done. Done: A1 to A6, B1 to B6, B8 to B14 (B9, B10, B11 and B13 in part), B16 to B18 (B18 in part). Left: B7, B15, and the open halves.
@@ -305,11 +314,11 @@ style sheets or run in jsdom; in this order, in the build made after the merge).
   repository's Security tab → Report a vulnerability: turn it on in the repository's
   settings (Code security), or that page offers nothing.
 - [x] **Publish rc.2, not rc.1:** `v0.2.0-rc.2` is published (seen 2026-12-24). The old
-  draft `v0.2.0-rc.1` can be deleted; do not publish it.
-- [ ] **The release workflow at that tag** (its first run since it was changed): the
-  version job passes for the tag; the Rust channel step works on Windows; Tauri
-  accepts `-- --locked`; the checksums job finds the draft and adds
-  `SHA256SUMS.txt`; the draft is marked a pre-release; there is one draft, not two.
+  draft `v0.2.0-rc.1` is gone (2026-12-24).
+- [x] **The release workflow at that tag:** seen in the run of `v0.2.0-rc.2`
+  (2026-12-23, read 2026-12-24): the version job passed, the Rust channel step worked on
+  Windows, Tauri took `-- --locked`, the release has the four packages and
+  `SHA256SUMS.txt`, is a pre-release, and is one, not two.
 
 **The batches merged after that walk was written** (2026-12-23; none was seen in a
 window, heard in a screen reader or run on Windows or Linux).

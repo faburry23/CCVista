@@ -148,7 +148,7 @@ jobs:
           tauriScript: pnpm tauri
           args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.sidecar.json -- --locked
           tagName: ${{ github.ref_name }}
-          releaseName: ccvista ${{ github.ref_name }}
+          releaseName: CCVista ${{ github.ref_name }}
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
 
@@ -163,7 +163,7 @@ jobs:
           tauriScript: pnpm tauri
           args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.sidecar.json -- --locked
           tagName: ${{ github.ref_name }}
-          releaseName: ccvista ${{ github.ref_name }}
+          releaseName: CCVista ${{ github.ref_name }}
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
 

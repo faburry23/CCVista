@@ -66,11 +66,13 @@ sha in the file, so the pin is v1.0.0.
 
 ### 6.1c The pre-release tag (the owner)
 
-- *Ask the owner,* in the reply (not before 6.1b is committed): push `dev` and open the pull
-  request now, or wait to merge phases 1 to 6 together; after the merge, tag on `main`:
-  `git tag v0.2.0-rc.1 main && git push origin v0.2.0-rc.1` (a tag on `dev` would build
-  too; the release should be from `main`). No tag exists on the remote yet (checked
-  2026-12-21: `git ls-remote --tags origin` is empty). Claude never tags or pushes.
+- *Ask the owner,* in the reply: push `dev`, open the pull request, and after the merge tag
+  `main` (the release is built from `main`). `v0.2.0-rc.1` and `v0.2.0-rc.2` are tagged;
+  the next is `v0.2.0-rc.3`: `git fetch origin && git tag v0.2.0-rc.3 origin/main && git
+  push origin v0.2.0-rc.3`. When the workflow is done, the notes go in and the draft is
+  published: `gh release edit v0.2.0-rc.3 --notes-file docs/release-notes/0.2.0-rc.3.md`,
+  a look at the draft, `gh release edit v0.2.0-rc.3 --draft=false`. Claude never tags,
+  merges or publishes.
 - *Done when:* the draft release holds `.dmg`, `.AppImage`, `.deb`, `.msi`; the owner opens
   the `.dmg` on a fresh macOS user account following README "Opening a downloaded build"
   and the app runs.
