@@ -13,7 +13,7 @@
     "fmt": "prettier --write ."
   },
   "dependencies": {
-    "@fontsource/inter": "^5",
+    "@fontsource/inter": "^6",
     "@fontsource/jetbrains-mono": "^5",
     "@tanstack/react-virtual": "^3",
     "react": "^19.3.1",
