@@ -30,4 +30,4 @@ winapi-util = "0.1"
 
 [dev-dependencies]
 insta = { version = "1", features = ["json"] }
-mimalloc = "0.1.52"
+mimalloc = "3.7.3"
